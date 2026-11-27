@@ -376,18 +376,23 @@ function renderSmithStock(items) {
   }));
 }
 
+const journalClock = new Intl.DateTimeFormat("ru-RU", {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+
 function journalItems(events) {
   return events.flatMap(event => {
     const text = event.text || messages[event.kind];
     if (!text) return [];
     const li = document.createElement("li");
-    const seconds = Math.floor(event.tick / TICKS_PER_SECOND);
-    const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
-    const remainder = String(seconds % 60).padStart(2, "0");
-    const time = document.createElement("time");
+    const timestamp = Number.isFinite(event.occurred_at_ms) ? new Date(event.occurred_at_ms) : null;
+    const time = document.createElement(timestamp ? "time" : "span");
     time.className = "event-time";
-    time.dateTime = `PT${seconds}S`;
-    time.textContent = `[${minutes}:${remainder}]`;
+    if (timestamp) {
+      time.dateTime = timestamp.toISOString();
+      time.textContent = `[${journalClock.format(timestamp)}]`;
+    } else {
+      time.textContent = "[—]";
+      time.title = "Время старой записи неизвестно";
+    }
     li.append(time, " ");
     if (event.kind === "sign") {
       const negative = event.details?.kind_of_sign === "negative";

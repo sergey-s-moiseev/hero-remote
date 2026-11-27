@@ -16,7 +16,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 6
+CLIENT_VERSION = 7
 LEASE_SECONDS = 5.0
 MAX_ACTIVE_WORLDS = 5
 _WORLD_TABLE = """CREATE TABLE IF NOT EXISTS worlds (
@@ -91,7 +91,7 @@ def _envelope(campaign, dump):
 class SessionStore:
     """Одна симуляция на владельца внутри одного серверного процесса."""
 
-    def __init__(self, path=None, *, postgres_dsn=None, clock=time.monotonic,
+    def __init__(self, path=None, *, postgres_dsn=None, clock=time.monotonic, wall_clock=time.time,
                  create=_default_campaign, restore=load_campaign, dump=dump_campaign,
                  combat_provider=None):
         self.path = None
@@ -104,6 +104,7 @@ class SessionStore:
             self.path = Path(path)
             self.path.parent.mkdir(parents=True, exist_ok=True)
         self.clock = clock
+        self.wall_clock = wall_clock
         self._combat_provider = combat_provider
         self._create = create
         self._restore = restore
@@ -148,6 +149,7 @@ class SessionStore:
             token = secrets.token_urlsafe(32)
             key = _owner_key(token)
             campaign = self._create(secrets.randbits(63) if seed is None else seed)
+            campaign.world.event_clock = self.wall_clock
             if self._combat_provider:
                 campaign.attach_combat_provider(self._combat_provider, key)
             campaign.world.set_paused(True, self.clock())
@@ -171,6 +173,7 @@ class SessionStore:
                 if versions != (SCHEMA_VERSION, RULES_VERSION, CATALOG_VERSION):
                     raise IncompatibleSave("Версия мира требует миграции сохранения")
                 campaign = self._restore(envelope["state"])
+                campaign.world.event_clock = self.wall_clock
                 if self._combat_provider or getattr(campaign, "model_combat", False):
                     campaign.attach_combat_provider(self._combat_provider, key)
             except (KeyError, ValueError, TypeError, IndexError, OverflowError) as error:

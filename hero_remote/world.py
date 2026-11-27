@@ -51,6 +51,7 @@ class Event:
     kind: str
     actor_id: str
     details: dict
+    occurred_at_ms: int | None = None
 
 
 @dataclass
@@ -76,6 +77,7 @@ class World:
         self.hero = Actor("hero", "hero", 100, 100, 8, armor=1, gold=20, potions=1)
         self.actors = {"hero": self.hero}
         self.events: list[Event] = []
+        self.event_clock = None
         self.combat: Combat | None = None
         self.paused = False
         self.location = "town"
@@ -90,7 +92,8 @@ class World:
         self._class_offer_trip = 0
 
     def record(self, kind, actor_id, **details):
-        event = Event(len(self.events) + 1, self.tick, kind, actor_id, details)
+        occurred_at_ms = int(self.event_clock() * 1000) if self.event_clock is not None else None
+        event = Event(len(self.events) + 1, self.tick, kind, actor_id, details, occurred_at_ms)
         self.events.append(event)
         return event
 

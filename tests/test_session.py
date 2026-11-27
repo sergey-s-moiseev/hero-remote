@@ -38,11 +38,13 @@ class SessionTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "worlds.sqlite"
         self.now = 100.0
+        self.wall_now = 1_800_000_000.0
         self.store = self.new_store()
         self.owner = self.store.create(" Лада ", "female", 42)
 
     def new_store(self):
-        return SessionStore(self.path, clock=lambda: self.now, create=Bench, restore=reload_bench,
+        return SessionStore(self.path, clock=lambda: self.now, wall_clock=lambda: self.wall_now,
+                            create=Bench, restore=reload_bench,
                             dump=lambda campaign: dump_world(campaign.world))
 
     def beat(self, tab, seq, visible=True):
@@ -58,6 +60,15 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.store.create("Другой", "male", owner=self.owner), self.owner)
         with self.assertRaises(SessionNotFound):
             self.store.read(secrets.token_urlsafe(32))
+
+    def test_event_clock_survives_reload_in_feed_and_journal(self):
+        self.beat("one", 1)
+        self.store.intervene(self.owner, "positive", "first")
+        self.assertEqual(self.store.read(self.owner)["events"][-1]["occurred_at_ms"], int(self.wall_now * 1000))
+        timestamp = int(self.wall_now * 1000)
+        self.wall_now += 60
+        self.store = self.new_store()
+        self.assertEqual(self.store.journal_page(self.owner)["events"][0]["occurred_at_ms"], timestamp)
 
     def test_two_tabs_grace_and_stale_visibility(self):
         self.beat("one", 1)
