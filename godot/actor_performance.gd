@@ -1,0 +1,176 @@
+extends Node3D
+
+signal impact
+
+const ATTACKS := ["attack", "strike", "magic"]
+const HERO_CONTACT := 0.28
+const ENEMY_CONTACT := 0.62
+const ROUND_TIME := 0.95
+
+var round_age := ROUND_TIME
+var hero_action := "idle"
+var enemy_action := "idle"
+var opponent_id := ""
+var damage := {}
+var assistance := {}
+var opponent: Node3D
+var opponent_position := Vector3.ZERO
+var opponent_arm: Node3D
+var opponent_arm_base := 0.0
+var opponent_lid: Node3D
+var opponent_lid_base := 0.0
+var talker: Node3D
+var talk_arm: Node3D
+var talk_arm_base := 0.0
+var talk_age := 0.0
+var speech: Label3D
+
+
+func _ready() -> void:
+	speech = _label("•••", Color("#fff1c5"), 55, 0.0054)
+	add_child(speech)
+	speech.hide()
+
+
+func round_active() -> bool:
+	return round_age < ROUND_TIME
+
+
+func play_round(details: Dictionary, enemy: Node3D, enemy_id: String) -> void:
+	_reset_opponent()
+	stop_talk()
+	round_age = 0.0
+	opponent_id = enemy_id
+	opponent = enemy
+	opponent_position = enemy.position
+	opponent_arm = enemy.find_child("ArmR", true, false) as Node3D
+	if opponent_arm != null:
+		opponent_arm_base = opponent_arm.rotation.x
+	opponent_lid = enemy.find_child("Lid", true, false) as Node3D
+	if opponent_lid != null:
+		opponent_lid_base = opponent_lid.rotation.x
+	hero_action = details.choices.get("hero", "idle")
+	enemy_action = details.choices.get(enemy_id, "idle")
+	damage = details.damage
+	assistance = details.get("assistance", {})
+
+
+func play_talk(actor: Node3D) -> void:
+	stop_talk()
+	talker = actor
+	talk_age = 0.0
+	talk_arm = actor.find_child("ArmR", true, false) as Node3D
+	if talk_arm != null:
+		talk_arm_base = talk_arm.rotation.x
+
+
+func stop_talk() -> void:
+	if talk_arm != null:
+		talk_arm.rotation.x = talk_arm_base
+	talk_arm = null
+	talker = null
+	speech.hide()
+
+
+func _reset_opponent() -> void:
+	if opponent != null:
+		opponent.position = opponent_position
+		opponent.rotation.x = 0.0
+	if opponent_arm != null:
+		opponent_arm.rotation.x = opponent_arm_base
+	if opponent_lid != null:
+		opponent_lid.rotation.x = opponent_lid_base
+	opponent = null
+	opponent_arm = null
+	opponent_lid = null
+
+
+func animate_round(delta: float, hero: Node3D) -> void:
+	if not round_active() or opponent == null:
+		return
+	var previous := round_age
+	round_age += delta
+	var direction := hero.position.direction_to(opponent_position)
+	var hero_strike := _accent(round_age, HERO_CONTACT, 0.17, 0.22) if hero_action in ATTACKS else 0.0
+	var enemy_strike := _accent(round_age, ENEMY_CONTACT, 0.18, 0.24) if enemy_action in ATTACKS else 0.0
+	var hero_recoil := _accent(round_age, ENEMY_CONTACT + 0.043, 0.04, 0.19) if damage.has("hero") else 0.0
+	var enemy_recoil := _accent(round_age, HERO_CONTACT + 0.045, 0.04, 0.23) if damage.has(opponent_id) else 0.0
+	var hero_range := minf(hero.position.distance_to(opponent_position) * 0.32, 0.72)
+	hero.present(direction * (hero_range * hero_strike - 0.19 * hero_recoil),
+		0.26 * hero_strike - 0.34 * hero_recoil)
+	opponent.position = opponent_position - direction * (hero_range * enemy_strike - 0.31 * enemy_recoil)
+	opponent.rotation.x = 0.27 * enemy_strike - 0.31 * enemy_recoil
+	if opponent_arm != null:
+		var windup := _accent(round_age, ENEMY_CONTACT - 0.14, 0.10, 0.14) if enemy_action in ATTACKS else 0.0
+		var guard := _accent(round_age, HERO_CONTACT, 0.17, 0.23) if enemy_action == "defend" else 0.0
+		opponent_arm.rotation.x = opponent_arm_base + 0.68 * windup - 1.49 * enemy_strike - 0.62 * guard
+	if opponent_lid != null:
+		var windup := _accent(round_age, ENEMY_CONTACT - 0.15, 0.14, 0.14) if enemy_action in ATTACKS else 0.0
+		opponent_lid.rotation.x = opponent_lid_base - 0.43 * windup + 0.78 * enemy_strike
+	if previous < HERO_CONTACT and round_age >= HERO_CONTACT and damage.has(opponent_id):
+		var color := Color("#b6f2f2") if hero_action == "magic" else Color("#ffd888")
+		_impact(opponent.position + Vector3.UP * 1.1, int(damage[opponent_id]), color)
+	if previous < ENEMY_CONTACT and round_age >= ENEMY_CONTACT and damage.has("hero"):
+		_impact(hero.position + Vector3.UP * 1.23, int(damage.hero), Color("#ffc0a3"))
+	if not round_active():
+		_reset_opponent()
+		hero.present(Vector3.ZERO, 0.0)
+
+
+func animate_talk(delta: float, hero: Node3D) -> void:
+	if talker == null:
+		return
+	talk_age += delta
+	if talk_age > 1.40:
+		stop_talk()
+		return
+	var facing := talker.position - hero.position
+	var yaw := atan2(facing.x, facing.z)
+	hero.rotation.y = lerp_angle(hero.rotation.y, yaw, 1.0 - exp(-delta * 10.0))
+	talker.rotation.y = lerp_angle(talker.rotation.y, yaw + PI, 1.0 - exp(-delta * 10.0))
+	var npc_speaking := talk_age < 0.73
+	if talk_arm != null:
+		var accent := sin(talk_age * 16.0) * 0.13 - 0.32 if npc_speaking else 0.0
+		talk_arm.rotation.x = lerpf(talk_arm.rotation.x, talk_arm_base + accent, 1.0 - exp(-delta * 13.0))
+	var speaker: Node3D = talker if npc_speaking else hero
+	speech.position = speaker.position + Vector3.UP * (2.02 + 0.035 * sin(talk_age * 12.0))
+	speech.show()
+
+
+func _accent(age: float, peak: float, rise: float, fall: float) -> float:
+	return smoothstep(peak - rise, peak, age) * (1.0 - smoothstep(peak, peak + fall, age))
+
+
+func _label(text: String, color: Color, font_size: int, pixel_size: float) -> Label3D:
+	var label := Label3D.new()
+	label.text = text
+	label.modulate = color
+	label.outline_modulate = Color("#483125")
+	label.font_size = font_size
+	label.pixel_size = pixel_size
+	label.outline_size = 8
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	return label
+
+
+func _impact(at: Vector3, amount: int, color: Color) -> void:
+	impact.emit()
+	var effect := Node3D.new()
+	add_child(effect)
+	effect.position = at
+	var damage_label := _label("−%d" % amount, color, 76, 0.0063)
+	effect.add_child(damage_label)
+	damage_label.position = Vector3.UP * 0.38
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(damage_label, "position:y", 1.30, 0.68).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(damage_label, "modulate:a", 0.0, 0.27).set_delay(0.39)
+	tween.tween_property(damage_label, "outline_modulate:a", 0.0, 0.27).set_delay(0.39)
+	for index in range(5):
+		var angle := TAU * index / 5.0
+		var star := _label("✦", color, 57, 0.0036)
+		effect.add_child(star)
+		var drift := Vector3(cos(angle) * 0.83, 0.23 + sin(angle) * 0.54, 0.08 * sin(angle))
+		tween.tween_property(star, "position", drift, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(star, "modulate:a", 0.0, 0.20).set_delay(0.08)
+		tween.tween_property(star, "outline_modulate:a", 0.0, 0.20).set_delay(0.08)
+	tween.chain().tween_callback(effect.queue_free)

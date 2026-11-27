@@ -1,0 +1,346 @@
+"""Deterministic, single-owner world for the local simulation bench.
+
+Call advance once per active tick with monotonic seconds (a virtual clock works).
+Decision tokens refer to a combat snapshot, independent of the journal cursor.
+"""
+
+from dataclasses import dataclass, field
+from random import Random
+
+
+TICK_SECONDS = 0.25
+ROUND_TICKS = 6
+ROUND_TIMEOUT = 3.0
+ENEMIES = {"training": (30, 5), "forest": (45, 7), "boar": (42, 8), "fungus": (48, 6),
+           "dungeon": (55, 9), "mimic": (42, 7), "bat": (33, 6), "rat": (37, 7),
+           "seal_guard": (50, 8), "boss": (140, 12)}
+ENEMY_LEVELS = {"training": 1, "forest": 2, "boar": 2, "fungus": 3, "dungeon": 3,
+                "mimic": 3, "bat": 4, "rat": 5, "seal_guard": 4, "boss": 5}
+CLASS_ABILITIES = {"class_knight": "strike", "class_mage": "magic", "class_trickster": "distract"}
+DIRECTIONS = tuple(CLASS_ABILITIES.values())
+
+
+@dataclass
+class Actor:
+    actor_id: str
+    kind: str
+    hp: int
+    max_hp: int
+    damage: int
+    armor: int = 0
+    potions: int = 0
+    gold: int = 0
+    level: int = 1
+    xp: int = 0
+    trips: int = 0
+    specialization: str | None = None
+    class_deferrals: int = 0
+    next_ability_round: int = 0
+    guild_training: int = 0
+    distraction: float = 0.0
+    skill_bonuses: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Event:
+    seq: int
+    tick: int
+    kind: str
+    actor_id: str
+    details: dict
+
+
+@dataclass
+class Combat:
+    enemy_id: str
+    encounter_id: int
+    round_id: int
+    start_tick: int
+    deadline: float
+    revision: int = 0
+    choices: dict = field(default_factory=dict)
+    assistance: dict = field(default_factory=dict)
+
+
+class World:
+    def __init__(self, seed=0):
+        self.rng = Random(seed)
+        self.tick = 0
+        self.hero = Actor("hero", "hero", 100, 100, 8, armor=1, gold=20, potions=1)
+        self.actors = {"hero": self.hero}
+        self.events: list[Event] = []
+        self.combat: Combat | None = None
+        self.paused = False
+        self.location = "town"
+        self.encounters = 0
+        self.boss_rewarded = False
+        self.prana = 100
+        self.sign_ready_tick = 0
+        self.pending_sign: Event | None = None
+        self._signs: dict[str, Event] = {}
+        self.recovery_end_tick = 0
+        self._class_offer_trip = 0
+
+    def record(self, kind, actor_id, **details):
+        event = Event(len(self.events) + 1, self.tick, kind, actor_id, details)
+        self.events.append(event)
+        return event
+
+    def start_combat(self, kind="training", now=0.0):
+        if self.paused or self.combat or self.recovery_end_tick:
+            raise ValueError("encounter unavailable")
+        hp, damage = ENEMIES[kind]
+        self.encounters += 1
+        enemy_id = "boss" if kind == "boss" else f"{kind}-{self.encounters}"
+        if enemy_id in self.actors:
+            enemy = self.actors[enemy_id]
+            enemy.hp = enemy.max_hp
+        else:
+            self.actors[enemy_id] = Actor(enemy_id, kind, hp, hp, damage)
+        self.location = kind
+        self.hero.distraction = 0
+        self.hero.next_ability_round = 0
+        self.combat = Combat(enemy_id, self.encounters, 1, self.tick, now + ROUND_TIMEOUT)
+        self.record("encounter_started", enemy_id, encounter_id=self.encounters)
+        return enemy_id
+
+    def _opponent(self, actor_id):
+        if not self.combat or actor_id not in ("hero", self.combat.enemy_id):
+            raise ValueError("actor outside combat")
+        return self.actors[self.combat.enemy_id] if actor_id == "hero" else self.hero
+
+    def combat_facts(self, actor_id):
+        enemy = self._opponent(actor_id)
+        actor = self.actors[actor_id]
+        return dict(hp=actor.hp, max_hp=actor.max_hp, enemy_hp=enemy.hp,
+                    enemy_max_hp=enemy.max_hp, enemy_kind=enemy.kind,
+                    potions=actor.potions, exit_available=True)
+
+    def combat_options(self, actor_id):
+        self._opponent(actor_id)
+        actor = self.actors[actor_id]
+        actions = ["attack", "defend"]
+        if actor.kind != "boss":
+            actions.append("flee")
+        if actor.hp < actor.max_hp and actor.potions:
+            actions.append("potion")
+        if actor is self.hero and self.combat.round_id >= actor.next_ability_round:
+            if actor.specialization:
+                actions.append(CLASS_ABILITIES[actor.specialization])
+            elif self.location == "training":
+                actions.extend(DIRECTIONS)
+        return tuple(actions)
+
+    def combat_token(self, actor_id):
+        self._opponent(actor_id)
+        fight = self.combat
+        return (fight.encounter_id, fight.round_id, fight.revision, actor_id)
+
+    def submit(self, actor_id, token, action, now):
+        fight = self.combat
+        if self.paused or not fight or now >= fight.deadline or actor_id in fight.choices:
+            return False
+        if actor_id not in ("hero", fight.enemy_id) or token != self.combat_token(actor_id):
+            return False
+        if action not in self.combat_options(actor_id):
+            return False
+        fight.choices[actor_id] = action
+        return True
+
+    def set_paused(self, paused, now):
+        if self.paused == paused:
+            return
+        self.paused = paused
+        if self.combat:
+            self._invalidate_combat()
+            if not paused:
+                self.combat.deadline = now + ROUND_TIMEOUT
+
+    def _invalidate_combat(self):
+        self.combat.revision += 1
+        self.combat.choices.clear()
+        self.combat.assistance.clear()
+
+    def advance(self, now):
+        if self.paused:
+            return
+        self.tick += 1
+        if self.recovery_end_tick and self.tick >= self.recovery_end_tick:
+            self.hero.hp = self.hero.max_hp
+            self.recovery_end_tick = 0
+            self.record("recovered", "hero", hp=self.hero.hp)
+        fight = self.combat
+        if not fight or self.tick - fight.start_tick < ROUND_TICKS:
+            return
+        if len(fight.choices) == 2 or now >= fight.deadline:
+            self._resolve_round(now)
+
+    def _resolve_round(self, now):
+        fight = self.combat
+        participants = (self.hero, self.actors[fight.enemy_id])
+        choices = fight.choices
+        for actor in participants:
+            if actor.actor_id not in choices:
+                choices[actor.actor_id] = "defend"
+                self.record("decision_timeout", actor.actor_id)
+        escaped = []
+        for actor in participants:
+            action = choices[actor.actor_id]
+            bonus = actor.distraction
+            actor.distraction = 0.0
+            if action == "potion":
+                self.drink_potion(actor)
+            if action in DIRECTIONS:
+                actor.next_ability_round = fight.round_id + 4
+                if action == "distract":
+                    actor.distraction = 1.0 if actor.specialization else 0.8
+            if action == "flee" and self.rng.random() < (bonus or 0.6):
+                escaped.append(actor.actor_id)
+        damage = {}
+        if not escaped:
+            for actor in participants:
+                action = choices[actor.actor_id]
+                if action not in ("attack", "strike", "magic"):
+                    continue
+                target = self._opponent(actor.actor_id)
+                strength = actor.damage + actor.guild_training
+                if action == "strike":
+                    strength = 12 if actor.specialization else 8
+                if action == "magic":
+                    strength = 10 if actor.specialization else 6
+                strength += actor.skill_bonuses.get(action, 0)
+                if choices[target.actor_id] == "defend":
+                    strength = strength // 2 - int(target.guild_training >= 2) - target.skill_bonuses.get("defend", 0)
+                damage[target.actor_id] = max(1, strength - target.armor)
+            attacks = sum(action == "assist_attack" for action in fight.assistance.values())
+            guards = sum(action == "assist_guard" for action in fight.assistance.values())
+            healing = sum(action == "assist_heal" for action in fight.assistance.values())
+            if attacks:
+                damage[fight.enemy_id] = damage.get(fight.enemy_id, 0) + attacks * (
+                    1 if choices[fight.enemy_id] == "defend" else 2)
+            if "hero" in damage:
+                damage["hero"] = max(1, damage["hero"] - guards)
+            self.hero.hp = min(self.hero.max_hp, self.hero.hp + 3 * healing)
+        for actor_id, amount in damage.items():
+            target = self.actors[actor_id]
+            target.hp = max(0, target.hp - amount)
+        self.record("round_resolved", "hero", encounter_id=fight.encounter_id,
+                    round_id=fight.round_id, choices=dict(choices), damage=damage, escaped=escaped,
+                    assistance=dict(fight.assistance))
+        enemy = participants[1]
+        if escaped or self.hero.hp == 0 or enemy.hp == 0:
+            self.combat = None
+            if enemy.hp == 0:
+                self._victory(enemy)
+            if self.hero.hp == 0:
+                loss = self.hero.gold // 10
+                self.hero.gold -= loss
+                self.recovery_end_tick = self.tick + 240
+                self.return_to_town()
+                self.record("defeat", "hero", lost_gold=loss, destination="temple")
+            if enemy.kind != "boss":
+                del self.actors[enemy.actor_id]
+        else:
+            fight.round_id += 1
+            fight.start_tick = self.tick
+            fight.deadline = now + ROUND_TIMEOUT
+            fight.choices.clear()
+            fight.assistance.clear()
+
+    def _victory(self, enemy):
+        xp = 50 if enemy.kind == "boss" else 10
+        gold = 50 if enemy.kind == "boss" and not self.boss_rewarded else 0
+        self.hero.gold += gold
+        self.award_xp(xp)
+        if enemy.kind == "boss":
+            self.boss_rewarded = True
+        self.record("victory", "hero", enemy=enemy.actor_id, xp=xp, gold=gold)
+
+    def award_xp(self, xp):
+        self.hero.xp += xp
+        while self.hero.level < 5 and self.hero.xp >= 40 * self.hero.level:
+            self.hero.xp -= 40 * self.hero.level
+            self.hero.level += 1
+            self.hero.max_hp += 5
+
+    def return_to_town(self):
+        if self.paused or self.combat:
+            raise ValueError("cannot return during pause or combat")
+        if self.location != "town":
+            self.hero.trips += 1
+            self.location = "town"
+            self.record("trip_finished", "hero", trips=self.hero.trips)
+
+    def class_options(self):
+        hero = self.hero
+        if (self.paused or self.recovery_end_tick or self.location != "town"
+                or hero.specialization or hero.trips < self._class_offer_trip
+                or (hero.level < 3 and hero.trips < 3)):
+            return ()
+        return tuple(CLASS_ABILITIES) + (("defer_class",) if hero.class_deferrals < 2 else ())
+
+    def select_class(self, action):
+        if action not in self.class_options():
+            return False
+        if action == "defer_class":
+            self.hero.class_deferrals += 1
+            self._class_offer_trip = self.hero.trips + 1
+        else:
+            self.hero.specialization = action
+        self.record("class_decision", "hero", action=action)
+        return True
+
+    def drink_potion(self, actor):
+        if not actor.potions or actor.hp >= actor.max_hp:
+            return False
+        actor.potions -= 1
+        actor.hp = min(actor.max_hp, actor.hp + 25 + 5 * int(actor.guild_training >= 3)
+                       + actor.skill_bonuses.get("healing", 0))
+        return True
+
+    def intervene(self, kind, request_id, now):
+        if kind not in ("positive", "negative"):
+            raise ValueError("unknown sign")
+        if request_id in self._signs:
+            return self._signs[request_id]
+        hero = self.hero
+        if (self.paused or self.pending_sign
+                or self.tick < self.sign_ready_tick or self.prana < 25):
+            return None
+        if kind == "positive":
+            effects = ["heal"] if hero.max_hp - hero.hp >= 10 else ["gold_gain"]
+        else:
+            effects = []
+            if hero.hp > 1:
+                effects.append("lightning")
+            if hero.gold > 0:
+                effects.append("gold_loss")
+        if not effects:
+            return None
+        effect = self.rng.choice(effects)
+        if effect == "heal":
+            hero.hp = min(hero.max_hp, hero.hp + 15)
+        elif effect == "lightning":
+            hero.hp = max(1, hero.hp - 10)
+        elif effect == "gold_gain":
+            hero.gold += 5
+        else:
+            hero.gold = max(0, hero.gold - 5)
+        self.prana -= 25
+        self.sign_ready_tick = self.tick + 40
+        if self.combat:
+            self._invalidate_combat()
+        self.pending_sign = self.record("sign", "hero", request_id=request_id, kind_of_sign=kind,
+                                        effect=effect, hp=hero.hp, gold=hero.gold)
+        self._signs[request_id] = self.pending_sign
+        return self.pending_sign
+
+    def interpret(self, interpretation_id, sign_seq):
+        if self.paused or not self.pending_sign or self.pending_sign.seq != sign_seq:
+            return False
+        if interpretation_id not in ("approval", "call_to_change", "trial", "unclear"):
+            raise ValueError("unknown interpretation")
+        self.record("sign_interpreted", "hero", sign_seq=self.pending_sign.seq,
+                    interpretation_id=interpretation_id)
+        self.pending_sign = None
+        return True

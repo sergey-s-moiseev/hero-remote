@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Герой на удалёнке</title>
+<link rel="stylesheet" href="/play.css">
+<script src="/play.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="game-header">
+    <h1>Герой на удалёнке</h1>
+    <div class="header-tools">
+      <span id="connection" role="status" data-tone="idle">Проверяем соединение…</span>
+      <div id="sound-settings" class="sound-settings" role="group" aria-label="Настройки звука" hidden>
+        <button id="sound" class="icon-button" type="button" aria-label="Звук" aria-pressed="false" title="Включить звук">
+          <span class="speaker-icon" aria-hidden="true"></span>
+        </button>
+        <input id="volume" type="range" min="0" max="1" value=".4" step=".05" aria-label="Громкость" title="Громкость">
+      </div>
+      <details id="usage" class="usage" hidden>
+        <summary>Расход ИИ</summary>
+        <div class="usage-panel paper">
+          <table>
+            <caption>Токены и стоимость за этот мир</caption>
+            <thead>
+              <tr><th scope="col">Провайдер</th><th scope="col">Вход</th><th scope="col">Выход</th><th scope="col">Стоимость</th></tr>
+            </thead>
+            <tbody id="usage-rows"></tbody>
+          </table>
+          <p id="usage-status" role="status">Загружаем статистику…</p>
+          <p class="usage-note">Стоимость рассчитана по тарифам игры.</p>
+        </div>
+      </details>
+    </div>
+  </header>
+  <p id="error" role="alert"></p>
+
+  <section id="welcome" class="paper welcome" hidden>
+    <h2>Создать героя</h2>
+    <p>Герой сам выбирает, куда идти и что делать. Наблюдай и вмешивайся, когда хватает праны.</p>
+    <form id="create">
+      <div class="name-field">
+        <label for="hero-name">Имя</label>
+        <div class="name-input">
+          <input id="hero-name" name="name" required minlength="2" maxlength="24" autocomplete="off">
+          <button id="random-name" class="icon-button" type="button" aria-label="Придумать имя" title="Придумать имя">
+            <span class="dice-icon" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+      <label>Пол <select name="gender"><option value="male">Мужской</option><option value="female">Женский</option></select></label>
+      <button type="submit">Начать</button>
+    </form>
+  </section>
+
+  <div id="game" class="layout" hidden>
+    <section class="stage" aria-label="Игровой мир">
+      <iframe id="scene" title="Трёхмерная сцена" hidden></iframe>
+      <canvas id="map" width="960" height="600" role="img" aria-label="Карта известных герою мест"></canvas>
+      <p id="location" class="location paper"></p>
+      <p id="activity" class="activity paper" hidden></p>
+      <div class="stage-events">
+        <div id="event-feed" class="event-feed" role="log" aria-label="Последние события" tabindex="0">
+          <ul id="event-list"></ul>
+        </div>
+        <button id="open-journal" class="icon-button" type="button" aria-label="Открыть дневник"
+                title="Открыть дневник" aria-haspopup="dialog" aria-controls="journal">
+          <span class="book-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+      <dialog id="journal" class="paper" aria-labelledby="journal-heading">
+        <div class="journal-heading">
+          <h2 id="journal-heading">Дневник приключений</h2>
+          <form method="dialog"><button id="close-journal" type="submit" autofocus>Закрыть</button></form>
+        </div>
+        <div class="journal-content">
+          <ol id="journal-log" class="journal-log"></ol>
+          <p id="journal-status" role="status"></p>
+          <button id="older-journal" type="button" hidden>Показать более ранние записи</button>
+        </div>
+      </dialog>
+    </section>
+
+    <section class="influence paper" aria-label="Божественное воздействие">
+      <div class="prana">
+        <label for="prana-meter">Божественная прана <strong id="prana"></strong></label>
+        <meter id="prana-meter" min="0" max="100" value="0"></meter>
+      </div>
+      <button id="positive" class="sign-button" type="button"><span class="sign-icon sun" aria-hidden="true">☀</span> Сделать хорошо</button>
+      <button id="negative" class="sign-button" type="button"><span class="sign-icon bolt" aria-hidden="true"></span> Сделать плохо</button>
+    </section>
+
+    <aside class="sidebar paper" aria-label="Сведения о герое">
+      <div class="sidebar-details">
+        <section class="quest-panel" aria-labelledby="quest-heading">
+          <h2 id="quest-heading" class="ribbon">Поручения</h2>
+          <p id="no-quests" class="no-quests">Пока нет поручений</p>
+          <ul id="active-quests" class="quest-list" hidden></ul>
+          <details id="completed-quests" hidden>
+            <summary>Сданные <span id="completed-count"></span></summary>
+            <ul id="quest-history" class="quest-list"></ul>
+          </details>
+        </section>
+        <section class="hero-panel" aria-labelledby="hero-heading">
+          <h2 id="hero-heading" class="ribbon">Герой</h2>
+          <div class="hero-card">
+            <div class="hero-portrait">
+              <div id="portrait" class="portrait" aria-hidden="true"></div>
+              <div class="hero-status">
+                <button id="hero-status" type="button" aria-label="Статус героя"
+                        aria-describedby="hero-status-text" aria-expanded="false">
+                  <span id="hero-status-icon" aria-hidden="true"></span>
+                </button>
+                <span id="hero-status-text" class="status-tooltip" role="tooltip"></span>
+              </div>
+            </div>
+            <div class="hero-stats">
+              <h3 id="hero"></h3>
+              <p id="condition"></p>
+              <div class="health">
+                <meter id="health" min="0" max="100" value="100" aria-label="Здоровье"></meter>
+                <span id="health-value" aria-hidden="true"></span>
+              </div>
+              <p class="gold"><span class="coin" aria-hidden="true"></span> Золото <strong id="gold"></strong></p>
+            </div>
+          </div>
+          <p id="specialization" class="specialization"></p>
+          <p id="guild-rank" class="specialization"></p>
+          <p id="guild-skills" class="specialization" hidden></p>
+          <p id="party" class="party-line" hidden></p>
+          <details id="equipment" class="equipment" open>
+            <summary>Экипировка</summary>
+            <div class="equipment-view">
+              <img id="equipment-model" width="300" height="320" alt="Модель героя в надетых вещах" hidden>
+              <dl id="worn-items" class="worn-items"></dl>
+            </div>
+          </details>
+        </section>
+        <section aria-labelledby="backpack-heading">
+          <h2 id="backpack-heading" class="ribbon">Рюкзак <span id="item-count"></span></h2>
+          <ul id="items" class="items"></ul>
+        </section>
+      </div>
+      <section class="map-panel" aria-labelledby="map-heading">
+        <h2 id="map-heading" class="ribbon">Карта</h2>
+        <canvas id="minimap" width="420" height="226" role="img" aria-label="Известные места и положение героя"></canvas>
+        <p id="map-location"></p>
+        <p id="map-adventurers" class="map-adventurers" hidden></p>
+        <p id="map-rares" class="map-adventurers" hidden></p>
+      </section>
+    </aside>
+  </div>
+</main>
+
+</body>
+</html>

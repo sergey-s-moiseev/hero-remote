@@ -1,0 +1,320 @@
+"""Shared surface layout for the simulation, Godot and the browser map."""
+from dataclasses import dataclass
+from functools import cache
+from heapq import heappop, heappush
+from math import ceil, cos, dist, hypot, sin, sqrt
+from random import Random
+
+
+BOUNDS = (-17, -34, 108, 36)
+HERO_RADIUS = 0.34
+TOWN_BUILDINGS = {
+    "tavern": (5.4, 3.5, -0.05), "town_hall": (4.0, 2.8, 0.0),
+    "temple": (3.1, 2.7, 0.98), "house_1": (2.6, 2.2, -0.32),
+    "house_2": (2.8, 2.5, 0.24), "house_3": (2.6, 2.2, -2.05),
+    "house_4": (2.45, 2.15, -1.30),
+    "smithy": (3.55, 2.72, 0.0),
+}
+TOWN_VISITS = {
+    "tavern": ((0, -1.0), (0, -2.04), (.40, -2.51)),
+    "town_hall": ((0, -1.03), (0, -1.58), (.36, -1.87)),
+    "temple": ((0, -1.05), (0, -1.93)),
+    "smithy": ((0, -1.01), (0, -1.73), (.27, -2.12)),
+    **{f"house_{n}": ((0, -1.03), (0, -1.76)) for n in range(1, 5)},
+}
+TOWN_PROPS = {"well": (-0.7, 4.55), "stall": (-4.05, 4.65), "bench": (3.05, 1.7, -0.22)}
+TOWN_TREES = (
+    (-5.4, -7.0), (-3.6, -8.75), (3.25, -8.5), (7.6, -7.7), (-9.4, .4),
+    (5.7, 7.0), (9.1, 3.65), (-6.55, 7.0), (-8.5, -8.2), (-6.5, -9.6),
+    (-3.5, -10.2), (-0.5, -10.4), (2.2, -10.3), (5.1, -9.5),
+    (8.9, -8.4), (-10.2, -5.6), (-10.7, -2.9),
+)
+TOWN_BARRELS = ((-3.12, -5.42), (2.4, -5.05), (2.95, -5.6), (-2.45, 4.5), (1.45, 4.65))
+
+STREET_LOOPS = {
+    "villager_basket": ((2.7, 2.5), (-2.7, 1.5), (-3.7, 3.3), (-3.8, 5.7), (0.1, 6.0)),
+    "villager_herbs": ((1.9, -2.8), (3.1, -.65), (8.0, .11), (7.1, 2.2), (1.8, 1.0)),
+    "cat": ((-4.4, 1.55), (-3.2, 1.9), (-4.5, 2.5), (-5.45, 1.8), (-4.6, .85)),
+    "dog": ((4.95, -.3), (6.75, .95), (6.65, 2.8), (5.4, 3.55), (4.35, 2.92)),
+    "chicken": ((-3.35, 2.55), (-2.05, 2.08), (-2.0, 3.1), (-2.85, 3.53)),
+}
+
+
+def _curved(line):
+    for _ in range(2):
+        corners = []
+        for a, b in zip(line, line[1:]):
+            corners.extend(tuple(round(x + (y - x) * t, 3) for x, y in zip(a, b)) for t in (0.17, 0.83))
+        line = (line[0], *corners, line[-1])
+    return line
+
+
+# Roads are scenery. The two bridges are the traversable parts of the river.
+ROADS = tuple(map(_curved, (
+    ((6.1, 0.8), (12, 0.7), (15, 3.1), (19, 4.5), (25, 6.8), (30, 8.7),
+     (34, 9), (39, 9), (44, 10.8), (48, 14.4), (50.7, 16), (53, 16)),
+    ((13, 1.5), (16, -2.5), (18, -6.8), (23, -8.7), (27, -8.1), (31, -8),
+     (36, -8), (39, -4.7), (42, 1.2), (45.5, 6.3), (44, 10.8)),
+    ((43, 10.4), (49, 5.0), (59, 3.3), (71, 4.6), (77, 9), (79.7, 16), (81, 16)),
+    ((26, 7.2), (24, 11.4), (24.5, 15.7), (26.5, 19.6), (27.6, 22.8), (28.5, 29), (30, 34)),
+)))
+RIVER = _curved(((19, -30), (24, -24), (28, -18), (31, -13), (31, -8), (31, -3),
+         (34, 3), (34, 9), (34, 13), (31, 17), (31, 22), (35, 28), (37, 34)))
+RIVER_RADIUS = 1.38
+BRIDGES = ((31, -8), (34, 9))
+BRIDGE_WIDTH = 3.2
+GROVES = ((11, -14, 9, 7), (22, -21, 8, 8), (43, -19, 13, 10),
+          (52, -8, 10, 12), (58, 3, 9, 10), (43, 20, 8, 8),
+          (20, 18, 10, 9), (9, 14, 9, 8), (-9, 13, 10, 11))
+GUILD = (62, 16, 10.6)
+DUNGEON_SITE = (91, 16, 10.6)
+LAKE = (20.6, -15.7, 5.3)
+MOUNTAINS = ((15, 26.4, 4.2, 6.7), (20.3, 26.3, 3.8, 7.8), (24.9, 27.5, 3.0, 5.2),
+             (42, -26.8, 3.9, 7.8), (47.4, -28, 4.6, 10.3), (53.4, -27.4, 4.5, 8.0))
+IDOLS = ((13.2, -4.4, .45, "idol"), (25.3, -13.3, .45, "idol"),
+         (40.2, -11.7, .45, "idol"), (48.1, 13.1, .45, "idol"))
+ENCOUNTERS = {"field": (19, 0.9), "forest": (45.7, -12.7)}
+
+
+def building_visits(positions):
+    visits = {}
+    for name, path in TOWN_VISITS.items():
+        x, y = positions[name]
+        yaw = TOWN_BUILDINGS[name][2]
+        c, s = cos(yaw), sin(yaw)
+        visits[name] = tuple((round(x + dx*c + dy*s, 4), round(y - dx*s + dy*c, 4)) for dx, dy in path)
+    return visits
+
+
+def _segment_distance(point, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length_squared = dx * dx + dy * dy
+    t = ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length_squared if length_squared else 0
+    t = max(0, min(1, t))
+    return hypot(point[0] - a[0] - dx * t, point[1] - a[1] - dy * t)
+
+
+def _near_line(point, line, distance):
+    return any(_segment_distance(point, a, b) < distance for a, b in zip(line, line[1:]))
+
+
+def _scatter(positions):
+    rng = Random(6327)
+    protected = [*positions.values(), *ENCOUNTERS.values()]
+    features = []
+    for x, y, rx, ry in GROVES:
+        for _ in range(42):
+            dx, dy = rng.uniform(-1, 1), rng.uniform(-1, 1)
+            if dx * dx + dy * dy > 1:
+                continue
+            spot = (round(x + dx * rx, 2), round(y + dy * ry, 2))
+            if (not (BOUNDS[0] < spot[0] < BOUNDS[2] and BOUNDS[1] < spot[1] < BOUNDS[3])
+                    or (-12 < spot[0] < 11 and -12 < spot[1] < 8)
+                    or any(dist(spot, feature[:2]) < feature[2] + 0.85 for feature in (LAKE, GUILD, DUNGEON_SITE, *MOUNTAINS, *IDOLS))
+                    or any(dist(spot, center) < (3.75 if center[0] > 11 else 2.2) for center in protected)
+                    or any(_near_line(spot, road, 1.32) for road in ROADS)
+                    or _near_line(spot, RIVER, 2.25)
+                    or any(dist(spot, other[:2]) < 1.45 for other in features)):
+                continue
+            rock = rng.random() < 0.17
+            radius = rng.uniform(0.38, 0.76) if rock else rng.uniform(0.20, 0.34)
+            features.append((*spot, round(radius, 2), "rock" if rock else "tree"))
+    # A visible cluster between the field and the northern crossing makes the shortcut bend.
+    features.extend(((22.0, -3.8, 0.94, "rock"), (22.8, -4.7, 0.82, "rock"),
+                     (23.5, -5.35, 0.65, "rock"), (21.2, -3.0, 0.48, "rock")))
+    features.extend(IDOLS)
+    for _ in range(42):
+        spot = (round(rng.uniform(10, 53), 2), round(rng.uniform(-22, 27), 2))
+        if (any(_near_line(spot, road, 1.55) for road in ROADS) or _near_line(spot, RIVER, 2.0)
+                or any(dist(spot, feature[:2]) < feature[2] + 0.65 for feature in (LAKE, GUILD, DUNGEON_SITE, *MOUNTAINS))
+                or any(dist(spot, other[:2]) < 1.05 for other in features)
+                or any(dist(spot, place) < 1.5 for place in protected)):
+            continue
+        kind, radius = rng.choice((("bush", .56), ("twig", .32), ("rock", .30)))
+        features.append((*spot, radius, kind))
+    return tuple(features)
+
+
+@dataclass(frozen=True)
+class Circle:
+    x: float
+    y: float
+    radius: float
+
+    def hits(self, a, b):
+        radius = self.radius + HERO_RADIUS
+        if not (min(a[0], b[0]) - radius <= self.x <= max(a[0], b[0]) + radius
+                and min(a[1], b[1]) - radius <= self.y <= max(a[1], b[1]) + radius):
+            return False
+        return _segment_distance((self.x, self.y), a, b) <= radius
+
+
+@dataclass(frozen=True)
+class Box:
+    x: float
+    y: float
+    half_width: float
+    back: float
+    front: float
+    yaw: float
+
+    def hits(self, a, b):
+        c, s = cos(self.yaw), sin(self.yaw)
+
+        def local(point):
+            x, y = point[0] - self.x, point[1] - self.y
+            return x * c - y * s, x * s + y * c
+
+        start, end = local(a), local(b)
+        width = self.half_width + HERO_RADIUS
+        first, last = 0.0, 1.0
+        for origin, target, low, high in (
+            (start[0], end[0], -width, width),
+            (start[1], end[1], self.back - HERO_RADIUS, self.front + HERO_RADIUS),
+        ):
+            if origin == target:
+                if not low <= origin <= high:
+                    return False
+                continue
+            t1, t2 = sorted(((low - origin) / (target - origin), (high - origin) / (target - origin)))
+            first, last = max(first, t1), min(last, t2)
+            if first > last:
+                return False
+        return True
+
+
+def _obstacles(positions, scenery):
+    for name, (width, depth, yaw) in TOWN_BUILDINGS.items():
+        yield Box(*positions[name], width / 2 + 0.08, -0.7 - depth, -0.57, yaw)
+    yield Circle(*TOWN_PROPS["well"], 0.83)
+    yield Box(*TOWN_PROPS["stall"], 1.33, -0.56, 0.56, 0)
+    x, y, yaw = TOWN_PROPS["bench"]
+    yield Box(x, y, 0.73, -0.28, 0.23, yaw)
+    for x, y in TOWN_TREES:
+        yield Circle(x, y, 0.23)
+    for x, y in TOWN_BARRELS:
+        yield Circle(x, y, 0.33)
+    for x, y, radius, kind in scenery:
+        if kind != "twig":
+            yield Circle(x, y, radius)
+    for x, y, radius, *_ in (LAKE, GUILD, DUNGEON_SITE, *MOUNTAINS):
+        yield Circle(x, y, radius)
+    # Overlapping disks match the ribbon, except for the decks spanning it.
+    for a, b in zip(RIVER, RIVER[1:]):
+        steps = ceil(dist(a, b) / 0.36)
+        for i in range(steps + 1):
+            x, y = (a[j] + (b[j] - a[j]) * i / steps for j in range(2))
+            if any(abs(y - by) < BRIDGE_WIDTH / 2 + RIVER_RADIUS - 0.30 and abs(x - bx) < 1.2
+                   for bx, by in BRIDGES):
+                continue
+            yield Circle(x, y, RIVER_RADIUS)
+
+
+class Surface:
+    def __init__(self, positions):
+        scenery = _scatter(positions)
+        self.layout = {"bounds": BOUNDS, "roads": ROADS, "river": RIVER, "river_radius": RIVER_RADIUS,
+                       "bridges": BRIDGES, "guild": GUILD, "dungeon": DUNGEON_SITE, "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES, "scenery": scenery,
+                       "town_buildings": TOWN_BUILDINGS, "town_props": TOWN_PROPS,
+                       "town_trees": TOWN_TREES, "town_barrels": TOWN_BARRELS}
+        self.obstacles = tuple(_obstacles(positions, scenery))
+        self.layout["street_loops"] = self._street_paths()
+
+    def _street_paths(self):
+        paths = {}
+        for name, stops in STREET_LOOPS.items():
+            legs = [self.route(a, b) for a, b in zip(stops, (*stops[1:], stops[0]))]
+            if all(legs):
+                paths[name] = (*[point for leg in legs for point in leg[:-1]], stops[0])
+        return paths
+
+    def clear(self, a, b):
+        return all(BOUNDS[0] <= x <= BOUNDS[2] and BOUNDS[1] <= y <= BOUNDS[3] for x, y in (a, b)) and not any(
+            obstacle.hits(a, b) for obstacle in self.obstacles)
+
+    @cache
+    def _steps(self, point):
+        x, y = point
+        return tuple((neighbor, cost) for dx, dy, cost in (
+            (0.5, 0, 0.5), (-0.5, 0, 0.5), (0, 0.5, 0.5), (0, -0.5, 0.5),
+            (0.5, 0.5, sqrt(0.5)), (0.5, -0.5, sqrt(0.5)),
+            (-0.5, 0.5, sqrt(0.5)), (-0.5, -0.5, sqrt(0.5)),
+        ) if self.clear(point, neighbor := (x + dx, y + dy)))
+
+    def _connect(self, point):
+        x, y = (round(value * 2) / 2 for value in point)
+        return next((cell for cell in sorted(
+            ((x + dx, y + dy) for dx in (-0.5, 0, 0.5) for dy in (-0.5, 0, 0.5)),
+            key=lambda cell: dist(point, cell)
+        ) if self.clear(point, cell)), None)
+
+    @cache
+    def route(self, start, goal):
+        if self.clear(start, goal):
+            return (start, goal)
+        source, target = self._connect(start), self._connect(goal)
+        if source is None or target is None:
+            return ()
+        frontier = [(dist(source, target), 0.0, source)]
+        distance = {source: 0.0}
+        parent = {}
+        while frontier:
+            _, cost, point = heappop(frontier)
+            if point == target:
+                chain = [goal, target]
+                while point != source:
+                    point = parent[point]
+                    chain.append(point)
+                chain.append(start)
+                path = [start]
+                last_visible = start
+                for candidate in reversed(chain[:-1]):
+                    if not self.clear(path[-1], candidate):
+                        path.append(last_visible)
+                    last_visible = candidate
+                path.append(goal)
+                return tuple(path)
+            if cost != distance[point]:
+                continue
+            for neighbor, step in self._steps(point):
+                next_cost = cost + step
+                if next_cost < distance.get(neighbor, float("inf")):
+                    distance[neighbor], parent[neighbor] = next_cost, point
+                    heappush(frontier, (next_cost + dist(neighbor, target), next_cost, neighbor))
+        return ()
+
+
+class BuildingInterior(Surface):
+    def __init__(self, positions, site, room_names, storage_rooms=(), *, extra_boxes=()):
+        self.site = site
+        gx, gy, _ = site
+        furniture = []
+        for name, pieces in zip(room_names, (
+            ((0, -1.53, 1.07, .34), (-2.24, -1.72, .65, .54)),
+            ((0, -1.82, 2.13, .38), (-1.7, -.54, .52, .21)),
+            ((0, -1.80, 1.34, .35), (0, -2.62, .36, .36)),
+        )):
+            x, y = positions[name]
+            furniture.extend(Box(x + dx, y + dy, width, -depth, depth, 0)
+                             for dx, dy, width, depth in pieces)
+        for name in storage_rooms:
+            x, y = positions[name]
+            furniture.extend((Box(x - 1.05, y - .78, .36, -.32, .32, 0),
+                              Box(x + 1.09, y - .92, .36, -.32, .32, 0)))
+        furniture.extend(Circle(gx + dx, gy + dy, .39)
+                         for dx, dy in ((-5, -4.7), (0, -7), (5, -4.7), (0, 5.8)))
+        furniture.extend(Box(x, y, half_width, -depth, depth, 0) for x, y, half_width, depth in extra_boxes)
+        self.obstacles = tuple(furniture)
+
+    def clear(self, a, b):
+        center = self.site[:2]
+        gate_x = center[0] - 9.45
+        for x, y in (a, b):
+            if dist((x, y), center) > 9.58 and not (
+                    center[0] - 11.8 <= x <= gate_x and abs(y - center[1]) <= .76):
+                return False
+        if min(a[0], b[0]) < gate_x < max(a[0], b[0]):
+            gate_y = a[1] + (b[1] - a[1]) * (gate_x - a[0]) / (b[0] - a[0])
+            if abs(gate_y - center[1]) > .76:
+                return False
+        return super().clear(a, b)

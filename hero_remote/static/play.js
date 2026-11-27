@@ -1,0 +1,941 @@
+const el = (id) => document.getElementById(id);
+const status = (message, tone = "idle") => {
+  const indicator = el("connection");
+  if (indicator.textContent !== message) indicator.textContent = message;
+  indicator.dataset.tone = tone;
+};
+const error = (message) => { el("error").textContent = message; };
+const randomId = () => crypto.randomUUID();
+const tab = randomId();
+const TICKS_PER_SECOND = 4;
+let version, state, seq = 0, requestBusy = false;
+let signFeedback = null;
+let frameTime = performance.now();
+const canvas = el("map");
+const ctx = canvas.getContext("2d");
+const minimap = el("minimap");
+const mini = minimap.getContext("2d");
+const mapLayer = document.createElement("canvas");
+mapLayer.width = minimap.width;
+mapLayer.height = minimap.height;
+let mappedPlaces;
+const fallbackLayer = document.createElement("canvas");
+fallbackLayer.width = canvas.width;
+fallbackLayer.height = canvas.height;
+let minimapView;
+let fallbackView;
+let lastMiniMarker;
+const soundButton = el("sound");
+const volume = el("volume");
+const sounds = Object.fromEntries(["hit", "heal", "lightning"].map(name => [name, new Audio("/sound/" + name)]));
+const music = {
+  town: new Audio("/music/town.mp3"),
+  exploration: new Audio("/music/exploration.mp3"),
+};
+const musicTracks = Object.values(music);
+const audioTracks = [...Object.values(sounds), ...musicTracks];
+for (const track of audioTracks) track.preload = "none";
+for (const track of musicTracks) track.loop = true;
+let soundEnabled = false;
+let musicZone = "town";
+let musicMix = 0;
+let fadeFrame = 0;
+
+function applyVolume() {
+  const level = Number(volume.value);
+  for (const sound of Object.values(sounds)) sound.volume = level;
+  music.town.volume = Math.cos(musicMix * Math.PI / 2) * level;
+  music.exploration.volume = Math.sin(musicMix * Math.PI / 2) * level;
+}
+applyVolume();
+
+function syncAudio() {
+  if (soundEnabled && !document.hidden) {
+    // Start both elements on the sound gesture so later fades can overlap them.
+    for (const track of musicTracks) track.play().catch(() => {});
+  } else {
+    cancelAnimationFrame(fadeFrame);
+    fadeFrame = 0;
+    musicMix = musicZone === "town" ? 0 : 1;
+    applyVolume();
+    audioTracks.forEach(track => track.pause());
+  }
+}
+
+function updateMusic(zone) {
+  const nextZone = zone === "town" || zone === "guild" ? "town" : "exploration";
+  if (musicZone === nextZone) return;
+  musicZone = nextZone;
+  const target = musicZone === "town" ? 0 : 1;
+  cancelAnimationFrame(fadeFrame);
+  if (!soundEnabled || document.hidden) {
+    musicMix = target;
+    applyVolume();
+    return;
+  }
+  const start = musicMix;
+  const started = performance.now();
+  function fade(now) {
+    const progress = Math.min(1, Math.max(0, (now - started) / 2200));
+    musicMix = start + (target - start) * (progress * progress * (3 - 2 * progress));
+    applyVolume();
+    fadeFrame = progress < 1 ? requestAnimationFrame(fade) : 0;
+  }
+  fadeFrame = requestAnimationFrame(fade);
+}
+
+soundButton.addEventListener("click", () => {
+  soundEnabled = !soundEnabled;
+  soundButton.setAttribute("aria-pressed", String(soundEnabled));
+  soundButton.title = soundEnabled ? "Выключить звук" : "Включить звук";
+  syncAudio();
+});
+volume.addEventListener("input", () => {
+  const level = Number(volume.value);
+  soundButton.toggleAttribute("data-silent", level === 0);
+  applyVolume();
+});
+document.addEventListener("visibilitychange", syncAudio);
+
+function playEventAudio(before, after) {
+  if (!soundEnabled || document.hidden || !before) return;
+  for (const event of after.events || []) {
+    if (event.seq <= before.event_seq) continue;
+    const effect = event.kind === "sign" ? event.details.effect :
+      el("scene").hidden && event.kind === "round_resolved" && Object.keys(event.details.damage).length ? "hit" : null;
+    if (!effect || !sounds[effect]) continue;
+    sounds[effect].currentTime = 0;
+    sounds[effect].play().catch(() => {});
+  }
+}
+
+async function api(path, data, keepalive = false) {
+  const opts = data === undefined ? {} : {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify(data), keepalive
+  };
+  const result = await fetch(path, opts);
+  if (!result.ok) {
+    const body = await result.json().catch(() => ({}));
+    throw Object.assign(new Error(typeof body.detail === "string" ? body.detail : "Ошибка соединения"), {status: result.status});
+  }
+  return result.json();
+}
+
+const usage = el("usage");
+const tokenFormat = new Intl.NumberFormat("ru-RU");
+const usdFormat = new Intl.NumberFormat("ru-RU", {
+  style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 10,
+});
+let usageLoading = false;
+
+async function refreshUsage() {
+  if (!usage.open || document.hidden || usageLoading) return;
+  usageLoading = true;
+  try {
+    const data = await api("/api/usage");
+    const rows = Object.entries({jev: "Jev", deepseek: "DeepSeek"}).map(([provider, name]) => {
+      const totals = data[provider];
+      const row = document.createElement("tr");
+      const heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = name;
+      row.append(heading);
+      const tokensUnknown = totals.requests_without_tokens > 0 &&
+        totals.requests_without_tokens === totals.confirmed_requests;
+      for (const count of [totals.input_tokens, totals.output_tokens]) {
+        row.insertCell().textContent = tokensUnknown && !count ? "—" : tokenFormat.format(count);
+      }
+      const cost = row.insertCell();
+      cost.textContent = usdFormat.format(totals.cost_usd);
+      if (totals.unconfirmed_requests) {
+        const reserve = document.createElement("small");
+        reserve.textContent = `Резерв ${usdFormat.format(totals.reserved_usd)} · ${totals.unconfirmed_requests} зап.`;
+        cost.append(reserve);
+      }
+      return row;
+    });
+    el("usage-rows").replaceChildren(...rows);
+    const missing = Object.values(data).reduce((sum, totals) => sum + totals.requests_without_tokens, 0);
+    const note = missing ? `Запросы без полных данных о токенах: ${missing}.` : "";
+    if (el("usage-status").textContent !== note) el("usage-status").textContent = note;
+  } catch (err) {
+    el("usage-status").textContent = err.message;
+  } finally {
+    usageLoading = false;
+  }
+}
+usage.addEventListener("toggle", refreshUsage);
+usage.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !usage.open) return;
+  usage.open = false;
+  usage.querySelector("summary").focus();
+});
+
+const messages = {
+  encounter_started: "Начался бой", victory: "Герой победил",
+  defeat: "Герой отправился в храм", recovered: "Здоровье восстановлено",
+  trip_finished: "Герой вернулся в город", round_resolved: "Завершился боевой раунд",
+  sign: "Герой получил знак", sign_interpreted: "Герой осмыслил знак",
+  class_decision: "Герой сделал выбор специализации",
+  action_blocked: "Герой пересмотрел тактику",
+  route_blocked: "Герой не нашёл проход к цели",
+};
+const specialization = {
+  class_knight: "Скалочный рыцарь", class_mage: "Практикант бытовой магии",
+  class_trickster: "Специалист по обходным путям",
+};
+const itemNames = {
+  junk: "Добыча", potion: "Зелье", rolling_pin: "Скалка", fine_rolling_pin: "Улучшенная скалка",
+  pot_lid: "Крышка-щит", starter_outfit: "Одежда", fine_outfit: "Улучшенная одежда",
+  ironbound_rolling_pin: "Окованная скалка", guard_outfit: "Доспех дозорного",
+};
+const itemIcons = {
+  potion: "potion", junk: "junk", rolling_pin: "rolling-pin", fine_rolling_pin: "rolling-pin",
+  pot_lid: "shield", starter_outfit: "outfit", fine_outfit: "outfit",
+  ironbound_rolling_pin: "rolling-pin", guard_outfit: "outfit",
+};
+const qualityNames = {
+  gray: "Хлам", white: "Обычное", green: "Необычное",
+  blue: "Редкое", purple: "Эпическое", gold: "Легендарное",
+};
+const itemSkills = {
+  main_hand: ["attack", "Атаки"],
+  off_hand: ["defend", "Защита"],
+  outfit: ["healing", "Лечение зельем"],
+};
+const equipmentPanel = el("equipment");
+const equipmentModel = el("equipment-model");
+const equipmentSlots = {main_hand: "Оружие", off_hand: "Щит", outfit: "Одежда", accessory: "Аксессуар"};
+let wornItemsKey = "";
+let wornListKey = "";
+let displayedModelKey = "";
+
+function renderEquipment(snapshot) {
+  const equipment = snapshot.equipment || {};
+  const key = JSON.stringify({gender: snapshot.gender, equipment});
+  wornItemsKey = key;
+  const listKey = JSON.stringify([key, snapshot.durability, snapshot.equipment_rarity, snapshot.hero.skill_bonuses]);
+  if (wornListKey !== listKey) {
+    wornListKey = listKey;
+    el("worn-items").replaceChildren(...Object.entries(equipmentSlots).flatMap(([slot, label]) => {
+      const item = equipment[slot];
+      if (!item && slot === "accessory") return [];
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const name = document.createElement("dd");
+      name.textContent = item ? itemNames[item] || item : "Свободно";
+      const condition = snapshot.durability?.[slot];
+      if (item && condition) {
+        const durability = document.createElement("span");
+        durability.className = "item-durability";
+        durability.classList.toggle("worn", condition.current * 2 <= condition.max);
+        durability.textContent = `${condition.current}/${condition.max}`;
+        durability.title = "Прочность";
+        durability.setAttribute("aria-label", `Прочность ${condition.current} из ${condition.max}`);
+        name.append(" ", durability);
+      }
+      const rarity = snapshot.equipment_rarity?.[slot];
+      if (item && rarity) {
+        const quality = document.createElement("span");
+        quality.className = "item-quality";
+        quality.dataset.itemRarity = rarity;
+        const skill = itemSkills[slot];
+        const bonus = skill && snapshot.hero.skill_bonuses?.[skill[0]];
+        quality.textContent = [qualityNames[rarity], bonus ? `${skill[1]} +${bonus}` : ""].filter(Boolean).join(" · ");
+        name.append(quality);
+      }
+      return [term, name];
+    }));
+  }
+  equipmentModel.hidden = displayedModelKey !== key;
+  window.heroRemoteEquipmentPreview = equipmentPanel.open ? key : "";
+}
+
+equipmentPanel.addEventListener("toggle", () => {
+  if (state) renderEquipment(state);
+});
+const enemyNames = {
+  training: "Учебное чучело", forest: "Лесной слизень", boar: "Дикий кабан",
+  fungus: "Гриб-ворчун", dungeon: "Скелет-вахтёр", mimic: "Мимик", boss: "Начальник смены",
+  bat: "Пещерный нетопырь", rat: "Крыса-трубогрыз", seal_guard: "Печатный голем",
+};
+const rarities = {
+  epic: {mark: "✦", label: "Эпическое", color: "#69408d"},
+  legendary: {mark: "✹", label: "Легендарное", color: "#884708"},
+};
+
+let questListKey;
+function renderQuests(quests) {
+  const key = JSON.stringify(quests);
+  if (questListKey === key) return;
+  questListKey = key;
+  const active = quests.filter(quest => quest.status !== "rewarded");
+  const completed = quests.filter(quest => quest.status === "rewarded");
+  const questRow = quest => {
+    const row = document.createElement("li");
+    row.dataset.status = quest.status;
+    row.dataset.rarity = quest.rarity || "common";
+    const title = document.createElement("strong");
+    title.textContent = quest.level ? `[${quest.level}] ${quest.title}` : quest.title;
+    const rarity = rarities[quest.rarity];
+    if (rarity) {
+      const mark = document.createElement("span");
+      mark.className = "rarity-mark";
+      mark.textContent = rarity.mark;
+      mark.title = rarity.label;
+      mark.setAttribute("role", "img");
+      mark.setAttribute("aria-label", rarity.label);
+      title.append(" ", mark);
+    }
+    const objective = document.createElement("p");
+    objective.textContent = {
+      available: "Предложено гильдией",
+      accepted: quest.objective,
+      objective_complete: "✓ Вернуться в приёмную гильдии",
+    }[quest.status] || "";
+    row.append(title);
+    if (objective.textContent) row.append(objective);
+    if (quest.xp && quest.status !== "rewarded") {
+      const reward = document.createElement("p");
+      reward.textContent = [`+${quest.xp} опыта`, quest.group_required ? "Нужна группа" : ""].filter(Boolean).join(" · ");
+      row.append(reward);
+    }
+    return row;
+  };
+  el("active-quests").replaceChildren(...active.map(questRow));
+  el("active-quests").hidden = active.length === 0;
+  el("no-quests").hidden = active.length + completed.length > 0;
+  el("quest-history").replaceChildren(...completed.map(questRow));
+  el("completed-count").textContent = completed.length;
+  el("completed-quests").hidden = completed.length === 0;
+}
+
+function renderBackpack(items, capacity) {
+  el("item-count").textContent = `${items.length} / ${capacity}`;
+  el("items").replaceChildren(...Array.from({length: capacity}, (_, index) => {
+    const slot = document.createElement("li");
+    const item = items[index];
+    if (!item) {
+      slot.setAttribute("aria-hidden", "true");
+      return slot;
+    }
+    slot.className = "occupied";
+    const skill = itemSkills[item.slot];
+    const quality = qualityNames[item.rarity];
+    if (quality) {
+      slot.dataset.itemRarity = item.rarity;
+      slot.title = [quality, skill && item.skill_bonus ? `${skill[1]} +${item.skill_bonus}` : ""]
+        .filter(Boolean).join(" · ");
+    }
+    const icon = document.createElement("span");
+    icon.className = "item-icon";
+    icon.dataset.item = itemIcons[item.item] || "junk";
+    icon.setAttribute("aria-hidden", "true");
+    const name = document.createElement("span");
+    name.textContent = itemNames[item.item] || item.item;
+    if (item.quantity > 1) {
+      const quantity = document.createElement("span");
+      quantity.className = "quantity";
+      quantity.textContent = ` ×${item.quantity}`;
+      name.append(quantity);
+    }
+    slot.append(icon, name);
+    return slot;
+  }));
+}
+
+function journalItems(events) {
+  return events.flatMap(event => {
+    const text = event.text || messages[event.kind];
+    if (!text) return [];
+    const li = document.createElement("li");
+    const seconds = Math.floor(event.tick / TICKS_PER_SECOND);
+    const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
+    const remainder = String(seconds % 60).padStart(2, "0");
+    const time = document.createElement("time");
+    time.className = "event-time";
+    time.dateTime = `PT${seconds}S`;
+    time.textContent = `[${minutes}:${remainder}]`;
+    li.append(time, " ");
+    if (event.kind === "sign") {
+      const negative = event.details?.kind_of_sign === "negative";
+      li.dataset.divine = negative ? "negative" : "positive";
+      const icon = document.createElement("span");
+      icon.className = "divine-mark";
+      icon.setAttribute("role", "img");
+      icon.setAttribute("aria-label", negative ? "Отрицательный божественный знак" : "Положительный божественный знак");
+      icon.textContent = negative ? "ϟ" : "☀";
+      li.append(icon, " ");
+    }
+    const content = document.createElement("span");
+    content.textContent = text;
+    li.append(content);
+    return [li];
+  });
+}
+
+const eventFeed = el("event-feed");
+const eventList = el("event-list");
+const FEED_LIMIT = 24;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+function updateEventFeed(events, previousSeq) {
+  const entries = journalItems(events.filter(event => event.seq > (previousSeq ?? 0)))
+    .slice(-FEED_LIMIT).reverse();
+  if (!entries.length) return;
+  eventList.prepend(...entries);
+  while (eventList.childElementCount > FEED_LIMIT) eventList.lastElementChild.remove();
+  eventFeed.scrollTo({
+    top: 0,
+    behavior: previousSeq === undefined || reducedMotion.matches ? "instant" : "smooth",
+  });
+}
+
+const journal = el("journal");
+const openJournal = el("open-journal");
+const olderJournal = el("older-journal");
+let journalBefore;
+let journalLoad = 0;
+
+async function loadJournal() {
+  const load = ++journalLoad;
+  olderJournal.disabled = true;
+  const feedback = el("journal-status");
+  const log = el("journal-log");
+  feedback.textContent = "Загружаем дневник…";
+  try {
+    let entries = [];
+    do {
+      const page = await api(journalBefore ? `/api/journal?before=${journalBefore}` : "/api/journal");
+      if (!journal.open || load !== journalLoad) return;
+      journalBefore = page.before;
+      entries = journalItems(page.events);
+    } while (!entries.length && journalBefore);
+    log.append(...entries);
+    feedback.textContent = log.children.length ? "" : "Дневник пока пуст.";
+    olderJournal.hidden = !journalBefore;
+  } catch (err) {
+    if (!journal.open || load !== journalLoad) return;
+    feedback.textContent = err.message;
+    olderJournal.textContent = "Повторить загрузку";
+    olderJournal.hidden = false;
+  } finally {
+    if (load === journalLoad) olderJournal.disabled = false;
+  }
+}
+openJournal.addEventListener("click", () => {
+  journalBefore = null;
+  el("journal-log").replaceChildren();
+  olderJournal.hidden = true;
+  olderJournal.textContent = "Показать более ранние записи";
+  journal.show();
+  el("close-journal").focus();
+  journal.scrollTop = 0;
+  loadJournal();
+});
+journal.addEventListener("close", () => {
+  if (!journal.open) openJournal.focus();
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && journal.open && !event.defaultPrevented) {
+    event.preventDefault();
+    journal.close();
+  }
+});
+olderJournal.addEventListener("click", () => {
+  olderJournal.textContent = "Показать более ранние записи";
+  loadJournal();
+});
+
+const statusBadge = el("hero-status");
+const statusBadgeContainer = statusBadge.parentElement;
+function closeStatusTooltip() {
+  statusBadge.setAttribute("aria-expanded", "false");
+  statusBadgeContainer.setAttribute("data-dismissed", "");
+}
+statusBadge.addEventListener("click", () => {
+  if (statusBadge.getAttribute("aria-expanded") === "true") closeStatusTooltip();
+  else statusBadge.setAttribute("aria-expanded", "true");
+});
+statusBadge.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeStatusTooltip();
+});
+statusBadge.addEventListener("blur", closeStatusTooltip);
+for (const event of ["focus", "pointerenter"]) {
+  statusBadge.addEventListener(event, () => statusBadgeContainer.removeAttribute("data-dismissed"));
+}
+
+function renderSignStatus(snapshot) {
+  const {hero, prana, paused, travel, tick, sign_pending, recovery_end_tick} = snapshot;
+  const cooling = Math.max(0, Math.ceil((snapshot.sign_ready_tick - tick) / TICKS_PER_SECOND));
+  const negativeUnavailable = hero.hp <= 1 && hero.gold === 0;
+  const blocked = requestBusy || paused || sign_pending || cooling > 0 || prana < 25;
+  el("positive").disabled = Boolean(blocked);
+  el("negative").disabled = Boolean(blocked || negativeUnavailable);
+  const [icon, text] = signFeedback ? ["!", signFeedback.text]
+    : requestBusy ? ["…", "Отправляем знак"]
+    : paused ? ["Ⅱ", "Мир на паузе"]
+    : sign_pending ? ["…", "Осмысливает знак"]
+    : cooling ? ["◷", `Следующий знак через ${cooling} с`]
+    : prana < 25 ? ["◇", "Прана восстанавливается молитвой в храме"]
+    : negativeUnavailable ? ["◇", "Отрицательный знак недоступен при 1 HP и без золота"]
+    : travel ? ["➜", "В пути · знаки доступны"]
+    : recovery_end_tick ? ["+", "Восстанавливает здоровье в храме"]
+    : ["⏵", "Действует самостоятельно"];
+  el("hero-status-icon").textContent = icon;
+  el("hero-status-text").textContent = text;
+  statusBadgeContainer.toggleAttribute("data-alert", Boolean(signFeedback));
+}
+
+function render(snapshot) {
+  if (state && snapshot.revision < state.revision) return;
+  frameTime = performance.now();
+  const previousEventSeq = state?.event_seq;
+  playEventAudio(state, snapshot);
+  state = snapshot;
+  window.heroRemoteSnapshot = JSON.stringify(snapshot);
+  el("welcome").hidden = true;
+  el("game").hidden = false;
+  usage.hidden = false;
+  el("sound-settings").hidden = false;
+  updateEventFeed(state.events || [], previousEventSeq);
+  status(state.paused ? "Пауза" : "Мир активен", state.paused ? "idle" : "live");
+  const hero = state.hero;
+  el("hero-heading").textContent = state.gender === "female" ? "Героиня" : "Герой";
+  el("portrait").dataset.gender = state.gender;
+  el("hero").textContent = state.name;
+  el("condition").textContent = `Уровень ${hero.level}`;
+  const health = el("health");
+  health.max = hero.max_hp;
+  health.value = hero.hp;
+  el("health-value").textContent = `Здоровье ${hero.hp} / ${hero.max_hp}`;
+  el("gold").textContent = hero.gold;
+  el("specialization").textContent = "Класс · " + (specialization[hero.specialization] || "ещё не выбран");
+  const rank = el("guild-rank");
+  rank.textContent = state.guild_rank ? `Ранг гильдии · ${state.guild_rank}` : "";
+  const skills = el("guild-skills");
+  skills.hidden = !state.guild_skills?.length;
+  skills.textContent = state.guild_skills?.join(" · ") || "";
+  renderQuests(state.quests ?? (state.quest ? [state.quest] : []));
+  const party = state.party || [];
+  const waiting = state.guild_adventurers || [];
+  el("party").hidden = party.length === 0;
+  el("party").textContent = party.length
+    ? `Спутники · ${party.map(member => `${member.name} (${member.role.toLowerCase()})`).join(", ")}` : "";
+  const mapAdventurers = el("map-adventurers");
+  mapAdventurers.hidden = waiting.length + party.length === 0;
+  mapAdventurers.textContent = [
+    waiting.length ? `◆ Гильдия · ${waiting.map(member => member.name).join(", ")}` : "",
+    party.length ? `● Спутники · ${party.map(member => member.name).join(", ")}` : "",
+  ].filter(Boolean).join("   ");
+  const rareEnemies = state.rare_enemies || [];
+  const mapRares = el("map-rares");
+  mapRares.hidden = !rareEnemies.length;
+  mapRares.replaceChildren(...rareEnemies.map(monster => {
+    const label = document.createElement("span");
+    label.dataset.rarity = monster.rarity;
+    label.textContent = `${rarities[monster.rarity].mark} [${monster.level}] ${enemyNames[monster.kind]}`;
+    return label;
+  }));
+  renderBackpack(state.inventory || [], state.inventory_capacity);
+  renderEquipment(state);
+  el("prana").textContent = `${state.prana} / 100`;
+  el("prana-meter").value = state.prana;
+  renderSignStatus(state);
+  const nodes = new Map((state.known_map?.nodes || []).map(n => [n.id, n]));
+  const place = nodes.get(state.location);
+  updateMusic(place?.zone ?? "town");
+  const location = place?.label || state.location;
+  const destination = nodes.get(state.travel?.destination)?.label;
+  const position = destination ? `${location} → ${destination}` : location;
+  el("location").textContent = position;
+  el("map-location").textContent = position;
+  const fight = state.combat;
+  const enemyName = fight && (enemyNames[fight.enemy_id.split("-")[0]] || "Противник");
+  const enemy = fight
+    ? [fight.rarity ? rarities[fight.rarity].mark : "", fight.level ? `[${fight.level}]` : "", enemyName]
+      .filter(Boolean).join(" ")
+    : "";
+  const chest = state.chests?.find(entry => entry.location === state.location);
+  const activity = el("activity");
+  activity.dataset.rarity = fight?.rarity || "";
+  const assistance = fight && state.events?.findLast(event =>
+    event.kind === "round_resolved" && Object.hasOwn(event.details.choices || {}, fight.enemy_id));
+  const helpers = party.filter(member => assistance?.details.assistance?.[member.id]);
+  const aid = helpers.length ? ` · Помогают: ${helpers.map(member => member.name).join(", ")}` : "";
+  activity.textContent = fight
+    ? `Бой · раунд ${fight.round_id}. ${enemy} · здоровье ${fight.enemy_hp} / ${fight.enemy_max_hp}${aid}`
+    : destination ? ""
+    : state.praying ? "Молится в храме"
+    : state.auction ? `Аукцион · лот из ${state.auction.quantity} · ставка ${state.auction.price} золота`
+    : state.recovery_end_tick ? "Восстанавливает здоровье в храме"
+    : state.location === "guild_board" && waiting.some(member => member.looking_for_group)
+      ? `Ищут группу · ${waiting.filter(member => member.looking_for_group).map(member => member.name).join(", ")}`
+    : chest ? (chest.open ? "У открытого сундука" : "У закрытого сундука")
+    : state.rest_until > state.tick ? "Отдыхает" : "";
+  activity.hidden = !activity.textContent;
+  drawMinimap();
+}
+
+function atlas(layer, graph, detailed) {
+  const {nodes, terrain} = graph;
+  const art = layer.getContext("2d");
+  const {width, height} = layer;
+  const xs = nodes.map(node => node.x);
+  const ys = nodes.map(node => node.y);
+  if (terrain) {
+    xs.push(terrain.bounds[0], terrain.bounds[2]);
+    ys.push(terrain.bounds[1], terrain.bounds[3]);
+  }
+  const minX = Math.min(...xs), minY = Math.min(...ys);
+  const dx = Math.max(1, Math.max(...xs) - minX), dy = Math.max(1, Math.max(...ys) - minY);
+  const margin = detailed ? 24 : 7;
+  const scale = Math.min((width - margin * 2) / dx, (height - margin * 2) / dy);
+  const project = ([x, y]) => [(width - dx * scale) / 2 + (x - minX) * scale,
+                               (height - dy * scale) / 2 + (y - minY) * scale];
+
+  const line = (points, color, weight) => {
+    art.strokeStyle = color;
+    art.lineWidth = weight;
+    art.beginPath();
+    art.moveTo(...project(points[0]));
+    for (const point of points.slice(1)) art.lineTo(...project(point));
+    art.stroke();
+  };
+  const spot = (point, rx, ry, color) => {
+    art.fillStyle = color;
+    art.beginPath();
+    art.ellipse(...project(point), rx, ry, 0, 0, Math.PI * 2);
+    art.fill();
+  };
+  const paper = art.createLinearGradient(0, 0, width, height);
+  paper.addColorStop(0, "#a9ae75");
+  paper.addColorStop(.52, "#b8ba84");
+  paper.addColorStop(1, "#839265");
+  art.fillStyle = paper;
+  art.fillRect(0, 0, width, height);
+  art.lineCap = "round";
+  art.lineJoin = "round";
+
+  if (terrain) {
+    for (const [x, y, rx, ry] of terrain.groves) {
+      const [px, py] = project([x, y]);
+      const shade = art.createRadialGradient(px, py, rx * scale * .15, px, py, rx * scale);
+      shade.addColorStop(0, "#4a6748aa");
+      shade.addColorStop(1, "#4a674800");
+      spot([x, y], rx * scale, ry * scale, shade);
+    }
+    if (terrain.lake) {
+      const [x, y, radius] = terrain.lake;
+      for (const [factor, color] of [[1, "#79936b"], [.91, "#7cb0a4"], [.72, "#58908d"]]) {
+        spot([x, y], radius * factor * scale, radius * factor * scale * .86, color);
+      }
+    }
+    for (const [x, y, radius, height] of terrain.mountains || []) {
+      const [px, py] = project([x, y]);
+      const r = radius * scale;
+      art.fillStyle = "#6d7063";
+      art.beginPath();
+      art.moveTo(px - r, py + r * .45);
+      art.lineTo(px + r * .14, py - height * scale * .52);
+      art.lineTo(px + r, py + r * .47);
+      art.closePath();
+      art.fill();
+      art.fillStyle = "#ddd9bd";
+      art.beginPath();
+      art.moveTo(px - r * .22, py - r * .34);
+      art.lineTo(px + r * .14, py - height * scale * .52);
+      art.lineTo(px + r * .39, py - r * .34);
+      art.closePath();
+      art.fill();
+    }
+    for (const road of terrain.roads) {
+      line(road, "#8b7956", scale * 2.0);
+      line(road, "#d7c091", scale * 1.36);
+    }
+    line(terrain.river, "#53785d", scale * (terrain.river_radius * 2 + .65));
+    line(terrain.river, "#629f94", scale * terrain.river_radius * 2);
+    line(terrain.river, "#83b5a4", scale * terrain.river_radius);
+    for (const [x, y] of terrain.bridges) {
+      line([[x - 1.8, y], [x + 1.8, y]], "#726042", scale * terrain.bridge_width);
+      line([[x - 1.8, y], [x + 1.8, y]], "#b99663", scale * (terrain.bridge_width - .65));
+    }
+    for (const [x, y, radius, kind] of terrain.scenery) {
+      if (kind === "rock") {
+        spot([x, y], Math.max(1, scale * radius), Math.max(1, scale * radius * .7), "#737462");
+      } else if (kind === "idol") {
+        spot([x, y], scale * .56, scale * .70, "#695746");
+      } else if (kind === "bush") {
+        spot([x, y], scale * .58, scale * .48, "#657942");
+      } else if (kind === "tree") {
+        const r = scale * (.65 + radius);
+        spot([x + .16, y + .23], r, r, "#384f3d");
+        spot([x, y], r * .87, r * .88, x % 2 > .8 ? "#718846" : "#537140");
+      }
+    }
+    for (const point of terrain.town_trees) spot(point, scale * .88, scale * .86, "#587644");
+    spot([0, -1], 8 * scale, 5.3 * scale, "#cdb78f");
+    for (const [site, rim, floor] of [[terrain.guild, "#5b7469", "#b5ad99"],
+                                      [terrain.dungeon, "#675568", "#958690"]]) {
+      if (!site) continue;
+      const [x, y, radius] = site;
+      spot([x, y], scale * radius, scale * radius, rim);
+      spot([x, y], scale * (radius - .75), scale * (radius - .75), floor);
+    }
+  }
+
+  const places = new Map(nodes.map(node => [node.id, node]));
+  for (const [from, to] of graph.edges) {
+    const a = places.get(from), b = places.get(to);
+    if (a?.zone === "dungeon" && b?.zone === "dungeon") {
+      line([[a.x, a.y], [b.x, b.y]], "#7d746c", scale * 2.0);
+      line([[a.x, a.y], [b.x, b.y]], "#b5a59a", scale * 1.25);
+    }
+  }
+  const landmarks = ["square", "field", "forest", "creek", "quarry", "guild_gate", "dungeon_entry"];
+  for (const node of nodes) {
+    const [px, py] = project([node.x, node.y]);
+    const building = terrain?.town_buildings[node.id];
+    if (building) {
+      const size = Math.max(2.5, building[0] * scale * .52);
+      art.fillStyle = "#ead2a6";
+      art.fillRect(px - size / 2, py - size / 4, size, size * .78);
+      art.fillStyle = ["temple", "town_hall"].includes(node.id) ? "#426e6c" : "#9f513a";
+      art.beginPath();
+      art.moveTo(px - size * .65, py);
+      art.lineTo(px, py - size * .75);
+      art.lineTo(px + size * .65, py);
+      art.closePath();
+      art.fill();
+    } else if (node.zone !== "town" || node.id === "square") {
+      spot([node.x, node.y], scale * .78, scale * .78, node.zone === "dungeon" ? "#715e64" : "#e5ce9b");
+    }
+    if (detailed && landmarks.includes(node.id)) {
+      art.font = "700 14px system-ui";
+      art.textAlign = "center";
+      art.lineWidth = 3;
+      art.strokeStyle = "#3e4c38";
+      art.fillStyle = "#fff1d5";
+      art.strokeText(node.label, px, py + 18);
+      art.fillText(node.label, px, py + 18);
+    }
+  }
+  return {places, project};
+}
+
+function drawMinimap() {
+  const graph = state.known_map;
+  const mapKey = (graph?.nodes || []).map(node => node.id).join(",");
+  if (!mapKey || mapKey === mappedPlaces) return;
+  mappedPlaces = mapKey;
+  minimapView = atlas(mapLayer, graph, false);
+  fallbackView = atlas(fallbackLayer, graph, true);
+  lastMiniMarker = undefined;
+}
+
+function heroPosition(view, now) {
+  const travel = state.travel;
+  const origin = view.places.get(travel?.origin || state.location);
+  if (!origin) return;
+  const target = view.places.get(travel?.destination);
+  if (!target) return origin.arrival || [origin.x, origin.y];
+  const path = travel.path?.length > 1 ? travel.path : [[origin.x, origin.y], [target.x, target.y]];
+  const tick = state.tick + (state.paused ? 0 : Math.min(4, (now - frameTime) * TICKS_PER_SECOND / 1000));
+  const progress = Math.max(0, Math.min(1, (tick - travel.start_tick) / (travel.end_tick - travel.start_tick)));
+  const segments = path.slice(1).map(([x, y], i) => Math.hypot(x - path[i][0], y - path[i][1]));
+  let remaining = progress * segments.reduce((sum, length) => sum + length, 0);
+  for (let i = 0; i < segments.length; i++) {
+    const length = segments[i];
+    if (length && remaining <= length) {
+      return path[i].map((value, axis) => value + (path[i + 1][axis] - value) * remaining / length);
+    }
+    remaining -= length;
+  }
+  return path.at(-1);
+}
+
+function paintMarker(art, layer, view, point, color, radius) {
+  art.drawImage(layer, 0, 0);
+  const path = state.travel?.path;
+  if (path?.length > 1) {
+    art.save();
+    art.strokeStyle = "#fcf1cbd9";
+    art.lineWidth = 1.5;
+    art.setLineDash([3, 3]);
+    art.beginPath();
+    art.moveTo(...view.project(path[0]));
+    for (const waypoint of path.slice(1)) art.lineTo(...view.project(waypoint));
+    art.stroke();
+    art.restore();
+  }
+  art.fillStyle = "#25616b";
+  art.strokeStyle = "#fff4d5";
+  art.lineWidth = 1.4;
+  for (const member of state.guild_adventurers || []) {
+    if (!member.guild_position) continue;
+    const [x, y] = view.project(member.guild_position);
+    art.beginPath();
+    art.moveTo(x, y - 3);
+    art.lineTo(x + 3, y);
+    art.lineTo(x, y + 3);
+    art.lineTo(x - 3, y);
+    art.closePath();
+    art.stroke();
+    art.fill();
+  }
+  for (const [index] of (state.party || []).entries()) {
+    art.beginPath();
+    const side = index % 2 ? 1 : -1;
+    art.arc(point[0] + side * radius * 1.15, point[1] + radius * 0.95, radius * 0.46, 0, Math.PI * 2);
+    art.stroke();
+    art.fill();
+  }
+  art.save();
+  art.textAlign = "center";
+  art.textBaseline = "middle";
+  art.font = "800 13px system-ui";
+  art.lineWidth = 2.6;
+  for (const monster of state.rare_enemies || []) {
+    const place = view.places.get(monster.location);
+    if (!place) continue;
+    const [x, y] = view.project([place.x, place.y]);
+    const {mark, color: rarityColor} = rarities[monster.rarity];
+    art.fillStyle = rarityColor;
+    art.strokeText(mark, x, y - 2);
+    art.fillText(mark, x, y - 2);
+  }
+  art.restore();
+  art.beginPath();
+  art.arc(...point, radius, 0, Math.PI * 2);
+  art.fillStyle = color;
+  art.fill();
+  art.strokeStyle = "#fff5c9";
+  art.lineWidth = 2;
+  art.stroke();
+}
+
+function draw(now) {
+  requestAnimationFrame(draw);
+  if (!state || document.hidden || !minimapView) return;
+  const position = heroPosition(minimapView, now);
+  if (!position) return;
+  const [x, y] = minimapView.project(position);
+  const color = state.combat ? "#c85238" : "#368646";
+  const leg = state.travel?.start_tick;
+  const partyKey = (state.party || []).map(member => member.id).join(",");
+  const rareKey = (state.rare_enemies || []).map(monster => monster.location).join(",");
+  if (!lastMiniMarker || x !== lastMiniMarker.x || y !== lastMiniMarker.y ||
+      color !== lastMiniMarker.color || leg !== lastMiniMarker.leg ||
+      partyKey !== lastMiniMarker.partyKey || rareKey !== lastMiniMarker.rareKey) {
+    lastMiniMarker = {x, y, color, leg, partyKey, rareKey};
+    paintMarker(mini, mapLayer, minimapView, [x, y], color, 5);
+  }
+  if (!canvas.hidden) {
+    paintMarker(ctx, fallbackLayer, fallbackView, fallbackView.project(position), color, 7);
+  }
+}
+
+async function heartbeat(visible = !document.hidden) {
+  if (!state) return;
+  try {
+    const snapshot = await api("/api/heartbeat", {tab_id:tab, seq:++seq, visible_ready:visible, client_version:version}, !visible);
+    render(snapshot);
+    error("");
+  } catch (err) {
+    status("Нет соединения", "error");
+    error(err.message);
+  }
+}
+
+const heroNames = {
+  male: ["Бестолк", "Тихомир", "Прокоп", "Еремей", "Гордей", "Кузьма", "Фома", "Гаврила", "Пончик", "Храбрец"],
+  female: ["Рыжуля", "Матрёна", "Василиса", "Забава", "Глафира", "Аксинья", "Фрося", "Пелагея", "Искра", "Кнопка"],
+};
+
+const createForm = el("create");
+el("random-name").addEventListener("click", () => {
+  const {name, gender} = createForm.elements;
+  const choices = heroNames[gender.value].filter(candidate => candidate !== name.value.trim());
+  name.value = choices[Math.floor(Math.random() * choices.length)];
+  name.focus();
+});
+
+createForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = createForm.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    render(await api("/api/world", Object.fromEntries(new FormData(createForm))));
+    await heartbeat();
+  } catch (err) { error(err.message); }
+  finally { button.disabled = false; }
+});
+
+for (const kind of ["positive", "negative"]) {
+  el(kind).addEventListener("click", async () => {
+    requestBusy = true;
+    signFeedback = null;
+    let snapshot = state;
+    renderSignStatus(state);
+    let failure;
+    try {
+      snapshot = await api("/api/intervention", {kind, request_id:randomId()});
+      if (!snapshot.intervention) failure = "Герой сейчас не может принять знак";
+    } catch (err) { failure = err.message; }
+    finally {
+      requestBusy = false;
+      if (failure) {
+        const feedback = {text: failure};
+        signFeedback = feedback;
+        setTimeout(() => {
+          if (signFeedback !== feedback) return;
+          signFeedback = null;
+          renderSignStatus(state);
+        }, 5000);
+      }
+      render(state.revision > snapshot.revision ? state : snapshot);
+    }
+  });
+}
+
+async function start() {
+  try {
+    version = (await api("/api/version")).client_version;
+    if ((await api("/api/view")).godot) {
+      const scene = el("scene");
+      window.addEventListener("message", (event) => {
+        if (event.origin !== location.origin || event.source !== scene.contentWindow) return;
+        if (event.data === "hero-remote-scene-ready") {
+          scene.hidden = false;
+          canvas.hidden = true;
+        } else if (event.data?.type === "hero-remote-equipment-preview" &&
+                   event.data.request === wornItemsKey &&
+                   typeof event.data.image === "string" && event.data.image.startsWith("data:image/png;base64,")) {
+          displayedModelKey = event.data.request;
+          equipmentModel.src = event.data.image;
+          equipmentModel.hidden = false;
+        } else if (event.data === "hero-remote-impact" && soundEnabled && !document.hidden) {
+          sounds.hit.currentTime = 0;
+          sounds.hit.play().catch(() => {});
+        }
+      });
+      scene.src = "/scene/";
+    }
+    try { render(await api("/api/world")); await heartbeat(); }
+    catch (err) {
+      if (err.status !== 404) throw err;
+      el("welcome").hidden = false;
+      status("Готово");
+    }
+    setInterval(() => { if (!document.hidden) heartbeat(); }, 1000);
+    setInterval(refreshUsage, 5000);
+    document.addEventListener("visibilitychange", () => heartbeat());
+  } catch (err) {
+    status("Ошибка загрузки", "error");
+    error(err.message);
+  }
+}
+requestAnimationFrame(draw);
+start();

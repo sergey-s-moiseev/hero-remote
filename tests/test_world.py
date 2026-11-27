@@ -1,0 +1,105 @@
+import unittest
+
+from hero_remote.world import World
+
+
+class WorldTests(unittest.TestCase):
+    def setUp(self):
+        self.world = World(seed=42)
+
+    def ticks(self, count):
+        for _ in range(count):
+            self.world.advance((self.world.tick + 1) / 4)
+
+    def submit(self, actor, action):
+        world = self.world
+        return world.submit(actor, world.combat_token(actor), action, world.tick / 4)
+
+    def test_barrier_waits_then_uses_one_defense(self):
+        world = self.world
+        enemy = world.start_combat()
+        self.assertTrue(self.submit("hero", "attack"))
+        self.assertFalse(self.submit("hero", "flee"))
+        self.ticks(11)
+        self.assertEqual(30, world.actors[enemy].hp)
+        self.assertFalse(world.submit(enemy, world.combat_token(enemy), "attack", 3))
+        self.ticks(1)
+        self.assertEqual(26, world.actors[enemy].hp)
+        self.assertEqual(100, world.hero.hp)
+        self.assertEqual([enemy], [e.actor_id for e in world.events if e.kind == "decision_timeout"])
+
+    def test_pause_freezes_world_and_rejects_pre_pause_tokens(self):
+        world = self.world
+        enemy = world.start_combat()
+        old = world.combat_token(enemy)
+        self.assertTrue(self.submit("hero", "attack"))
+        world.set_paused(True, 1)
+        world.advance(100)
+        self.assertEqual(0, world.tick)
+        world.set_paused(False, 100)
+        self.assertFalse(world.submit(enemy, old, "attack", 101))
+        self.assertEqual({}, world.combat.choices)
+        for i in range(1, 12):
+            world.advance(100 + i / 4)
+        self.assertEqual(1, world.combat.round_id)
+        world.advance(103)
+        self.assertEqual(2, world.combat.round_id)
+
+    def test_simultaneous_kill_applies_reward_before_penalty(self):
+        world = self.world
+        enemy = world.start_combat("boss")
+        world.actors[enemy].hp = 8
+        world.hero.hp = 11
+        self.submit("hero", "attack")
+        self.submit(enemy, "attack")
+        self.ticks(5)
+        self.assertEqual(8, world.actors[enemy].hp)
+        self.ticks(1)
+        self.assertIsNone(world.combat)
+        self.assertEqual(63, world.hero.gold)
+        self.assertEqual(2, world.hero.level)
+        self.assertEqual(0, world.hero.hp)
+        self.assertEqual(1, world.hero.trips)
+        self.ticks(240)
+        self.assertEqual(105, world.hero.hp)
+        self.assertEqual(1, sum(e.kind == "victory" for e in world.events))
+
+    def test_replaying_a_sign_and_its_reaction(self):
+        world = self.world
+        first = world.intervene("positive", "a", 0)
+        self.assertEqual(first, world.intervene("positive", "a", 0))
+        self.assertEqual(25, world.hero.gold)
+        self.assertEqual(75, world.prana)
+        self.assertTrue(world.interpret("approval", first.seq))
+        self.ticks(40)
+        second = world.intervene("negative", "b", 10)
+        self.assertFalse(world.interpret("approval", first.seq))
+        self.assertEqual(second, world.pending_sign)
+        self.assertTrue(world.interpret("trial", second.seq))
+
+    def test_sign_reopens_combat_decisions_with_original_deadline(self):
+        world = self.world
+        enemy = world.start_combat()
+        token = world.combat_token("hero")
+        self.assertTrue(self.submit("hero", "attack"))
+        self.ticks(10)
+        world.intervene("negative", "shock", 2.5)
+        self.assertFalse(world.submit("hero", token, "attack", 2.5))
+        self.ticks(2)
+        self.assertEqual(2, world.combat.round_id)
+        self.assertEqual(30, world.actors[enemy].hp)
+
+    def test_class_can_be_deferred_only_twice_on_distinct_trips(self):
+        world = self.world
+        world.hero.trips = 3
+        for trips in (4, 5):
+            self.assertTrue(world.select_class("defer_class"))
+            self.assertFalse(world.class_options())
+            world.location = "forest"
+            world.return_to_town()
+            self.assertEqual(trips, world.hero.trips)
+        self.assertFalse(world.select_class("defer_class"))
+        self.assertTrue(world.select_class("class_mage"))
+        world.start_combat()
+        self.assertIn("magic", world.combat_options("hero"))
+        self.assertNotIn("strike", world.combat_options("hero"))

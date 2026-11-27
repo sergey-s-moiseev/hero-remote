@@ -1,0 +1,55 @@
+from contextlib import closing
+from decimal import Decimal
+import sqlite3
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from time import monotonic
+import unittest
+
+from hero_remote.ledger import SQLiteBudget
+from hero_remote.narrative import DeepSeekNarrator, NarrativeJournal, scene_for
+from hero_remote.routing import Budget, Rate
+
+
+EVENT = {"kind": "victory", "seq": 1, "details": {"gold": 50, "xp": 30}}
+
+
+class NarrativeTest(unittest.TestCase):
+    def test_journal_repeats_facts_and_limits_same_joke(self):
+        journal = NarrativeJournal()
+        for seq in range(1, 4):
+            journal.offer({**EVENT, "seq": seq}, "one")
+        first, second, third = [journal.text({**EVENT, "seq": seq}, "one") for seq in range(1, 4)]
+        self.assertNotEqual(first, second)
+        self.assertEqual(third, "Победа. Опыт +30. Золото +50.")
+        self.assertTrue(first.startswith(third) and second.startswith(third))
+
+    def test_deepseek_can_only_select_an_authored_line(self):
+        def provider_response(url, key, body, timeout):
+            return {
+                "usage": {"prompt_tokens": 100, "completion_tokens": 5},
+                "choices": [{"finish_reason": "stop", "message": {"content": content}}],
+            }
+
+        budget = Budget("0.02")
+        provider = DeepSeekNarrator("fake", rate=Rate("0.3", "1.20"), budget=budget,
+                                    transport=provider_response)
+        scene = scene_for(EVENT)
+        content = '{"line_id":"line_1"}'
+        self.assertEqual(provider.select(scene, "a", "сухой отчёт", monotonic() + 5), scene.lines[1])
+        content = '{"line_id":"line_1","gold":5000}'
+        self.assertIsNone(provider.select(scene, "a", "сухой отчёт", monotonic() + 5))
+        self.assertEqual(budget.total_usd, Decimal("0.000072"))
+
+    def test_old_ledger_rows_preserve_decision_pressure_for_narrative(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "ledger.sqlite"
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("CREATE TABLE charges (id INTEGER PRIMARY KEY,run TEXT,provider TEXT,world TEXT,"
+                           "amount TEXT,at REAL,settled INTEGER)")
+                db.execute("INSERT INTO charges VALUES (1,'previous','jev','busy','0.08',80000,1)")
+            ledger = SQLiteBudget("0.1", path)
+            self.assertIsNone(ledger.offer("deepseek", "busy", Decimal("0.01"), 80000, role="narrative"))
+            self.assertIsNotNone(ledger.offer("deepseek", "calm", Decimal("0.02"), 80000, role="narrative"))
+            self.assertIsNone(ledger.offer("deepseek", "calm", Decimal("0.001"), 80001, role="narrative"))
+            self.assertIsNotNone(ledger.offer("deepseek", "calm", Decimal("0.07"), 80001))

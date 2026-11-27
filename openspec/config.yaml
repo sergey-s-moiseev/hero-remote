@@ -1,0 +1,24 @@
+schema: spec-driven
+context: |
+  Language: Russian. Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Product: Герой на удалёнке / Hero Remote, satirical 3D zero-player web RPG.
+  Stack: Godot, Python backend, Jev decisions via DecisionProvider, DeepSeek Flash narrative and decision fallback; Meshy, Blender, Mixamo, Suno assets.
+  Meshy character requests MUST specify universal base bodies without clothing, equipment or weapons.
+  Clothing and parody equipment are separate assets fitted in Blender and equipped by the game.
+  Validate rig, sockets, body-fit variants and clipping across supported animations.
+  Visual baseline: chunky cartoon parody 3D, hand-painted matte materials, expressive adult heroes, crooked buildings and comic monsters.
+  Use cream/brown/teal HUD, elevated gameplay camera and only two divine controls.
+  Follow openspec/changes/hero-remote-mvp/specs/visual-direction/spec.md and openspec/changes/hero-remote-mvp/visual-guide.md.
+  Follow openspec/changes/hero-remote-mvp/mvp-rules.md for initial rules; old realistic/Unity images are not binding.
+  Jev is primary; DeepSeek is a bounded fallback. No routine dual-model arbitration.
+  Decision and narrative requests are isolated; validate JSON choices in Python and do not use provider confidence as character confidence or compare it across providers.
+  Player chooses only name and sex; only good/bad divine interventions affect gameplay.
+  All characters autonomous. Session-only MVP. No multiplayer or offline progress.
+  GPT and Kimi are development tools, not mandatory runtime dependencies.
+  Distinguish accepted scope, proposed implementation and tunable experimental values.
+  Do not mark implementation tasks complete merely because documentation exists.
+rules:
+  specs:
+    - Every requirement needs at least one testable WHEN/THEN scenario.
+  design:
+    - Keep provider assumptions, cost estimates and unresolved decisions explicit.

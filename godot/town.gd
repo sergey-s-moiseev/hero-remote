@@ -1,0 +1,340 @@
+extends Node3D
+
+const CREAM := Color("#e8c696")
+const WOOD := Color("#805134")
+const DARK_WOOD := Color("#563724")
+const STONE := Color("#b8aaa0")
+const TILE := Color("#ac5238")
+const TEAL := Color("#376e74")
+
+
+const INTERIORS := {
+	"tavern": preload("res://assets/interior_tavern.glb"),
+	"town_hall": preload("res://assets/interior_town_hall.glb"),
+	"temple": preload("res://assets/interior_temple.glb"),
+	"house_1": preload("res://assets/interior_house_1.glb"),
+	"house_2": preload("res://assets/interior_house_2.glb"),
+	"house_3": preload("res://assets/interior_house_3.glb"),
+	"house_4": preload("res://assets/interior_house_4.glb"),
+}
+const NPC_INTERIOR_POSTS := {
+	"tavern": Vector3(0.31, 0, -3.65),
+	"town_hall": Vector3(1.55, 0, -3.17),
+	"temple": Vector3(0.9, 0, -2.86),
+	"smithy": Vector3(0.97, 0, -2.62),
+}
+
+var rooms := {}
+var active_room := ""
+var points: Dictionary
+var buildings: Dictionary
+
+
+func build(places: Dictionary, layout: Dictionary) -> void:
+	points = places
+	buildings = layout.town_buildings
+	_pave_square()
+	_building("tavern", 3.1, 1.9, TILE, "ТАВЕРНА")
+	_building("town_hall", 3.45, 1.45, TEAL, "РАТУША")
+	_building("temple", 2.85, 1.35, TEAL, "ХРАМ")
+	_building("house_1", 2.5, 1.1, TILE)
+	_building("house_2", 2.45, 1.15, TILE)
+	_building("house_3", 2.3, 1.05, TILE)
+	_building("house_4", 2.35, 1.0, TILE)
+	if points.has("smithy"):
+		_building("smithy", 2.70, 1.08, Color("#554b58"), "КУЗНЯ")
+
+	var well := _prop(_ground(layout.town_props.well))
+	_pole(well, Vector3(0, 0.29, 0), 0.82, 0.58, STONE)
+	_pole(well, Vector3(0, 0.59, 0), 0.68, 0.04, Color("#4b514c"))
+	for index in range(12):
+		var angle := TAU * index / 12.0
+		var block := _box(well, Vector3(sin(angle) * 0.71, 0.65, cos(angle) * 0.71),
+			Vector3(0.40, 0.22, 0.24), STONE.lightened(0.08 * (index % 3)))
+		block.rotation.y = angle
+	for side in [-1.0, 1.0]:
+		_box(well, Vector3(side * 0.67, 1.08, 0), Vector3(0.15, 2.16, 0.16), DARK_WOOD)
+	_roof(well, Vector3(0, 1.95, 0), 1.78, 1.25, 0.47, WOOD)
+
+	var stall := _prop(_ground(layout.town_props.stall))
+	_box(stall, Vector3(0, 0.55, 0), Vector3(2.65, 0.22, 1.12), WOOD)
+	for side in [-1.0, 1.0]:
+		for depth in [-0.48, 0.48]:
+			_box(stall, Vector3(side * 1.17, 0.98, depth), Vector3(0.12, 1.96, 0.12), DARK_WOOD)
+	for index in range(8):
+		var awning := _box(stall, Vector3((index - 3.5) * 0.36, 1.95, 0.04),
+			Vector3(0.36, 0.09, 1.63), CREAM if index % 2 == 0 else TILE)
+		awning.rotation.x = 0.23
+
+	var auction := Label3D.new()
+	auction.text = "АУКЦИОН"
+	auction.font_size = 42
+	auction.pixel_size = 0.008
+	auction.modulate = Color("#ffe2a6")
+	auction.outline_size = 5
+	stall.add_child(auction)
+	auction.position = Vector3(0, 1.49, 0.74)
+
+	var bench := _prop(_ground(layout.town_props.bench), layout.town_props.bench[2])
+	_box(bench, Vector3(0, 0.42, 0), Vector3(1.45, 0.13, 0.45), WOOD)
+	_box(bench, Vector3(0, 0.74, -0.22), Vector3(1.45, 0.26, 0.10), WOOD)
+	for side in [-1.0, 1.0]:
+		_box(bench, Vector3(side * 0.55, 0.22, 0), Vector3(0.13, 0.44, 0.32), DARK_WOOD)
+
+	for spot in layout.town_trees:
+		_tree(_ground(spot))
+	for spot in layout.town_barrels:
+		_barrel(_ground(spot))
+
+
+func _ground(pair: Array) -> Vector3:
+	return Vector3(pair[0], 0.0, pair[1])
+
+
+func _pave_square() -> void:
+	var stone := BoxMesh.new()
+	stone.size = Vector3(0.70, 0.11, 0.46)
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = stone
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 524
+	var transforms: Array[Transform3D] = []
+	for row in range(-13, 13):
+		for column in range(-14, 15):
+			var x := (column + (row & 1) * 0.5) * 0.73
+			var z := row * 0.49
+			if pow(x / 10.2, 2) + pow((z + 0.55) / 6.15, 2) > rng.randf_range(0.90, 1.09):
+				continue
+			var basis := Basis(Vector3.UP, rng.randf_range(-0.075, 0.075))
+			basis = basis.scaled(Vector3(rng.randf_range(0.92, 1.0), 1.0, rng.randf_range(0.92, 1.0)))
+			transforms.append(Transform3D(basis, Vector3(x, -0.058, z)))
+	batch.instance_count = transforms.size()
+	for index in range(transforms.size()):
+		batch.set_instance_transform(index, transforms[index])
+		batch.set_instance_color(index, Color("#c7a690").lerp(Color("#9a8274"), rng.randf()))
+	var pavement := MultiMeshInstance3D.new()
+	pavement.multimesh = batch
+	pavement.material_override = material
+	pavement.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pavement)
+
+
+func _building(id: String, height: float, rise: float, roof_color: Color, title := "") -> void:
+	var width: float = buildings[id][0]
+	var depth: float = buildings[id][1]
+	var anchor := _prop(points[id], buildings[id][2])
+	var building := Node3D.new()
+	anchor.add_child(building)
+	var front := -0.63
+	var middle := front - depth * 0.5
+	_box(building, Vector3(0, height * 0.5, middle), Vector3(width, height, depth),
+		STONE if id in ["temple", "smithy"] else CREAM)
+	_box(building, Vector3(0, 0.18, middle), Vector3(width + 0.12, 0.36, depth + 0.12), STONE)
+	_box(building, Vector3(0, 0.09, front + 0.22), Vector3(1.55, 0.18, 0.50), STONE)
+	_box(building, Vector3(0, 1.04, front + 0.055), Vector3(1.14, 2.08, 0.16), DARK_WOOD)
+	_box(building, Vector3(0, 1.00, front + 0.15), Vector3(0.92, 1.92, 0.10), WOOD)
+	for side in [-1.0, 1.0]:
+		_box(building, Vector3(side * (width * 0.5 - 0.08), height * 0.5, front),
+			Vector3(0.24, height, 0.24), WOOD)
+		_box(building, Vector3(side * width * 0.33, 1.7, front + 0.1),
+			Vector3(0.60, 0.74, 0.16), DARK_WOOD)
+		_box(building, Vector3(side * width * 0.33, 1.7, front + 0.19),
+			Vector3(0.43, 0.55, 0.05), Color("#efac52"))
+		_box(building, Vector3(side * width * 0.33, 1.7, front + 0.23),
+			Vector3(0.065, 0.55, 0.08), WOOD)
+	_box(building, Vector3(0, height - 0.15, front), Vector3(width, 0.22, 0.22), WOOD)
+	_roof(building, Vector3(0, height, middle), width + 0.55, depth + 0.65, rise, roof_color)
+	_box(building, Vector3(width * 0.30, height + rise * 0.7, middle - depth * 0.20),
+		Vector3(0.57, rise + 0.56, 0.61), STONE)
+
+	if not title.is_empty():
+		_box(building, Vector3(0, height - 0.34, front + 0.24),
+			Vector3(minf(width - 0.54, 2.9), 0.53, 0.15), WOOD)
+		var sign := Label3D.new()
+		sign.text = title
+		sign.font_size = 56
+		sign.pixel_size = 0.007
+		sign.modulate = Color("#ffdf9f")
+		sign.outline_size = 3
+		building.add_child(sign)
+		sign.position = Vector3(0, height - 0.33, front + 0.33)
+	if id == "town_hall":
+		_box(building, Vector3(1.34, 1.20, front + 0.36), Vector3(0.86, 0.99, 0.14), WOOD)
+		for offset in [Vector2(-0.20, 0.21), Vector2(0.17, 0.17), Vector2(-0.03, -0.19)]:
+			_box(building, Vector3(1.34 + offset.x, 1.20 + offset.y, front + 0.45),
+				Vector3(0.22, 0.30, 0.02), CREAM)
+
+	var interior := _build_interior(anchor, id, width, depth, middle, front)
+	rooms[id] = {"anchor": anchor, "outside": building, "inside": interior}
+
+
+func _build_interior(anchor: Node3D, id: String, width: float, depth: float, middle: float,
+		front: float) -> Node3D:
+	var inside := Node3D.new()
+	anchor.add_child(inside)
+	for row in range(12):
+		var length := depth / 12.0
+		var z := front - (row + 0.5) * length
+		var color := STONE if id in ["temple", "smithy"] else Color("#ad8055")
+		_box(inside, Vector3(0, -0.041, z), Vector3(width, 0.08, length - 0.009),
+			color.darkened(0.048 * (row % 4)))
+	var back := front - depth + 0.095
+	var wall_height := 1.05 if NPC_INTERIOR_POSTS.has(id) else 0.64
+	_box(inside, Vector3(0, wall_height * 0.5, back), Vector3(width, wall_height, 0.19), CREAM)
+	_box(inside, Vector3(0, wall_height + 0.025, back), Vector3(width, 0.05, 0.20), WOOD)
+	for side in [-1.0, 1.0]:
+		var edge: float = side * (width * 0.5 - 0.095)
+		_box(inside, Vector3(edge, 0.19, middle), Vector3(0.19, 0.38, depth), STONE)
+		_box(inside, Vector3(edge, 0.40, middle), Vector3(0.19, 0.065, depth), WOOD)
+		var short := width * 0.5 - 0.62
+		_box(inside, Vector3(side * (0.62 + short * 0.5), 0.19, front),
+			Vector3(short, 0.38, 0.19), STONE)
+	if id == "smithy":
+		_build_forge(inside)
+	else:
+		var detail: Node3D = INTERIORS[id].instantiate()
+		inside.add_child(detail)
+	if id == "tavern":
+		var fire := OmniLight3D.new()
+		fire.light_color = Color("#ffad58")
+		fire.light_energy = 1.26
+		fire.omni_range = 3.2
+		inside.add_child(fire)
+		fire.position = Vector3(-1.66, 0.63, -3.30)
+	inside.hide()
+	return inside
+
+
+func _build_forge(room: Node3D) -> void:
+	var coal := Color("#3c2929")
+	var brick := Color("#80554a")
+	_box(room, Vector3(-1.10, 0.46, -2.76), Vector3(0.92, 0.92, 0.83), brick)
+	_box(room, Vector3(-1.10, 0.65, -2.298), Vector3(0.64, 0.39, 0.09), coal)
+	_box(room, Vector3(-1.10, 0.46, -2.237), Vector3(0.37, 0.15, 0.15), Color("#ee6a33"))
+	_box(room, Vector3(-1.10, 1.05, -2.83), Vector3(0.58, 0.46, 0.56), STONE)
+	var fire := OmniLight3D.new()
+	fire.light_color = Color("#ff9946")
+	fire.light_energy = 1.15
+	fire.omni_range = 2.35
+	room.add_child(fire)
+	fire.position = Vector3(-1.10, 0.75, -2.09)
+	var anvil := Vector3(0.36, 0, -2.70)
+	_pole(room, anvil + Vector3.UP * 0.23, 0.31, 0.46, WOOD)
+	_box(room, anvil + Vector3.UP * 0.50, Vector3(0.43, 0.15, 0.31), coal)
+	var iron := Color("#505864")
+	_box(room, anvil + Vector3.UP * 0.65, Vector3(0.79, 0.14, 0.29), iron)
+	var horn := _box(room, anvil + Vector3(-0.40, 0.61, 0), Vector3(0.25, 0.11, 0.17), iron)
+	horn.rotation.z = 0.29
+	_box(room, Vector3(1.21, 0.79, -2.96), Vector3(0.56, 0.12, 0.40), DARK_WOOD)
+	for x in [1.05, 1.26, 1.43]:
+		_box(room, Vector3(x, 0.88, -2.94), Vector3(0.13, 0.075, 0.28), iron)
+
+
+func show_room_at(hero: Vector3) -> String:
+	var entered := ""
+	for id: String in rooms:
+		var local: Vector3 = rooms[id].anchor.to_local(hero)
+		var half_width: float = float(buildings[id][0]) * 0.5
+		var depth: float = buildings[id][1]
+		if absf(local.x) < half_width and local.z < -0.40 and local.z > -0.63 - depth:
+			entered = id
+			break
+	if entered != active_room:
+		if rooms.has(active_room):
+			rooms[active_room].inside.hide()
+			rooms[active_room].outside.show()
+		if rooms.has(entered):
+			rooms[entered].outside.hide()
+			rooms[entered].inside.show()
+		active_room = entered
+	return active_room
+
+
+func room_focus(id: String) -> Vector3:
+	return rooms[id].anchor.to_global(Vector3(0, 0.38, -0.63 - float(buildings[id][1]) * 0.5))
+
+
+func npc_position(room: String, actor: String) -> Vector3:
+	var station: Vector3 = NPC_INTERIOR_POSTS.get(room, Vector3(0, 0, -2.39))
+	if room == "town_hall" and actor == "guard":
+		station = Vector3(0.99, 0, -1.16)
+	return rooms[room].anchor.to_global(station)
+
+
+func room_is_open(room: String) -> bool:
+	return active_room == room
+
+
+func _roof(parent: Node3D, center: Vector3, width: float, depth: float, rise: float, color: Color) -> void:
+	var pitch := atan2(rise, width * 0.5)
+	var length := Vector2(width * 0.5, rise).length()
+	var gable := PrismMesh.new()
+	gable.size = Vector3(width - 0.16, rise, depth - 0.13)
+	_mesh(parent, gable, center + Vector3.UP * rise * 0.5, color.darkened(0.24))
+	for side in [-1.0, 1.0]:
+		for row in range(5):
+			var section := (row + 0.5) / 5.0
+			var roof_row := _box(parent, center + Vector3(side * width * 0.5 * section,
+				rise * (1.0 - section), 0), Vector3(length / 5.0 + 0.04, 0.19, depth + (row % 2) * 0.05),
+				color.lightened(row * 0.023))
+			roof_row.rotation.z = -side * pitch
+	_box(parent, center + Vector3.UP * (rise + 0.06), Vector3(0.18, 0.19, depth + 0.10), color.darkened(0.16))
+
+
+func _tree(spot: Vector3) -> void:
+	var tree := _prop(spot)
+	_pole(tree, Vector3(0, 1.05, 0), 0.23, 2.1, DARK_WOOD)
+	for offset in [Vector3(-0.55, 2.15, 0), Vector3(0.57, 2.26, 0.18),
+			Vector3(0, 2.70, -0.22), Vector3(-0.08, 2.2, 0.57)]:
+		var crown := SphereMesh.new()
+		crown.radius = 0.90
+		crown.height = 1.68
+		crown.radial_segments = 10
+		crown.rings = 5
+		_mesh(tree, crown, offset, Color("#788b43").lightened((offset.y - 2.15) * 0.24))
+
+
+func _barrel(spot: Vector3) -> void:
+	var barrel := _prop(spot)
+	_pole(barrel, Vector3.UP * 0.38, 0.32, 0.76, WOOD)
+	for height in [0.15, 0.64]:
+		_pole(barrel, Vector3.UP * height, 0.33, 0.065, Color("#65615c"))
+	_pole(barrel, Vector3.UP * 0.77, 0.26, 0.027, DARK_WOOD)
+
+
+func _prop(spot: Vector3, yaw := 0.0) -> Node3D:
+	var prop := Node3D.new()
+	add_child(prop)
+	prop.position = spot
+	prop.rotation.y = yaw
+	return prop
+
+
+func _box(parent: Node3D, center: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = size
+	return _mesh(parent, box, center, color)
+
+
+func _pole(parent: Node3D, center: Vector3, radius: float, height: float, color: Color) -> void:
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = radius
+	cylinder.bottom_radius = radius
+	cylinder.height = height
+	cylinder.radial_segments = 12
+	_mesh(parent, cylinder, center, color)
+
+
+func _mesh(parent: Node3D, shape: Mesh, center: Vector3, color: Color) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	instance.mesh = shape
+	instance.material_override = material
+	parent.add_child(instance)
+	instance.position = center
+	return instance

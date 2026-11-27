@@ -1,0 +1,221 @@
+"""HTTP interface for the authoritative local game."""
+import asyncio
+import os
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import Cookie, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict
+
+from .ledger import campaign_usage
+from .narrative import NarrativeJournal
+from .session import CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
+
+STATIC = Path(__file__).with_name("static")
+COOKIE = "hero_owner"
+
+
+class Command(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class CreateWorld(Command):
+    name: str
+    gender: Literal["male", "female"]
+
+
+class Heartbeat(Command):
+    tab_id: str
+    seq: int
+    visible_ready: bool
+    client_version: int | str
+
+
+class Intervention(Command):
+    kind: Literal["positive", "negative"]
+    request_id: str
+
+
+def create_app(path=None, *, postgres_dsn=None):
+    path = path or Path(__file__).resolve().parents[1] / ".bench" / "worlds.sqlite3"
+
+    postgres_dsn = postgres_dsn or os.environ.get("HERO_REMOTE_POSTGRES_DSN")
+
+    @asynccontextmanager
+    async def lifespan(app):
+        limit = os.environ.get("HERO_REMOTE_LIVE_COMBAT_BUDGET_USD")
+        provider = None
+        narrator = None
+        narrative_limit = os.environ.get("HERO_REMOTE_NARRATIVE_BUDGET_USD")
+        if narrative_limit is not None:
+            from .credentials import load_credentials
+            from .ledger import SQLiteBudget
+            from .narrative import DeepSeekNarrator
+            from .probe import RATES
+
+            key = load_credentials().get("deepseek")
+            if not key:
+                raise ValueError("Для платного дневника нужен ключ DeepSeek")
+            budget = SQLiteBudget(narrative_limit, run_id="campaign-narrative")
+            narrator = DeepSeekNarrator(key, rate=RATES["deepseek"], budget=budget)
+        app.state.journal = NarrativeJournal(narrator)
+        if limit is not None:
+            from .live_combat import configured_provider
+
+            provider = configured_provider(limit)
+        try:
+            app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, combat_provider=provider)
+        except BaseException:
+            if provider:
+                provider.close()
+            raise
+
+        async def tick():
+            while True:
+                await asyncio.sleep(.25)
+                app.state.store.step_all()
+
+        task = asyncio.create_task(tick())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+            app.state.store.close()
+            if provider:
+                provider.close()
+
+    app = FastAPI(lifespan=lifespan)
+    app.mount("/art", StaticFiles(directory=STATIC / "art"), name="art")
+    app.mount("/music", StaticFiles(directory=STATIC / "music"), name="music")
+    godot = Path(__file__).resolve().parents[1] / ".bench" / "godot"
+    @app.get("/scene/index.wasm")
+    async def webassembly(request: Request):
+        raw = godot / "index.wasm"
+        zipped = raw.with_suffix(".wasm.gz")
+        if not raw.is_file():
+            raise HTTPException(404)
+        encodings = {item.strip().split(";")[0] for item in request.headers.get("accept-encoding", "").split(",")
+                     if "q=0" not in item or "q=0." in item}
+        if zipped.is_file() and "gzip" in encodings:
+            return FileResponse(zipped, media_type="application/wasm",
+                                headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+        return FileResponse(raw, media_type="application/wasm", headers={"Vary": "Accept-Encoding"})
+
+    if (godot / "index.html").is_file():
+        app.mount("/scene", StaticFiles(directory=godot, html=True), name="scene")
+
+    @app.middleware("http")
+    async def scene_headers(request, call_next):
+        response = await call_next(request)
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/api/view")
+    async def view():
+        return {"godot": (godot / "index.html").is_file()}
+
+    def invoke(call, *args, **kwargs):
+        try:
+            return call(*args, **kwargs)
+        except SessionBusy as error:
+            raise HTTPException(503, str(error)) from None
+        except KeyError:
+            raise HTTPException(404, "Мир не найден") from None
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from None
+
+    def with_journal(request, owner, snapshot):
+        journal = request.app.state.journal
+        world_id = _owner_key(owner)
+        for event in snapshot["events"]:
+            journal.offer(event, world_id)
+            line = journal.text(event, world_id)
+            if line:
+                event["text"] = line
+        return snapshot
+
+    @app.get("/")
+    async def index():
+        return FileResponse(STATIC / "index.html")
+
+    @app.get("/sound/{name}")
+    async def sound(name: Literal["hit", "heal", "lightning", "tavern_loop"]):
+        audio = Path(__file__).resolve().parents[1] / "godot" / "assets" / f"{name}.wav"
+        return FileResponse(audio, media_type="audio/wav")
+
+    @app.get("/fonts/PTSerif-Bold.ttf")
+    async def heading_font():
+        return FileResponse(STATIC / "fonts" / "PTSerif-Bold.ttf", media_type="font/ttf")
+
+    @app.get("/play.js")
+    async def javascript():
+        return FileResponse(STATIC / "play.js", media_type="application/javascript")
+
+    @app.get("/play.css")
+    async def stylesheet():
+        return FileResponse(STATIC / "play.css", media_type="text/css")
+
+    @app.get("/api/version")
+    async def version():
+        return {"client_version": CLIENT_VERSION}
+
+    @app.post("/api/world")
+    async def create(command: CreateWorld, request: Request, response: Response,
+                     hero_owner: str | None = Cookie(default=None)):
+        store = request.app.state.store
+        owner = invoke(store.create, command.name, command.gender, owner=hero_owner)
+        response.set_cookie(COOKIE, owner, httponly=True, samesite="strict",
+                            secure=request.url.scheme == "https", max_age=31536000)
+        return with_journal(request, owner, invoke(store.read, owner))
+
+    @app.get("/api/world")
+    async def read(request: Request, hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner:
+            raise HTTPException(404, "Мир не найден")
+        return with_journal(request, hero_owner, invoke(request.app.state.store.read, hero_owner))
+
+    @app.get("/api/journal")
+    async def read_journal(request: Request, before: Annotated[int | None, Query(ge=1)] = None,
+                           hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner:
+            raise HTTPException(404, "Мир не найден")
+        page = invoke(request.app.state.store.journal_page, hero_owner, before)
+        world_id = _owner_key(hero_owner)
+        for event in page["events"]:
+            line = request.app.state.journal.text(event, world_id)
+            if line:
+                event["text"] = line
+        return page
+
+    @app.get("/api/usage")
+    def usage(hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner:
+            raise HTTPException(404, "Мир не найден")
+        return campaign_usage(invoke(_owner_key, hero_owner))
+
+    @app.post("/api/heartbeat")
+    async def heartbeat(command: Heartbeat, request: Request, hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner:
+            raise HTTPException(404, "Мир не найден")
+        result = invoke(request.app.state.store.heartbeat, hero_owner, command.tab_id, command.seq,
+                        command.visible_ready, client_version=command.client_version)
+        return with_journal(request, hero_owner, result)
+
+    @app.post("/api/intervention")
+    async def intervene(command: Intervention, request: Request, hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner:
+            raise HTTPException(404, "Мир не найден")
+        result = invoke(request.app.state.store.intervene, hero_owner, command.kind, command.request_id)
+        return with_journal(request, hero_owner, result)
+
+    return app
+
+
+app = create_app()

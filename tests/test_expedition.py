@@ -1,0 +1,211 @@
+"""Regressions for expedition rewards, saved quests, companions and equipment."""
+import json
+import unittest
+from collections import Counter
+
+from hero_remote.campaign import CORPSE_TICKS, Campaign, Quest, Travel
+from hero_remote.inventory import MAX_DURABILITY, RARITY_ROLLS, Stack, count, roll_rarity
+from hero_remote.store import dump_campaign, load_campaign
+from hero_remote.world import ROUND_TICKS, TICK_SECONDS
+
+
+def reload_campaign(campaign):
+    return load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+
+
+class ExpeditionTest(unittest.TestCase):
+    def test_chest_disguise_and_result_survive_reload(self):
+        for seed, result in ((0, "open"), (3, "revealed")):
+            with self.subTest(result=result):
+                campaign = Campaign(seed)
+                campaign.delve_id = 1
+                campaign.travel = Travel("archive", "pantry", 0, 1)
+                campaign._arrive()
+                self.assertEqual(campaign.snapshot()["chests"], [{"location": "pantry", "open": False}])
+                self.assertFalse(campaign.loot)
+                campaign = reload_campaign(campaign)
+                campaign.world.set_paused(False, 0)
+                campaign.world.tick = 6
+                self.assertTrue(campaign._check_chest(1.5))
+                self.assertEqual(campaign.chests["pantry"]["state"], result)
+                if result == "open":
+                    self.assertIsNone(campaign.world.combat)
+                    self.assertEqual(campaign.loot["pantry"], ["junk"])
+                else:
+                    self.assertEqual(campaign.snapshot()["chests"], [])
+                    self.assertTrue(campaign.world.combat.enemy_id.startswith("mimic-"))
+                    self.assertFalse(campaign.loot)
+                restored = reload_campaign(campaign)
+                self.assertFalse(restored._check_chest(2))
+                self.assertEqual(restored.loot, campaign.loot)
+
+    def test_equipping_dropped_weapon_reserves_space_and_keeps_actual_condition(self):
+        campaign = Campaign(42)
+        campaign.location = "forest"
+        campaign.backpack = [Stack("junk", 5) for _ in range(8)]
+        campaign.durability["main_hand"] = 12
+        campaign._drop_loot(("junk",), "ironbound_rolling_pin", level=2)
+        campaign._collect_loot()
+        self.assertEqual(campaign.equipment["main_hand"], "rolling_pin")
+        self.assertEqual(campaign.loot["forest"][0]["item"], "ironbound_rolling_pin")
+        campaign.occupancies.clear()
+        campaign.retreating = False
+        campaign.backpack.pop()
+        self.assertTrue(campaign._collect_loot())
+        self.assertEqual(campaign.equipment["main_hand"], "ironbound_rolling_pin")
+        self.assertEqual(campaign.world.hero.damage, 11)
+        self.assertEqual(campaign.backpack[-1], Stack("rolling_pin", durability=12, rarity="white"))
+
+    def test_companions_join_once_and_continue_after_save(self):
+        campaign = Campaign(0)
+        campaign.world.hero.trips = 3
+        campaign.location = "guild_board"
+        campaign.quest = Quest(1, "boss_room", "accepted")
+        self.assertTrue(campaign._check_party())
+        self.assertEqual(len(campaign.party), 2)
+        campaign.location = "field"
+        campaign._start_combat("training", 0)
+        campaign._combat_choices(0)
+        resumed = reload_campaign(campaign)
+        self.assertEqual(resumed.party, campaign.party)
+        self.assertFalse(resumed.world.combat.assistance)
+        resumed.world.set_paused(False, 0)
+        for tick in range(1, ROUND_TICKS + 1):
+            resumed.advance(tick * TICK_SECONDS)
+        combat = next(event for event in resumed.world.events if event.kind == "round_resolved")
+        self.assertEqual(set(combat.details["assistance"]), set(resumed.party))
+        resumed._finish_trip()
+        self.assertFalse(resumed.party)
+        self.assertEqual(len(resumed.snapshot()["guild_adventurers"]), 3)
+
+    def test_blacksmith_repairs_and_barter_transfers_items(self):
+        campaign = Campaign(0)
+        campaign.location = "smithy"
+        campaign.durability["main_hand"] = 1
+        campaign._wear_gear("attack", {"training-1": 4})
+        campaign = reload_campaign(campaign)
+        self.assertIsNone(campaign.equipment["main_hand"])
+        self.assertEqual(count(campaign.backpack, "rolling_pin"), 0)
+        self.assertEqual(campaign.world.hero.damage, 4)
+        self.assertTrue(campaign._smith())
+        self.assertEqual(campaign.durability["main_hand"], MAX_DURABILITY["main_hand"])
+        self.assertEqual(campaign.world.hero.gold, 14)
+        self.assertEqual(campaign.world.hero.damage, 8)
+        campaign.durability["main_hand"] = 14
+        self.assertTrue(campaign._smith())
+        self.assertEqual(campaign.durability["main_hand"], MAX_DURABILITY["main_hand"])
+        self.assertEqual(campaign.world.hero.gold, 5)
+
+        campaign.location = "guild_board"
+        campaign.backpack = [Stack("guard_outfit", durability=40)]
+        campaign.world.hero.potions = 0
+        self.assertTrue(campaign._guild_trade())
+        resumed = reload_campaign(campaign)
+        self.assertEqual(resumed.world.hero.gold, 5)
+        self.assertEqual(resumed.world.hero.potions, count(resumed.backpack, "potion"))
+        self.assertEqual(count(resumed.backpack, "guard_outfit"), 0)
+        partner = resumed.adventurer_stock["party_taya"]
+        self.assertEqual(partner["gear"]["outfit"]["item"], "guard_outfit")
+        self.assertEqual(partner["potions"], 0)
+
+    def test_armor_break_loses_bonus_and_uses_intact_spare_with_saved_condition(self):
+        campaign = Campaign()
+        campaign._equip_upgrade("guard_outfit")
+        self.assertEqual(campaign.world.hero.armor, 3)
+        campaign.backpack[0] = Stack("fine_outfit", durability=21)
+        campaign.durability["outfit"] = 1
+        campaign._wear_gear("defend", {"hero": 3})
+        self.assertIsNone(campaign.equipment["outfit"])
+        self.assertEqual(campaign.world.hero.armor, 1)
+        self.assertEqual(count(campaign.backpack, "guard_outfit"), 0)
+        self.assertTrue(campaign._equip_spare())
+        self.assertEqual(campaign.equipment["outfit"], "fine_outfit")
+        self.assertEqual(campaign.durability["outfit"], 21)
+        self.assertEqual(campaign.world.hero.armor, 2)
+
+    def test_rarity_odds_rise_with_enemy_level_and_skill_bonuses_follow_the_item(self):
+        low = Counter(roll_rarity(roll, 1) for roll in range(RARITY_ROLLS))
+        high = Counter(roll_rarity(roll, 5) for roll in range(RARITY_ROLLS))
+        self.assertEqual(low["gold"], 2)
+        self.assertEqual(high["gold"], 10)
+        for rarity in ("green", "blue", "purple", "gold"):
+            self.assertGreater(high[rarity], low[rarity])
+
+        campaign = Campaign()
+        campaign._equip_upgrade("rolling_pin", rarity="gold")
+        restored = reload_campaign(campaign)
+        restored.world.set_paused(False, 0)
+        self.assertEqual(restored.snapshot()["equipment_rarity"]["main_hand"], "gold")
+        world = restored.world
+        target = world.start_combat("training")
+        for actor in ("hero", target):
+            self.assertTrue(world.submit(actor, world.combat_token(actor), "attack", 0))
+        for tick in range(1, ROUND_TICKS + 1):
+            world.advance(tick * TICK_SECONDS)
+        self.assertEqual(world.events[-1].details["damage"][target], 13)
+        restored._set_durability("main_hand", 0)
+        self.assertNotIn("attack", world.hero.skill_bonuses)
+
+    def test_quest_tracker_distinguishes_active_and_rewarded(self):
+        campaign = Campaign()
+        campaign.quest = Quest(4, "boss_room", "accepted")
+        campaign.side_quest = Quest("dungeon_seal", "reliquary", "accepted")
+        self.assertEqual(len(campaign.snapshot()["quests"]), 2)
+        campaign._complete_quest(campaign.side_quest)
+        self.assertEqual(campaign.side_quest.status, "accepted")
+        campaign.party = ["party_klim"]
+        campaign._complete_quest(campaign.side_quest)
+        campaign._guild_quest()
+        restored = reload_campaign(campaign)
+        self.assertEqual([quest["status"] for quest in restored.snapshot()["quests"]], ["accepted", "rewarded"])
+        self.assertEqual(restored.completed_quests, 1)
+        self.assertEqual(restored.world.hero.xp, 38)
+
+    def test_quests_match_level_and_elites_require_a_balanced_group(self):
+        campaign = Campaign()
+        campaign.guild_rank = 2
+        campaign.world.hero.level = 4
+        campaign.quest = Quest(1, "field", "available")
+        campaign._guild_quest()
+        row = campaign.snapshot()["quest"]
+        self.assertGreaterEqual(row["level"], 3)
+        self.assertLessEqual(row["level"], 5)
+        campaign.quest = Quest(2, "boss_room", "accepted")
+        campaign.world.hero.specialization = "class_knight"
+        campaign.location = "boss_room"
+        campaign._outside(0)
+        self.assertIsNone(campaign.world.combat)
+        self.assertEqual(campaign.world.events[-1].kind, "group_required")
+        campaign.location = "guild_board"
+        campaign.retreating = False
+        self.assertTrue(campaign._check_party())
+        self.assertCountEqual(campaign.party, ["party_klim", "party_taya"])
+        campaign.location = "boss_room"
+        campaign._outside(0)
+        self.assertEqual(campaign.snapshot()["combat"]["rarity"], "legendary")
+
+    def test_defeated_mob_stays_at_encounter_until_active_time_passes(self):
+        campaign = Campaign(42)
+        campaign.location = "field"
+        campaign._start_combat("training", 0)
+        enemy_id = campaign.world.combat.enemy_id
+        campaign.world.actors[enemy_id].hp = 1
+        for tick in range(1, 20):
+            campaign.advance(tick * TICK_SECONDS)
+            if campaign.corpses:
+                break
+        corpse = campaign.snapshot()["corpses"][0]
+        self.assertEqual(corpse["enemy_id"], enemy_id)
+        self.assertEqual(corpse["location"], "field")
+        self.assertEqual(corpse["expires_tick"] - campaign.world.tick, CORPSE_TICKS)
+        campaign = reload_campaign(campaign)
+        campaign.advance(50)
+        self.assertEqual(len(campaign.snapshot()["corpses"]), 1)
+        campaign.world.set_paused(False, 50)
+        for tick in range(CORPSE_TICKS):
+            campaign.advance(50 + tick * TICK_SECONDS)
+        self.assertEqual(campaign.snapshot()["corpses"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
