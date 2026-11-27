@@ -6,10 +6,10 @@ const DARK_WOOD := Color("#563724")
 const STONE := Color("#b8aaa0")
 const TILE := Color("#ac5238")
 const TEAL := Color("#376e74")
+const TAVERN_UPPER := 2.35
 
 
 const INTERIORS := {
-	"tavern": preload("res://assets/interior_tavern.glb"),
 	"town_hall": preload("res://assets/interior_town_hall.glb"),
 	"temple": preload("res://assets/interior_temple.glb"),
 	"house_1": preload("res://assets/interior_house_1.glb"),
@@ -18,7 +18,7 @@ const INTERIORS := {
 	"house_4": preload("res://assets/interior_house_4.glb"),
 }
 const NPC_INTERIOR_POSTS := {
-	"tavern": Vector3(0.31, 0, -3.65),
+	"tavern": Vector3(1.31, 0, -3.73),
 	"town_hall": Vector3(1.55, 0, -3.17),
 	"temple": Vector3(0.9, 0, -2.86),
 	"smithy": Vector3(0.97, 0, -2.62),
@@ -26,6 +26,8 @@ const NPC_INTERIOR_POSTS := {
 
 var rooms := {}
 var active_room := ""
+var tavern_upstairs: Node3D
+var tavern_ground_visible := false
 var points: Dictionary
 var buildings: Dictionary
 
@@ -34,15 +36,15 @@ func build(places: Dictionary, layout: Dictionary) -> void:
 	points = places
 	buildings = layout.town_buildings
 	_pave_square()
-	_building("tavern", 3.1, 1.9, TILE, "ТАВЕРНА")
-	_building("town_hall", 3.45, 1.45, TEAL, "РАТУША")
-	_building("temple", 2.85, 1.35, TEAL, "ХРАМ")
+	_building("tavern", 5.00, 1.54, TILE, "УВОЛЬНИТЕЛЬНАЯ")
+	_building("town_hall", 3.45, 1.45, TEAL, "В ПРИЁМНЫЕ ЧАСЫ")
+	_building("temple", 2.85, 1.35, TEAL, "МОЛИТВЫ ПРИНЯТЫ")
 	_building("house_1", 2.5, 1.1, TILE)
 	_building("house_2", 2.45, 1.15, TILE)
 	_building("house_3", 2.3, 1.05, TILE)
 	_building("house_4", 2.35, 1.0, TILE)
 	if points.has("smithy"):
-		_building("smithy", 2.70, 1.08, Color("#554b58"), "КУЗНЯ")
+		_building("smithy", 2.70, 1.08, Color("#554b58"), "ВРОДЕ ДЕРЖИТСЯ")
 
 	var well := _prop(_ground(layout.town_props.well))
 	_pole(well, Vector3(0, 0.29, 0), 0.82, 0.58, STONE)
@@ -146,22 +148,30 @@ func _building(id: String, height: float, rise: float, roof_color: Color, title 
 			Vector3(0.43, 0.55, 0.05), Color("#efac52"))
 		_box(building, Vector3(side * width * 0.33, 1.7, front + 0.23),
 			Vector3(0.065, 0.55, 0.08), WOOD)
+	if id == "tavern":
+		_box(building, Vector3(0, TAVERN_UPPER, front + 0.1), Vector3(width, 0.21, 0.28), WOOD)
+		for side in [-1, 1]:
+			var window := Vector3(side * 1.37, 3.67, front + 0.13)
+			_box(building, window, Vector3(0.78, 0.94, 0.17), DARK_WOOD)
+			_box(building, window + Vector3.FORWARD * -0.09, Vector3(0.59, 0.74, 0.08), Color("#efac52"))
+			_box(building, window + Vector3.FORWARD * -0.16, Vector3(0.077, 0.75, 0.06), WOOD)
 	_box(building, Vector3(0, height - 0.15, front), Vector3(width, 0.22, 0.22), WOOD)
 	_roof(building, Vector3(0, height, middle), width + 0.55, depth + 0.65, rise, roof_color)
 	_box(building, Vector3(width * 0.30, height + rise * 0.7, middle - depth * 0.20),
 		Vector3(0.57, rise + 0.56, 0.61), STONE)
 
 	if not title.is_empty():
-		_box(building, Vector3(0, height - 0.34, front + 0.24),
+		_box(building, Vector3(0, (TAVERN_UPPER + 0.37 if id == "tavern" else height - 0.34), front + 0.24),
 			Vector3(minf(width - 0.54, 2.9), 0.53, 0.15), WOOD)
+		var sign_height := TAVERN_UPPER + 0.38 if id == "tavern" else height - 0.33
 		var sign := Label3D.new()
 		sign.text = title
 		sign.font_size = 56
-		sign.pixel_size = 0.007
+		sign.pixel_size = minf(0.007, (width - 0.58) / (title.length() * 36.0))
 		sign.modulate = Color("#ffdf9f")
 		sign.outline_size = 3
 		building.add_child(sign)
-		sign.position = Vector3(0, height - 0.33, front + 0.33)
+		sign.position = Vector3(0, sign_height, front + 0.33)
 	if id == "town_hall":
 		_box(building, Vector3(1.34, 1.20, front + 0.36), Vector3(0.86, 0.99, 0.14), WOOD)
 		for offset in [Vector2(-0.20, 0.21), Vector2(0.17, 0.17), Vector2(-0.03, -0.19)]:
@@ -195,6 +205,8 @@ func _build_interior(anchor: Node3D, id: String, width: float, depth: float, mid
 			Vector3(short, 0.38, 0.19), STONE)
 	if id == "smithy":
 		_build_forge(inside)
+	elif id == "tavern":
+		_build_tavern(inside)
 	else:
 		var detail: Node3D = INTERIORS[id].instantiate()
 		inside.add_child(detail)
@@ -207,6 +219,51 @@ func _build_interior(anchor: Node3D, id: String, width: float, depth: float, mid
 		fire.position = Vector3(-1.66, 0.63, -3.30)
 	inside.hide()
 	return inside
+
+
+func _build_tavern(parent: Node3D) -> void:
+	_box(parent, Vector3(1.29, 0.51, -3.21), Vector3(2.02, 1.02, 0.47), DARK_WOOD)
+	_box(parent, Vector3(1.29, 1.04, -3.21), Vector3(2.13, 0.14, 0.60), WOOD)
+	for x in [0.58, 1.32, 2.05]:
+		_pole(parent, Vector3(x, 1.15, -3.19), 0.11, 0.20, CREAM)
+	for z in [-1.18, -2.33]:
+		_pole(parent, Vector3(1.71, 0.21, z), 0.44, 0.42, DARK_WOOD)
+	_pole(parent, Vector3(1.71, 0.36, -1.77), 0.22, 0.72, DARK_WOOD)
+	_pole(parent, Vector3(1.71, 0.77, -1.77), 0.95, 0.12, WOOD)
+	_pole(parent, Vector3(1.76, 0.91, -1.71), 0.16, 0.20, CREAM)
+	_box(parent, Vector3(-0.65, 0.43, -3.90), Vector3(0.92, 0.85, 0.32), STONE)
+	var steps := 11
+	for index in range(steps):
+		var height := TAVERN_UPPER * (index + 1) / steps
+		_box(parent, Vector3(-1.88, height * 0.5, -1.15 - (index + 0.5) * 2.51 / steps),
+			Vector3(1.03, height, 2.51 / steps + 0.018), WOOD if index % 2 == 0 else DARK_WOOD)
+	for index in range(4):
+		var progress := index / 3.0
+		_box(parent, Vector3(-2.42, TAVERN_UPPER * progress + 0.39, -1.20 - 2.4 * progress),
+			Vector3(0.08, 0.78, 0.08), DARK_WOOD)
+	var rail := _box(parent, Vector3(-2.42, TAVERN_UPPER * 0.5 + 0.77, -2.40),
+		Vector3(0.11, 0.11, 3.36), WOOD)
+	rail.rotation.x = 0.75
+
+	tavern_upstairs = Node3D.new()
+	parent.add_child(tavern_upstairs)
+	tavern_upstairs.position.y = TAVERN_UPPER
+	_box(tavern_upstairs, Vector3(0.68, -0.055, -2.45), Vector3(3.97, 0.11, 3.49), Color("#a1785a"))
+	_box(tavern_upstairs, Vector3(-1.82, -0.055, -3.93), Vector3(1.11, 0.11, 0.48), WOOD)
+	_box(tavern_upstairs, Vector3(0.65, 0.52, -4.10), Vector3(4.05, 1.05, 0.16), CREAM)
+	_box(tavern_upstairs, Vector3(2.65, 0.25, -2.38), Vector3(0.14, 0.50, 3.40), CREAM)
+	_box(tavern_upstairs, Vector3(-1.30, 0.26, -2.03), Vector3(0.12, 0.52, 1.75), DARK_WOOD)
+	var bed := Vector3(1.52, 0, -2.91)
+	_box(tavern_upstairs, bed + Vector3.UP * 0.24, Vector3(1.18, 0.48, 1.89), DARK_WOOD)
+	_box(tavern_upstairs, bed + Vector3.UP * 0.52, Vector3(1.10, 0.20, 1.74), CREAM)
+	_box(tavern_upstairs, bed + Vector3(0, 0.65, 0.26), Vector3(1.12, 0.10, 1.19), TEAL)
+	_box(tavern_upstairs, bed + Vector3(0, 0.66, -0.60), Vector3(0.78, 0.16, 0.40), Color("#f0dbc0"))
+	_box(tavern_upstairs, bed + Vector3(0, 0.44, -0.94), Vector3(1.22, 0.88, 0.16), WOOD)
+	var bucket := Vector3(2.25, 0, -1.77)
+	_pole(tavern_upstairs, bucket + Vector3.UP * 0.15, 0.39, 0.30, WOOD)
+	_pole(tavern_upstairs, bucket + Vector3.UP * 0.29, 0.33, 0.04, Color("#519897"))
+	_pole(tavern_upstairs, bucket + Vector3.UP * 0.16, 0.40, 0.04, STONE)
+	tavern_upstairs.hide()
 
 
 func _build_forge(room: Node3D) -> void:
@@ -251,7 +308,14 @@ func show_room_at(hero: Vector3) -> String:
 			rooms[entered].outside.hide()
 			rooms[entered].inside.show()
 		active_room = entered
+	tavern_ground_visible = active_room == "tavern" and hero.y < TAVERN_UPPER - 0.38
+	if tavern_upstairs != null:
+		tavern_upstairs.visible = active_room == "tavern" and not tavern_ground_visible
 	return active_room
+
+
+func tavern_seat(seat: Array) -> Vector3:
+	return rooms.tavern.anchor.to_global(Vector3(seat[0], 0, seat[1]))
 
 
 func room_focus(id: String) -> Vector3:
@@ -260,13 +324,15 @@ func room_focus(id: String) -> Vector3:
 
 func npc_position(room: String, actor: String) -> Vector3:
 	var station: Vector3 = NPC_INTERIOR_POSTS.get(room, Vector3(0, 0, -2.39))
+	if room == "tavern" and actor == "guard":
+		station = Vector3(0.20, 0, -3.59)
 	if room == "town_hall" and actor == "guard":
 		station = Vector3(0.99, 0, -1.16)
 	return rooms[room].anchor.to_global(station)
 
 
 func room_is_open(room: String) -> bool:
-	return active_room == room
+	return tavern_ground_visible if room == "tavern" else active_room == room
 
 
 func _roof(parent: Node3D, center: Vector3, width: float, depth: float, rise: float, color: Color) -> void:

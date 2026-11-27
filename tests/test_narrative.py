@@ -53,3 +53,15 @@ class NarrativeTest(unittest.TestCase):
             self.assertIsNotNone(ledger.offer("deepseek", "calm", Decimal("0.02"), 80000, role="narrative"))
             self.assertIsNone(ledger.offer("deepseek", "calm", Decimal("0.001"), 80001, role="narrative"))
             self.assertIsNotNone(ledger.offer("deepseek", "calm", Decimal("0.07"), 80001))
+
+
+    def test_journal_keeps_boss_retries_and_quest_details_distinct(self):
+        journal = NarrativeJournal()
+        for seq, gold in ((1, 50), (2, 0)):
+            journal.offer({"seq": seq, "kind": "victory",
+                           "details": {"enemy": "boss", "gold": gold, "xp": 50}}, "boss")
+        retry = {"seq": 2, "kind": "victory", "details": {"enemy": "boss", "gold": 0, "xp": 50}}
+        self.assertIn("уже выплачена", journal.text(retry, "boss"))
+        quest = {"kind": "quest_accepted", "details": {"target": "archive", "location": "guild_reception"}}
+        self.assertIn("Выписка о наличии выписки", scene_for(quest).fact)
+        self.assertIsNone(scene_for({"kind": "round_resolved", "details": {"damage": {"hero": 3}}}))

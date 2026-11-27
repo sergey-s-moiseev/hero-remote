@@ -1,6 +1,8 @@
 """Рюкзак, торговые цены и экипировка автономного героя."""
 from dataclasses import dataclass
 
+from .equipment import CATALOG
+
 
 SLOTS = 8
 STACK_LIMIT = 5
@@ -13,7 +15,18 @@ GEAR = {"rolling_pin": "main_hand", "fine_rolling_pin": "main_hand",
         "starter_outfit": "outfit", "fine_outfit": "outfit", "guard_outfit": "outfit"}
 WEAPON_DAMAGE = {"rolling_pin": 8, "fine_rolling_pin": 10, "ironbound_rolling_pin": 11}
 OUTFIT_ARMOR = {"starter_outfit": 0, "fine_outfit": 1, "guard_outfit": 2}
-MAX_DURABILITY = {"main_hand": 32, "off_hand": 40, "outfit": 40}
+MAX_DURABILITY = {"main_hand": 32, "off_hand": 40, "outfit": 40, "accessory": 48}
+ITEM_NAMES = {"junk": "Вещественные доказательства", "potion": "Зелье «Ещё поживём»", "rolling_pin": "Скалка семейного убеждения",
+              "starter_outfit": "Выходная одежда на каждый день", "pot_lid": "Крышка от котла полевой обороны",
+              "fine_rolling_pin": "Улучшенная скалка", "ironbound_rolling_pin": "Окованная скалка",
+              "fine_outfit": "Улучшенная одежда", "guard_outfit": "Доспех дозорного"}
+GEAR.update({item: entry.slot for item, entry in CATALOG.items()})
+SELL_PRICE.update({item: entry.sell_price for item, entry in CATALOG.items()})
+ITEM_NAMES.update({item: entry.name for item, entry in CATALOG.items()})
+WEAPON_DAMAGE.update({item: entry.damage for item, entry in CATALOG.items() if entry.slot == "main_hand"})
+OUTFIT_ARMOR.update({item: entry.armor for item, entry in CATALOG.items() if entry.slot == "outfit"})
+SHIELD_ARMOR = {"pot_lid": 1, **{item: entry.armor for item, entry in CATALOG.items()
+                                 if entry.slot == "off_hand"}}
 UNARMED_DAMAGE = 4
 REPLACEMENTS = {
     "main_hand": ("rolling_pin", 6),
@@ -49,9 +62,41 @@ def roll_rarity(value, level):
     return next((rarity for threshold, rarity in RARITY_THRESHOLDS if value < threshold * level // 5), "gray")
 
 
+def item_bonuses(item, rarity):
+    entry = CATALOG.get(item)
+    quality = RARITY_BONUS[rarity]
+    if entry:
+        bonus = entry.bonus + quality
+        return {entry.skill: bonus} if bonus else {}
+    return dict.fromkeys(SKILLS_BY_SLOT[GEAR[item]], quality) if quality and item in GEAR else {}
+
+
 def equipment_rating(item, rarity):
-    base = WEAPON_DAMAGE.get(item, OUTFIT_ARMOR.get(item, 1))
+    entry = CATALOG.get(item)
+    if entry:
+        base = entry.damage + entry.armor
+        return base + (entry.bonus + RARITY_BONUS[rarity]) / 2, RARITY_RANK[rarity]
+    base = WEAPON_DAMAGE.get(item, OUTFIT_ARMOR.get(item, SHIELD_ARMOR.get(item, 0)))
     return base + RARITY_BONUS[rarity], RARITY_RANK[rarity]
+
+
+def describe_item(item, rarity=None, *, visual=False):
+    entry = CATALOG.get(item)
+    slot = GEAR.get(item)
+    row = {"name": ITEM_NAMES[item], "slot": slot,
+           "bonuses": item_bonuses(item, item_rarity(item, rarity))}
+    if slot:
+        row.update(level=entry.level if entry else 1, damage=WEAPON_DAMAGE.get(item, 0),
+                   armor=OUTFIT_ARMOR.get(item, SHIELD_ARMOR.get(item, 0)))
+    if entry:
+        row["shape"] = entry.shape
+        if visual:
+            row["visual"] = entry.visual()
+    return row
+
+
+def shop_price(item):
+    return BUY_PRICE[item] if item in BUY_PRICE else SELL_PRICE[item] * 3
 
 
 def gear_price(stack):

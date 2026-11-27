@@ -8,6 +8,7 @@ from random import Random
 
 BOUNDS = (-17, -34, 108, 36)
 HERO_RADIUS = 0.34
+DUNGEON_LODGE = (2.79, -5.80, -0.85)
 TOWN_BUILDINGS = {
     "tavern": (5.4, 3.5, -0.05), "town_hall": (4.0, 2.8, 0.0),
     "temple": (3.1, 2.7, 0.98), "house_1": (2.6, 2.2, -0.32),
@@ -55,7 +56,7 @@ ROADS = tuple(map(_curved, (
      (34, 9), (39, 9), (44, 10.8), (48, 14.4), (50.7, 16), (53, 16)),
     ((13, 1.5), (16, -2.5), (18, -6.8), (23, -8.7), (27, -8.1), (31, -8),
      (36, -8), (39, -4.7), (42, 1.2), (45.5, 6.3), (44, 10.8)),
-    ((43, 10.4), (49, 5.0), (59, 3.3), (71, 4.6), (77, 9), (79.7, 16), (81, 16)),
+    ((43, 10.4), (49, 5.0), (59, 3.3), (71, 4.6), (76, 9), (75.9, 14.9), (76.7, 16.35), (79.7, 16.25)),
     ((26, 7.2), (24, 11.4), (24.5, 15.7), (26.5, 19.6), (27.6, 22.8), (28.5, 29), (30, 34)),
 )))
 RIVER = _curved(((19, -30), (24, -24), (28, -18), (31, -13), (31, -8), (31, -3),
@@ -67,7 +68,6 @@ GROVES = ((11, -14, 9, 7), (22, -21, 8, 8), (43, -19, 13, 10),
           (52, -8, 10, 12), (58, 3, 9, 10), (43, 20, 8, 8),
           (20, 18, 10, 9), (9, 14, 9, 8), (-9, 13, 10, 11))
 GUILD = (62, 16, 10.6)
-DUNGEON_SITE = (91, 16, 10.6)
 LAKE = (20.6, -15.7, 5.3)
 MOUNTAINS = ((15, 26.4, 4.2, 6.7), (20.3, 26.3, 3.8, 7.8), (24.9, 27.5, 3.0, 5.2),
              (42, -26.8, 3.9, 7.8), (47.4, -28, 4.6, 10.3), (53.4, -27.4, 4.5, 8.0))
@@ -110,7 +110,7 @@ def _scatter(positions):
             spot = (round(x + dx * rx, 2), round(y + dy * ry, 2))
             if (not (BOUNDS[0] < spot[0] < BOUNDS[2] and BOUNDS[1] < spot[1] < BOUNDS[3])
                     or (-12 < spot[0] < 11 and -12 < spot[1] < 8)
-                    or any(dist(spot, feature[:2]) < feature[2] + 0.85 for feature in (LAKE, GUILD, DUNGEON_SITE, *MOUNTAINS, *IDOLS))
+                    or any(dist(spot, feature[:2]) < feature[2] + 0.85 for feature in (LAKE, GUILD, *MOUNTAINS, *IDOLS))
                     or any(dist(spot, center) < (3.75 if center[0] > 11 else 2.2) for center in protected)
                     or any(_near_line(spot, road, 1.32) for road in ROADS)
                     or _near_line(spot, RIVER, 2.25)
@@ -126,7 +126,7 @@ def _scatter(positions):
     for _ in range(42):
         spot = (round(rng.uniform(10, 53), 2), round(rng.uniform(-22, 27), 2))
         if (any(_near_line(spot, road, 1.55) for road in ROADS) or _near_line(spot, RIVER, 2.0)
-                or any(dist(spot, feature[:2]) < feature[2] + 0.65 for feature in (LAKE, GUILD, DUNGEON_SITE, *MOUNTAINS))
+                or any(dist(spot, feature[:2]) < feature[2] + 0.65 for feature in (LAKE, GUILD, *MOUNTAINS))
                 or any(dist(spot, other[:2]) < 1.05 for other in features)
                 or any(dist(spot, place) < 1.5 for place in protected)):
             continue
@@ -186,6 +186,7 @@ class Box:
 def _obstacles(positions, scenery):
     for name, (width, depth, yaw) in TOWN_BUILDINGS.items():
         yield Box(*positions[name], width / 2 + 0.08, -0.7 - depth, -0.57, yaw)
+    yield Box(*positions["dungeon_entry"], *DUNGEON_LODGE, 0)
     yield Circle(*TOWN_PROPS["well"], 0.83)
     yield Box(*TOWN_PROPS["stall"], 1.33, -0.56, 0.56, 0)
     x, y, yaw = TOWN_PROPS["bench"]
@@ -197,7 +198,7 @@ def _obstacles(positions, scenery):
     for x, y, radius, kind in scenery:
         if kind != "twig":
             yield Circle(x, y, radius)
-    for x, y, radius, *_ in (LAKE, GUILD, DUNGEON_SITE, *MOUNTAINS):
+    for x, y, radius, *_ in (LAKE, GUILD, *MOUNTAINS):
         yield Circle(x, y, radius)
     # Overlapping disks match the ribbon, except for the decks spanning it.
     for a, b in zip(RIVER, RIVER[1:]):
@@ -214,9 +215,10 @@ class Surface:
     def __init__(self, positions):
         scenery = _scatter(positions)
         self.layout = {"bounds": BOUNDS, "roads": ROADS, "river": RIVER, "river_radius": RIVER_RADIUS,
-                       "bridges": BRIDGES, "guild": GUILD, "dungeon": DUNGEON_SITE, "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES, "scenery": scenery,
+                       "bridges": BRIDGES, "guild": GUILD, "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES, "scenery": scenery,
                        "town_buildings": TOWN_BUILDINGS, "town_props": TOWN_PROPS,
-                       "town_trees": TOWN_TREES, "town_barrels": TOWN_BARRELS}
+                       "town_trees": TOWN_TREES, "town_barrels": TOWN_BARRELS,
+                       "dungeon_lodge": (*positions["dungeon_entry"], *DUNGEON_LODGE)}
         self.obstacles = tuple(_obstacles(positions, scenery))
         self.layout["street_loops"] = self._street_paths()
 

@@ -131,7 +131,12 @@ func _ground_cover(layout: Dictionary) -> void:
 
 
 func _on_path(point: Vector2, layout: Dictionary) -> bool:
-	for area in [layout.get("lake", []), layout.get("guild", []), layout.get("dungeon", [])] + layout.get("mountains", []):
+	var lodge: Array = layout.get("dungeon_lodge", [])
+	if not lodge.is_empty() and absf(point.x - float(lodge[0])) <= float(lodge[2]):
+		var offset := point.y - float(lodge[1])
+		if offset >= float(lodge[3]) and offset <= float(lodge[4]):
+			return true
+	for area in [layout.get("lake", []), layout.get("guild", [])] + layout.get("mountains", []):
 		if area.size() >= 3 and point.distance_to(Vector2(area[0], area[1])) <= float(area[2]) + 0.16:
 			return true
 	for line: Array in [layout.river] + layout.roads:

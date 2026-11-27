@@ -1,5 +1,6 @@
 extends Node3D
 
+const EquipmentVisual = preload("res://equipment_visuals.gd")
 const BODIES := {
 	"male": preload("res://assets/avatar_male.glb"),
 	"female": preload("res://assets/avatar_female.glb"),
@@ -19,6 +20,11 @@ const WEAPON_FINISHES := {
 const OUTFIT_FINISHES := {
 	"fine_outfit": {"cloth": Color("#397264"), "hem": Color("#edc477")},
 	"guard_outfit": {"cloth": Color("#34546e"), "hem": Color("#e4b66e"), "pants": Color("#3e4659")},
+	"mage_robe": {"cloth": Color("#55578e"), "hem": Color("#b4d2ef"), "pants": Color("#49476b")},
+	"healer_robe": {"cloth": Color("#ded4b7"), "hem": Color("#5b9678"), "pants": Color("#716751")},
+	"plate_armor": {"cloth": Color("#4e515b"), "hem": Color("#8c9094"), "pants": Color("#414952")},
+	"paladin_plate": {"cloth": Color("#693d42"), "hem": Color("#d8b679"), "pants": Color("#554744")},
+	"leather_armor": {"cloth": Color("#70503a"), "hem": Color("#ac8661"), "pants": Color("#4e5140")},
 }
 const BASE_LAYER := {"cloth": Color("#cfc3ad"), "pants": Color("#88776b")}
 
@@ -28,8 +34,12 @@ var outfit: Node3D
 var joints := {}
 var props := {}
 var armor_pieces: Array[MeshInstance3D] = []
+var class_props := {}
+var robe_panels := {}
 var weapon_bands: Array[MeshInstance3D] = []
 var worn := {}
+var generated := {}
+var ranged_weapon := false
 var gait_phase := 0.0
 var gait_weight := 0.0
 var idle_time := 0.0
@@ -38,11 +48,11 @@ var active_action := "idle"
 var visual_height := 0.0
 
 
-func configure(profile: String, equipment: Dictionary = STARTER_GEAR) -> void:
+func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: Dictionary = {}) -> void:
 	var requested := profile if BODIES.has(profile) else "male"
 	if requested != fit_profile:
 		_fit_body(requested)
-	_apply_equipment(equipment)
+	_apply_equipment(equipment, details)
 
 
 func _fit_body(requested: String) -> void:
@@ -66,8 +76,25 @@ func _fit_body(requested: String) -> void:
 	var pin: Node3D = props["main_hand"]
 	_position_pin(Vector3(75.0, 0.0, -8.0))
 	worn.clear()
+	generated.clear()
 	armor_pieces.clear()
 	weapon_bands.clear()
+	class_props.clear()
+	robe_panels.clear()
+	for item in ["mage_staff", "healer_staff", "war_axe", "longsword", "hunting_bow", "steel_shield"]:
+		class_props[item] = _class_prop(item)
+	for robes in ["mage_robe", "healer_robe"]:
+		var panels: Array[MeshInstance3D] = []
+		for limb in ["LegR", "LegL"]:
+			var panel := CylinderMesh.new()
+			panel.top_radius = 0.126
+			panel.bottom_radius = 0.142
+			panel.height = 0.36
+			panel.radial_segments = 8
+			var fabric := StandardMaterial3D.new()
+			fabric.albedo_color = OUTFIT_FINISHES[robes].cloth
+			panels.append(_armor_piece(joints[limb][1], panel, fabric, Vector3(0, -0.16, 0.013), Vector3.ONE))
+		robe_panels[robes] = panels
 	var iron := StandardMaterial3D.new()
 	iron.albedo_color = Color("#8293a2")
 	iron.metallic = 0.36
@@ -100,10 +127,14 @@ func _armor_piece(parent: Node3D, mesh: Mesh, material: Material, offset: Vector
 	return part
 
 
-func _apply_equipment(equipment: Dictionary) -> void:
+func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 	var weapon: Variant = equipment.get("main_hand", STARTER_GEAR.main_hand)
 	var shield: Variant = equipment.get("off_hand", STARTER_GEAR.off_hand)
 	var clothing: Variant = equipment.get("outfit", STARTER_GEAR.outfit)
+	var accessory: Variant = equipment.get("accessory")
+	var weapon_visual: Dictionary = details.get("main_hand", {}).get("visual", {})
+	var outfit_visual: Dictionary = details.get("outfit", {}).get("visual", {})
+	ranged_weapon = bool(weapon_visual.get("ranged", false))
 	if not worn.has("main_hand") or worn.main_hand != weapon:
 		var pin: Node3D = props["main_hand"]
 		pin.visible = weapon == "rolling_pin" or WEAPON_FINISHES.has(weapon)
@@ -111,16 +142,99 @@ func _apply_equipment(equipment: Dictionary) -> void:
 		for band in weapon_bands:
 			band.visible = weapon == "ironbound_rolling_pin"
 	if not worn.has("outfit") or worn.outfit != clothing:
-		outfit.visible = clothing == null or clothing == "starter_outfit" or OUTFIT_FINISHES.has(clothing)
-		_tint(outfit, BASE_LAYER if clothing == null else OUTFIT_FINISHES.get(clothing, {}))
+		outfit.show()
+		var palette: Dictionary = BASE_LAYER if clothing == null else OUTFIT_FINISHES.get(clothing, {})
+		if not outfit_visual.is_empty():
+			var cloth := Color(outfit_visual.color)
+			palette = {"cloth": cloth, "hem": Color(outfit_visual.accent), "pants": cloth.darkened(0.30)}
+		_tint(outfit, palette)
 		for node in outfit.find_children("*", "MeshInstance3D", true, false):
 			var part := node as MeshInstance3D
 			var original := part.mesh.surface_get_material(0)
 			part.visible = clothing != null or (original != null and BASE_LAYER.has(original.resource_name))
 		for piece in armor_pieces:
-			piece.visible = clothing == "guard_outfit"
+			piece.visible = clothing in ["guard_outfit", "plate_armor", "paladin_plate"]
+		for robes in robe_panels:
+			for panel in robe_panels[robes]:
+				panel.visible = clothing == robes
+	for item in class_props:
+		class_props[item].visible = item == weapon or item == shield
 	props["off_hand"].visible = shield == "pot_lid"
-	worn = {"main_hand": weapon, "outfit": clothing}
+	_update_generated("main_hand", weapon, weapon_visual)
+	_update_generated("off_hand", shield, details.get("off_hand", {}).get("visual", {}))
+	_update_generated("outfit", clothing, outfit_visual)
+	_update_generated("accessory", accessory, details.get("accessory", {}).get("visual", {}))
+	worn = {"main_hand": weapon, "off_hand": shield, "outfit": clothing, "accessory": accessory}
+
+
+func _update_generated(slot: String, item: Variant, visual: Dictionary) -> void:
+	if worn.has(slot) and worn[slot] == item:
+		return
+	if generated.has(slot):
+		var old: Node3D = generated[slot]
+		old.hide()
+		old.queue_free()
+		generated.erase(slot)
+	if visual.is_empty():
+		return
+	var left: bool = slot == "off_hand" or (slot == "main_hand" and visual.shape == "bow")
+	var parent: Node3D = outfit
+	if slot == "main_hand" or slot == "off_hand":
+		parent = joints["ArmL" if left else "ArmR"][0]
+	var model := EquipmentVisual.build(parent, slot, visual, fit_profile == "female")
+	if parent != outfit:
+		model.position += Vector3(0.067, -0.39, 0.08) if left else Vector3(-0.064, -0.40, 0.018)
+	generated[slot] = model
+
+
+func _class_prop(item: String) -> Node3D:
+	var model := Node3D.new()
+	var left := item in ["steel_shield", "hunting_bow"]
+	joints["ArmL" if left else "ArmR"][0].add_child(model)
+	model.position = Vector3(0.067, -0.39, 0.08) if left else Vector3(-0.064, -0.40, 0.018)
+	var wood := Color("#795638")
+	var steel := Color("#b4c1cc")
+	var gold := Color("#cc9f61")
+	match item:
+		"mage_staff", "healer_staff":
+			_prop_box(model, Vector3(0, 0.29, 0), Vector3(0.056, 1.30, 0.056), wood)
+			_prop_box(model, Vector3(0, 0.90, 0), Vector3(0.14, 0.11, 0.14), gold)
+			var gem_color := Color("#81d2b1") if item == "healer_staff" else Color("#8a9df2")
+			var gem := _prop_box(model, Vector3(0, 1.00, 0), Vector3(0.15, 0.15, 0.15), gem_color)
+			gem.rotation.z = PI * 0.25
+		"longsword":
+			_prop_box(model, Vector3.ZERO, Vector3(0.063, 0.19, 0.063), wood)
+			_prop_box(model, Vector3(0, 0.11, 0), Vector3(0.27, 0.06, 0.07), gold)
+			_prop_box(model, Vector3(0, 0.44, 0), Vector3(0.115, 0.61, 0.044), steel)
+			_prop_box(model, Vector3(0, 0.74, 0), Vector3(0.075, 0.08, 0.044), steel).rotation.z = PI * 0.25
+		"war_axe":
+			_prop_box(model, Vector3(0, 0.25, 0), Vector3(0.064, 0.74, 0.064), wood)
+			_prop_box(model, Vector3(0.08, 0.56, 0), Vector3(0.23, 0.21, 0.08), steel)
+			_prop_box(model, Vector3(0.20, 0.56, 0), Vector3(0.10, 0.31, 0.054), steel)
+		"steel_shield":
+			for row in range(3):
+				var width := 0.46 - row * 0.11
+				_prop_box(model, Vector3(0, 0.17 - row * 0.16, 0.05), Vector3(width, 0.17, 0.075), steel)
+			_prop_box(model, Vector3(0, 0.08, 0.11), Vector3(0.12, 0.12, 0.07), gold)
+		"hunting_bow":
+			var previous := Vector3(0.16, -0.52, 0)
+			for index in range(1, 9):
+				var y := index * 0.13 - 0.52
+				var point := Vector3(0.16 + 0.26 * (1.0 - pow(y / 0.52, 2.0)), y, 0)
+				var arm := _prop_box(model, (previous + point) * 0.5,
+					Vector3(0.044, previous.distance_to(point) + 0.019, 0.05), wood)
+				arm.rotation.z = -atan2(point.x - previous.x, point.y - previous.y)
+				previous = point
+			_prop_box(model, Vector3(0.16, 0, 0), Vector3(0.012, 1.04, 0.012), Color("#ddd1b6"))
+			model.position.x -= 0.32
+	return model
+
+
+func _prop_box(parent: Node3D, offset: Vector3, size: Vector3, tint: Color) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	return _armor_piece(parent, mesh, material, offset, size)
 
 
 func _tint(model: Node3D, palette: Dictionary) -> void:
@@ -216,6 +330,9 @@ func _action_arms(action: String, elapsed: float) -> Vector2:
 			var swing := smoothstep(0.12, 0.29, elapsed) * (1.0 - smoothstep(0.33, 0.55, elapsed))
 			var windup := smoothstep(0.0, 0.12, elapsed) * (1.0 - smoothstep(0.12, 0.28, elapsed))
 			return Vector2(0.87 * windup - 1.89 * swing, -0.26 - 0.35 * swing)
+		"shoot":
+			var draw := smoothstep(0.0, 0.18, elapsed) * (1.0 - smoothstep(0.28, 0.55, elapsed))
+			return Vector2(-0.8 * draw, -1.43 * draw)
 		"talk":
 			return Vector2(-0.31 + sin(elapsed * 18.0) * 0.27, -0.19)
 		"defend":

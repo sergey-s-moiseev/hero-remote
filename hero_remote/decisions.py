@@ -178,6 +178,7 @@ CATALOG = {
     "keep_gold": "save", "pray": "faith", "persist": "continue", "reconsider": "reassess",
     "rest_tavern": "recover", "rest_temple": "recover", "accept_quest": "progress",
     "take_loot": "loot", "upgrade_weapon": "prepare", "upgrade_outfit": "prepare",
+    "upgrade_offhand": "prepare", "upgrade_accessory": "prepare",
     "work": "duty", "take_break": "recover",
     "class_knight": "melee", "class_mage": "magic", "class_trickster": "cunning", "defer_class": "explore",
 }
@@ -242,6 +243,7 @@ def choose(observation: Observation) -> Decision:
         "rest_tavern": 75 - reward / 4, "rest_temple": 52 + reward / 6,
         "accept_quest": 70, "take_loot": 105 if facts.get("upgrade") else 70 + reward / 5,
         "upgrade_weapon": 80 + t.bravery / 5, "upgrade_outfit": 90 - t.bravery / 5,
+        "upgrade_offhand": 86 - t.bravery / 6, "upgrade_accessory": 84,
         "work": 65 - t.curiosity / 5,
         "form_party": 41 + t.curiosity / 4 + 7 * facts.get("candidates", 0) + (8 if facts.get("boss_contract") else 0),
         "go_solo": 51 + t.bravery / 4,
@@ -264,6 +266,10 @@ def choose(observation: Observation) -> Decision:
         scores["distract"] = min(100, (t.curiosity + (100 - t.bravery)) / 2)
     if facts.get("supply_chest"):
         scores["open_chest"] += 28 if hp >= 0.5 else -25
+    if facts.get("elite_skill") == "quake":
+        scores["assist_guard"] += 35
+    elif facts.get("elite_skill") == "mend":
+        scores["assist_attack"] += 35
     if o.situation == "boss_encounter":
         scores["attack"] += 13 * facts.get("companions", 0) + max(0, hp - 0.5) * 20
     if facts.get("enemy_kind") == "boss":

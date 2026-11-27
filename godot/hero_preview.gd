@@ -47,7 +47,7 @@ func _process(_delta: float) -> void:
 	if request is not Dictionary:
 		return
 	last_request = raw
-	avatar.configure(str(request.get("gender", "male")), request.get("equipment", {}))
+	avatar.configure(str(request.get("gender", "male")), request.get("equipment", {}), request.get("details", {}))
 	avatar.pose_for_preview()
 	drawing = true
 	render_target_update_mode = SubViewport.UPDATE_ONCE

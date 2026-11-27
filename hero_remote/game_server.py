@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Cookie, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
@@ -93,7 +93,9 @@ def create_app(path=None, *, postgres_dsn=None):
     app.mount("/art", StaticFiles(directory=STATIC / "art"), name="art")
     app.mount("/music", StaticFiles(directory=STATIC / "music"), name="music")
     godot = Path(__file__).resolve().parents[1] / ".bench" / "godot"
-    @app.get("/scene/index.wasm")
+    scene_path = f"/scene/v{CLIENT_VERSION}"
+
+    @app.get(f"{scene_path}/index.wasm")
     async def webassembly(request: Request):
         raw = godot / "index.wasm"
         zipped = raw.with_suffix(".wasm.gz")
@@ -107,7 +109,11 @@ def create_app(path=None, *, postgres_dsn=None):
         return FileResponse(raw, media_type="application/wasm", headers={"Vary": "Accept-Encoding"})
 
     if (godot / "index.html").is_file():
-        app.mount("/scene", StaticFiles(directory=godot, html=True), name="scene")
+        app.mount(scene_path, StaticFiles(directory=godot, html=True), name="scene")
+
+        @app.get("/scene/")
+        async def current_scene():
+            return RedirectResponse(f"{scene_path}/")
 
     @app.middleware("http")
     async def scene_headers(request, call_next):
@@ -119,7 +125,7 @@ def create_app(path=None, *, postgres_dsn=None):
 
     @app.get("/api/view")
     async def view():
-        return {"godot": (godot / "index.html").is_file()}
+        return {"godot": (godot / "index.html").is_file(), "scene_url": f"{scene_path}/"}
 
     def invoke(call, *args, **kwargs):
         try:

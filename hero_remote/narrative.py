@@ -4,15 +4,12 @@ import json
 from threading import Lock, Thread
 from time import monotonic, time
 
+from .campaign import QUESTS
+from .campaign_map import PLACES
+from .flavor import CLASS_NAMES, ENEMY_NAMES
+from .inventory import GEAR, ITEM_NAMES
 from .providers import ProviderError, _encode, _post
 
-GEAR_NAMES = {
-    "rolling_pin": "Скалка", "starter_outfit": "Одежда", "pot_lid": "Крышка-щит",
-    "fine_rolling_pin": "Улучшенная скалка",
-    "ironbound_rolling_pin": "Окованная скалка",
-    "fine_outfit": "Улучшенная одежда",
-    "guard_outfit": "Доспех дозорного",
-}
 QUALITY_NAMES = {"gray": "Хлам", "white": "Обычное", "green": "Необычное",
                  "blue": "Редкое", "purple": "Эпическое", "gold": "Легендарное"}
 
@@ -26,40 +23,99 @@ class Scene:
 def scene_for(event) -> Scene | None:
     kind = event["kind"] if isinstance(event, dict) else event.kind
     details = event["details"] if isinstance(event, dict) else event.details
+    if kind == "encounter_started":
+        actor = event.get("actor_id", "") if isinstance(event, dict) else event.actor_id
+        enemy = actor.split("-", 1)[0]
+        name = ENEMY_NAMES.get(enemy)
+        if name:
+            return Scene(f"На месте обнаружен противник: {name}. Бой начался.", (
+                "Противник выслушал условия и предложил обсудить их оружием.",
+                "Стороны быстро выяснили, что у переговоров нет второй фазы.",
+                "Герой прочитал имя противника и на всякий случай проверил прочность экипировки.",
+            ))
     if kind == "victory":
-        fact = f'Победа. Опыт +{details["xp"]}.'
+        enemy = details.get("enemy", "").split("-", 1)[0]
+        name = ENEMY_NAMES.get(enemy)
+        fact = f'{name} побеждён. Опыт +{details["xp"]}.' if name else f'Победа. Опыт +{details["xp"]}.'
         if details["gold"]:
             fact += f' Золото +{details["gold"]}.'
+        if enemy == "boss":
+            lines = ("Начальство получило свой первый выходной. Герой — премию.",) if details["gold"] else (
+                "Начальник снова устранён. Премия за устранение этого начальника уже выплачена.",)
+            return Scene(fact, lines)
+        if enemy == "mimic":
+            return Scene(fact, ("Условия сундука прочитаны до последнего зуба.",))
         return Scene(fact, (
-            "Успех занесён в ведомость. Ведомость пережила бой.",
-            "Герой внёс победу в отчёт. Противника на подпись не дождались.",
+            "Герой причислил победу к запланированным. План написан после боя.",
+            "После долгого обмена ударами последнее слово осталось за героем.",
         ))
     if kind == "defeat":
-        return Scene(f'Герой вернулся в храм. Потеряно золота: {details["lost_gold"]}.', (
-            "В храме уже приготовили койку. Заявку на подвиг приняли без замечаний.",
-            "Герой просит считать отступление выездной проверкой храма.",
+        return Scene(f'Герой очнулся в храме. Золото −{details["lost_gold"]}.', (
+            "Храм оформил возвращение героя быстрее, чем гильдия оформила его отправление.",
+            "Отступление признано успешным. Только герой о нём не помнит.",
         ))
-    if kind == "quest_accepted":
-        place = "гильдии" if details.get("location") == "guild_reception" else "ратуше"
-        return Scene(f"Герой взял поручение в {place}.", (
-            "В графе «подвиг» пока прочерк. В графе «подпись» уже тесно.",
-            "Секретарь заверил поручение. Теперь его официально трудно выполнить.",
-        ))
-    if kind == "quest_reward":
+    if kind in ("quest_available", "quest_accepted", "quest_objective", "quest_reward"):
+        quest = QUESTS.get(details.get("target"))
+        title = f' «{quest.title}»' if quest else ""
+        if kind == "quest_available":
+            return Scene(f"На доске появилось поручение{title}.", (
+                "Вакансия для человека, который умеет работать под давлением. Подземным.",
+            ))
+        if kind == "quest_accepted":
+            place = {"guild_reception": "гильдии", "tavern": "таверне"}.get(details.get("location"), "ратуше")
+            return Scene(f"Герой взял в {place} поручение{title}.", (
+                "Печать уже есть. Для полноты комплекта осталось совершить подвиг.",
+                "Возвращаться желательно с доказательствами. В крайнем случае с героем.",
+            ))
+        if kind == "quest_objective":
+            return Scene(f"Условие поручения{title} выполнено. Осталось сдать отчёт.", (
+                "Последнее препятствие — человек, которому надо объяснить всё сначала.",
+            ))
         issuer = "Гильдия" if details.get("location") == "guild_reception" else "Ратуша"
-        return Scene(f'{issuer} приняла отчёт. Золото +{details["gold"]}. Опыт +{details["xp"]}.')
+        return Scene(f'{issuer} приняла отчёт{title}. Золото +{details["gold"]}. Опыт +{details["xp"]}.', (
+            "Присутствие самого подвига при сдаче отчёта не потребовалось.",
+        ))
     if kind == "guild_training":
         return Scene(f'Наставница обучила героя навыку «{details["skill"]}». Опыт +{details["xp"]}.')
     if kind == "guild_rank":
-        return Scene(f'Гильдия присвоила новый ранг. {details["rank"]}.')
+        return Scene(f'Комиссия признала повышение заслуженным. {details["rank"]}.')
     if kind == "party_formed":
-        return Scene(f'Группа собралась у доски объявлений. Спутники: {", ".join(details["members"])}.')
+        return Scene(f'Согласованы соучастники подвига: {", ".join(details["members"])}.')
+    if kind == "round_resolved":
+        skill = details.get("elite_skill")
+        if skill:
+            return Scene({
+                "quake": "Босс вызвал героя на ковёр. Ковёр ответил ударной волной.",
+                "mend": "Противник восстановил здоровье за счёт внутренних резервов.",
+                "mend_interrupted": "Спутники прервали самолечение. Следующий приём отменён.",
+            }[skill])
+        escaped = details.get("escaped", ())
+        if "hero" in escaped:
+            return Scene("Герой сбежал. В рапорте это будет перенос боя на другую дату.")
+        if escaped:
+            return Scene("Противник сбежал и оставил последнюю реплику на усмотрение героя.")
+    if kind == "room_discovered":
+        place = PLACES.get(details.get("room"))
+        if place and place.id != "dungeon_landing":
+            return Scene(f"На карте появилось новое помещение: {place.label}.", (
+                "На плане эвакуации значилось «идите туда, откуда пришли».",
+                "Герой нанёс комнату на карту. На случай, если придётся доказывать, где он был.",
+            ))
+    if kind == "animal_tamed":
+        return Scene(f'{details["hunter"]} приручила зверя. В группе появился сотрудник, согласный на оплату кормом.')
+    if kind == "pet_trained":
+        return Scene(f'Питомец {details["hunter"]} освоил «{details["skill"]}» {details["rank"]}-го ранга. '
+                     f'Золото −{details["cost"]}. Лапой подписано.')
+    if kind == "tavern_scuffle":
+        return Scene(f'Устная претензия в таверне приняла рукопашную форму. Здоровье −{details["damage"]}.')
+    if kind == "delve_started" and "level" in details:
+        return Scene(f'Герой спустился в подземелье по служебной необходимости. Уровень вылазки {details["level"]}.')
     if kind == "party_disbanded":
-        return Scene("Спутники вернулись в гильдию.")
+        return Scene("Группа разошлась. Ответственность осталась коллективной.")
     if kind == "group_required":
-        return Scene("Эта цель требует группы. Герой возвращается за спутниками.")
+        return Scene("На двери сказано «Одному не входить». Герой возвращается за соучастниками.")
     if kind == "prayer":
-        return Scene(f'Герой помолился. Прана +{details.get("prana", 0)}.')
+        return Scene(f'Небесная приёмная приняла молитву. Прана +{details.get("prana", 0)}.')
     if kind == "auction_opened":
         return Scene(f'Добыча выставлена на аукцион. Предметов {details["quantity"]}. Цена {details["price"]} золота.')
     if kind == "auction_bid":
@@ -67,40 +123,57 @@ def scene_for(event) -> Scene | None:
     if kind == "auction_sold":
         return Scene(f'Аукцион завершён. Продано предметов {details["quantity"]}. Золото +{details["gold"]}.')
     if kind == "potion_used":
-        return Scene(f'Герой выпил зелье. Здоровье {details["hp"]}.')
+        return Scene(f'Герой выпил «Ещё поживём». Здоровье {details["hp"]}.')
+    if kind == "chest_examined":
+        return Scene("Герой подошёл к сундуку и проверил, где у того замок, а где зубы.")
     if kind == "chest_opened":
-        return Scene("Герой открыл сундук с добычей.")
+        return Scene("Герой открыл сундук. На этот раз внутри была добыча и ни одного зуба.")
     if kind == "chest_bypassed":
-        return Scene("Герой прошёл мимо сундука.")
+        return Scene("Герой прошёл мимо сундука. У обоих на это были причины.")
     if kind == "mimic_revealed":
-        return Scene("Сундук оказался мимиком. Начался бой.")
-    if kind in ("loot", "equipped") and details["item"] in GEAR_NAMES:
-        action = "Подобран предмет" if kind == "loot" else "Надет предмет"
+        return Scene("Сундук раскрыл пасть. Мелкий шрифт оказался зубами.")
+    if kind in ("loot", "equipped") and details["item"] in GEAR:
+        action = "Поступило в распоряжение" if kind == "loot" else "Принято на вооружение"
         rarity = QUALITY_NAMES.get(details.get("rarity"))
         quality = f" · {rarity}" if rarity else ""
-        return Scene(f'{action} «{GEAR_NAMES[details["item"]]}»{quality}.')
+        return Scene(f'{action} — {ITEM_NAMES[details["item"]]}{quality}.')
+    if kind == "loot_discarded":
+        item, replacement = (ITEM_NAMES[details[key]] for key in ("item", "replacement"))
+        return Scene(f'Из рюкзака списано: {item} ×{details["quantity"]}. Освобождено место под {replacement}.')
     if kind == "gear_broken":
-        return Scene(f'Предмет «{GEAR_NAMES[details["item"]]}» сломался и выброшен.')
+        return Scene(f'«{ITEM_NAMES[details["item"]]}» не прошёл проверку боем и списан.')
     if kind == "gear_repaired":
-        return Scene(f'Кузнец починил предмет «{GEAR_NAMES[details["item"]]}». '
+        return Scene(f'Кузнец починил предмет «{ITEM_NAMES[details["item"]]}». '
                      f'Прочность +{details["restored"]}. Золото −{details["cost"]}.')
     if kind == "gear_replaced":
         price = f' Золото −{details["cost"]}.' if details["cost"] else ""
-        return Scene(f'Кузнец выдал замену «{GEAR_NAMES[details["item"]]}».{price}')
+        return Scene(f'Кузнец выдал замену «{ITEM_NAMES[details["item"]]}».{price}')
     if kind == "adventurer_trade":
         partner, price = details["partner"], details["price"]
         if details["action"] == "buy_from_peer":
             return Scene(f'{partner} продаёт герою зелье. Золото −{price}.')
-        item = GEAR_NAMES[details["item"]]
+        item = ITEM_NAMES[details["item"]]
         if details["action"] == "sell_to_peer":
             return Scene(f'{partner} покупает предмет «{item}». Золото +{price}.')
         return Scene(f'Герой отдаёт предмет «{item}» в обмен на зелье. Партнёр по обмену — {partner}.')
     if kind == "sign":
+        item = ITEM_NAMES.get(details.get("item"), "")
         return Scene({
-            "heal": f'Знак восстановил здоровье. Текущее здоровье — {details["hp"]}.',
-            "lightning": f'Героя задела молния. Осталось здоровья — {details["hp"]}.',
-            "gold_gain": f'Божественный знак добавил золото. В кошельке — {details["gold"]}.',
-            "gold_loss": f'Божественный знак отнял золото. В кошельке — {details["gold"]}.',
+            "heal": f'Небеса удовлетворили ходатайство о продлении жизни. Здоровье {details["hp"]}.',
+            "lightning": f'Сверху пришла резолюция молнией. Здоровье {details["hp"]}.',
+            "gold_gain": f'Небеса выделили внеплановую премию. Золото {details["gold"]}.',
+            "gold_loss": f'Небеса удержали сбор за обслуживание чудес. Золото {details["gold"]}.',
+            "mend_gear": f'Снаряжение «{item}» восстановило {details.get("amount", 0)} прочности.',
+            "wear_gear": f'Снаряжение «{item}» потеряло {details.get("amount", 0)} прочности.',
+            "supply_potion": "Из небесной аптечки выдано зелье.",
+            "lost_potion": "Флакон в рюкзаке лопнул. Срок хранения истёк со спецэффектами.",
+            "gift_gear": f'В рюкзаке появился предмет «{item}».',
+            "boon_xp": "Божественное озарение принесло 8 опыта.",
+            "ward": "Защитный знак ослабит два следующих попадания по герою.",
+            "frailty": "Проклятие усилит два следующих попадания по герою.",
+            "foe_exposed": "Знак ослабил противника. Следующие два попадания нанесут ему больше урона.",
+            "foe_barrier": "Божественный щит ослабит два следующих попадания по противнику.",
+            "headwind": "Ветер потребовал подождать. Возражения унесло.",
         }[details["effect"]])
     if kind == "sign_interpreted":
         fact = {
@@ -113,25 +186,30 @@ def scene_for(event) -> Scene | None:
             "В дневнике появилась новая глава: «Переписка без обратного адреса».",
             "Герой записал толкование и оставил место под резолюцию.",
         ))
-    if kind in ("trip_finished", "delve_finished"):
-        return Scene("Герой вернулся из похода.", (
-            "Маршрут сдан. Оставшиеся приключения перенесены на новый бланк.",
-            "В отчёте о походе герой выделил возвращение отдельной строкой.",
+    if kind == "trip_finished":
+        return Scene("Герой вернулся в город.", (
+            "Пропуск на подвиг сдан. Добыча сдаче не подлежит.",
+            "На вопрос, как прошло, герой предъявил себя целиком.",
         ))
+    if kind == "rest_started":
+        if details["cost"]:
+            return Scene(f'Герой снял комнату отлежаться. Золото −{details["cost"]}.', (
+                "Тишина входит в стоимость, если внизу никто не заказывает вторую кружку.",
+            ))
+        return Scene("Герой остался в храме восстанавливать здоровье. Оплата пока принимается терпением.")
     if kind == "rested":
-        return Scene("Герой отдохнул и восстановил здоровье.")
+        return Scene("Герой выспался. Книга жалоб снова кажется слишком тяжёлой.")
     if kind in ("trade", "smith_trade"):
         if details["action"] == "sell_gear":
-            return Scene(f'Снаряжение продано: «{GEAR_NAMES[details["item"]]}». Золото в кошельке — {details["gold"]}.')
-        actions = {"sell": "Продал добычу", "sell_potion": "Продал лишнее зелье", "buy_potion": "Купил зелье",
-                   "upgrade_weapon": "Купил улучшенную скалку", "upgrade_outfit": "Обновил одежду"}
+            return Scene(f'Снаряжение продано: «{ITEM_NAMES[details["item"]]}». Золото в кошельке — {details["gold"]}.')
+        if details["action"].startswith("upgrade_"):
+            return Scene(f'Куплен предмет «{ITEM_NAMES[details["item"]]}». Золото в кошельке — {details["gold"]}.')
+        actions = {"sell": "Продал добычу", "sell_potion": "Продал лишнее зелье", "buy_potion": "Купил зелье"}
         return Scene(f'{actions[details["action"]]}. Золото в кошельке — {details["gold"]}.')
     if kind == "class_decision":
-        fact = {"class_knight": "Герой стал Скалочным рыцарем.",
-                "class_mage": "Герой стал Практикантом бытовой магии.",
-                "class_trickster": "Герой стал Специалистом по обходным путям.",
-                "defer_class": "Герой отложил выбор специальности."}
-        return Scene(fact[details["action"]])
+        name = CLASS_NAMES.get(details["action"])
+        return Scene(f"В личном деле появилась специализация «{name}»." if name else
+                     "Герой оставил графу «Специализация» на потом.")
     return None
 
 
@@ -230,7 +308,7 @@ class NarrativeJournal:
             if not lines:
                 return
             if self._provider is None:
-                self._publish(world_id, seq, lines[0])
+                self._publish(world_id, seq, lines[seq % len(lines)])
             elif not self._pending:
                 self._pending = True
                 args = (world_id, seq, Scene(scene.fact, lines), voice, monotonic() + 5)

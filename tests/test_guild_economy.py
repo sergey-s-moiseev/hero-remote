@@ -20,7 +20,7 @@ class GuildEconomyTest(unittest.TestCase):
         self.assertLess(training.seq, accepted.seq)
         self.assertEqual(accepted.details["location"], "guild_reception")
         self.assertEqual({npc["location"] for npc in campaign.snapshot()["npcs"] if npc["id"].startswith("guild_")},
-                         {"guild_reception", "guild_training", "guild_office"})
+                         {"guild_reception", "guild_training", "guild_office", "guild_kennel"})
 
     def test_sign_works_mid_route_and_prana_only_returns_at_the_temple(self):
         campaign = Campaign(42)

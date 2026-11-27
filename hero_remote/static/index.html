@@ -62,7 +62,7 @@
       <p id="location" class="location paper"></p>
       <p id="activity" class="activity paper" hidden></p>
       <div class="stage-events">
-        <div id="event-feed" class="event-feed" role="log" aria-label="Последние события" tabindex="0">
+        <div id="event-feed" class="event-feed" role="log" aria-label="Последние записи в дневнике" tabindex="0">
           <ul id="event-list"></ul>
         </div>
         <button id="open-journal" class="icon-button" type="button" aria-label="Открыть дневник"
@@ -72,7 +72,7 @@
       </div>
       <dialog id="journal" class="paper" aria-labelledby="journal-heading">
         <div class="journal-heading">
-          <h2 id="journal-heading">Дневник приключений</h2>
+          <h2 id="journal-heading">Дневник и оправдательные документы</h2>
           <form method="dialog"><button id="close-journal" type="submit" autofocus>Закрыть</button></form>
         </div>
         <div class="journal-content">
@@ -88,8 +88,8 @@
         <label for="prana-meter">Божественная прана <strong id="prana"></strong></label>
         <meter id="prana-meter" min="0" max="100" value="0"></meter>
       </div>
-      <button id="positive" class="sign-button" type="button"><span class="sign-icon sun" aria-hidden="true">☀</span> Сделать хорошо</button>
-      <button id="negative" class="sign-button" type="button"><span class="sign-icon bolt" aria-hidden="true"></span> Сделать плохо</button>
+      <button id="positive" class="sign-button" type="button" title="Ходатайство о чуде"><span class="sign-icon sun" aria-hidden="true">☀</span> Сделать хорошо</button>
+      <button id="negative" class="sign-button" type="button" title="Внеплановая проверка героя"><span class="sign-icon bolt" aria-hidden="true"></span> Сделать плохо</button>
     </section>
 
     <aside class="sidebar paper" aria-label="Сведения о герое">
@@ -141,6 +141,10 @@
         <section aria-labelledby="backpack-heading">
           <h2 id="backpack-heading" class="ribbon">Рюкзак <span id="item-count"></span></h2>
           <ul id="items" class="items"></ul>
+          <details id="smith-stock" hidden>
+            <summary>Кузня · имеется в наличии</summary>
+            <ul id="smith-items" class="smith-items"></ul>
+          </details>
         </section>
       </div>
       <section class="map-panel" aria-labelledby="map-heading">

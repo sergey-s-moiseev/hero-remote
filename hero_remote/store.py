@@ -26,9 +26,11 @@ def dump_world(world):
         del combat["deadline"]
         combat["choices"] = {}
         combat["assistance"] = {}
+        combat["pet_support"] = {}
     return {
         **{name: getattr(world, name) for name in _WORLD_FIELDS},
         "rng": world.rng.getstate(),
+        "sign_effects": world.sign_effects,
         "actors": {key: asdict(actor) for key, actor in world.actors.items()},
         "events": [asdict(event) for event in world.events],
         "combat": combat,
@@ -41,6 +43,7 @@ def load_world(data):
     for name in _WORLD_FIELDS:
         setattr(world, name, data[name])
     _restore_rng(world.rng, data["rng"])
+    world.sign_effects = data.get("sign_effects", {})
     world.actors = {key: Actor(**actor) for key, actor in data["actors"].items()}
     world.hero = world.actors["hero"]
     world.events = [Event(**event) for event in data["events"]]
@@ -134,15 +137,20 @@ def dump_campaign(campaign):
     return {
         **{name: getattr(campaign, name) for name in _CAMPAIGN_FIELDS},
         "seed": campaign.seed,
+        "guild_rotation": campaign.guild_rotation,
+        "sign_wait_until": campaign.sign_wait_until,
         "model_combat": campaign.model_combat,
         "guild_rank": campaign.guild_rank, "completed_quests": campaign.completed_quests,
         "auction": campaign.auction, "prayer_until": campaign.prayer_until,
         "chests": campaign.chests,
+        "delve_level": campaign.delve_level,
+        "room_kills": campaign.room_kills,
         "corpses": campaign.corpses,
         "world": dump_world(campaign.world),
         "minds": {key: dump_mind(mind) for key, mind in campaign.minds.items()},
         "travel": asdict(campaign.travel) if campaign.travel else None,
         "quest": asdict(campaign.quest) if campaign.quest else None,
+        "tavern_quest": asdict(campaign.tavern_quest) if campaign.tavern_quest else None,
         "side_quest": asdict(campaign.side_quest) if campaign.side_quest else None,
         "party": campaign.party,
         "adventurer_stock": campaign.adventurer_stock,
@@ -151,6 +159,8 @@ def dump_campaign(campaign):
         "quest_history": [asdict(quest) for quest in campaign.quest_history],
         "backpack": [asdict(stack) for stack in campaign.backpack],
         "known_rooms": sorted(campaign.known_rooms),
+        "known_corridors": sorted(campaign.known_corridors),
+        "layout_id": campaign.layout_id,
         "policies": {key: dump_policy(policy) for key, policy in campaign.policies.items()},
         "combat_selections": {key: [asdict(selection) for selection in selections]
                               for key, selections in campaign.combat_selections.items()},
@@ -160,12 +170,16 @@ def dump_campaign(campaign):
 
 def load_campaign(data):
     from .campaign import Campaign, Quest, Travel
+    from .campaign_map import DUNGEON, NEIGHBORS
     from .inventory import Stack, item_rarity
+    from .world import ELITE_SKILLS, ENEMY_LEVELS
 
     campaign = Campaign(data["seed"])
     initial_jobs = campaign.npc_jobs.copy()
     for name in _CAMPAIGN_FIELDS:
         setattr(campaign, name, data[name])
+    campaign.guild_rotation = data.get("guild_rotation", campaign.quest_cursor)
+    campaign.sign_wait_until = data.get("sign_wait_until", 0)
     campaign.model_combat = data.get("model_combat", False)
     campaign.world = load_world(data["world"])
     campaign.minds.update({key: load_mind(mind) for key, mind in data["minds"].items()})
@@ -174,12 +188,27 @@ def load_campaign(data):
     campaign.completed_quests = data.get("completed_quests",
                                         sum(event.kind == "quest_reward" for event in campaign.world.events))
     campaign.auction = data.get("auction")
-    campaign.chests = data.get("chests", {})
+    campaign.chests = {room: (dict(chest, state="closed") if chest["state"] == "bypassed" else chest)
+                       for room, chest in data.get("chests", {}).items()}
+    campaign.delve_level = data.get("delve_level", campaign.world.hero.level if "dungeon_entry" in campaign.occupancies else 0)
+    campaign.room_kills = data.get("room_kills", {})
     campaign.corpses = data.get("corpses", {})
     campaign.prayer_until = data.get("prayer_until", 0)
     campaign.travel = Travel(**data["travel"]) if data["travel"] else None
+    campaign.layout_id = data.get("layout_id", 0)
+    if campaign.travel:
+        origin = campaign.travel.origin
+        neighbors = campaign._dungeon_plan().neighbors[origin] if origin in DUNGEON else NEIGHBORS[origin]
+        if campaign.travel.destination not in neighbors:
+            campaign.travel = None
+    if "delve_level" not in data and campaign.world.combat:
+        fight = campaign.world.combat
+        enemy = campaign.world.actors[fight.enemy_id]
+        enemy.level = ENEMY_LEVELS[enemy.kind]
+        fight.group_required = enemy.kind in ELITE_SKILLS
     campaign.quest = Quest(**data["quest"]) if data["quest"] else None
     campaign.side_quest = Quest(**data["side_quest"]) if data.get("side_quest") else None
+    campaign.tavern_quest = Quest(**data["tavern_quest"]) if data.get("tavern_quest") else None
     campaign.party = list(data.get("party", []))
     campaign.adventurer_stock.update(data.get("adventurer_stock", {}))
     campaign.durability.update(data.get("durability", {}))
@@ -199,7 +228,24 @@ def load_campaign(data):
                    if event.kind == "quest_reward" and event.details["quest_id"] in targets]
         campaign.quest_history = [Quest(quest_id, targets[quest_id], "rewarded") for quest_id in rewards[-5:]]
     campaign.backpack = [Stack(**stack) for stack in data["backpack"] if stack.get("durability") != 0]
-    campaign.known_rooms = set(data["known_rooms"])
+    campaign.known_rooms = set(data["known_rooms"]) & DUNGEON
+    if "known_corridors" in data:
+        campaign.known_corridors = {tuple(edge) for edge in data["known_corridors"]}
+    elif campaign.delve_level:
+        paths = campaign._dungeon_plan().paths
+        campaign.known_rooms.clear()
+        for event in reversed(campaign.world.events):
+            if event.kind == "delve_started":
+                break
+            if event.kind == "arrived" and event.details["destination"] in DUNGEON:
+                edge = event.details["origin"], event.details["destination"]
+                campaign.known_rooms.update(set(edge) & DUNGEON)
+                if edge in paths or edge[::-1] in paths:
+                    campaign.known_corridors.add(edge if edge in paths else edge[::-1])
+        if campaign.location in DUNGEON:
+            campaign.known_rooms.add(campaign.location)
+    else:
+        campaign.known_rooms.clear()
     stored_policies = data.get("policies", {})
     campaign.policies = {key: load_policy(key, stored_policies[key]) if key in stored_policies
                          else DecisionPolicy(key, seed=campaign.seed) for key in campaign.minds}
@@ -207,6 +253,6 @@ def load_campaign(data):
         key: [load_selection(selection) for selection in selections]
         for key, selections in data.get("combat_selections", {}).items()
     }
-    if data.get("route_selection"):
+    if data.get("route_selection") and (campaign.travel or not data["travel"]):
         campaign.route_selection = load_selection(data["route_selection"])
     return campaign

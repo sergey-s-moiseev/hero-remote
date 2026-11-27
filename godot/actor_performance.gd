@@ -11,8 +11,10 @@ var round_age := ROUND_TIME
 var hero_action := "idle"
 var enemy_action := "idle"
 var opponent_id := ""
+var opponent_slot: Variant
 var damage := {}
 var assistance := {}
+var elite_skill := ""
 var opponent: Node3D
 var opponent_position := Vector3.ZERO
 var opponent_arm: Node3D
@@ -36,11 +38,12 @@ func round_active() -> bool:
 	return round_age < ROUND_TIME
 
 
-func play_round(details: Dictionary, enemy: Node3D, enemy_id: String) -> void:
+func play_round(details: Dictionary, enemy: Node3D, enemy_id: String, ranged := false) -> void:
 	_reset_opponent()
 	stop_talk()
 	round_age = 0.0
 	opponent_id = enemy_id
+	opponent_slot = details.get("room_slot")
 	opponent = enemy
 	opponent_position = enemy.position
 	opponent_arm = enemy.find_child("ArmR", true, false) as Node3D
@@ -50,9 +53,12 @@ func play_round(details: Dictionary, enemy: Node3D, enemy_id: String) -> void:
 	if opponent_lid != null:
 		opponent_lid_base = opponent_lid.rotation.x
 	hero_action = details.choices.get("hero", "idle")
+	if ranged and hero_action == "attack":
+		hero_action = "shoot"
 	enemy_action = details.choices.get(enemy_id, "idle")
 	damage = details.damage
 	assistance = details.get("assistance", {})
+	elite_skill = str(details.get("elite_skill", "")) if details.get("elite_skill") != null else ""
 
 
 func play_talk(actor: Node3D) -> void:
@@ -110,11 +116,38 @@ func animate_round(delta: float, hero: Node3D) -> void:
 	if previous < HERO_CONTACT and round_age >= HERO_CONTACT and damage.has(opponent_id):
 		var color := Color("#b6f2f2") if hero_action == "magic" else Color("#ffd888")
 		_impact(opponent.position + Vector3.UP * 1.1, int(damage[opponent_id]), color)
-	if previous < ENEMY_CONTACT and round_age >= ENEMY_CONTACT and damage.has("hero"):
-		_impact(hero.position + Vector3.UP * 1.23, int(damage.hero), Color("#ffc0a3"))
+	if previous < ENEMY_CONTACT and round_age >= ENEMY_CONTACT:
+		if not elite_skill.is_empty():
+			_elite_pulse(opponent.position, elite_skill)
+		if damage.has("hero"):
+			_impact(hero.position + Vector3.UP * 1.23, int(damage.hero), Color("#ffc0a3"))
 	if not round_active():
 		_reset_opponent()
 		hero.present(Vector3.ZERO, 0.0)
+
+
+func _elite_pulse(at: Vector3, skill: String) -> void:
+	var ring := MeshInstance3D.new()
+	var shape := TorusMesh.new()
+	shape.inner_radius = 0.42
+	shape.outer_radius = 0.50
+	shape.rings = 28
+	shape.ring_segments = 6
+	ring.mesh = shape
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var tint := Color("#fdb35d") if skill == "quake" else Color("#7ae0b3")
+	if skill == "mend_interrupted":
+		tint = Color("#a8a6b4")
+	material.albedo_color = tint
+	ring.material_override = material
+	add_child(ring)
+	ring.position = at + Vector3.UP * (0.09 if skill == "quake" else 0.48)
+	var pulse := ring.create_tween().set_parallel()
+	pulse.tween_property(ring, "scale", Vector3(6, 0.4, 6) if skill == "quake" else Vector3(2, 1, 2), 0.32)
+	pulse.tween_property(material, "albedo_color:a", 0.0, 0.32)
+	pulse.chain().tween_callback(ring.queue_free)
 
 
 func animate_talk(delta: float, hero: Node3D) -> void:

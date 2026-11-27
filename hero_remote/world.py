@@ -13,9 +13,12 @@ ROUND_TICKS = 6
 ROUND_TIMEOUT = 3.0
 ENEMIES = {"training": (30, 5), "forest": (45, 7), "boar": (42, 8), "fungus": (48, 6),
            "dungeon": (55, 9), "mimic": (42, 7), "bat": (33, 6), "rat": (37, 7),
-           "seal_guard": (50, 8), "boss": (140, 12)}
+           "seal_guard": (50, 8), "boss": (140, 12), "warden": (86, 9),
+           "overseer": (112, 10), "sporeling": (34, 6), "crawler": (40, 7)}
 ENEMY_LEVELS = {"training": 1, "forest": 2, "boar": 2, "fungus": 3, "dungeon": 3,
-                "mimic": 3, "bat": 4, "rat": 5, "seal_guard": 4, "boss": 5}
+                "mimic": 3, "bat": 4, "rat": 5, "seal_guard": 4, "boss": 5, "warden": 5, "overseer": 5, "sporeling": 4, "crawler": 4}
+ELITE_SKILLS = {"boss": ("quake", 4), "warden": ("mend", 3),
+                "seal_guard": ("mend", 4), "overseer": ("quake", 3)}
 CLASS_ABILITIES = {"class_knight": "strike", "class_mage": "magic", "class_trickster": "distract"}
 DIRECTIONS = tuple(CLASS_ABILITIES.values())
 
@@ -60,6 +63,10 @@ class Combat:
     revision: int = 0
     choices: dict = field(default_factory=dict)
     assistance: dict = field(default_factory=dict)
+    group_required: bool = False
+    room_slot: int | None = None
+    sign_effects: dict = field(default_factory=dict)
+    pet_support: dict = field(default_factory=dict)
 
 
 class World:
@@ -77,6 +84,7 @@ class World:
         self.prana = 100
         self.sign_ready_tick = 0
         self.pending_sign: Event | None = None
+        self.sign_effects = {}
         self._signs: dict[str, Event] = {}
         self.recovery_end_tick = 0
         self._class_offer_trip = 0
@@ -86,22 +94,19 @@ class World:
         self.events.append(event)
         return event
 
-    def start_combat(self, kind="training", now=0.0):
+    def start_combat(self, kind="training", now=0.0, *, level=None, stats=None, group_required=False, room_slot=None):
         if self.paused or self.combat or self.recovery_end_tick:
             raise ValueError("encounter unavailable")
-        hp, damage = ENEMIES[kind]
+        hp, damage = stats or ENEMIES[kind]
         self.encounters += 1
         enemy_id = "boss" if kind == "boss" else f"{kind}-{self.encounters}"
-        if enemy_id in self.actors:
-            enemy = self.actors[enemy_id]
-            enemy.hp = enemy.max_hp
-        else:
-            self.actors[enemy_id] = Actor(enemy_id, kind, hp, hp, damage)
+        self.actors[enemy_id] = Actor(enemy_id, kind, hp, hp, damage, level=level or ENEMY_LEVELS[kind])
         self.location = kind
         self.hero.distraction = 0
         self.hero.next_ability_round = 0
-        self.combat = Combat(enemy_id, self.encounters, 1, self.tick, now + ROUND_TIMEOUT)
-        self.record("encounter_started", enemy_id, encounter_id=self.encounters)
+        self.combat = Combat(enemy_id, self.encounters, 1, self.tick, now + ROUND_TIMEOUT,
+                             group_required=group_required, room_slot=room_slot)
+        self.record("encounter_started", enemy_id, encounter_id=self.encounters, level=self.actors[enemy_id].level)
         return enemy_id
 
     def _opponent(self, actor_id):
@@ -120,7 +125,7 @@ class World:
         self._opponent(actor_id)
         actor = self.actors[actor_id]
         actions = ["attack", "defend"]
-        if actor.kind != "boss":
+        if actor.kind != "boss" and not (actor.kind in ELITE_SKILLS and self.combat.group_required):
             actions.append("flee")
         if actor.hp < actor.max_hp and actor.potions:
             actions.append("potion")
@@ -160,6 +165,7 @@ class World:
         self.combat.revision += 1
         self.combat.choices.clear()
         self.combat.assistance.clear()
+        self.combat.pet_support.clear()
 
     def advance(self, now):
         if self.paused:
@@ -174,6 +180,13 @@ class World:
             return
         if len(fight.choices) == 2 or now >= fight.deadline:
             self._resolve_round(now)
+
+    def elite_skill(self):
+        fight = self.combat
+        if fight is None or not fight.group_required:
+            return None
+        skill, interval = ELITE_SKILLS[self.actors[fight.enemy_id].kind]
+        return skill if fight.round_id % interval == 0 else None
 
     def _resolve_round(self, now):
         fight = self.combat
@@ -197,6 +210,7 @@ class World:
             if action == "flee" and self.rng.random() < (bonus or 0.6):
                 escaped.append(actor.actor_id)
         damage = {}
+        skill = None
         if not escaped:
             for actor in participants:
                 action = choices[actor.actor_id]
@@ -212,21 +226,41 @@ class World:
                 if choices[target.actor_id] == "defend":
                     strength = strength // 2 - int(target.guild_training >= 2) - target.skill_bonuses.get("defend", 0)
                 damage[target.actor_id] = max(1, strength - target.armor)
-            attacks = sum(action == "assist_attack" for action in fight.assistance.values())
+            attack_power = {"assist_attack": 2, "assist_spell": 3, "assist_shoot": 3, "assist_hunt": 4}
+            attacks = sum(attack_power.get(action, 0) for action in fight.assistance.values())
             guards = sum(action == "assist_guard" for action in fight.assistance.values())
             healing = sum(action == "assist_heal" for action in fight.assistance.values())
             if attacks:
-                damage[fight.enemy_id] = damage.get(fight.enemy_id, 0) + attacks * (
-                    1 if choices[fight.enemy_id] == "defend" else 2)
+                guarded = choices[fight.enemy_id] == "defend"
+                pet_damage = fight.pet_support.get("rat", 0) + (fight.pet_support.get("bat", 0) if guarded else 0)
+                damage[fight.enemy_id] = damage.get(fight.enemy_id, 0) + pet_damage + (
+                    max(1, attacks // 2) if guarded else attacks)
             if "hero" in damage:
-                damage["hero"] = max(1, damage["hero"] - guards)
+                damage["hero"] = max(1, damage["hero"] - guards - fight.pet_support.get("boar", 0))
             self.hero.hp = min(self.hero.max_hp, self.hero.hp + 3 * healing)
+            enemy = participants[1]
+            # Elite wards need a companion's intervention to break each round.
+            if fight.group_required and not fight.assistance:
+                damage.pop(enemy.actor_id, None)
+            skill = self.elite_skill()
+            if skill == "quake":
+                burst = 8 + enemy.level
+                if guards or choices["hero"] == "defend":
+                    burst //= 3
+                damage["hero"] = damage.get("hero", 0) + burst
+            elif skill == "mend":
+                if attacks:
+                    skill = "mend_interrupted"
+                else:
+                    enemy.hp = min(enemy.max_hp, enemy.hp + 7 + 2 * enemy.level)
+        self._apply_sign_damage(damage, "hero", self.sign_effects, (("ward", -4), ("frailty", 3)))
+        self._apply_sign_damage(damage, fight.enemy_id, fight.sign_effects, (("foe_barrier", -4), ("foe_exposed", 3)))
         for actor_id, amount in damage.items():
             target = self.actors[actor_id]
             target.hp = max(0, target.hp - amount)
         self.record("round_resolved", "hero", encounter_id=fight.encounter_id,
                     round_id=fight.round_id, choices=dict(choices), damage=damage, escaped=escaped,
-                    assistance=dict(fight.assistance))
+                    assistance=dict(fight.assistance), elite_skill=skill, room_slot=fight.room_slot)
         enemy = participants[1]
         if escaped or self.hero.hp == 0 or enemy.hp == 0:
             self.combat = None
@@ -246,15 +280,36 @@ class World:
             fight.deadline = now + ROUND_TIMEOUT
             fight.choices.clear()
             fight.assistance.clear()
+            fight.pet_support.clear()
+
+    @staticmethod
+    def _apply_sign_damage(damage, target, signs, effects):
+        if target not in damage:
+            return
+        modifier = 0
+        for name, amount in effects:
+            if name in signs:
+                modifier += amount
+                signs[name] -= 1
+                if signs[name] == 0:
+                    del signs[name]
+        damage[target] = max(1, damage[target] + modifier)
 
     def _victory(self, enemy):
-        xp = 50 if enemy.kind == "boss" else 10
+        xp = 10 + 2 * (enemy.level - ENEMY_LEVELS[enemy.kind])
+        if enemy.kind == "boss":
+            xp += 40
+        elif enemy.kind in ELITE_SKILLS:
+            xp += 15
+        xp = max(4, xp)
         gold = 50 if enemy.kind == "boss" and not self.boss_rewarded else 0
+        if enemy.kind in ELITE_SKILLS and enemy.kind != "boss":
+            gold = 5 + 2 * enemy.level
         self.hero.gold += gold
         self.award_xp(xp)
         if enemy.kind == "boss":
             self.boss_rewarded = True
-        self.record("victory", "hero", enemy=enemy.actor_id, xp=xp, gold=gold)
+        self.record("victory", "hero", enemy=enemy.actor_id, xp=xp, gold=gold, level=enemy.level)
 
     def award_xp(self, xp):
         self.hero.xp += xp
@@ -298,7 +353,7 @@ class World:
                        + actor.skill_bonuses.get("healing", 0))
         return True
 
-    def intervene(self, kind, request_id, now):
+    def intervene(self, kind, request_id, now, *, extra_effects=None, location=None):
         if kind not in ("positive", "negative"):
             raise ValueError("unknown sign")
         if request_id in self._signs:
@@ -315,10 +370,17 @@ class World:
                 effects.append("lightning")
             if hero.gold > 0:
                 effects.append("gold_loss")
+        if extra_effects:
+            effects.extend(extra_effects)
         if not effects:
             return None
-        effect = self.rng.choice(effects)
-        if effect == "heal":
+        previous = next((event.details["effect"] for event in reversed(self._signs.values())
+                         if event.details["kind_of_sign"] == kind), None)
+        effect = self.rng.choice([name for name in effects if name != previous] or effects)
+        details = {}
+        if extra_effects and effect in extra_effects:
+            details = extra_effects[effect](effect)
+        elif effect == "heal":
             hero.hp = min(hero.max_hp, hero.hp + 15)
         elif effect == "lightning":
             hero.hp = max(1, hero.hp - 10)
@@ -331,7 +393,7 @@ class World:
         if self.combat:
             self._invalidate_combat()
         self.pending_sign = self.record("sign", "hero", request_id=request_id, kind_of_sign=kind,
-                                        effect=effect, hp=hero.hp, gold=hero.gold)
+                                        effect=effect, hp=hero.hp, gold=hero.gold, location=location, **details)
         self._signs[request_id] = self.pending_sign
         return self.pending_sign
 

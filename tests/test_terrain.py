@@ -2,7 +2,7 @@
 import unittest
 
 from hero_remote.campaign import Campaign
-from hero_remote.campaign_map import ARRIVALS, DUNGEON, DUNGEON_INTERIOR, EDGES, GUILD_INTERIOR, GUILD_PLACES, POSITIONS, SURFACE, VISITS, open_route, travel_path
+from hero_remote.campaign_map import ARRIVALS, DUNGEON, EDGES, GUILD_INTERIOR, GUILD_PLACES, PORTAL, TAVERN_FLOORS, POSITIONS, SURFACE, VISITS, dungeon_layout, open_route, travel_path
 from hero_remote.terrain import ENCOUNTERS, STREET_LOOPS
 from hero_remote.world import TICK_SECONDS
 
@@ -11,14 +11,27 @@ class TerrainTest(unittest.TestCase):
     def test_surface_paths_clear_the_rendered_obstacles(self):
         for origin, destination in EDGES:
             stops = {origin, destination}
-            terrain = (DUNGEON_INTERIOR if stops <= DUNGEON else
-                       GUILD_INTERIOR if stops <= GUILD_PLACES else SURFACE)
+            if stops in (PORTAL, TAVERN_FLOORS) or stops <= DUNGEON:
+                continue
+            terrain = GUILD_INTERIOR if stops <= GUILD_PLACES else SURFACE
             with self.subTest(origin=origin, destination=destination):
                 path = travel_path(origin, destination)
                 self.assertEqual((path[0], path[-1]), (ARRIVALS[origin], ARRIVALS[destination]))
                 self.assertEqual(path, travel_path(destination, origin)[::-1])
                 outdoors = open_route(origin, destination)
                 self.assertTrue(all(terrain.clear(a, b) for a, b in zip(outdoors, outdoors[1:])))
+
+    def test_underground_routes_are_on_the_shared_paving(self):
+        tiles = set(dungeon_layout(DUNGEON)["tiles"])
+        for origin, destination in EDGES:
+            if {origin, destination} <= DUNGEON:
+                path = travel_path(origin, destination)
+                self.assertEqual(path, travel_path(destination, origin)[::-1])
+                for (ax, ay), (bx, by) in zip(path, path[1:]):
+                    self.assertTrue(ax == bx or ay == by)
+                    for x in range(min(ax, bx), max(ax, bx) + 1):
+                        for y in range(min(ay, by), max(ay, by) + 1):
+                            self.assertIn((x, y), tiles)
 
     def test_neutral_routes_stay_outside_and_named_npcs_have_indoor_posts(self):
         paths = SURFACE.layout["street_loops"]

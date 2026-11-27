@@ -4,6 +4,7 @@ import unittest
 from collections import Counter
 
 from hero_remote.campaign import CORPSE_TICKS, Campaign, Quest, Travel
+from hero_remote.equipment import CATALOG
 from hero_remote.inventory import MAX_DURABILITY, RARITY_ROLLS, Stack, count, roll_rarity
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import ROUND_TICKS, TICK_SECONDS
@@ -27,16 +28,25 @@ class ExpeditionTest(unittest.TestCase):
                 campaign.world.set_paused(False, 0)
                 campaign.world.tick = 6
                 self.assertTrue(campaign._check_chest(1.5))
+                self.assertEqual(campaign.snapshot()["chest_visit"]["phase"], "approach")
+                self.assertFalse(campaign.loot)
+                campaign = reload_campaign(campaign)
+                campaign.world.set_paused(False, 1.5)
+                campaign.world.tick = campaign.chests["pantry"]["approach_until"]
+                self.assertTrue(campaign._check_chest(4))
                 self.assertEqual(campaign.chests["pantry"]["state"], result)
                 if result == "open":
                     self.assertIsNone(campaign.world.combat)
-                    self.assertEqual(campaign.loot["pantry"], ["junk"])
+                    equipment, supplies = campaign.loot["pantry"]
+                    self.assertIn(equipment["item"], CATALOG)
+                    self.assertEqual(supplies, "junk")
                 else:
                     self.assertEqual(campaign.snapshot()["chests"], [])
                     self.assertTrue(campaign.world.combat.enemy_id.startswith("mimic-"))
                     self.assertFalse(campaign.loot)
                 restored = reload_campaign(campaign)
-                self.assertFalse(restored._check_chest(2))
+                restored.world.tick += 20
+                self.assertFalse(restored._check_chest(9))
                 self.assertEqual(restored.loot, campaign.loot)
 
     def test_equipping_dropped_weapon_reserves_space_and_keeps_actual_condition(self):
@@ -44,17 +54,31 @@ class ExpeditionTest(unittest.TestCase):
         campaign.location = "forest"
         campaign.backpack = [Stack("junk", 5) for _ in range(8)]
         campaign.durability["main_hand"] = 12
-        campaign._drop_loot(("junk",), "ironbound_rolling_pin", level=2)
-        campaign._collect_loot()
-        self.assertEqual(campaign.equipment["main_hand"], "rolling_pin")
-        self.assertEqual(campaign.loot["forest"][0]["item"], "ironbound_rolling_pin")
-        campaign.occupancies.clear()
-        campaign.retreating = False
-        campaign.backpack.pop()
+        weapon = "long_sword.3.0"
+        campaign.loot["forest"] = [{"item": weapon, "rarity": "white"}, "junk"]
         self.assertTrue(campaign._collect_loot())
-        self.assertEqual(campaign.equipment["main_hand"], "ironbound_rolling_pin")
+        self.assertEqual(campaign.equipment["main_hand"], weapon)
         self.assertEqual(campaign.world.hero.damage, 11)
+        self.assertEqual(len(campaign.backpack), 8)
         self.assertEqual(campaign.backpack[-1], Stack("rolling_pin", durability=12, rarity="white"))
+        self.assertEqual([event.kind for event in campaign.world.events][-3:],
+                         ["loot_discarded", "loot", "equipped"])
+
+    def test_chest_waits_until_room_is_clear_and_then_always_opens(self):
+        campaign = Campaign()
+        campaign.location = "pantry"
+        campaign.delve_level = 4
+        campaign.chests["pantry"] = {"state": "closed", "noticed_tick": 0}
+        campaign.world.tick = 50
+        self.assertFalse(campaign._check_chest(12.5))
+        self.assertEqual(campaign.chests["pantry"]["state"], "closed")
+        campaign.occupancies["pantry"] = "cleared"
+        campaign.world.hero.hp = 10
+        campaign.world.hero.potions = 0
+        campaign.backpack.clear()
+        campaign._outside(12.5)
+        self.assertEqual(campaign.snapshot()["chest_visit"]["phase"], "approach")
+        self.assertIsNone(campaign.travel)
 
     def test_companions_join_once_and_continue_after_save(self):
         campaign = Campaign(0)
@@ -76,7 +100,7 @@ class ExpeditionTest(unittest.TestCase):
         self.assertEqual(set(combat.details["assistance"]), set(resumed.party))
         resumed._finish_trip()
         self.assertFalse(resumed.party)
-        self.assertEqual(len(resumed.snapshot()["guild_adventurers"]), 3)
+        self.assertEqual(len(resumed.snapshot()["guild_adventurers"]), 5)
 
     def test_blacksmith_repairs_and_barter_transfers_items(self):
         campaign = Campaign(0)

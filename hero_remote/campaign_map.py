@@ -1,9 +1,11 @@
-"""Фиксированный граф мира и видимая игроку карта."""
+"""Карта поверхности и план текущей вылазки."""
 from collections import deque
 from dataclasses import asdict, dataclass
-from functools import cache
+from functools import cache, lru_cache
+from math import cos, hypot, sin
+from random import Random
 
-from .terrain import BuildingInterior, DUNGEON_SITE, GUILD, Surface, building_visits
+from .terrain import BuildingInterior, GUILD, TOWN_BUILDINGS, Surface, _segment_distance, building_visits
 
 
 @dataclass(frozen=True)
@@ -18,45 +20,50 @@ class Place:
 PLACES = {place.id: place for place in (
     Place("square", "Площадь трёх справок", 0, 0.8, "town"),
     Place("tavern", "Таверна «Увольнительная»", 0, -4.5, "town"),
-    Place("town_hall", "Ратуша", 5.2, -3.2, "town"),
-    Place("temple", "Храм", -5.0, -0.3, "town"),
+    Place("tavern_upper", "Комната отдыха на втором этаже", 0, -4.5, "town"),
+    Place("town_hall", "Ратуша приёмных часов", 5.2, -3.2, "town"),
+    Place("temple", "Храм «Рассмотрим вашу молитву»", -5.0, -0.3, "town"),
     Place("house_1", "Дом архивариуса", 10.1, -4.4, "town"),
     Place("house_2", "Дом трактирщицы", -7.0, -4.7, "town"),
     Place("house_3", "Дом смотрителя", 6.0, 4.5, "town"),
     Place("house_4", "Дом дозорной", 9.6, -1.5, "town"),
     Place("market", "Рыночный двор · аукцион", -3.7, 3.3, "town"),
-    Place("smithy", "Кузня", -8.1, 4.60, "town"),
+    Place("smithy", "Кузня «Вроде держится»", -8.1, 4.60, "town"),
     Place("alley", "Переулок печатников", -3.2, -2.8, "town"),
-    Place("field", "Учебное поле", 17.1, 1.8, "outdoors"),
-    Place("forest", "Лесная межа", 44, -11.2, "outdoors"),
+    Place("field", "Поле учений «Живой пример»", 17.1, 1.8, "outdoors"),
+    Place("forest", "Лесная межа с неясным статусом", 44, -11.2, "outdoors"),
     Place("creek", "Тропа вдоль ручья", 25.5, -10, "outdoors"),
-    Place("quarry", "Старая каменоломня", 26, 17, "outdoors"),
-    Place("guild_gate", "Гильдия приключенцев", 50.7, 16, "guild"),
-    Place("guild_reception", "Приёмная гильдии", 55.2, 16, "guild"),
-    Place("guild_board", "Доска объявлений", 58.4, 14.2, "guild"),
-    Place("guild_training", "Зал наставника", 62.3, 10.2, "guild"),
-    Place("guild_office", "Кабинет распорядителя рангов", 68, 16, "guild"),
-    Place("dungeon_entry", "Ворота списанных подвигов", 79.7, 16, "dungeon"),
-    Place("archive", "Архив списанных подвигов", 84.2, 16, "dungeon"),
-    Place("pantry", "Кладовая", 85.9, 20.5, "dungeon"),
-    Place("antechamber", "Подземная караульная", 91.3, 10.2, "dungeon"),
-    Place("boss_room", "Кабинет начальника подземелья", 97, 16, "dungeon"),
-    Place("exit_passage", "Служебный коридор", 90, 21.6, "dungeon"),
-    Place("records_vault", "Хранилище бланков", 88.1, 23.9, "dungeon"),
-    Place("cistern", "Подземная цистерна", 93.2, 24, "dungeon"),
-    Place("maintenance", "Ремонтный лаз", 96.4, 20.8, "dungeon"),
-    Place("pump_room", "Насосная", 93.8, 18.2, "dungeon"),
-    Place("reliquary", "Опечатанная кладовая", 86.2, 9.1, "dungeon"),
+    Place("quarry", "Каменоломня «Место работ закрыто»", 26, 17, "outdoors"),
+    Place("guild_gate", "Гильдия внештатных героев", 50.7, 16, "guild"),
+    Place("guild_reception", "Приёмная по факту подвигов", 55.2, 16, "guild"),
+    Place("guild_board", "Доска добровольно-принудительных работ", 58.4, 14.2, "guild"),
+    Place("guild_training", "Зал техники условной безопасности", 62.3, 10.2, "guild"),
+    Place("guild_kennel", "Дрессировка «Кадры и хвосты»", 65.8, 20.4, "guild"),
+    Place("guild_office", "Кабинет повышения за выслугу", 68, 16, "guild"),
+    Place("dungeon_entry", "Сторожка списанных подвигов", 79.7, 16, "dungeon"),
+    Place("dungeon_landing", "Подземный спуск", 212, -10, "dungeon"),
+    Place("archive", "Архив списанных подвигов", 212, 0, "dungeon"),
+    Place("pantry", "Кладовая", 200, 0, "dungeon"),
+    Place("antechamber", "Караульная второй свежести", 212, 12, "dungeon"),
+    Place("boss_room", "Кабинет непрохождения", 224, 24, "dungeon"),
+    Place("exit_passage", "Коридор «Только для своих»", 200, 12, "dungeon"),
+    Place("records_vault", "Хранилище вечных бланков", 200, 24, "dungeon"),
+    Place("cistern", "Цистерна питьевых претензий", 200, 36, "dungeon"),
+    Place("warden_room", "Затопленная часовня", 200, 48, "dungeon"),
+    Place("maintenance", "Ремонтный лаз без наряда", 216, 36, "dungeon"),
+    Place("pump_room", "Насосная без гарантии", 208, 24, "dungeon"),
+    Place("overseer_room", "Зал окончательной ревизии", 236, 12, "dungeon"),
+    Place("reliquary", "Кладовая за мокрой печатью", 224, 12, "dungeon"),
 )}
 EDGES = (
-    ("square", "tavern"), ("square", "town_hall"), ("tavern", "temple"),
+    ("square", "tavern"), ("tavern", "tavern_upper"), ("square", "town_hall"), ("tavern", "temple"),
     ("temple", "town_hall"), ("town_hall", "house_1"), ("tavern", "house_2"),
     ("square", "house_3"), ("town_hall", "house_4"), ("square", "field"),
     ("square", "guild_gate"), ("guild_gate", "field"), ("guild_gate", "guild_reception"),
     ("guild_reception", "guild_training"), ("guild_reception", "guild_office"),
-    ("guild_training", "guild_office"),
+    ("guild_training", "guild_office"), ("guild_office", "guild_kennel"),
     ("guild_reception", "guild_board"),
-    ("field", "forest"), ("field", "dungeon_entry"), ("dungeon_entry", "archive"),
+    ("field", "forest"), ("field", "dungeon_entry"), ("dungeon_entry", "dungeon_landing"), ("dungeon_landing", "archive"),
     ("archive", "pantry"), ("archive", "antechamber"), ("antechamber", "boss_room"),
     ("pantry", "exit_passage"), ("antechamber", "exit_passage"),
     ("tavern", "market"), ("market", "square"),
@@ -65,12 +72,12 @@ EDGES = (
     ("field", "creek"), ("creek", "forest"),
     ("field", "quarry"), ("quarry", "dungeon_entry"),
     ("exit_passage", "records_vault"), ("records_vault", "cistern"),
-    ("pantry", "records_vault"), ("cistern", "maintenance"),
-    ("maintenance", "exit_passage"), ("maintenance", "boss_room"),
+    ("cistern", "maintenance"), ("cistern", "warden_room"),
+    ("maintenance", "boss_room"),
     ("records_vault", "pump_room"), ("pump_room", "maintenance"),
-    ("archive", "reliquary"), ("reliquary", "antechamber"),
+    ("archive", "reliquary"), ("reliquary", "antechamber"), ("archive", "overseer_room"),
 )
-DUNGEON = frozenset(place.id for place in PLACES.values() if place.zone == "dungeon")
+DUNGEON = frozenset(place.id for place in PLACES.values() if place.zone == "dungeon" and place.id != "dungeon_entry")
 GUILD_PLACES = frozenset(place.id for place in PLACES.values() if place.zone == "guild")
 SAFE_ZONES = frozenset(("town", "guild"))
 NEIGHBORS = {node: tuple(b if a == node else a for a, b in EDGES if node in (a, b))
@@ -78,14 +85,167 @@ NEIGHBORS = {node: tuple(b if a == node else a for a, b in EDGES if node in (a, 
 PUBLIC_MAP = PLACES.keys() - DUNGEON | {"dungeon_entry"}
 POSITIONS = {name: (place.x, place.y) for name, place in PLACES.items()}
 VISITS = building_visits(POSITIONS)
-ARRIVALS = {**POSITIONS, **{name: path[-1] for name, path in VISITS.items()}}
-SURFACE = Surface({name: POSITIONS[name] for name in PUBLIC_MAP})
+TAVERN_STAIRS = (
+    (0.0, -1.15, 0.0), (-1.88, -1.15, 0.0), (-1.88, -3.66, 2.35),
+    (-0.78, -3.66, 2.35), (0.22, -2.80, 2.35),
+)
+TAVERN_FLOORS = frozenset(("tavern", "tavern_upper"))
+tx, tz = POSITIONS["tavern"]
+yaw = TOWN_BUILDINGS["tavern"][2]
+TAVERN_ROUTE = tuple((round(tx + x * cos(yaw) + z * sin(yaw), 4),
+                      round(tz - x * sin(yaw) + z * cos(yaw), 4), height)
+                     for x, z, height in TAVERN_STAIRS)
+ARRIVALS = {**POSITIONS, **{name: path[-1] for name, path in VISITS.items()},
+            "tavern_upper": TAVERN_ROUTE[-1][:2]}
+SURFACE = Surface({name: POSITIONS[name] for name in PUBLIC_MAP if name != "tavern_upper"})
 GUILD_INTERIOR = BuildingInterior(POSITIONS, GUILD, ("guild_reception", "guild_training", "guild_office"),
                                   extra_boxes=((58.4, 12.95, 1.55, .24), (58.65, 19.03, 1.18, .52),
                                                (62.15, 20.28, 1.18, .52)))
-DUNGEON_INTERIOR = BuildingInterior(POSITIONS, DUNGEON_SITE, ("archive", "antechamber", "boss_room"),
-                                    ("pantry", "exit_passage", "records_vault", "cistern", "maintenance",
-                                     "pump_room", "reliquary"))
+PORTAL = frozenset(("dungeon_entry", "dungeon_landing"))
+ROOM_SIZES = {
+    "dungeon_landing": (3, 2), "archive": (4, 3), "pantry": (4, 4),
+    "antechamber": (3, 3), "boss_room": (5, 4), "exit_passage": (2, 3),
+    "records_vault": (4, 4), "cistern": (4, 4), "maintenance": (3, 2),
+    "overseer_room": (4, 4), "warden_room": (4, 3), "pump_room": (2, 3), "reliquary": (3, 4),
+}
+BENDS = {
+    ("archive", "overseer_room"): ((212, -5), (236, -5)),
+    ("antechamber", "boss_room"): ((212, 24),),
+    ("archive", "reliquary"): ((224, 0),),
+    ("maintenance", "boss_room"): ((224, 36),),
+    ("pump_room", "maintenance"): ((208, 30), (216, 30)),
+}
+
+
+def _dungeon_path(a, b):
+    if (b, a) in BENDS:
+        return (POSITIONS[a], *reversed(BENDS[b, a]), POSITIONS[b])
+    return (POSITIONS[a], *BENDS.get((a, b), ()), POSITIONS[b])
+
+
+def _room_tiles(center, size):
+    x, y = center
+    rx, ry = size
+    return {(x + i, y + j) for i in range(-rx, rx + 1) for j in range(-ry, ry + 1)
+            if (abs(i), abs(j)) != (rx, ry)}
+
+
+def _corridor_tiles(path):
+    tiles = set()
+    for (ax, ay), (bx, by) in zip(path, path[1:]):
+        tiles.update((x, y) for x in range(min(ax, bx) - 1, max(ax, bx) + 2)
+                     for y in range(min(ay, by) - 1, max(ay, by) + 2))
+    return tiles
+
+
+DUNGEON_EDGES = tuple(edge for edge in EDGES if set(edge) <= DUNGEON)
+SIGHT_DISTANCE = 9.0
+
+
+@dataclass(frozen=True)
+class DungeonPlan:
+    centers: dict
+    paths: dict
+    rooms: dict
+    fixtures: dict
+    neighbors: dict
+    floor: frozenset
+    bounds: tuple
+
+    def path(self, origin, destination):
+        if (origin, destination) in self.paths:
+            return self.paths[origin, destination]
+        return self.paths[destination, origin][::-1]
+
+    def visible_layout(self, rooms, corridors, lead=()):
+        floor = set().union(*(self.rooms[room] for room in rooms))
+        for edge in corridors:
+            floor.update(_corridor_tiles(self.paths[edge]))
+        if lead:
+            floor.update(_corridor_tiles(lead))
+        openings = {(x, y, dx, dy) for x, y in floor for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                    if (x + dx, y + dy) in self.floor and (x + dx, y + dy) not in floor}
+        return {"bounds": self.bounds, "tiles": sorted(floor), "openings": sorted(openings)}
+
+
+def _axis_positions(values, rng):
+    values = sorted(values)
+    positions = {values[0]: values[0]}
+    for left, right in zip(values, values[1:]):
+        positions[right] = positions[left] + right - left + rng.randrange(0, 5)
+    return positions
+
+
+@lru_cache(maxsize=48)
+def dungeon_plan(seed=None, delve_id=0):
+    edges = DUNGEON_EDGES
+    centers = {room: POSITIONS[room] for room in sorted(DUNGEON)}
+    paths = {edge: _dungeon_path(*edge) for edge in edges}
+    sizes = dict(ROOM_SIZES)
+    rng = Random(f"dungeon-v1:{seed}:{delve_id}")
+    if delve_id:
+        # Keep contract rooms reachable while changing hallway lengths, room outlines
+        # and the way the sealed room connects to the main circuit.
+        closed = rng.choice((None, ("archive", "reliquary"), ("reliquary", "antechamber")))
+        paths.pop(closed, None)
+        points = set(centers.values()).union(*(path for path in paths.values()))
+        xs = _axis_positions({x for x, _ in points}, rng)
+        ys = _axis_positions({y for _, y in points}, rng)
+        reflected = rng.choice((False, True))
+
+        def relocate(point):
+            x, y = point
+            return (438 - xs[x] if reflected else xs[x], ys[y])
+
+        branch_rooms = {"warden_room": "overseer_room", "overseer_room": "warden_room"} if rng.randrange(2) else {}
+        def role(room):
+            return branch_rooms.get(room, room)
+
+        centers = {role(room): relocate(point) for room, point in centers.items()}
+        paths = {(role(a), role(b)): tuple(map(relocate, path)) for (a, b), path in paths.items()}
+        sizes = {role(room): (rx + rng.randrange(2), ry + rng.randrange(2))
+                 for room, (rx, ry) in sizes.items()}
+    rooms = {room: _room_tiles(center, sizes[room]) for room, center in centers.items()}
+    corridor_tiles = set().union(*(_corridor_tiles(path) for path in paths.values()))
+    fixtures = {}
+    for room, tiles in rooms.items():
+        x, y = centers[room]
+        # Keep props in perimeter pockets beyond the walking lanes and combat space.
+        pockets = sorted((i, j) for i, j in tiles - corridor_tiles
+                         if max(abs(x - i), abs(y - j)) >= 3)
+        rng.shuffle(pockets)
+        posts = [(i + 0.21 * ((i < x) - (i > x)), j + 0.21 * ((j < y) - (j > y))) for i, j in pockets]
+        if posts:
+            first, *others = posts
+            posts = [first, *(point for point in others if _segment_distance(point, (x, y), first) >= 0.95)]
+        fixtures[room] = tuple(posts[:3])
+    floor = frozenset(corridor_tiles.union(*rooms.values()))
+    xs, ys = zip(*floor)
+    bounds = min(xs) - 2, min(ys) - 2, max(xs) + 2, max(ys) + 2
+    neighbors = {room: tuple(other for other in NEIGHBORS[room] if other not in DUNGEON)
+                 + tuple(b if a == room else a for a, b in paths if room in (a, b))
+                 for room in centers}
+    return DungeonPlan(centers, paths, rooms, fixtures, neighbors, floor, bounds)
+
+
+def visible_path(path, distance):
+    result = [path[0]]
+    for (ax, ay), (bx, by) in zip(path, path[1:]):
+        length = hypot(bx - ax, by - ay)
+        if distance < length:
+            step = max(0, int(distance))
+            if step:
+                result.append((ax + (bx - ax) * step // int(length),
+                               ay + (by - ay) * step // int(length)))
+            break
+        result.append((bx, by))
+        distance -= length
+    return tuple(result)
+
+
+def dungeon_layout(rooms):
+    plan = dungeon_plan()
+    return plan.visible_layout(rooms, (edge for edge in DUNGEON_EDGES if set(edge) <= rooms))
 
 
 @cache
@@ -94,9 +254,13 @@ def open_route(origin, destination):
     if origin > destination:
         return open_route(destination, origin)[::-1]
     stops = {origin, destination}
+    if stops == TAVERN_FLOORS:
+        return tavern_stair_route(origin)[0]
+    if stops == PORTAL:
+        return (POSITIONS[origin], POSITIONS[destination])
     if stops <= DUNGEON:
-        terrain = DUNGEON_INTERIOR
-    elif stops <= GUILD_PLACES:
+        return _dungeon_path(origin, destination)
+    if stops <= GUILD_PLACES:
         terrain = GUILD_INTERIOR
     else:
         terrain = SURFACE
@@ -104,32 +268,53 @@ def open_route(origin, destination):
 
 
 
+def tavern_stair_route(origin):
+    route = ((ARRIVALS["tavern"][0], ARRIVALS["tavern"][1], 0.0), *TAVERN_ROUTE)
+    if origin == "tavern_upper":
+        route = route[::-1]
+    return tuple((x, z) for x, z, _ in route), tuple(height for _, _, height in route)
+
+
 @cache
 def travel_path(origin, destination):
+    if {origin, destination} == TAVERN_FLOORS:
+        return tavern_stair_route(origin)[0]
     path = open_route(origin, destination)
     if not path:
         return ()
     return (*reversed(VISITS.get(origin, ())), *path, *VISITS.get(destination, ()))
 
 
-def next_hop(start, destination):
+def next_hop(start, destination, plan=None):
     queue = deque([(start, start)])
     visited = {start}
     while queue:
         node, first = queue.popleft()
         if node == destination:
             return first
-        for neighbor in NEIGHBORS[node]:
+        neighbors = plan.neighbors[node] if plan is not None and node in DUNGEON else NEIGHBORS[node]
+        for neighbor in neighbors:
             if neighbor not in visited:
                 visited.add(neighbor)
                 queue.append((neighbor, neighbor if node == start else first))
     raise ValueError("Нет пути")
 
 
-def map_snapshot(known_rooms):
+def map_snapshot(known_rooms, plan, corridors, lead=()):
     seen = PUBLIC_MAP | known_rooms
-    return {"nodes": [dict(asdict(place), arrival=ARRIVALS[place.id])
-                      for place in PLACES.values() if place.id in seen],
-            "edges": [[a, b] for a, b in EDGES if a in seen and b in seen],
-            "dungeon_paths": [travel_path(a, b) for a, b in EDGES if {a, b} <= DUNGEON and a in seen and b in seen],
+    edges = [edge for edge in EDGES if edge not in DUNGEON_EDGES] + sorted(corridors)
+    nodes = []
+    for place in PLACES.values():
+        if place.id not in seen:
+            continue
+        node = dict(asdict(place), arrival=ARRIVALS[place.id])
+        if place.id == "tavern_upper":
+            node["x"], node["y"] = ARRIVALS[place.id]
+            node["height"] = TAVERN_ROUTE[-1][2]
+        if place.id in DUNGEON:
+            node["x"], node["y"] = node["arrival"] = plan.centers[place.id]
+            node["fixtures"] = plan.fixtures[place.id]
+        nodes.append(node)
+    return {"nodes": nodes, "edges": [edge for edge in edges if set(edge) <= seen],
+            "dungeon": plan.visible_layout(known_rooms, corridors, lead),
             "terrain": SURFACE.layout}

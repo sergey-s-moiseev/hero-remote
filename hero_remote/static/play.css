@@ -483,6 +483,8 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 .items .occupied { justify-items: center; gap: 2px; background: #f3ddb7; }
 .items .quantity { color: var(--muted); }
 .item-icon { position: relative; display: block; width: 18px; height: 16px; }
+.item-icon.gear-glyph { color: #70504b; font-size: 18px; line-height: 16px; text-align: center; }
+.smith-items { margin: 6px 0 0; padding-left: 18px; font-size: .78rem; }
 .item-icon::before, .item-icon::after { content: ""; position: absolute; }
 .item-icon[data-item="potion"]::before {
   inset: 3px 2px 0;

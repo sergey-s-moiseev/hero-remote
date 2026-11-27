@@ -31,6 +31,7 @@ const sounds = Object.fromEntries(["hit", "heal", "lightning"].map(name => [name
 const music = {
   town: new Audio("/music/town.mp3"),
   exploration: new Audio("/music/exploration.mp3"),
+  dungeon: new Audio("/music/dungeon.mp3"),
 };
 const musicTracks = Object.values(music);
 const audioTracks = [...Object.values(sounds), ...musicTracks];
@@ -38,35 +39,39 @@ for (const track of audioTracks) track.preload = "none";
 for (const track of musicTracks) track.loop = true;
 let soundEnabled = false;
 let musicZone = "town";
-let musicMix = 0;
+let musicMix = zoneMix(musicZone);
 let fadeFrame = 0;
+
+function zoneMix(zone) {
+  return Object.fromEntries(Object.keys(music).map(name => [name, name === zone ? 1 : 0]));
+}
 
 function applyVolume() {
   const level = Number(volume.value);
   for (const sound of Object.values(sounds)) sound.volume = level;
-  music.town.volume = Math.cos(musicMix * Math.PI / 2) * level;
-  music.exploration.volume = Math.sin(musicMix * Math.PI / 2) * level;
+  for (const [name, track] of Object.entries(music)) track.volume = Math.sqrt(musicMix[name]) * level;
 }
 applyVolume();
 
 function syncAudio() {
   if (soundEnabled && !document.hidden) {
-    // Start both elements on the sound gesture so later fades can overlap them.
+    // Start the elements on the sound gesture so later fades can overlap them.
     for (const track of musicTracks) track.play().catch(() => {});
   } else {
     cancelAnimationFrame(fadeFrame);
     fadeFrame = 0;
-    musicMix = musicZone === "town" ? 0 : 1;
+    musicMix = zoneMix(musicZone);
     applyVolume();
     audioTracks.forEach(track => track.pause());
   }
 }
 
-function updateMusic(zone) {
-  const nextZone = zone === "town" || zone === "guild" ? "town" : "exploration";
+function updateMusic(zone, underground) {
+  const nextZone = underground ? "dungeon" : zone === "town" || zone === "guild" ? "town" : "exploration";
   if (musicZone === nextZone) return;
   musicZone = nextZone;
-  const target = musicZone === "town" ? 0 : 1;
+  const target = zoneMix(musicZone);
+  if (nextZone === "dungeon" && musicMix.dungeon < .015) music.dungeon.currentTime = 0;
   cancelAnimationFrame(fadeFrame);
   if (!soundEnabled || document.hidden) {
     musicMix = target;
@@ -77,7 +82,9 @@ function updateMusic(zone) {
   const started = performance.now();
   function fade(now) {
     const progress = Math.min(1, Math.max(0, (now - started) / 2200));
-    musicMix = start + (target - start) * (progress * progress * (3 - 2 * progress));
+    const eased = progress * progress * (3 - 2 * progress);
+    musicMix = Object.fromEntries(Object.keys(music).map(name =>
+      [name, start[name] + (target[name] - start[name]) * eased]));
     applyVolume();
     fadeFrame = progress < 1 ? requestAnimationFrame(fade) : 0;
   }
@@ -101,7 +108,9 @@ function playEventAudio(before, after) {
   if (!soundEnabled || document.hidden || !before) return;
   for (const event of after.events || []) {
     if (event.seq <= before.event_seq) continue;
-    const effect = event.kind === "sign" ? event.details.effect :
+    const signAudio = {heal: "heal", mend_gear: "heal", ward: "heal",
+                       lightning: "lightning", frailty: "lightning", wear_gear: "hit"};
+    const effect = event.kind === "sign" ? signAudio[event.details.effect] :
       el("scene").hidden && event.kind === "round_resolved" && Object.keys(event.details.damage).length ? "hit" : null;
     if (!effect || !sounds[effect]) continue;
     sounds[effect].currentTime = 0;
@@ -173,17 +182,9 @@ usage.addEventListener("keydown", (event) => {
 });
 
 const messages = {
-  encounter_started: "Начался бой", victory: "Герой победил",
-  defeat: "Герой отправился в храм", recovered: "Здоровье восстановлено",
-  trip_finished: "Герой вернулся в город", round_resolved: "Завершился боевой раунд",
-  sign: "Герой получил знак", sign_interpreted: "Герой осмыслил знак",
-  class_decision: "Герой сделал выбор специализации",
-  action_blocked: "Герой пересмотрел тактику",
-  route_blocked: "Герой не нашёл проход к цели",
-};
-const specialization = {
-  class_knight: "Скалочный рыцарь", class_mage: "Практикант бытовой магии",
-  class_trickster: "Специалист по обходным путям",
+  recovered: "Храм выписал героя. Услуга «Встать на ноги» оказана.",
+  action_blocked: "Герой пересмотрел тактику после встречи с действительностью.",
+  route_blocked: "Карта сулила проход. Местность подала возражение.",
 };
 const itemNames = {
   junk: "Добыча", potion: "Зелье", rolling_pin: "Скалка", fine_rolling_pin: "Улучшенная скалка",
@@ -199,11 +200,25 @@ const qualityNames = {
   gray: "Хлам", white: "Обычное", green: "Необычное",
   blue: "Редкое", purple: "Эпическое", gold: "Легендарное",
 };
-const itemSkills = {
-  main_hand: ["attack", "Атаки"],
-  off_hand: ["defend", "Защита"],
-  outfit: ["healing", "Лечение зельем"],
+const skillLabels = {attack: "Атака", strike: "Удар", magic: "Магия", defend: "Защита", healing: "Лечение"};
+const gearGlyphs = {
+  sword: "⚔", rapier: "⚔", sabre: "⚔", dagger: "†", axe: "⚒", double_axe: "⚒",
+  halberd: "⚒", hammer: "⚒", mace: "✣", spear: "↟", staff: "✧", wand: "✦",
+  bow: "➶", crossbow: "➴", sling: "⤴", focus: "◇", tome: "▤", lantern: "♢",
 };
+const signStatus = {
+  ward: "Оберег", frailty: "Уязвимость", foe_exposed: "Ослаблен противник", foe_barrier: "Оберег противника",
+};
+
+function itemStats(item) {
+  if (!item?.level) return [];
+  return [
+    `${item.level} ур.`, item.damage ? `Урон ${item.damage}` : "",
+    item.armor ? `Броня ${item.armor}` : "",
+    ...Object.entries(item.bonuses || {}).map(([skill, value]) => `${skillLabels[skill]} +${value}`),
+  ].filter(Boolean);
+}
+
 const equipmentPanel = el("equipment");
 const equipmentModel = el("equipment-model");
 const equipmentSlots = {main_hand: "Оружие", off_hand: "Щит", outfit: "Одежда", accessory: "Аксессуар"};
@@ -213,9 +228,12 @@ let displayedModelKey = "";
 
 function renderEquipment(snapshot) {
   const equipment = snapshot.equipment || {};
-  const key = JSON.stringify({gender: snapshot.gender, equipment});
+  const details = snapshot.equipment_details || {};
+  const visuals = Object.fromEntries(Object.entries(details).filter(([, item]) => item.visual)
+    .map(([slot, item]) => [slot, {visual: item.visual}]));
+  const key = JSON.stringify({gender: snapshot.gender, equipment, details: visuals});
   wornItemsKey = key;
-  const listKey = JSON.stringify([key, snapshot.durability, snapshot.equipment_rarity, snapshot.hero.skill_bonuses]);
+  const listKey = JSON.stringify([key, snapshot.durability, snapshot.equipment_rarity, details]);
   if (wornListKey !== listKey) {
     wornListKey = listKey;
     el("worn-items").replaceChildren(...Object.entries(equipmentSlots).flatMap(([slot, label]) => {
@@ -224,7 +242,8 @@ function renderEquipment(snapshot) {
       const term = document.createElement("dt");
       term.textContent = label;
       const name = document.createElement("dd");
-      name.textContent = item ? itemNames[item] || item : "Свободно";
+      const description = details[slot];
+      name.textContent = item ? description?.name || itemNames[item] || item : "Свободно";
       const condition = snapshot.durability?.[slot];
       if (item && condition) {
         const durability = document.createElement("span");
@@ -240,9 +259,7 @@ function renderEquipment(snapshot) {
         const quality = document.createElement("span");
         quality.className = "item-quality";
         quality.dataset.itemRarity = rarity;
-        const skill = itemSkills[slot];
-        const bonus = skill && snapshot.hero.skill_bonuses?.[skill[0]];
-        quality.textContent = [qualityNames[rarity], bonus ? `${skill[1]} +${bonus}` : ""].filter(Boolean).join(" · ");
+        quality.textContent = [qualityNames[rarity], ...itemStats(description)].filter(Boolean).join(" · ");
         name.append(quality);
       }
       return [term, name];
@@ -255,11 +272,6 @@ function renderEquipment(snapshot) {
 equipmentPanel.addEventListener("toggle", () => {
   if (state) renderEquipment(state);
 });
-const enemyNames = {
-  training: "Учебное чучело", forest: "Лесной слизень", boar: "Дикий кабан",
-  fungus: "Гриб-ворчун", dungeon: "Скелет-вахтёр", mimic: "Мимик", boss: "Начальник смены",
-  bat: "Пещерный нетопырь", rat: "Крыса-трубогрыз", seal_guard: "Печатный голем",
-};
 const rarities = {
   epic: {mark: "✦", label: "Эпическое", color: "#69408d"},
   legendary: {mark: "✹", label: "Легендарное", color: "#884708"},
@@ -290,15 +302,15 @@ function renderQuests(quests) {
     }
     const objective = document.createElement("p");
     objective.textContent = {
-      available: "Предложено гильдией",
+      available: "Ждёт добровольца",
       accepted: quest.objective,
-      objective_complete: "✓ Вернуться в приёмную гильдии",
+      objective_complete: "✓ Сдать отчёт в приёмной гильдии",
     }[quest.status] || "";
     row.append(title);
     if (objective.textContent) row.append(objective);
     if (quest.xp && quest.status !== "rewarded") {
       const reward = document.createElement("p");
-      reward.textContent = [`+${quest.xp} опыта`, quest.group_required ? "Нужна группа" : ""].filter(Boolean).join(" · ");
+      reward.textContent = [`+${quest.xp} опыта`, quest.group_required ? "Нужны соучастники" : ""].filter(Boolean).join(" · ");
       row.append(reward);
     }
     return row;
@@ -321,19 +333,23 @@ function renderBackpack(items, capacity) {
       return slot;
     }
     slot.className = "occupied";
-    const skill = itemSkills[item.slot];
     const quality = qualityNames[item.rarity];
     if (quality) {
       slot.dataset.itemRarity = item.rarity;
-      slot.title = [quality, skill && item.skill_bonus ? `${skill[1]} +${item.skill_bonus}` : ""]
-        .filter(Boolean).join(" · ");
+      slot.title = [quality, ...itemStats(item)].filter(Boolean).join(" · ");
     }
     const icon = document.createElement("span");
     icon.className = "item-icon";
-    icon.dataset.item = itemIcons[item.item] || "junk";
+    const glyph = gearGlyphs[item.shape] || (item.slot === "accessory" ? "◆" : "");
+    if (glyph) {
+      icon.classList.add("gear-glyph");
+      icon.textContent = glyph;
+    } else {
+      icon.dataset.item = itemIcons[item.item] || (item.slot === "off_hand" ? "shield" : item.slot) || "junk";
+    }
     icon.setAttribute("aria-hidden", "true");
     const name = document.createElement("span");
-    name.textContent = itemNames[item.item] || item.item;
+    name.textContent = item.name || itemNames[item.item] || item.item;
     if (item.quantity > 1) {
       const quantity = document.createElement("span");
       quantity.className = "quantity";
@@ -342,6 +358,21 @@ function renderBackpack(items, capacity) {
     }
     slot.append(icon, name);
     return slot;
+  }));
+}
+
+let smithStockKey = "";
+function renderSmithStock(items) {
+  const panel = el("smith-stock");
+  panel.hidden = !items.length;
+  const key = items.map(item => item.item).join(",");
+  if (key === smithStockKey) return;
+  smithStockKey = key;
+  el("smith-items").replaceChildren(...items.map(item => {
+    const row = document.createElement("li");
+    row.textContent = `${item.name} · ${item.price} золотых`;
+    row.title = itemStats(item).join(" · ");
+    return row;
   }));
 }
 
@@ -511,7 +542,8 @@ function render(snapshot) {
   health.value = hero.hp;
   el("health-value").textContent = `Здоровье ${hero.hp} / ${hero.max_hp}`;
   el("gold").textContent = hero.gold;
-  el("specialization").textContent = "Класс · " + (specialization[hero.specialization] || "ещё не выбран");
+  el("specialization").textContent = "Класс · " + (state.hero_class || "графа пока пустая");
+  const enemyNames = state.enemy_names || {};
   const rank = el("guild-rank");
   rank.textContent = state.guild_rank ? `Ранг гильдии · ${state.guild_rank}` : "";
   const skills = el("guild-skills");
@@ -522,16 +554,18 @@ function render(snapshot) {
   const waiting = state.guild_adventurers || [];
   el("party").hidden = party.length === 0;
   el("party").textContent = party.length
-    ? `Спутники · ${party.map(member => `${member.name} (${member.role.toLowerCase()})`).join(", ")}` : "";
+    ? `Спутники · ${party.map(member => `${member.name} · ${member.class || member.role} ${member.level} ур.${member.pet ? ` · питомец: ${enemyNames[member.pet]}${member.pet_rank ? `, «${member.pet_skill}» ${member.pet_rank} ур.` : ""}` : ""}`).join(", ")}` : "";
+  const underground = state.delve_level != null;
+  el("map-heading").textContent = underground ? `Подземелье · ${state.delve_level} ур.` : "Карта";
   const mapAdventurers = el("map-adventurers");
-  mapAdventurers.hidden = waiting.length + party.length === 0;
+  mapAdventurers.hidden = underground || waiting.length + party.length === 0;
   mapAdventurers.textContent = [
-    waiting.length ? `◆ Гильдия · ${waiting.map(member => member.name).join(", ")}` : "",
+    waiting.length ? `◆ Гильдия · ${waiting.map(member => `${member.name} (${(member.class || member.role).toLowerCase()})`).join(", ")}` : "",
     party.length ? `● Спутники · ${party.map(member => member.name).join(", ")}` : "",
   ].filter(Boolean).join("   ");
   const rareEnemies = state.rare_enemies || [];
   const mapRares = el("map-rares");
-  mapRares.hidden = !rareEnemies.length;
+  mapRares.hidden = !underground || !rareEnemies.length;
   mapRares.replaceChildren(...rareEnemies.map(monster => {
     const label = document.createElement("span");
     label.dataset.rarity = monster.rarity;
@@ -539,15 +573,17 @@ function render(snapshot) {
     return label;
   }));
   renderBackpack(state.inventory || [], state.inventory_capacity);
+  renderSmithStock(state.smith_stock || []);
   renderEquipment(state);
   el("prana").textContent = `${state.prana} / 100`;
   el("prana-meter").value = state.prana;
   renderSignStatus(state);
   const nodes = new Map((state.known_map?.nodes || []).map(n => [n.id, n]));
   const place = nodes.get(state.location);
-  updateMusic(place?.zone ?? "town");
+  updateMusic(place?.zone ?? "town", underground);
   const location = place?.label || state.location;
-  const destination = nodes.get(state.travel?.destination)?.label;
+  const destination = nodes.get(state.travel?.destination)?.label ||
+    (state.travel?.portal ? "Подземный спуск" : underground && state.travel ? "Неисследованный проход" : "");
   const position = destination ? `${location} → ${destination}` : location;
   el("location").textContent = position;
   el("map-location").textContent = position;
@@ -564,29 +600,41 @@ function render(snapshot) {
     event.kind === "round_resolved" && Object.hasOwn(event.details.choices || {}, fight.enemy_id));
   const helpers = party.filter(member => assistance?.details.assistance?.[member.id]);
   const aid = helpers.length ? ` · Помогают: ${helpers.map(member => member.name).join(", ")}` : "";
-  activity.textContent = fight
-    ? `Бой · раунд ${fight.round_id}. ${enemy} · здоровье ${fight.enemy_hp} / ${fight.enemy_max_hp}${aid}`
+  const skill = {quake: "Готовит сокрушительный удар", mend: "Готовит самолечение"}[fight?.elite_skill];
+  const pack = state.room_encounters?.find(entry => entry.location === state.location);
+  const threat = pack?.count > 1 ? ` · Врагов в комнате: ${pack.count}` : "";
+  const conversation = state.conversation;
+  const effects = Object.entries(state.sign_effects || {}).map(([id, hits]) => `${signStatus[id]} (${hits})`);
+  const activeSigns = effects.length ? ` · ${effects.join(" · ")}` : "";
+  activity.textContent = state.sign_wait_until > state.tick ? "Ветер задержал героя. Возражения унесло."
+    : state.travel?.portal
+    ? (underground ? "Выходит на поверхность" : "Спускается в подземелье")
+    : fight
+    ? `Бой · раунд ${fight.round_id}. ${enemy} · здоровье ${fight.enemy_hp} / ${fight.enemy_max_hp}${threat}${skill ? ` · ${skill}` : ""}${aid}${activeSigns}`
     : destination ? ""
+    : state.chest_visit?.phase === "approach" ? "Осматривает сундук"
+    : conversation?.line ? `${conversation.speaker}. «${conversation.line}»`
     : state.praying ? "Молится в храме"
     : state.auction ? `Аукцион · лот из ${state.auction.quantity} · ставка ${state.auction.price} золота`
     : state.recovery_end_tick ? "Восстанавливает здоровье в храме"
     : state.location === "guild_board" && waiting.some(member => member.looking_for_group)
       ? `Ищут группу · ${waiting.filter(member => member.looking_for_group).map(member => member.name).join(", ")}`
     : chest ? (chest.open ? "У открытого сундука" : "У закрытого сундука")
-    : state.rest_until > state.tick ? "Отдыхает" : "";
+    : state.rest_until > state.tick ? "Отдыхает" : effects.join(" · ");
   activity.hidden = !activity.textContent;
   drawMinimap();
 }
 
 function atlas(layer, graph, detailed) {
-  const {nodes, terrain} = graph;
+  const {nodes, terrain, dungeon} = graph;
   const art = layer.getContext("2d");
   const {width, height} = layer;
   const xs = nodes.map(node => node.x);
   const ys = nodes.map(node => node.y);
-  if (terrain) {
-    xs.push(terrain.bounds[0], terrain.bounds[2]);
-    ys.push(terrain.bounds[1], terrain.bounds[3]);
+  const bounds = terrain?.bounds || dungeon?.bounds;
+  if (bounds) {
+    xs.push(bounds[0], bounds[2]);
+    ys.push(bounds[1], bounds[3]);
   }
   const minX = Math.min(...xs), minY = Math.min(...ys);
   const dx = Math.max(1, Math.max(...xs) - minX), dy = Math.max(1, Math.max(...ys) - minY);
@@ -618,6 +666,27 @@ function atlas(layer, graph, detailed) {
   art.lineCap = "round";
   art.lineJoin = "round";
 
+  if (dungeon) {
+    art.fillStyle = "#1c232a";
+    art.fillRect(0, 0, width, height);
+    const occupied = new Set(dungeon.tiles.map(tile => tile.join(",")));
+    const fogEdges = new Set(dungeon.openings.map(edge => edge.join(",")));
+    const stone = ["#626e67", "#53615e", "#596463", "#64695d"];
+    for (const [x, y] of dungeon.tiles) {
+      const [px, py] = project([x - .5, y - .5]);
+      art.fillStyle = stone[(x * 11 + y * 13 + 600) % stone.length];
+      art.fillRect(px, py, scale + .25, scale + .25);
+      art.fillStyle = "#222d32";
+      art.fillRect(px + scale * .41, py, .45, scale);
+      for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+        if (occupied.has(`${x + dx},${y + dy}`)) continue;
+        const [ex, ey] = project([x + dx * .5, y + dy * .5]);
+        art.fillStyle = fogEdges.has([x, y, dx, dy].join(",")) ? "#2a383f" : "#89908b";
+        art.fillRect(ex - (dx ? 1 : scale / 2), ey - (dy ? 1 : scale / 2),
+                     dx ? 2 : scale, dy ? 2 : scale);
+      }
+    }
+  }
   if (terrain) {
     for (const [x, y, rx, ry] of terrain.groves) {
       const [px, py] = project([x, y]);
@@ -676,8 +745,7 @@ function atlas(layer, graph, detailed) {
     }
     for (const point of terrain.town_trees) spot(point, scale * .88, scale * .86, "#587644");
     spot([0, -1], 8 * scale, 5.3 * scale, "#cdb78f");
-    for (const [site, rim, floor] of [[terrain.guild, "#5b7469", "#b5ad99"],
-                                      [terrain.dungeon, "#675568", "#958690"]]) {
+    for (const [site, rim, floor] of [[terrain.guild, "#5b7469", "#b5ad99"]]) {
       if (!site) continue;
       const [x, y, radius] = site;
       spot([x, y], scale * radius, scale * radius, rim);
@@ -686,36 +754,32 @@ function atlas(layer, graph, detailed) {
   }
 
   const places = new Map(nodes.map(node => [node.id, node]));
-  for (const [from, to] of graph.edges) {
-    const a = places.get(from), b = places.get(to);
-    if (a?.zone === "dungeon" && b?.zone === "dungeon") {
-      line([[a.x, a.y], [b.x, b.y]], "#7d746c", scale * 2.0);
-      line([[a.x, a.y], [b.x, b.y]], "#b5a59a", scale * 1.25);
-    }
-  }
   const landmarks = ["square", "field", "forest", "creek", "quarry", "guild_gate", "dungeon_entry"];
   for (const node of nodes) {
     const [px, py] = project([node.x, node.y]);
-    const building = terrain?.town_buildings[node.id];
+    const building = node.id === "dungeon_entry" && terrain?.dungeon_lodge
+      ? [terrain.dungeon_lodge[2] * 2] : terrain?.town_buildings[node.id];
     if (building) {
       const size = Math.max(2.5, building[0] * scale * .52);
       art.fillStyle = "#ead2a6";
       art.fillRect(px - size / 2, py - size / 4, size, size * .78);
-      art.fillStyle = ["temple", "town_hall"].includes(node.id) ? "#426e6c" : "#9f513a";
+      art.fillStyle = ({dungeon_entry: "#4d5650", temple: "#426e6c", town_hall: "#426e6c"})[node.id] || "#9f513a";
       art.beginPath();
       art.moveTo(px - size * .65, py);
       art.lineTo(px, py - size * .75);
       art.lineTo(px + size * .65, py);
       art.closePath();
       art.fill();
+    } else if (dungeon) {
+      spot([node.x, node.y], scale * .34, scale * .34, "#e5b270");
     } else if (node.zone !== "town" || node.id === "square") {
       spot([node.x, node.y], scale * .78, scale * .78, node.zone === "dungeon" ? "#715e64" : "#e5ce9b");
     }
-    if (detailed && landmarks.includes(node.id)) {
+    if (detailed && (dungeon || landmarks.includes(node.id))) {
       art.font = "700 14px system-ui";
       art.textAlign = "center";
       art.lineWidth = 3;
-      art.strokeStyle = "#3e4c38";
+      art.strokeStyle = dungeon ? "#1e2529" : "#3e4c38";
       art.fillStyle = "#fff1d5";
       art.strokeText(node.label, px, py + 18);
       art.fillText(node.label, px, py + 18);
@@ -725,8 +789,13 @@ function atlas(layer, graph, detailed) {
 }
 
 function drawMinimap() {
-  const graph = state.known_map;
-  const mapKey = (graph?.nodes || []).map(node => node.id).join(",");
+  const full = state.known_map;
+  if (!full) return;
+  const underground = state.delve_level != null;
+  const nodes = full.nodes.filter(node => (node.zone === "dungeon" && node.id !== "dungeon_entry") === underground);
+  const graph = underground ? {nodes, dungeon: full.dungeon} : {nodes, terrain: full.terrain};
+  const rooms = nodes.map(node => node.id).join(",");
+  const mapKey = underground ? `${state.delve_id}:${rooms}:${full.dungeon.tiles.length}` : rooms;
   if (!mapKey || mapKey === mappedPlaces) return;
   mappedPlaces = mapKey;
   minimapView = atlas(mapLayer, graph, false);
@@ -739,7 +808,7 @@ function heroPosition(view, now) {
   const origin = view.places.get(travel?.origin || state.location);
   if (!origin) return;
   const target = view.places.get(travel?.destination);
-  if (!target) return origin.arrival || [origin.x, origin.y];
+  if (!travel || travel.portal || (!target && !travel.path?.length)) return origin.arrival || [origin.x, origin.y];
   const path = travel.path?.length > 1 ? travel.path : [[origin.x, origin.y], [target.x, target.y]];
   const tick = state.tick + (state.paused ? 0 : Math.min(4, (now - frameTime) * TICKS_PER_SECOND / 1000));
   const progress = Math.max(0, Math.min(1, (tick - travel.start_tick) / (travel.end_tick - travel.start_tick)));
@@ -758,7 +827,7 @@ function heroPosition(view, now) {
 function paintMarker(art, layer, view, point, color, radius) {
   art.drawImage(layer, 0, 0);
   const path = state.travel?.path;
-  if (path?.length > 1) {
+  if (path?.length > 1 && state.delve_level == null) {
     art.save();
     art.strokeStyle = "#fcf1cbd9";
     art.lineWidth = 1.5;
@@ -773,7 +842,7 @@ function paintMarker(art, layer, view, point, color, radius) {
   art.strokeStyle = "#fff4d5";
   art.lineWidth = 1.4;
   for (const member of state.guild_adventurers || []) {
-    if (!member.guild_position) continue;
+    if (!member.guild_position || state.delve_level != null) continue;
     const [x, y] = view.project(member.guild_position);
     art.beginPath();
     art.moveTo(x, y - 3);
@@ -790,6 +859,17 @@ function paintMarker(art, layer, view, point, color, radius) {
     art.arc(point[0] + side * radius * 1.15, point[1] + radius * 0.95, radius * 0.46, 0, Math.PI * 2);
     art.stroke();
     art.fill();
+  }
+  for (const pack of state.room_encounters || []) {
+    const place = view.places.get(pack.location);
+    if (!place) continue;
+    const [x, y] = view.project([place.x, place.y]);
+    art.fillStyle = "#e07e68";
+    for (let i = 0; i < pack.count; i++) {
+      art.beginPath();
+      art.arc(x + (i - (pack.count - 1) / 2) * 5, y - 7, 1.85, 0, Math.PI * 2);
+      art.fill();
+    }
   }
   art.save();
   art.textAlign = "center";
@@ -824,7 +904,7 @@ function draw(now) {
   const color = state.combat ? "#c85238" : "#368646";
   const leg = state.travel?.start_tick;
   const partyKey = (state.party || []).map(member => member.id).join(",");
-  const rareKey = (state.rare_enemies || []).map(monster => monster.location).join(",");
+  const rareKey = (state.room_encounters || []).map(pack => `${pack.location}:${pack.count}`).join(",");
   if (!lastMiniMarker || x !== lastMiniMarker.x || y !== lastMiniMarker.y ||
       color !== lastMiniMarker.color || leg !== lastMiniMarker.leg ||
       partyKey !== lastMiniMarker.partyKey || rareKey !== lastMiniMarker.rareKey) {
@@ -843,6 +923,13 @@ async function heartbeat(visible = !document.hidden) {
     render(snapshot);
     error("");
   } catch (err) {
+    if (err.status === 409) {
+      const current = await api("/api/version").catch(() => null);
+      if (current && current.client_version !== version) {
+        location.reload();
+        return;
+      }
+    }
     status("Нет соединения", "error");
     error(err.message);
   }
@@ -903,7 +990,8 @@ for (const kind of ["positive", "negative"]) {
 async function start() {
   try {
     version = (await api("/api/version")).client_version;
-    if ((await api("/api/view")).godot) {
+    const view = await api("/api/view");
+    if (view.godot) {
       const scene = el("scene");
       window.addEventListener("message", (event) => {
         if (event.origin !== location.origin || event.source !== scene.contentWindow) return;
@@ -921,7 +1009,7 @@ async function start() {
           sounds.hit.play().catch(() => {});
         }
       });
-      scene.src = "/scene/";
+      scene.src = view.scene_url;
     }
     try { render(await api("/api/world")); await heartbeat(); }
     catch (err) {
