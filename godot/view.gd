@@ -53,6 +53,12 @@ const GUILD_POSTS := {
 	"guild_office": Vector3(1.80, 0, -1.60),
 	"guild_kennel": Vector3(0.91, 0, -0.83),
 }
+const TABLE_SERVICE := {
+	"tavern_server": [Vector3(0.56, 0, -2.78), Vector3(1.07, 0, -2.54), Vector3(0.33, 0, -2.05),
+		Vector3(0.99, 0, -1.05), Vector3(0.15, 0, -1.48), Vector3(0.27, 0, -2.39)],
+	"guild_server": [Vector3(56.47, 0, 17.87), Vector3(57.16, 0, 18.93), Vector3(57.01, 0, 17.89),
+		Vector3(60.22, 0, 17.92), Vector3(60.71, 0, 20.09), Vector3(60.22, 0, 17.92)],
+}
 const TICKS_PER_SECOND := 4.0
 const CAMERA_OFFSET := Vector3(0.8, 14.8, 12.4)
 const TOWN_FOCUS := Vector3(0.0, 0.35, -2.45)
@@ -82,6 +88,9 @@ var dungeon_rooms := {}
 var chest_posts := {}
 var tavern_waiting := {}
 var resting := false
+var dining := false
+var dining_since := 0.0
+var guild_tablemate := ""
 var dungeon_floor: Node3D
 var floor_signature := ""
 var dungeon_open := false
@@ -430,6 +439,23 @@ func _update_corpses() -> void:
 
 func position_npcs(entries: Array) -> void:
 	for npc in entries:
+		if TABLE_SERVICE.has(npc.id):
+			if not npcs.has(npc.id):
+				var server := HeroAvatar.new()
+				add_child(server)
+				var in_tavern: bool = npc.id == "tavern_server"
+				server.prepare_table_service("female" if in_tavern else "male",
+					Color("#dfc6a1") if in_tavern else Color("#ad8c5d"))
+				var nameplate := Label3D.new()
+				nameplate.text = npc.label
+				nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				nameplate.font_size = 40
+				nameplate.pixel_size = 0.0055
+				nameplate.position.y = 1.93
+				server.add_child(nameplate)
+				npcs[npc.id] = server
+				npc_locations[npc.id] = npc.location
+			continue
 		if not points.has(npc.location) or not ACTORS.has(npc.id):
 			continue
 		if not npcs.has(npc.id):
@@ -443,6 +469,31 @@ func position_npcs(entries: Array) -> void:
 			npcs[npc.id].visible = town.room_is_open(npc.location)
 		else:
 			npcs[npc.id].hide()
+
+
+func _update_table_service(delta: float) -> void:
+	for id in TABLE_SERVICE:
+		var server: Node3D = npcs.get(id)
+		if server == null or not server.visible:
+			continue
+		var route: Array = TABLE_SERVICE[id]
+		var clock := render_tick / TICKS_PER_SECOND / 3.0
+		var index := posmod(floori(clock), route.size())
+		var next_index := (index + 1) % route.size()
+		var from: Vector3 = route[index]
+		var to: Vector3 = route[next_index]
+		if id == "tavern_server":
+			from = town.tavern_seat([from.x, from.z])
+			to = town.tavern_seat([to.x, to.z])
+		var next := from.lerp(to, smoothstep(0.12, 0.87, fposmod(clock, 1.0)))
+		var stride := server.position.distance_to(next)
+		server.position = next
+		var facing := to - from
+		server.rotation.y = lerp_angle(server.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-delta * 8.0))
+		if stride > 5.0:
+			stride = 0.0
+		server.animate(delta, stride, stride / maxf(delta, 0.001), "idle", 1.0)
+		server.carry_tray()
 
 
 func _set_adventurers(members: Array, waiting: Array, guests: Array) -> void:
@@ -489,6 +540,7 @@ func _update_adventurers(delta: float, speed: float) -> void:
 	for id in adventurers:
 		var model: Node3D = adventurers[id]
 		var pet: Node3D = companion_pets.get(id)
+		var table_clock := render_tick / TICKS_PER_SECOND + (absi(str(id).hash()) % 43) * 0.12
 		if not party_members.has(id):
 			if town != null and town.room_is_open("tavern") and tavern_waiting.has(id):
 				var seat: Array = tavern_waiting[id]
@@ -496,7 +548,7 @@ func _update_adventurers(delta: float, speed: float) -> void:
 				model.rotation.y = PI if seat[1] > -1.77 else 0.0
 				model.show()
 				model.animate(delta, 0, 0, "idle", 1)
-				model.sit_at_table()
+				model.sit_at_table(table_clock)
 				continue
 			if pet != null:
 				pet.visible = location == "guild_kennel" and guild_details.visible
@@ -505,15 +557,18 @@ func _update_adventurers(delta: float, speed: float) -> void:
 					pet.rotation.y = -0.72
 					pet.animate_pet(delta, 0.0, 0.0, 0.0)
 			model.visible = guild_waiting.has(id) and guild_roof != null and not guild_roof.visible
+			var at_guild_table: bool = model.visible and id in ["party_klim", "party_vara"]
+			model.set_seated(at_guild_table)
 			if model.visible:
 				var guild_post: Vector3 = model.get_meta("guild_post", model.position)
 				model.position = guild_post
 				model.rotation.y = 0.48 if id == "party_taya" else PI
 				model.animate(delta, 0, 0, "idle", 1)
-				if id in ["party_klim", "party_vara"]:
-					model.sit_at_table()
+				if at_guild_table:
+					model.sit_at_table(table_clock)
 			continue
 		index += 1
+		model.set_seated(false)
 		model.show()
 		var side := -1.0 if index == 1 else 1.0
 		var spacing := 0.88 + index * 0.77
@@ -624,8 +679,15 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		return
 	if location != next_location:
 		performance.stop_talk()
+	resting = next_location == "tavern_upper" and int(snapshot.get("rest_until", 0)) > int(snapshot.get("tick", 0))
 	avatar.configure(str(snapshot.get("gender", "male")), snapshot.get("equipment", {}),
-		snapshot.get("equipment_details", {}))
+		snapshot.get("equipment_details", {}), resting)
+	var activity: Variant = snapshot.get("pastime")
+	dining = activity is Dictionary and activity.get("action") in ["tavern_drink", "guild_chat"] \
+		and activity.get("target") == next_location and int(activity.get("until", 0)) > int(snapshot.get("tick", 0))
+	dining_since = float(activity.get("started", snapshot.get("tick", 0))) if dining else 0.0
+	guild_tablemate = str(activity.get("speaker_id", "")) if dining else ""
+	avatar.set_seated(dining)
 	var next_travel: Variant = snapshot.get("travel")
 	if next_travel is not Dictionary or not points.has(next_travel.origin) or (
 			not next_travel.get("portal", false) and next_travel.get("path", []).is_empty()):
@@ -635,7 +697,6 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var was_paused := paused
 	paused = snapshot.get("paused", false)
 	praying = snapshot.get("praying", false)
-	resting = next_location == "tavern_upper" and int(snapshot.get("rest_until", 0)) > int(snapshot.get("tick", 0))
 	snapshot_tick = float(snapshot.get("tick", 0))
 	snapshot_age = 0.0
 	var zone_changed: bool = dungeon_rooms.has(location) != dungeon_rooms.has(next_location)
@@ -811,9 +872,12 @@ func _update_camera(delta: float, snap: bool) -> void:
 			if room == "tavern":
 				focus.y += ground_position.y
 			distance_scale = 0.56 if room == "tavern" else 0.46
+			if room == "tavern" and dining:
+				focus = town.tavern_seat([1.16, -1.77]) + Vector3.UP * 0.39
+				distance_scale = 0.47
 		for id in npc_locations:
 			var post: String = npc_locations[id]
-			npcs[id].visible = guild_open if GUILD_POSTS.has(post) else town.room_is_open(post)
+			npcs[id].visible = guild_open if GUILD_POSTS.has(post) or post == "guild_board" else town.room_is_open(post)
 	if guild_weight > 0.0:
 		var framing := lerpf(1.34, 1.53, smoothstep(guild_radius - 1.0, guild_radius + 1.0, guild_distance))
 		distance_scale = lerpf(1.0, maxf(framing, minf(1.68, 1.89 / maxf(aspect, 0.85))), guild_weight)
@@ -827,6 +891,9 @@ func _update_camera(delta: float, snap: bool) -> void:
 	elif guild_open and location == "guild_board":
 		focus = ground_position.lerp(guild.position, 0.42) + Vector3(0, 0.48, 0.8)
 		distance_scale = minf(distance_scale, 0.96)
+		if dining:
+			focus = _hero_table_seat() + Vector3(0, 0.40, -0.55)
+			distance_scale = minf(distance_scale, 0.68)
 	if environment.background_color != (Color("#1c232b") if dungeon_open else Color("#263d36")):
 		environment.background_color = Color("#1c232b") if dungeon_open else Color("#263d36")
 		environment.ambient_light_color = Color("#bdc9d1") if dungeon_open else Color("#fff3ee")
@@ -838,7 +905,7 @@ func _update_camera(delta: float, snap: bool) -> void:
 		focus = ground_position.lerp(combat_actor.position, 0.48) + Vector3.UP * 0.32
 		distance_scale = minf(distance_scale, 0.67)
 	if has_position:
-		selection.visible = not performance.round_active() and not resting
+		selection.visible = not performance.round_active() and not resting and not dining
 	for id in place_labels:
 		if id != "dungeon_entry" and id != "guild_gate":
 			place_labels[id].visible = (combat_actor == null or id != location) and (id != "guild_board" or not guild_open)
@@ -866,6 +933,17 @@ func _chest_position(tick: float) -> Vector3:
 			return post
 
 
+func _hero_table_seat() -> Vector3:
+	if location == "tavern":
+		return town.tavern_seat(Town.HERO_TAVERN_SEAT)
+	return Vector3(62.72, 0, 21.14) if guild_tablemate == "party_vara" else Vector3(59.29, 0, 19.89)
+
+
+func _pose_at_table() -> void:
+	avatar.rotation.y = (town.rooms.tavern.anchor.rotation.y + PI / 2.0) if location == "tavern" else PI - 0.37
+	avatar.sit_at_table((render_tick - dining_since) / TICKS_PER_SECOND, _hero_table_seat() - avatar.position)
+
+
 func _process(delta: float) -> void:
 	if OS.has_feature("web"):
 		var raw: Variant = JavaScriptBridge.eval("window.parent.heroRemoteSnapshot || ''")
@@ -879,6 +957,9 @@ func _process(delta: float) -> void:
 	sign_light.light_energy = move_toward(sign_light.light_energy, 0.0, delta * 12.0)
 	if paused:
 		_update_camera(delta, false)
+		_update_table_service(delta)
+		if dining:
+			_pose_at_table()
 		_update_adventurers(delta, 0.0)
 		return
 
@@ -930,6 +1011,7 @@ func _process(delta: float) -> void:
 		if ":bat:" in key and underground_mobs[key].visible:
 			underground_mobs[key].flap(idle_clock)
 	_update_camera(delta, false)
+	_update_table_service(delta)
 	if performance.talker != null:
 		if speed < 0.15 and avatar.position.distance_to(points[location]) < 0.32:
 			performance.animate_talk(delta, avatar)
@@ -948,6 +1030,8 @@ func _process(delta: float) -> void:
 		var bed: Vector3 = town.tavern_seat([1.52, -2.17]) + Vector3.UP * 3.07
 		avatar.rotation.y = town.rooms.tavern.anchor.rotation.y
 		avatar.present(bed - avatar.position, -PI / 2.0)
+	elif dining:
+		_pose_at_table()
 	_update_adventurers(delta, speed)
 	var kneeling: bool = praying and town != null and town.room_is_open("temple") and speed < 0.12
 	prayer_weight = lerpf(prayer_weight, 1.0 if kneeling else 0.0, 1.0 - exp(-delta * 8.0))

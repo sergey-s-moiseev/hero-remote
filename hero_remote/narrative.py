@@ -1,12 +1,14 @@
-"""Фактологические записи дневника и необязательный выбор реплики DeepSeek."""
+"""Факты дневника, авторские шутки и фоновые реплики DeepSeek."""
 from dataclasses import dataclass
 import json
+from random import Random
+from sqlite3 import Error as SQLiteError
 from threading import Lock, Thread
 from time import monotonic, time
 
 from .campaign import QUESTS
 from .campaign_map import PLACES
-from .flavor import CLASS_NAMES, ENEMY_NAMES
+from .flavor import CLASS_NAMES, DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES
 from .inventory import GEAR, ITEM_NAMES
 from .providers import ProviderError, _encode, _post
 
@@ -108,6 +110,18 @@ def scene_for(event) -> Scene | None:
                      f'Золото −{details["cost"]}. Лапой подписано.')
     if kind == "tavern_scuffle":
         return Scene(f'Устная претензия в таверне приняла рукопашную форму. Здоровье −{details["damage"]}.')
+    if kind == "hunt_started":
+        target = {"forest": "в лес", "creek": "к ручью", "quarry": "в каменоломню"}[details["target"]]
+        return Scene(f"Герой вышел на охоту {target}.", (
+            "Сегодня идти можно куда угодно. Впервые за неделю это не формулировка из поручения.",
+            "Герой взял пустой мешок и постарался не строить на него планов.",
+        ))
+    if kind == "tavern_drink":
+        return Scene(f'Герой заказал в таверне кружку эля. Золото −{details["cost"]}.')
+    if kind == "guild_chat":
+        partner = details.get("partner")
+        return Scene(f"Герой задержался за разговором в гильдии. Собеседник — {partner}." if partner
+                     else "Герой задержался за разговором в гильдии.")
     if kind == "delve_started" and "level" in details:
         return Scene(f'Герой спустился в подземелье по служебной необходимости. Уровень вылазки {details["level"]}.')
     if kind == "party_disbanded":
@@ -243,10 +257,36 @@ class DeepSeekNarrator:
         self._transport = transport
 
     def select(self, scene, world_id, voice, deadline):
+        if not scene.lines:
+            return None
         options = {f"line_{index}": line for index, line in enumerate(scene.lines)}
         instructions = ('Выбери подходящую авторскую реплику для факта и манеры героя. '
                         'Верни JSON вида {"line_id":"line_0"}.')
         state = {"fact": scene.fact, "voice": voice, "options": options}
+        fields = self._complete(instructions, state, world_id, deadline)
+        if fields and set(fields) == {"line_id"} and isinstance(fields["line_id"], str):
+            return options.get(fields["line_id"])
+        return None
+
+    def speak(self, scene, speaker, npc, tone, recent, world_id, deadline):
+        instructions = ('Напиши одну короткую устную реплику на русском для NPC из фэнтези-RPG. '
+                        'Вырази реакцию NPC на уже случившийся факт через его собственную привычку, '
+                        'настроение или бытовое наблюдение. Можно обойтись без шутки, если естественнее. '
+                        'Никаких указаний герою, вопросов о его действиях, новых условий, обещаний, '
+                        'чисел или ремарок. Не описывай будущих действий и не пересказывай условия задания. '
+                        'Избегай недавних реплик, мемов и современных реалий. '
+                        'Не подписывай говорящего. Верни только JSON вида {"line":"Сюда, у окна теплее."}.')
+        state = {"fact": scene.fact, "speaker": speaker, "voice": NPC_VOICES[npc],
+                 "tone": tone, "recent_lines": recent}
+        fields = self._complete(instructions, state, world_id, deadline)
+        if fields and set(fields) == {"line"} and isinstance(fields["line"], str):
+            line = fields["line"].strip()
+            if (0 < len(line) <= 160 and line.isprintable() and any(c.isalpha() for c in line)
+                    and not any(c.isnumeric() or c in "<>" for c in line)):
+                return line
+        return None
+
+    def _complete(self, instructions, state, world_id, deadline):
         body = {
             "model": self.model, "max_tokens": self.max_output_tokens,
             "thinking": {"type": "disabled"}, "response_format": {"type": "json_object"},
@@ -256,18 +296,18 @@ class DeepSeekNarrator:
             ],
         }
         remaining = deadline - monotonic()
-        if not options or remaining <= 0:
+        if remaining <= 0:
             return None
         bound = len(_encode(body)) + 512
         reserved = self._rate.cost(bound, self.max_output_tokens)
-        reservation = self._budget.offer("deepseek", world_id, reserved, time(), role="narrative")
-        remaining = deadline - monotonic()
-        if reservation is None:
-            return None
-        if remaining <= 0:
-            self._budget.settle(reservation, self._rate.cost(0, 0), input_tokens=0, output_tokens=0)
-            return None
         try:
+            reservation = self._budget.offer("deepseek", world_id, reserved, time(), role="narrative")
+            remaining = deadline - monotonic()
+            if reservation is None:
+                return None
+            if remaining <= 0:
+                self._budget.settle(reservation, self._rate.cost(0, 0), input_tokens=0, output_tokens=0)
+                return None
             response = self._transport(self.url, self._key, body, remaining)
             usage = response["usage"]
             inputs, outputs = usage["prompt_tokens"], usage["completion_tokens"]
@@ -275,16 +315,15 @@ class DeepSeekNarrator:
             self._budget.settle(reservation, actual, input_tokens=inputs, output_tokens=outputs)
             choice = response["choices"][0]
             fields = json.loads(choice["message"]["content"])
-            if (choice["finish_reason"] == "stop" and isinstance(fields, dict)
-                    and set(fields) == {"line_id"} and isinstance(fields["line_id"], str)):
-                return options.get(fields["line_id"])
-        except (ProviderError, IndexError, KeyError, TypeError, ValueError, RecursionError):
+            if choice["finish_reason"] == "stop" and isinstance(fields, dict):
+                return fields
+        except (ProviderError, SQLiteError, IndexError, KeyError, TypeError, ValueError, RecursionError):
             return None
         return None
 
 
 class NarrativeJournal:
-    """Хранит только дополнения к подтверждённой редакцией записи."""
+    """Добавляет к событиям реплики, сохраняя сам игровой факт."""
 
     def __init__(self, provider=None):
         self._provider = provider
@@ -293,6 +332,39 @@ class NarrativeJournal:
         self._pending = False
         self._recent_lines = {}
         self._published = {}
+        self._last_dialogue = {}
+        self._dialogue = {}
+
+    def dialogue(self, conversation, event, world_id):
+        """Возвращает уточнённую реплику, если она уже готова."""
+        npc, seq, speaker = (conversation[key] for key in ("npc", "seq", "speaker"))
+        if self._provider is None or npc not in NPC_VOICES or not conversation["line"]:
+            return None
+        scene = scene_for(event) if event else None
+        if scene is None:
+            return None
+        with self._lock:
+            old = self._dialogue.get(world_id, {})
+            if seq in old:
+                return old[seq][1]
+            if not self._pending and seq > self._last_dialogue.get(world_id, 0):
+                tone = Random(f"tone-v1:{world_id}:{npc}:{seq}").choice(DIALOGUE_TONES)
+                recent = tuple(line for _, line in list(old.values())[-4:])
+                args = (world_id, seq, scene, speaker, npc, tone, recent, monotonic() + 5)
+                self._last_dialogue[world_id] = seq
+                self._pending = True
+                Thread(target=self._run_dialogue, args=args, daemon=True).start()
+        return None
+
+    def _run_dialogue(self, world_id, seq, scene, speaker, npc, tone, recent, deadline):
+        line = None
+        try:
+            line = self._provider.speak(scene, speaker, npc, tone, recent, world_id, deadline)
+        finally:
+            with self._lock:
+                if line and monotonic() < deadline and all(line.casefold() != old.casefold() for old in recent):
+                    self._remember(self._dialogue, world_id, seq, (speaker, line))
+                self._pending = False
 
     def offer(self, event, world_id, voice="сухой отчёт"):
         scene = scene_for(event)
@@ -327,8 +399,12 @@ class NarrativeJournal:
     def _publish(self, world_id, seq, line):
         recent = self._recent_lines.get(world_id, ())
         self._recent_lines[world_id] = (*recent[-3:], line)
-        published = self._published.setdefault(world_id, {})
-        published[seq] = line
+        self._remember(self._published, world_id, seq, line)
+
+    @staticmethod
+    def _remember(cache, world_id, seq, value):
+        published = cache.setdefault(world_id, {})
+        published[seq] = value
         if len(published) > 100:
             del published[next(iter(published))]
 
@@ -337,4 +413,8 @@ class NarrativeJournal:
         seq = event["seq"] if isinstance(event, dict) else event.seq
         with self._lock:
             line = self._published.get(world_id, {}).get(seq)
+            speech = self._dialogue.get(world_id, {}).get(seq)
+        if speech:
+            speaker, quote = speech
+            return f'{fact} {speaker}. «{quote}»'
         return f"{fact} {line}" if line else fact

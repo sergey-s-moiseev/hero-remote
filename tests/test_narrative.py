@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 from time import monotonic
 import unittest
+from unittest.mock import patch
 
 from hero_remote.ledger import SQLiteBudget
 from hero_remote.narrative import DeepSeekNarrator, NarrativeJournal, scene_for
@@ -40,6 +41,35 @@ class NarrativeTest(unittest.TestCase):
         content = '{"line_id":"line_1","gold":5000}'
         self.assertIsNone(provider.select(scene, "a", "сухой отчёт", monotonic() + 5))
         self.assertEqual(budget.total_usd, Decimal("0.000072"))
+
+    def test_npc_line_is_added_after_generation_with_original_fact(self):
+        event = {"kind": "quest_accepted", "seq": 4,
+                 "details": {"target": "archive", "location": "guild_reception"}}
+        speaker = "Регистратор подвигов"
+        conversation = {"npc": "guild_registrar", "seq": 4, "speaker": speaker, "line": "Вот печать."}
+
+        def provider_response(url, key, body, timeout):
+            return {
+                "usage": {"prompt_tokens": 100, "completion_tokens": 15},
+                "choices": [{"finish_reason": "stop", "message": {"content": content}}],
+            }
+
+        content = '{"line":"Чернила опять на рукаве. На моём, как всегда."}'
+        provider = DeepSeekNarrator("fake", rate=Rate("0.3", "1.20"), budget=Budget("0.02"),
+                                   transport=provider_response)
+        journal = NarrativeJournal(provider)
+        with patch("hero_remote.narrative.Thread") as worker:
+            self.assertIsNone(journal.dialogue(conversation, event, "one"))
+            self.assertEqual(journal.text(event, "one"), scene_for(event).fact)
+            call = worker.call_args.kwargs
+            call["target"](*call["args"])
+            self.assertIn("Чернила", journal.dialogue(conversation, event, "one"))
+            self.assertTrue(journal.text(event, "one").startswith(scene_for(event).fact))
+            self.assertIn(speaker, journal.text(event, "one"))
+            worker.assert_called_once()
+        content = '{"line":"К награде прибавят 50 золотых."}'
+        self.assertIsNone(provider.speak(scene_for(event), speaker, conversation["npc"], "сухой тон",
+                                         (), "one", monotonic() + 5))
 
     def test_old_ledger_rows_preserve_decision_pressure_for_narrative(self):
         with TemporaryDirectory() as folder:

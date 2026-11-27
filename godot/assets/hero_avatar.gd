@@ -13,6 +13,7 @@ const ROLLING_PIN := preload("res://assets/rolling_pin.glb")
 const POT_LID := preload("res://assets/pot_lid.glb")
 const LIMBS := ["ArmR", "ArmL", "LegR", "LegL"]
 const STARTER_GEAR := {"main_hand": "rolling_pin", "off_hand": "pot_lid", "outfit": "starter_outfit"}
+const SLEEP_GEAR := {"main_hand": null, "off_hand": null, "outfit": null, "accessory": null}
 const WEAPON_FINISHES := {
 	"fine_rolling_pin": {"maple": Color("#a76334"), "dark_wood": Color("#d5a653")},
 	"ironbound_rolling_pin": {"dark_wood": Color("#754c32")},
@@ -40,6 +41,9 @@ var weapon_bands: Array[MeshInstance3D] = []
 var worn := {}
 var generated := {}
 var ranged_weapon := false
+var seated := false
+var table_mug: Node3D
+var service_tray: Node3D
 var gait_phase := 0.0
 var gait_weight := 0.0
 var idle_time := 0.0
@@ -48,11 +52,11 @@ var active_action := "idle"
 var visual_height := 0.0
 
 
-func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: Dictionary = {}) -> void:
+func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: Dictionary = {}, sleeping: bool = false) -> void:
 	var requested := profile if BODIES.has(profile) else "male"
 	if requested != fit_profile:
 		_fit_body(requested)
-	_apply_equipment(equipment, details)
+	_apply_equipment(SLEEP_GEAR if sleeping else equipment, {} if sleeping else details)
 
 
 func _fit_body(requested: String) -> void:
@@ -71,6 +75,10 @@ func _fit_body(requested: String) -> void:
 			body.find_child(limb, true, false) as Node3D,
 			outfit.find_child(limb, true, false) as Node3D,
 		]
+	var right: Node3D = joints["ArmR"][0]
+	table_mug = _make_mug(right, Vector3.ZERO)
+	table_mug.hide()
+	service_tray = null
 	props["main_hand"] = _mount("ArmR", ROLLING_PIN, Vector3(-0.064, -0.40, 0.018))
 	props["off_hand"] = _mount("ArmL", POT_LID, Vector3(0.067, -0.38, 0.084))
 	var pin: Node3D = props["main_hand"]
@@ -137,7 +145,6 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 	ranged_weapon = bool(weapon_visual.get("ranged", false))
 	if not worn.has("main_hand") or worn.main_hand != weapon:
 		var pin: Node3D = props["main_hand"]
-		pin.visible = weapon == "rolling_pin" or WEAPON_FINISHES.has(weapon)
 		_tint(pin, WEAPON_FINISHES.get(weapon, {}))
 		for band in weapon_bands:
 			band.visible = weapon == "ironbound_rolling_pin"
@@ -157,14 +164,32 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 		for robes in robe_panels:
 			for panel in robe_panels[robes]:
 				panel.visible = clothing == robes
-	for item in class_props:
-		class_props[item].visible = item == weapon or item == shield
-	props["off_hand"].visible = shield == "pot_lid"
 	_update_generated("main_hand", weapon, weapon_visual)
 	_update_generated("off_hand", shield, details.get("off_hand", {}).get("visual", {}))
 	_update_generated("outfit", clothing, outfit_visual)
 	_update_generated("accessory", accessory, details.get("accessory", {}).get("visual", {}))
 	worn = {"main_hand": weapon, "off_hand": shield, "outfit": clothing, "accessory": accessory}
+	_update_hand_visibility()
+
+
+func _update_hand_visibility() -> void:
+	var weapon: Variant = worn.get("main_hand")
+	var shield: Variant = worn.get("off_hand")
+	props["main_hand"].visible = not seated and (weapon == "rolling_pin" or WEAPON_FINISHES.has(weapon))
+	props["off_hand"].visible = not seated and shield == "pot_lid"
+	for item in class_props:
+		class_props[item].visible = not seated and (item == weapon or item == shield)
+	for slot in ["main_hand", "off_hand"]:
+		if generated.has(slot):
+			generated[slot].visible = not seated
+	table_mug.visible = seated
+
+
+func set_seated(value: bool) -> void:
+	if seated == value:
+		return
+	seated = value
+	_update_hand_visibility()
 
 
 func _update_generated(slot: String, item: Variant, visual: Dictionary) -> void:
@@ -182,7 +207,14 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary) -> void:
 	if slot == "main_hand" or slot == "off_hand":
 		parent = joints["ArmL" if left else "ArmR"][0]
 	var model := EquipmentVisual.build(parent, slot, visual, fit_profile == "female")
-	if parent != outfit:
+	if slot == "main_hand":
+		var grip := Vector3.ZERO
+		if visual.shape == "bow":
+			grip = Vector3(0.31, 0, 0)
+		elif visual.shape == "crossbow":
+			grip = Vector3(0, -0.15, 0)
+		_position_weapon(model, visual.shape, grip)
+	elif parent != outfit:
 		model.position += Vector3(0.067, -0.39, 0.08) if left else Vector3(-0.064, -0.40, 0.018)
 	generated[slot] = model
 
@@ -202,15 +234,18 @@ func _class_prop(item: String) -> Node3D:
 			var gem_color := Color("#81d2b1") if item == "healer_staff" else Color("#8a9df2")
 			var gem := _prop_box(model, Vector3(0, 1.00, 0), Vector3(0.15, 0.15, 0.15), gem_color)
 			gem.rotation.z = PI * 0.25
+			_position_weapon(model, "staff", Vector3.ZERO)
 		"longsword":
 			_prop_box(model, Vector3.ZERO, Vector3(0.063, 0.19, 0.063), wood)
 			_prop_box(model, Vector3(0, 0.11, 0), Vector3(0.27, 0.06, 0.07), gold)
 			_prop_box(model, Vector3(0, 0.44, 0), Vector3(0.115, 0.61, 0.044), steel)
 			_prop_box(model, Vector3(0, 0.74, 0), Vector3(0.075, 0.08, 0.044), steel).rotation.z = PI * 0.25
+			_position_weapon(model, "sword", Vector3.ZERO)
 		"war_axe":
 			_prop_box(model, Vector3(0, 0.25, 0), Vector3(0.064, 0.74, 0.064), wood)
 			_prop_box(model, Vector3(0.08, 0.56, 0), Vector3(0.23, 0.21, 0.08), steel)
 			_prop_box(model, Vector3(0.20, 0.56, 0), Vector3(0.10, 0.31, 0.054), steel)
+			_position_weapon(model, "axe", Vector3.ZERO)
 		"steel_shield":
 			for row in range(3):
 				var width := 0.46 - row * 0.11
@@ -226,7 +261,7 @@ func _class_prop(item: String) -> Node3D:
 				arm.rotation.z = -atan2(point.x - previous.x, point.y - previous.y)
 				previous = point
 			_prop_box(model, Vector3(0.16, 0, 0), Vector3(0.012, 1.04, 0.012), Color("#ddd1b6"))
-			model.position.x -= 0.32
+			_position_weapon(model, "bow", Vector3(0.42, 0, 0))
 	return model
 
 
@@ -258,10 +293,24 @@ func _mount(limb: String, scene: PackedScene, offset: Vector3) -> Node3D:
 
 
 func _position_pin(angles: Vector3) -> void:
-	var pin: Node3D = props["main_hand"]
-	pin.rotation_degrees = angles
-	# Совмещаем нижнюю рукоять скалки с ладонью.
-	pin.position = Vector3(-0.064, -0.40, 0.018) - pin.basis * Vector3(0.0, -0.24, 0.0)
+	_seat_grip(props["main_hand"], Vector3(0, -0.24, 0), angles)
+
+
+func _position_weapon(model: Node3D, shape: String, grip: Vector3) -> void:
+	var angles := Vector3(42, 0, 42)
+	if shape in ["staff", "spear", "halberd"]:
+		angles = Vector3(59, 0, 36)
+	elif shape == "bow":
+		angles = Vector3(18, 0, -30)
+	elif shape == "crossbow":
+		angles = Vector3(-10, -18, 0)
+	_seat_grip(model, grip, angles)
+
+
+func _seat_grip(model: Node3D, grip: Vector3, angles: Vector3) -> void:
+	var palm := model.get_parent().find_child("Palm*", false, false) as Node3D
+	model.rotation_degrees = angles
+	model.position = palm.position + Vector3(0, 0, 0.045) - model.basis * grip
 
 
 func pose_for_preview() -> void:
@@ -271,12 +320,70 @@ func pose_for_preview() -> void:
 	_position_pin(Vector3(43, 0, 27))
 
 
-func sit_at_table() -> void:
-	present(Vector3.DOWN * 0.31, 0)
+func sit_at_table(clock: float, offset: Vector3 = Vector3.ZERO) -> void:
+	set_seated(true)
+	var phase := fposmod(clock, 5.6)
+	var sip := smoothstep(0.24, 0.90, phase) * (1.0 - smoothstep(1.33, 1.92, phase))
+	var chat := smoothstep(2.25, 2.80, phase) * (1.0 - smoothstep(4.30, 4.93, phase))
+	present(offset + Vector3.DOWN * 0.31, 0.045 * sip + 0.06 * chat * sin(clock * 3.1))
 	_set_joint("LegR", -1.16)
 	_set_joint("LegL", -1.16)
-	_set_joint("ArmR", -0.48)
-	_set_joint("ArmL", -0.54)
+	_set_joint("ArmR", lerpf(-0.58, -2.47, sip))
+	_set_joint("ArmL", -0.54 - chat * (0.29 + 0.17 * sin(clock * 7.3)))
+	for joint in joints["ArmR"]:
+		joint.rotation.z = 0.56 * sip
+	for joint in joints["ArmL"]:
+		joint.rotation.z = -0.24 * chat * sin(clock * 5.2)
+	var arm: Node3D = joints["ArmR"][0]
+	var palm := arm.find_child("Palm*", false, false) as Node3D
+	table_mug.basis = arm.basis.inverse() * Basis.from_euler(Vector3(-0.48 * sip, 0, 0.05))
+	table_mug.position = palm.position - table_mug.basis * Vector3(-0.107, 0.052, 0)
+
+
+func prepare_table_service(profile: String, apron_color: Color) -> void:
+	configure(profile, {"main_hand": null, "off_hand": null, "outfit": "fine_outfit"})
+	_prop_box(outfit, Vector3(0, 1.03, 0.197), Vector3(0.26, 0.34, 0.037), apron_color)
+	_prop_box(outfit, Vector3(0, 0.77, 0.177), Vector3(0.35, 0.31, 0.046), apron_color)
+	var arm: Node3D = joints["ArmL"][0]
+	service_tray = Node3D.new()
+	arm.add_child(service_tray)
+	_cup_disk(service_tray, Vector3.ZERO, 0.24, 0.047, Color("#543726"))
+	_make_mug(service_tray, Vector3(-0.091, 0.032, -0.058))
+	_make_mug(service_tray, Vector3(0.093, 0.032, 0.045))
+
+
+func carry_tray() -> void:
+	_set_joint("ArmL", -1.25)
+	var arm: Node3D = joints["ArmL"][0]
+	var palm := arm.find_child("Palm*", false, false) as Node3D
+	service_tray.basis = arm.basis.inverse()
+	service_tray.position = palm.position + service_tray.basis * Vector3(0, 0.11, 0.04)
+
+
+func _make_mug(parent: Node3D, offset: Vector3) -> Node3D:
+	var mug := Node3D.new()
+	parent.add_child(mug)
+	mug.position = offset
+	var wood := Color("#926143")
+	_cup_disk(mug, Vector3(0, 0.066, 0), 0.072, 0.132, wood)
+	_cup_disk(mug, Vector3(0, 0.016, 0), 0.075, 0.019, Color("#53392e"))
+	_cup_disk(mug, Vector3(0, 0.128, 0), 0.076, 0.020, Color("#70472f"))
+	_cup_disk(mug, Vector3(0, 0.139, 0), 0.063, 0.015, Color("#e6c991"))
+	_prop_box(mug, Vector3(-0.108, 0.055, 0), Vector3(0.025, 0.079, 0.036), wood)
+	for height in [0.020, 0.091]:
+		_prop_box(mug, Vector3(-0.089, height, 0), Vector3(0.046, 0.022, 0.037), wood)
+	return mug
+
+
+func _cup_disk(parent: Node3D, offset: Vector3, radius: float, height: float, tint: Color) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 9
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	_armor_piece(parent, mesh, material, offset, Vector3.ONE)
 
 
 func animate(delta: float, distance: float, speed: float, action: String, elapsed: float) -> void:

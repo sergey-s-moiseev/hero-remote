@@ -66,10 +66,10 @@ static func _weapon(node: Node3D, shape: String, steel: Color, trim: Color) -> v
 					_disk(node, Vector3(0, top - 0.03, 0), crystal_size.x * 0.56, 0.068, steel, false, 8)
 		"bow":
 			_bow(node, steel, trim)
-			node.position.x -= 0.24
 		"crossbow":
 			var stock := _box(node, Vector3(0, -0.08, 0.25), Vector3(0.12, 0.13, 0.71), wood)
 			stock.rotation.x = 0.05
+			_box(node, Vector3(0, -0.15, 0), Vector3(0.085, 0.19, 0.10), wood)
 			for side in [-1, 1]:
 				_box(node, Vector3(0.22 * side, -0.02, 0.40), Vector3(0.44, 0.052, 0.08), steel).rotation.y = side * 0.22
 			_box(node, Vector3(0, -0.01, 0.44), Vector3(0.84, 0.018, 0.018), trim)

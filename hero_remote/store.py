@@ -142,6 +142,8 @@ def dump_campaign(campaign):
         "model_combat": campaign.model_combat,
         "guild_rank": campaign.guild_rank, "completed_quests": campaign.completed_quests,
         "auction": campaign.auction, "prayer_until": campaign.prayer_until,
+        "pastime": campaign.pastime, "pastime_history": campaign.pastime_history,
+        "next_pastime_trip": campaign.next_pastime_trip,
         "chests": campaign.chests,
         "delve_level": campaign.delve_level,
         "room_kills": campaign.room_kills,
@@ -175,6 +177,11 @@ def load_campaign(data):
     from .world import ELITE_SKILLS, ENEMY_LEVELS
 
     campaign = Campaign(data["seed"])
+    campaign.pastime = data.get("pastime")
+    if campaign.pastime and campaign.pastime["action"] == "guild_chat" and campaign.pastime["target"] == "guild_reception":
+        campaign.pastime = {**campaign.pastime, "target": "guild_board"}
+    campaign.pastime_history = data.get("pastime_history", [])
+    campaign.next_pastime_trip = data.get("next_pastime_trip", campaign.next_pastime_trip)
     initial_jobs = campaign.npc_jobs.copy()
     for name in _CAMPAIGN_FIELDS:
         setattr(campaign, name, data[name])

@@ -383,6 +383,7 @@ function journalItems(events) {
     const text = event.text || messages[event.kind];
     if (!text) return [];
     const li = document.createElement("li");
+    li.dataset.seq = event.seq;
     const timestamp = Number.isFinite(event.occurred_at_ms) ? new Date(event.occurred_at_ms) : null;
     const time = document.createElement(timestamp ? "time" : "span");
     time.className = "event-time";
@@ -405,6 +406,7 @@ function journalItems(events) {
       li.append(icon, " ");
     }
     const content = document.createElement("span");
+    content.className = "event-text";
     content.textContent = text;
     li.append(content);
     return [li];
@@ -417,6 +419,17 @@ const FEED_LIMIT = 24;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 function updateEventFeed(events, previousSeq) {
+  if (previousSeq !== undefined) {
+    const updates = new Map(events.filter(event => event.seq <= previousSeq && event.text)
+      .map(event => [String(event.seq), event.text]));
+    for (const entry of eventList.children) {
+      const text = updates.get(entry.dataset.seq);
+      if (text) {
+        const content = entry.querySelector(".event-text");
+        if (content.textContent !== text) content.textContent = text;
+      }
+    }
+  }
   const entries = journalItems(events.filter(event => event.seq > (previousSeq ?? 0)))
     .slice(-FEED_LIMIT).reverse();
   if (!entries.length) return;
@@ -609,6 +622,10 @@ function render(snapshot) {
   const pack = state.room_encounters?.find(entry => entry.location === state.location);
   const threat = pack?.count > 1 ? ` · Врагов в комнате: ${pack.count}` : "";
   const conversation = state.conversation;
+  const pastime = {
+    hunt_forest: "Охотится на Лесной меже", hunt_creek: "Охотится у ручья", hunt_quarry: "Охотится в каменоломне",
+    tavern_drink: "Пьёт эль в таверне", guild_chat: "Болтает в гильдии",
+  }[state.pastime?.action];
   const effects = Object.entries(state.sign_effects || {}).map(([id, hits]) => `${signStatus[id]} (${hits})`);
   const activeSigns = effects.length ? ` · ${effects.join(" · ")}` : "";
   activity.textContent = state.sign_wait_until > state.tick ? "Ветер задержал героя. Возражения унесло."
@@ -620,6 +637,7 @@ function render(snapshot) {
     : state.chest_visit?.phase === "approach" ? "Осматривает сундук"
     : conversation?.line ? `${conversation.speaker}. «${conversation.line}»`
     : state.praying ? "Молится в храме"
+    : pastime ? pastime
     : state.auction ? `Аукцион · лот из ${state.auction.quantity} · ставка ${state.auction.price} золота`
     : state.recovery_end_tick ? "Восстанавливает здоровье в храме"
     : state.location === "guild_board" && waiting.some(member => member.looking_for_group)
@@ -963,6 +981,19 @@ createForm.addEventListener("submit", async (event) => {
     await heartbeat();
   } catch (err) { error(err.message); }
   finally { button.disabled = false; }
+});
+
+el("reset-world").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  if (!window.confirm("Начать с новым героем? Прежний мир останется в сохранениях сервера, но вкладка его больше не откроет.")) return;
+  button.disabled = true;
+  try {
+    await api("/api/world/reset", {});
+    location.reload();
+  } catch (err) {
+    button.disabled = false;
+    error(err.message);
+  }
 });
 
 for (const kind of ["positive", "negative"]) {

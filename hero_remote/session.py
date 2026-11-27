@@ -16,7 +16,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 7
+CLIENT_VERSION = 8
 LEASE_SECONDS = 5.0
 MAX_ACTIVE_WORLDS = 5
 _WORLD_TABLE = """CREATE TABLE IF NOT EXISTS worlds (
@@ -93,7 +93,7 @@ class SessionStore:
 
     def __init__(self, path=None, *, postgres_dsn=None, clock=time.monotonic, wall_clock=time.time,
                  create=_default_campaign, restore=load_campaign, dump=dump_campaign,
-                 combat_provider=None):
+                 combat_provider=None, behavior_provider=None):
         self.path = None
         self._postgres = None
         if postgres_dsn:
@@ -106,6 +106,7 @@ class SessionStore:
         self.clock = clock
         self.wall_clock = wall_clock
         self._combat_provider = combat_provider
+        self._behavior_provider = behavior_provider
         self._create = create
         self._restore = restore
         self._dump = dump
@@ -152,6 +153,8 @@ class SessionStore:
             campaign.world.event_clock = self.wall_clock
             if self._combat_provider:
                 campaign.attach_combat_provider(self._combat_provider, key)
+            if self._behavior_provider:
+                campaign.attach_behavior_provider(self._behavior_provider, key)
             campaign.world.set_paused(True, self.clock())
             session = Session(name, gender, campaign)
             with self._db() as db:
@@ -176,6 +179,8 @@ class SessionStore:
                 campaign.world.event_clock = self.wall_clock
                 if self._combat_provider or getattr(campaign, "model_combat", False):
                     campaign.attach_combat_provider(self._combat_provider, key)
+                if self._behavior_provider:
+                    campaign.attach_behavior_provider(self._behavior_provider, key)
             except (KeyError, ValueError, TypeError, IndexError, OverflowError) as error:
                 if isinstance(error, IncompatibleSave):
                     raise

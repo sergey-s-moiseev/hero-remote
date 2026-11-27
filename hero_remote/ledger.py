@@ -25,7 +25,7 @@ def campaign_usage(world_id, path=USAGE_PATH):
                 token_fields = "input_tokens, output_tokens" if {"input_tokens", "output_tokens"} <= columns else "NULL, NULL"
                 rows = db.execute(
                     f"SELECT provider, amount, settled, {token_fields} FROM charges "
-                    "WHERE world=? AND run IN ('live-combat', 'campaign-narrative')",
+                    "WHERE world=? AND run IN ('live-combat', 'campaign-narrative', 'campaign-behavior')",
                     (world_id,),
                 )
                 for provider, amount, settled, inputs, outputs in rows:

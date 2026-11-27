@@ -168,6 +168,8 @@ button {
   font-weight: 700;
 }
 button:hover:not(:disabled) { background-color: #234d47; }
+.reset-world { margin-top: .55rem; color: #513d2c; background: transparent; border-color: #a58a6a; }
+.reset-world:hover:not(:disabled) { background-color: #e9d7b9; }
 
 .layout {
   display: grid;

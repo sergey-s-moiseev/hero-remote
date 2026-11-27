@@ -2,6 +2,7 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager, suppress
+from logging import getLogger
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -10,12 +11,14 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
+from .credentials import load_credential
 from .ledger import campaign_usage
 from .narrative import NarrativeJournal
 from .session import CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
 
 STATIC = Path(__file__).with_name("static")
 COOKIE = "hero_owner"
+LOG = getLogger(__name__)
 
 
 class Command(BaseModel):
@@ -25,6 +28,10 @@ class Command(BaseModel):
 class CreateWorld(Command):
     name: str
     gender: Literal["male", "female"]
+
+
+class ResetWorld(Command):
+    pass
 
 
 class Heartbeat(Command):
@@ -48,29 +55,50 @@ def create_app(path=None, *, postgres_dsn=None):
     async def lifespan(app):
         limit = os.environ.get("HERO_REMOTE_LIVE_COMBAT_BUDGET_USD")
         provider = None
+        behavior = None
         narrator = None
         narrative_limit = os.environ.get("HERO_REMOTE_NARRATIVE_BUDGET_USD")
         if narrative_limit is not None:
-            from .credentials import load_credentials
             from .ledger import SQLiteBudget
             from .narrative import DeepSeekNarrator
             from .probe import RATES
 
-            key = load_credentials().get("deepseek")
-            if not key:
-                raise ValueError("Для платного дневника нужен ключ DeepSeek")
             budget = SQLiteBudget(narrative_limit, run_id="campaign-narrative")
-            narrator = DeepSeekNarrator(key, rate=RATES["deepseek"], budget=budget)
+            try:
+                deepseek_key = load_credential("deepseek")
+            except ValueError as error:
+                LOG.warning("%s", error)
+                deepseek_key = None
+            if deepseek_key:
+                narrator = DeepSeekNarrator(deepseek_key, rate=RATES["deepseek"], budget=budget)
+            else:
+                LOG.warning("DeepSeek недоступен, используются авторские реплики")
         app.state.journal = NarrativeJournal(narrator)
-        if limit is not None:
-            from .live_combat import configured_provider
-
-            provider = configured_provider(limit)
         try:
-            app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, combat_provider=provider)
+            behavior_limit = os.environ.get("HERO_REMOTE_JEV_BEHAVIOR_BUDGET_USD")
+            if behavior_limit is not None:
+                from .behavior import configured_behavior
+
+                try:
+                    jev_key = load_credential("jev")
+                except ValueError as error:
+                    LOG.warning("%s", error)
+                    jev_key = None
+                if jev_key:
+                    behavior = configured_behavior(behavior_limit, jev_key)
+                else:
+                    LOG.warning("Jev недоступен, используется локальная политика поведения")
+            if limit is not None:
+                from .live_combat import configured_provider
+
+                provider = configured_provider(limit)
+            app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, combat_provider=provider,
+                                           behavior_provider=behavior)
         except BaseException:
             if provider:
                 provider.close()
+            if behavior:
+                behavior.close()
             raise
 
         async def tick():
@@ -88,6 +116,8 @@ def create_app(path=None, *, postgres_dsn=None):
             app.state.store.close()
             if provider:
                 provider.close()
+            if behavior:
+                behavior.close()
 
     app = FastAPI(lifespan=lifespan)
     app.mount("/art", StaticFiles(directory=STATIC / "art"), name="art")
@@ -140,6 +170,12 @@ def create_app(path=None, *, postgres_dsn=None):
     def with_journal(request, owner, snapshot):
         journal = request.app.state.journal
         world_id = _owner_key(owner)
+        conversation = snapshot["conversation"]
+        if conversation:
+            event = next((event for event in reversed(snapshot["events"]) if event["seq"] == conversation["seq"]), None)
+            line = journal.dialogue(conversation, event, world_id)
+            if line:
+                conversation["line"] = line
         for event in snapshot["events"]:
             journal.offer(event, world_id)
             line = journal.text(event, world_id)
@@ -186,6 +222,11 @@ def create_app(path=None, *, postgres_dsn=None):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         return with_journal(request, hero_owner, invoke(request.app.state.store.read, hero_owner))
+
+    @app.post("/api/world/reset")
+    async def reset_world(command: ResetWorld, request: Request, response: Response):
+        response.delete_cookie(COOKIE, httponly=True, samesite="strict", secure=request.url.scheme == "https")
+        return {"reset": True}
 
     @app.get("/api/journal")
     async def read_journal(request: Request, before: Annotated[int | None, Query(ge=1)] = None,

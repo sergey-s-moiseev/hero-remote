@@ -7,6 +7,7 @@ const STONE := Color("#b8aaa0")
 const TILE := Color("#ac5238")
 const TEAL := Color("#376e74")
 const TAVERN_UPPER := 2.35
+const HERO_TAVERN_SEAT := [0.95, -1.82]
 
 
 const INTERIORS := {
@@ -228,6 +229,7 @@ func _build_tavern(parent: Node3D) -> void:
 		_pole(parent, Vector3(x, 1.15, -3.19), 0.11, 0.20, CREAM)
 	for z in [-1.18, -2.33]:
 		_pole(parent, Vector3(1.71, 0.21, z), 0.44, 0.42, DARK_WOOD)
+	_pole(parent, Vector3(HERO_TAVERN_SEAT[0], 0.21, HERO_TAVERN_SEAT[1]), 0.44, 0.42, DARK_WOOD)
 	_pole(parent, Vector3(1.71, 0.36, -1.77), 0.22, 0.72, DARK_WOOD)
 	_pole(parent, Vector3(1.71, 0.77, -1.77), 0.95, 0.12, WOOD)
 	_pole(parent, Vector3(1.76, 0.91, -1.71), 0.16, 0.20, CREAM)

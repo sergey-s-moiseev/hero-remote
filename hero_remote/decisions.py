@@ -172,10 +172,14 @@ CATALOG = {
     "explore": "discover", "familiar_route": "safety", "sell": "profit", "sell_potion": "profit", "buy_potion": "prepare",
     "sell_gear": "profit", "repair_gear": "prepare", "replace_gear": "prepare",
     "form_party": "prepare", "go_solo": "travel",
+    "recruit_one": "prepare", "join_party": "prepare", "decline_party": "decline",
     "assist_attack": "fight", "assist_guard": "safety", "assist_heal": "heal",
     "barter_gear": "prepare", "sell_to_peer": "profit", "buy_from_peer": "prepare",
     "accept_trade": "profit", "decline_trade": "save",
     "keep_gold": "save", "pray": "faith", "persist": "continue", "reconsider": "reassess",
+    "skip_prayer": "continue", "defer_quest": "decline",
+    "hunt_forest": "hunt", "hunt_creek": "hunt", "hunt_quarry": "hunt",
+    "tavern_drink": "unwind", "guild_chat": "socialize", "pursue_quest": "progress",
     "rest_tavern": "recover", "rest_temple": "recover", "accept_quest": "progress",
     "take_loot": "loot", "upgrade_weapon": "prepare", "upgrade_outfit": "prepare",
     "upgrade_offhand": "prepare", "upgrade_accessory": "prepare",
@@ -247,6 +251,15 @@ def choose(observation: Observation) -> Decision:
         "work": 65 - t.curiosity / 5,
         "form_party": 41 + t.curiosity / 4 + 7 * facts.get("candidates", 0) + (8 if facts.get("boss_contract") else 0),
         "go_solo": 51 + t.bravery / 4,
+        "recruit_one": 42 + t.curiosity / 4,
+        "join_party": 65 + t.curiosity / 5, "decline_party": 35 + t.stubbornness / 5,
+        "skip_prayer": 20, "defer_quest": 25,
+        "hunt_forest": 30 + (courage + curiosity) / 5,
+        "hunt_creek": 30 + curiosity / 3,
+        "hunt_quarry": 30 + courage / 3,
+        "tavern_drink": 45 + (o.fear - t.greed) / 5,
+        "guild_chat": 35 + t.vanity / 4 + o.trust / 8,
+        "pursue_quest": 40 + t.stubbornness / 5,
         "assist_attack": 52 + t.bravery / 3 + (10 if facts.get("role") == "damage" else 0),
         "assist_guard": 52 + (1 - hp) * 40 + (15 if facts.get("role") == "tank" else 0),
         "assist_heal": 68 + (1 - hp) * 50,
@@ -260,6 +273,9 @@ def choose(observation: Observation) -> Decision:
         "persist": t.stubbornness + (30 if o.situation == "positive_sign" else -10),
         "reconsider": 50 + 10 * warning,
     }
+    if o.situation == "pastime":
+        for action, variation in facts["variation"].items():
+            scores[action] += variation
     if o.situation == "training":
         scores["strike"] = t.bravery
         scores["magic"] = curiosity
