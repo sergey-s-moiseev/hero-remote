@@ -91,6 +91,7 @@ LESSONS = ((1, "Удар по предмету спора"), (2, "Самообо
 RANKS = ((0, "Вне штата"), (1, "Стажёр с печатью"), (3, "Штатный герой"), (6, "Ветеран отчётности"))
 PRAYER_TICKS = 8
 PRAYER_GAIN = 32
+PEER_POTION_PRICE = 7
 BOSS_DAMAGE = 9
 HUNT_LOCATIONS = {"hunt_forest": "forest", "hunt_creek": "creek", "hunt_quarry": "quarry"}
 PASTIME_LOCATIONS = {**HUNT_LOCATIONS, "tavern_drink": "tavern", "guild_chat": "guild_board"}
@@ -100,11 +101,10 @@ DIALOGUE_EVENTS = {
     "quest_available": "guild_registrar", "quest_accepted": "guild_registrar", "quest_reward": "guild_registrar",
     "guild_training": "guild_instructor", "class_decision": "guild_instructor", "guild_rank": "guild_ranker",
     "trade": "innkeeper", "rest_started": "innkeeper", "smith_trade": "blacksmith", "gear_repaired": "blacksmith",
-    "gear_replaced": "blacksmith",
-    "party_formed": "guild_registrar", "pet_trained": "guild_pet_trainer",
+    "gear_replaced": "blacksmith", "prayer": "caretaker",
     "tavern_drink": "tavern_server",
 }
-DIALOGUE_TICKS = 7
+DIALOGUE_MAX_TICKS = ceil(30 / TICK_SECONDS)
 NPC_SHIFT_TICKS = 120
 DANGERS = {"field": "training", "forest": "forest", "creek": "rat", "quarry": "fungus",
            "antechamber": "dungeon", "boss_room": "boss",
@@ -206,6 +206,8 @@ class Campaign:
         self.next_pastime_trip = 2 + Random(f"pastime-start:{seed}").randrange(2)
         self.combat_stall = {}
         self.npc_jobs = {actor_id: "work" for actor_id in NPCS}
+        self.playing_dialogues = frozenset()
+        self.finished_dialogue = None
         self.retreating = False
 
     def attach_combat_provider(self, provider, world_id):
@@ -296,7 +298,7 @@ class Campaign:
                                for slot, value in self.durability.items() if self.equipment[slot]},
                 "equipment_rarity": self.equipment_rarity.copy(),
                 "sign_ready_tick": world.sign_ready_tick, "rest_until": self.rest_until,
-                "recovery_end_tick": world.recovery_end_tick,
+                "recovery_end_tick": world.recovery_end_tick, "healing_ready_tick": world.healing_ready_tick,
                 "delve_id": self.delve_id,
                 "delve_level": self.delve_level if self.location in DUNGEON else None}
 
@@ -347,36 +349,58 @@ class Campaign:
         return home
 
     def _conversation(self):
-        for event in reversed(self.world.events[-12:]):
-            if self.world.tick >= event.tick + DIALOGUE_TICKS:
+        if self.travel or self.world.combat or self.world.recovery_end_tick:
+            return None
+        for event in reversed(self.world.events):
+            age = self.world.tick - event.tick
+            if age >= DIALOGUE_MAX_TICKS:
                 break
-            npc = DIALOGUE_EVENTS.get(event.kind)
-            if event.kind == "guild_chat":
-                npc = event.details.get("speaker_id", "guild_server")
-                if self.location == "guild_board":
-                    lines = NPC_LINES["guild_chat"]
-                    speaker = ADVENTURERS[npc].name if npc in ADVENTURERS else NPCS[npc][0]
-                    rng = Random(f"dialogue-v1:{self.seed}:{npc}:{event.seq}")
-                    return {"npc": npc, "seq": event.seq, "location": self.location,
-                            "speaker": speaker, "line": rng.choice(lines)}
-            if event.kind == "quest_accepted" and event.details.get("location") == "tavern":
-                npc = "innkeeper"
-            if npc and self.location == NPCS[npc][1] and self.npc_jobs[npc] == "work":
-                lines = NPC_LINES.get(event.kind, ())
-                if event.kind == "quest_accepted" and npc == "innkeeper":
-                    lines = TAVERN_QUEST_LINES
-                if event.kind == "quest_reward" and sum(q.template == event.details.get("target")
-                                                         for q in self.quest_history) > 1:
-                    lines = REPEAT_QUEST_LINES
-                rng = Random(f"dialogue-v1:{self.seed}:{npc}:{event.seq}")
-                return {"npc": npc, "seq": event.seq, "location": self.location,
-                        "speaker": NPCS[npc][0], "line": rng.choice(lines) if lines else None}
+            if event.kind not in NPC_LINES:
+                continue
+            if event.kind == "rest_started" and not self.rest_until:
+                return None
+            speech = event.details["speech"] if "speech" in event.details else self._dialogue_line(event)
+            if not speech or speech["location"] != self.location:
+                return None
+            reading_ticks = ceil(max(3.5, 1.25 + len(speech["line"]) / 16) / TICK_SECONDS)
+            if event.seq in self.playing_dialogues or (age < reading_ticks and event.seq != self.finished_dialogue):
+                return {**speech, "seq": event.seq}
+            return None
         return None
+
+    def _dialogue_line(self, event):
+        npc = DIALOGUE_EVENTS.get(event.kind)
+        lines = NPC_LINES[event.kind]
+        if event.kind in ("guild_chat", "party_formed", "adventurer_trade"):
+            if self.location != "guild_board":
+                return None
+            npc = event.details.get("speaker_id")
+            if not npc:
+                npc = self.party[0] if event.kind == "party_formed" and self.party else "guild_server"
+        elif event.kind == "quest_accepted" and event.details.get("location") == "tavern":
+            npc = "innkeeper"
+            lines = TAVERN_QUEST_LINES
+        elif event.kind == "quest_reward" and sum(q.template == event.details.get("target")
+                                                  for q in self.quest_history) > 1:
+            lines = REPEAT_QUEST_LINES
+        if npc in NPCS:
+            speaker, workplace, _ = NPCS[npc]
+            if event.kind == "rest_started":
+                workplace = "tavern_upper"
+            if self.location != workplace or self.npc_jobs[npc] != "work":
+                return None
+        elif npc in ADVENTURERS:
+            speaker = ADVENTURERS[npc].name
+        else:
+            return None
+        rng = Random(f"dialogue-v1:{self.seed}:{npc}:{event.seq}")
+        return {"npc": npc, "location": self.location, "speaker": speaker, "line": rng.choice(lines)}
 
     def intervene(self, kind, request_id, now):
         world = self.world
         previous = world.pending_sign
-        event = world.intervene(kind, request_id, now, extra_effects=self._sign_effects(kind), location=self.location)
+        event = world.intervene(kind, request_id, now, extra_effects=self._sign_effects(kind),
+                                location=self.location, allow_healing=not self.rest_until)
         if event and event is not previous and event is world.pending_sign:
             if self._behavior:
                 self._behavior.discard("hero")
@@ -444,7 +468,8 @@ class Campaign:
             before = self.durability[slot]
             value = min(MAX_DURABILITY[slot], before + 7 + hero.level) if repairing else max(1, before - 3 - hero.level)
             self._set_durability(slot, value)
-            return {"item": self.equipment[slot], "amount": abs(value - before)}
+            return {"item": self.equipment[slot], "rarity": self.equipment_rarity[slot],
+                    "amount": abs(value - before)}
         if effect == "supply_potion":
             add(self.backpack, "potion")
             hero.potions += 1
@@ -457,7 +482,7 @@ class Campaign:
             rng = Random(f"gift-v1:{self.seed}:{world.tick}")
             item = random_equipment(rng, hero.level, minimum=max(1, hero.level - 1))
             add(self.backpack, item, rarity="green")
-            return {"item": item}
+            return {"item": item, "rarity": "green"}
         if effect == "boon_xp":
             world.award_xp(8)
             return {"amount": 8}
@@ -522,11 +547,21 @@ class Campaign:
                         for slot, item in sorted(self.equipment.items()))
 
     def advance(self, now):
+        events = self.world.events
+        previous = len(events)
+        self._advance(now)
+        for event in events[previous:]:
+            if event.kind in NPC_LINES:
+                event.details["speech"] = self._dialogue_line(event)
+
+    def _advance(self, now):
         world = self.world
         if world.paused:
             return
         self._behavior_now = now
-        self._react_to_sign()
+        conversation = self._conversation()
+        if not conversation:
+            self._react_to_sign()
         previous = len(world.events)
         fight = world.combat
         if self._live_combat:
@@ -557,25 +592,29 @@ class Campaign:
             self._behavior.prefetch_routine((shift, self.npc_jobs[actor_id]), observation, now + 2.5)
         if PLACES[self.location].zone in SAFE_ZONES and (world.tick - self.at_town_since) % 40 == 0:
             self.minds["hero"].recover_in_town()
-        if world.combat:
+        if conversation or world.combat or world.recovery_end_tick:
             return
         if self.location == "temple" and not self.travel and not self.rest_until:
             if world.tick < self.prayer_until:
                 return
-            if world.prana <= 25 and "prayer_skipped" not in self.occupancies:
-                if self._behavior:
+            hero = world.hero
+            critical = hero.hp * 5 <= hero.max_hp * 2
+            wounded = hero.hp * 4 < hero.max_hp * 3
+            wants_prayer = critical or (world.prana <= 25 or wounded) and "prayer_skipped" not in self.occupancies
+            if wants_prayer and world.can_restore_health(hero):
+                if self._behavior and not critical and "prayer_chosen" not in self.occupancies:
                     choice = self._decide_behavior("hero", "temple_prayer", "decide_whether_to_pray",
-                                                   {"prana": world.prana, "hp": world.hero.hp},
+                                                   {"prana": world.prana, "hp": hero.hp, "max_hp": hero.max_hp},
                                                    ("pray", "skip_prayer"), ("temple",), local_actions=("pray",))
                     if choice is None:
                         return
                     if choice.action_id == "skip_prayer":
                         self.occupancies["prayer_skipped"] = "checked"
-                if "prayer_skipped" not in self.occupancies:
+                    else:
+                        self.occupancies["prayer_chosen"] = "checked"
+                if critical or "prayer_skipped" not in self.occupancies:
                     self._pray()
                     return
-        if world.recovery_end_tick:
-            return
         if self.travel:
             if self._walking_underground():
                 self._explore_dungeon()
@@ -587,6 +626,9 @@ class Campaign:
             return
         if fight or world.tick < self.sign_wait_until:
             return
+        if PLACES[self.location].zone in SAFE_ZONES and self._too_wounded_for_expedition():
+            if not world.can_restore_health(world.hero) or self._rest():
+                return
         if self._equip_spare():
             return
         if self.pastime and self._run_pastime(now):
@@ -622,6 +664,7 @@ class Campaign:
             if choice and choice.action_id != self.npc_jobs[actor_id]:
                 self.npc_jobs[actor_id] = choice.action_id
                 self.world.record("npc_routine", actor_id, job=choice.action_id)
+        self._train_companion_pets()
 
     def _react_to_sign(self):
         world = self.world
@@ -653,7 +696,7 @@ class Campaign:
             facts["role"] = adventurer.role
             facts["elite_skill"] = world.elite_skill()
             actions = ("assist_attack", "assist_guard")
-            if facts["role"] == "healer" and facts["hp"] < facts["max_hp"]:
+            if facts["role"] == "healer" and facts["hp"] < facts["max_hp"] and world.can_restore_health(world.hero):
                 actions += ("assist_heal",)
             aid = self._select(member, "party_combat", "protect_party", facts,
                                actions, (self.location,))
@@ -674,17 +717,34 @@ class Campaign:
                 continue
             original = world.combat_options(actor_id)
             actor = world.actors[actor_id]
-            if actor_id == "hero" and "potion" in original and actor.hp * 5 <= actor.max_hp * 3:
+            finishing = ()
+            if actor_id == "hero":
                 enemy = world.actors[fight.enemy_id]
-                damage = actor.damage + actor.guild_training + actor.skill_bonuses.get("attack", 0) - enemy.armor
-                if enemy.hp > max(1, damage) or actor.hp <= enemy.damage:
-                    original = ("potion",)
+                incoming = max((world.attack_damage(enemy, actor, action) for action in
+                                world.combat_options(fight.enemy_id) if action in ("attack", "strike", "magic")),
+                               default=0)
+                if world.elite_skill() == "quake":
+                    incoming += 8 + enemy.level
+                if incoming and "frailty" in world.sign_effects:
+                    incoming += 3
+                if actor.hp > incoming and (not fight.group_required or fight.assistance):
+                    barrier = 4 if "foe_barrier" in fight.sign_effects else 0
+                    finishing = tuple(action for action in original if action in ("attack", "strike", "magic")
+                                      and max(1, world.attack_damage(actor, enemy, action) - barrier) >= enemy.hp)
+                if finishing:
+                    original = finishing
+                elif "potion" in original and actor.hp * 5 <= actor.max_hp * 3:
+                    if world.potion_health(actor) > incoming:
+                        original = ("potion",)
+                    elif actor.hp > incoming:
+                        original = tuple(action for action in original if action != "potion")
             options = tuple(action for action in original
                             if self.combat_stall.get(f"{actor_id}:{action}", 0) < 3)
             facts = world.combat_facts(actor_id)
             enemy_kind = facts["enemy_kind"]
             opponent = fight.enemy_id if actor_id == "hero" else "hero"
-            risk = "finishing" if facts["enemy_hp"] <= world.actors[actor_id].damage else "threat"
+            finishing_round = finishing or actor_id != "hero" and facts["enemy_hp"] <= actor.damage
+            risk = "finishing" if finishing_round else "threat"
             context = Context(str(fight.encounter_id), enemy_kind, opponent, risk,
                               threats=(enemy_kind,),
                               equipment_version=self._equipment_version(actor_id))
@@ -751,6 +811,10 @@ class Campaign:
             if kind == "mimic" and self.location in self.chests:
                 self._leave_chest(self.chests[self.location])
             tamed = self._tame_enemy(kind)
+            for member in self.party:
+                stock = self.adventurer_stock[member]
+                if stock.get("pet"):
+                    stock["gold"] += 1
             if not tamed:
                 self.corpses[enemy_id] = {"location": self.location, "kind": kind,
                                           "expires_tick": event.tick + CORPSE_TICKS}
@@ -882,7 +946,7 @@ class Campaign:
         rng = Random(f"equipment-v1:{self.seed}:{self.delve_id}:{self.world.tick}:{self.location}")
         elite = source in ELITE_SKILLS
         starter = source == "training" and self.equipment["main_hand"] == "rolling_pin" and self.world.hero.level <= 2
-        chance = .09 if source == "training" else .42
+        chance = .09 if source == "training" else self.world.balance.ordinary_gear_drop_percent / 100
         if source and (elite or source in ("chest", "mimic") or starter or rng.random() < chance):
             slots = ("main_hand",) if starter else tuple(self.equipment)
             tier = min(5, level + int(elite and rng.randrange(4) == 0))
@@ -913,6 +977,10 @@ class Campaign:
         self.loot.clear()
         self.chests.clear()
         if self.party:
+            for member in self.party:
+                stock = self.adventurer_stock[member]
+                if stock.get("pet"):
+                    stock["pet_expeditions"] = stock.get("pet_expeditions", 0) + 1
             self.world.record("party_disbanded", "hero")
             self.party.clear()
         self.retreating = False
@@ -924,7 +992,7 @@ class Campaign:
         if (self.pastime or PLACES[self.location].zone not in SAFE_ZONES or self.retreating
                 or hero.trips < self.next_pastime_trip or not self.completed_quests
                 or hero.hp * 4 < hero.max_hp * 3 or self.auction or len(self.backpack) >= SLOTS - 2
-                or self._conversation() or any(quest and quest.status == "objective_complete"
+                or any(quest and quest.status == "objective_complete"
                                                for quest in (self.quest, self.side_quest))):
             return False
         last = self.pastime_history[-1] if self.pastime_history else None
@@ -1003,36 +1071,37 @@ class Campaign:
 
     def _pray(self):
         world = self.world
-        if (self.location != "temple" or self.travel or world.combat or world.prana >= 100
+        hero = world.hero
+        if (self.location != "temple" or self.travel or world.combat or world.recovery_end_tick
+                or not world.can_restore_health(hero)
+                or (world.prana >= 100 and hero.hp >= hero.max_hp)
                 or world.tick < self.prayer_until):
             return
         gain = min(100 - world.prana, PRAYER_GAIN)
         world.prana += gain
         self.prayer_until = world.tick + PRAYER_TICKS
-        world.record("prayer", "hero", location=self.location, prana=gain)
+        healed = world.restore_health(hero, percent=10)
+        if not healed:
+            world.start_healing_cooldown()
+        world.record("prayer", "hero", location=self.location, prana=gain, healed=healed)
 
-    def _pet_training_offer(self):
-        hero = self.world.hero
+    def _train_companion_pets(self):
         for member, stock in self.adventurer_stock.items():
+            pet = stock.get("pet")
             rank = stock.get("pet_rank", 0)
-            if (stock.get("pet") in PET_SKILLS and rank < len(PET_COSTS)
-                    and stock.get("pet_training_trip") != hero.trips and hero.gold >= PET_COSTS[rank]):
-                return member, stock, rank
-        return None
-
-    def _train_pet(self):
-        offer = self._pet_training_offer()
-        if self.location != "guild_kennel" or offer is None:
-            return
-        member, stock, rank = offer
-        cost = PET_COSTS[rank]
-        hero = self.world.hero
-        hero.gold -= cost
-        stock["pet_rank"] = rank + 1
-        stock["pet_training_trip"] = hero.trips
-        self.world.record("pet_trained", "hero", owner=member, kind_of_pet=stock["pet"],
-                          hunter=ADVENTURERS[member].name, skill=PET_SKILLS[stock["pet"]],
-                          rank=rank + 1, cost=cost)
+            expedition = stock.get("pet_expeditions", 0)
+            if (member in self.party or pet not in PET_SKILLS or rank >= len(PET_COSTS)
+                    or stock.get("pet_training_expedition") == expedition):
+                continue
+            cost = PET_COSTS[rank]
+            if stock["gold"] < cost:
+                continue
+            stock["gold"] -= cost
+            stock["pet_rank"] = rank + 1
+            stock["pet_training_expedition"] = expedition
+            self.world.record("pet_trained", member, owner=member, kind_of_pet=pet, payer=member,
+                              hunter=ADVENTURERS[member].name, skill=PET_SKILLS[pet],
+                              rank=rank + 1, cost=cost)
 
     def _guild_target(self):
         hero = self.world.hero
@@ -1041,20 +1110,26 @@ class Campaign:
             return "guild_training"
         if self.guild_rank + 1 < len(RANKS) and self.completed_quests >= RANKS[self.guild_rank + 1][0]:
             return "guild_office"
-        if self._pet_training_offer():
-            return "guild_kennel"
         if (not self.quest or self.quest.status != "accepted"
                 or self.side_quest and self.side_quest.status == "objective_complete"):
             return "guild_reception"
         return None
 
-    def _town(self):
-        if self._conversation():
-            return
+    def _seek_prayer(self):
         world = self.world
-        hero = world.hero
-        if world.prana <= 25 and self.location != "temple" and "prayer_skipped" not in self.occupancies:
-            self._move("temple")
+        if (world.prana > 25 or self.location == "temple" or "prayer_skipped" in self.occupancies
+                or not world.can_restore_health(world.hero)):
+            return False
+        self._move("temple")
+        return True
+
+    def _too_wounded_for_expedition(self):
+        hero = self.world.hero
+        return hero.hp * 100 <= hero.max_hp * self.world.balance.min_expedition_hp_percent
+
+    def _town(self):
+        hero = self.world.hero
+        if self._seek_prayer():
             return
         if self.location == "tavern" and self._tavern_story():
             return
@@ -1064,8 +1139,7 @@ class Campaign:
             else:
                 self._run_auction()
             return
-        if hero.hp * 4 < hero.max_hp * 3:
-            self._rest()
+        if hero.hp * 4 < hero.max_hp * 3 and self._rest():
             return
         if self._unload_pack():
             return
@@ -1089,17 +1163,17 @@ class Campaign:
         self._move("field")
 
     def _guild(self):
-        if self._conversation():
-            return
         world = self.world
         hero = world.hero
-        if world.prana <= 25 or hero.hp * 4 < hero.max_hp * 3:
-            self._move("temple" if world.prana <= 25 else "tavern")
+        if self._seek_prayer() or (hero.hp * 4 < hero.max_hp * 3 and self._rest()):
             return
         if self._unload_pack():
             return
         if self._needs_replacement():
             self._move("smithy")
+            return
+        if self.occupancies.get("town_trial") == "pending":
+            self._trial()
             return
         target = self._guild_target()
         if target and self.location != target:
@@ -1116,18 +1190,16 @@ class Campaign:
                 world.award_xp(8)
                 world.record("guild_training", "hero", skill=lesson, xp=8)
                 if hero.guild_training == 1:
-                    self._trial()
+                    self.occupancies["town_trial"] = "pending"
         elif target == "guild_office":
             self.guild_rank += 1
             world.record("guild_rank", "hero", rank=RANKS[self.guild_rank][1])
-        elif target == "guild_kennel":
-            self._train_pet()
         elif target == "guild_reception":
             self._guild_quest()
         else:
             if self._guild_trade() or self._check_party():
                 return
-            self._move("tavern" if hero.potions == 0 and hero.gold >= BUY_PRICE["potion"] else "field")
+            self._move("tavern" if self._can_buy_tavern_potion() else "field")
 
     def _group_candidates(self):
         candidates = tuple(ADVENTURERS)
@@ -1157,8 +1229,9 @@ class Campaign:
                     offers.setdefault("barter_gear", (member, spare, 0))
                 if stock["gold"] >= price:
                     offers.setdefault("sell_to_peer", (member, spare, price))
-            if can_restock and stock["potions"] and hero.gold >= 7:
-                offers.setdefault("buy_from_peer", (member, None, 7))
+            if (can_restock and stock["potions"]
+                    and hero.gold >= PEER_POTION_PRICE + self.world.balance.tavern_rest_cost):
+                offers.setdefault("buy_from_peer", (member, None, PEER_POTION_PRICE))
         if not offers:
             return False
         if self.location != "guild_board":
@@ -1198,14 +1271,11 @@ class Campaign:
         hero.gold += direction * price
         stock["gold"] -= direction * price
         self.world.record("adventurer_trade", "hero", action=action, partner=ADVENTURERS[member].name,
-                          item=spare.item if spare else "potion", price=price)
+                          item=spare.item if spare else "potion", rarity=spare.rarity if spare else None,
+                          price=price, speaker_id=member)
         return True
 
     def _check_party(self):
-        if self.location == "guild_board" and self.party:
-            recent = self.world.events[-6:]
-            return any(event.kind == "party_formed" and self.world.tick - event.tick < DIALOGUE_TICKS
-                       for event in recent)
         if not self._can_check_party():
             return False
         candidates = self._group_candidates()
@@ -1252,7 +1322,8 @@ class Campaign:
         if not members:
             return False
         self.party = members
-        self.world.record("party_formed", "hero", members=[ADVENTURERS[member].name for member in self.party])
+        self.world.record("party_formed", "hero", members=[ADVENTURERS[member].name for member in self.party],
+                          speaker_id=members[0])
         return True
 
     def _can_check_party(self):
@@ -1265,7 +1336,7 @@ class Campaign:
         if self.side_quest and self.side_quest.status == "objective_complete":
             self._reward_quest(self.side_quest, gold=18)
         elif self.quest and self.quest.status == "objective_complete":
-            self._reward_quest(self.quest, gold=8 + self.guild_rank)
+            self._reward_quest(self.quest, gold=world.balance.contract_base_gold + self.guild_rank)
         elif self.tavern_quest and (not self.quest or self.quest.status != "accepted"):
             self.quest, self.tavern_quest = self.tavern_quest, None
         elif not self.quest or self.quest.status != "available" or not self._quest_eligible(self.quest.template):
@@ -1350,11 +1421,11 @@ class Campaign:
     def _trial(self):
         world = self.world
         mind = self.minds["hero"]
+        self.occupancies["town_trial"] = "offered"
         unfamiliar = tuple(action for action in DIRECTIONS if TRIAL_TAGS[action] not in mind.preferences)
         choice = self._select("hero", "training", "practice", {}, unfamiliar + ("familiar_route",), ("town",))
         if not choice:
             return
-        self.occupancies["town_trial"] = "offered"
         if choice.action_id in DIRECTIONS:
             event = world.record("trial", "hero", action=choice.action_id, location=self.location, success=True)
             mind.remember(event.seq, "trial", ("town",), direction=TRIAL_TAGS[choice.action_id], success=True)
@@ -1400,30 +1471,32 @@ class Campaign:
         return False
 
     def _rest(self):
-        hero = self.world.hero
-        tavern_affordable = hero.gold >= 5 and (hero.potions or hero.gold >= 5 + BUY_PRICE["potion"])
-        if tavern_affordable:
-            actions = ("rest_tavern",) if self.location in TAVERN_FLOORS else ("rest_tavern", "rest_temple")
-        else:
-            actions = ("rest_temple",)
-        choice = self._select("hero", "rest", "recover", {"gold": hero.gold}, actions)
-        if not choice:
-            return
-        destination = "tavern_upper" if choice.action_id == "rest_tavern" else "temple"
-        if self.location != destination:
-            self._move(destination)
-            return
-        self.rest_paid = 5 if destination == "tavern_upper" else 0
+        world = self.world
+        hero = world.hero
+        if not world.can_restore_health(hero):
+            return False
+        cost = world.balance.tavern_rest_cost
+        tavern_affordable = hero.gold >= cost and (hero.potions or hero.gold >= cost + BUY_PRICE["potion"])
+        if not tavern_affordable:
+            if self.location != "temple" and ("prayer_skipped" not in self.occupancies or hero.hp * 5 <= hero.max_hp * 2):
+                self._move("temple")
+                return True
+            return False
+        if self.location != "tavern_upper":
+            self._move("tavern_upper")
+            return True
+        self.rest_paid = cost
         hero.gold -= self.rest_paid
-        duration = 120 if self.rest_paid else 240
-        self.rest_until = self.world.tick + duration
-        self.world.record("rest_started", "hero", location=destination, cost=self.rest_paid)
+        self.rest_until = world.tick + int(world.balance.tavern_rest_seconds / TICK_SECONDS)
+        self.world.record("rest_started", "hero", location=self.location, cost=self.rest_paid)
+        return True
 
     def _check_rest(self):
         if self.world.tick >= self.rest_until:
-            self.world.hero.hp = self.world.hero.max_hp
             self.rest_until = self.rest_paid = 0
-            self.world.record("rested", "hero", location=self.location)
+            if self.location == "tavern_upper":
+                healed = self.world.restore_health(self.world.hero, percent=15)
+                self.world.record("rested", "hero", location=self.location, healed=healed)
 
     def _unload_pack(self):
         if len(self.backpack) < SLOTS - 2:
@@ -1447,7 +1520,14 @@ class Campaign:
         self.world.hero.gold += gear_price(spare)
         remove(self.backpack, spare.item)
         self.world.record("smith_trade", "hero", action="sell_gear", item=spare.item,
-                          gold=self.world.hero.gold)
+                          rarity=item_rarity(spare.item, spare.rarity), gold=self.world.hero.gold)
+
+    def _can_buy_tavern_potion(self):
+        world = self.world
+        hero = world.hero
+        return ("tavern_trade_skipped" not in self.occupancies and not hero.potions
+                and hero.gold >= BUY_PRICE["potion"] + world.balance.tavern_rest_cost
+                and can_add(self.backpack, "potion"))
 
     def _trade(self):
         hero = self.world.hero
@@ -1462,7 +1542,7 @@ class Campaign:
             return False
         if hero.potions > 1:
             actions.append("sell_potion")
-        if hero.gold >= BUY_PRICE["potion"] and not hero.potions and can_add(self.backpack, "potion"):
+        if self._can_buy_tavern_potion():
             actions.append("buy_potion")
         if not actions:
             return False
@@ -1519,7 +1599,8 @@ class Campaign:
         for action, item in upgrades.items():
             slot = GEAR[item]
             previous = self.equipment[slot]
-            if (hero.gold >= shop_price(item) and self._is_upgrade(item)
+            reserve = 0 if slot in REPLACEMENTS and previous is None else self.world.balance.tavern_rest_cost
+            if (hero.gold >= shop_price(item) + reserve and self._is_upgrade(item)
                     and (previous is not None and can_add(self.backpack, previous)
                          or previous is None and slot == "accessory" and hero.level >= 2)):
                 actions.append(action)
@@ -1552,13 +1633,14 @@ class Campaign:
             restored = min(missing, cost * 2)
             hero.gold -= cost
             self._set_durability(worn, self.durability[worn] + restored)
-            self.world.record("gear_repaired", "hero", item=self.equipment[worn], cost=cost, restored=restored)
+            self.world.record("gear_repaired", "hero", item=self.equipment[worn],
+                              rarity=self.equipment_rarity[worn], cost=cost, restored=restored)
         elif action == "replace_gear":
             item, price = REPLACEMENTS[replacement_slot]
             cost = min(hero.gold, price)
             hero.gold -= cost
             self._equip_upgrade(item)
-            self.world.record("gear_replaced", "hero", item=item, cost=cost)
+            self.world.record("gear_replaced", "hero", item=item, rarity=self.equipment_rarity[replacement_slot], cost=cost)
         else:
             if action == "sell_gear":
                 self._sell_spare(spare)
@@ -1567,7 +1649,8 @@ class Campaign:
                 item = upgrades[action]
                 self._equip_upgrade(item)
                 hero.gold -= shop_price(item)
-            self.world.record("smith_trade", "hero", action=action, item=item, gold=hero.gold)
+            self.world.record("smith_trade", "hero", action=action, item=item,
+                              rarity=self.equipment_rarity[GEAR[item]], gold=hero.gold)
         return True
 
     def _needs_replacement(self):
@@ -1617,6 +1700,7 @@ class Campaign:
     def _set_durability(self, slot, value):
         previous_bonus = self._gear_bonus(slot)
         item = self.equipment[slot]
+        rarity = self.equipment_rarity.get(slot)
         if value == 0:
             self.equipment[slot] = None
             self.equipment_rarity.pop(slot, None)
@@ -1624,7 +1708,7 @@ class Campaign:
         self._apply_bonus_delta(slot, previous_bonus)
         if value == 0 and item:
             self._sync_skill_bonuses()
-            self.world.record("gear_broken", "hero", item=item)
+            self.world.record("gear_broken", "hero", item=item, rarity=rarity)
 
     def _equip_spare(self):
         for index, stack in enumerate(self.backpack):
@@ -1676,13 +1760,9 @@ class Campaign:
     def _outside(self, now):
         world = self.world
         hero = world.hero
-        if hero.hp * 5 <= hero.max_hp * 3 and hero.potions and world.drink_potion(hero):
-            remove(self.backpack, "potion")
-            world.record("potion_used", "hero", hp=hero.hp)
-            return
         if not self._room_remaining(self.location) and self._check_chest(now):
             return
-        if self.retreating or hero.hp * 4 <= hero.max_hp:
+        if self.retreating or self._too_wounded_for_expedition():
             self.retreating = True
             self._move("square")
             return
@@ -1690,20 +1770,26 @@ class Campaign:
             return
         kind = self._enemy_kind(self.location)
         hunting = self.pastime and self.pastime["target"] == self.location and self.pastime["action"] in HUNT_LOCATIONS
-        if kind and self._room_remaining(self.location) and (self.location not in ("creek", "quarry") or hunting):
+        passing_field = self.location == "field" and self.quest and self.quest.status == "accepted" and self.quest.template != "field"
+        if (kind and self._room_remaining(self.location) and not passing_field
+                and (self.location not in ("creek", "quarry") or hunting)):
             if self.location in RARE_ROOMS and not self.party:
                 world.record("group_required", "hero", location=self.location)
                 self.retreating = True
                 return
             if kind == "boss":
-                actions = ("attack", "return_town") if hero.hp * 2 >= hero.max_hp else ("return_town",)
                 choice = self._select("hero", "boss_encounter", "survive",
-                                      {"hp": hero.hp, "max_hp": hero.max_hp, "companions": len(self.party)}, actions)
+                                      {"hp": hero.hp, "max_hp": hero.max_hp, "companions": len(self.party)},
+                                      ("attack", "return_town"))
                 if not choice:
                     return
                 if choice.action_id == "return_town":
                     self.retreating = True
                     return
+            if hero.hp * 5 <= hero.max_hp * 3 and hero.potions and world.drink_potion(hero):
+                remove(self.backpack, "potion")
+                world.record("potion_used", "hero", hp=hero.hp)
+                return
             self._start_combat(kind, now)
             return
         if hunting and self.location != "forest":
@@ -1929,8 +2015,10 @@ class Campaign:
             if discard is None:
                 items.pop(0)
                 return True
+        essential = item in ("junk", "potion") or RARITY_RANK[rarity] >= RARITY_RANK["blue"]
+        actions = ("take_loot",) if essential else ("take_loot", "leave_loot")
         choice = self._select("hero", "loot", "collect_supplies", {"item": item, "upgrade": upgrade},
-                              ("take_loot", "leave_loot"), (self.location,))
+                              actions, (self.location,))
         if not choice:
             return True
         items.pop(0)
@@ -1938,7 +2026,8 @@ class Campaign:
             if discard is not None:
                 stack = self.backpack.pop(discard)
                 self.world.record("loot_discarded", "hero", item=stack.item, quantity=stack.quantity,
-                                  replacement=item)
+                                  rarity=item_rarity(stack.item, stack.rarity), replacement=item,
+                                  replacement_rarity=rarity)
             self.world.record("loot", "hero", item=item, rarity=rarity)
             if upgrade:
                 self._equip_upgrade(item, rarity=rarity)

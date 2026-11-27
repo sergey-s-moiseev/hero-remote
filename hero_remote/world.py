@@ -7,8 +7,10 @@ Decision tokens refer to a combat snapshot, independent of the journal cursor.
 from dataclasses import dataclass, field
 from random import Random
 
+from .balance import DEFAULT_BALANCE
 
 TICK_SECONDS = 0.25
+HEALING_COOLDOWN_TICKS = int(DEFAULT_BALANCE.healing_cooldown_seconds / TICK_SECONDS)
 ROUND_TICKS = 6
 ROUND_TIMEOUT = 3.0
 ENEMIES = {"training": (30, 5), "forest": (45, 7), "boar": (42, 8), "fungus": (48, 6),
@@ -72,9 +74,10 @@ class Combat:
 
 class World:
     def __init__(self, seed=0):
+        self.balance = DEFAULT_BALANCE
         self.rng = Random(seed)
         self.tick = 0
-        self.hero = Actor("hero", "hero", 100, 100, 8, armor=1, gold=20, potions=1)
+        self.hero = Actor("hero", "hero", 100, 100, 8, armor=1, gold=self.balance.starting_gold, potions=1)
         self.actors = {"hero": self.hero}
         self.events: list[Event] = []
         self.event_clock = None
@@ -89,6 +92,7 @@ class World:
         self.sign_effects = {}
         self._signs: dict[str, Event] = {}
         self.recovery_end_tick = 0
+        self.healing_ready_tick = 0
         self._class_offer_trip = 0
 
     def record(self, kind, actor_id, **details):
@@ -98,7 +102,7 @@ class World:
         return event
 
     def start_combat(self, kind="training", now=0.0, *, level=None, stats=None, group_required=False, room_slot=None):
-        if self.paused or self.combat or self.recovery_end_tick:
+        if self.paused or self.combat or self.recovery_end_tick or self.hero.hp <= 0:
             raise ValueError("encounter unavailable")
         hp, damage = stats or ENEMIES[kind]
         self.encounters += 1
@@ -130,7 +134,7 @@ class World:
         actions = ["attack", "defend"]
         if actor.kind != "boss" and not (actor.kind in ELITE_SKILLS and self.combat.group_required):
             actions.append("flee")
-        if actor.hp < actor.max_hp and actor.potions:
+        if actor.potions and self.potion_health(actor):
             actions.append("potion")
         if actor is self.hero and self.combat.round_id >= actor.next_ability_round:
             if actor.specialization:
@@ -175,7 +179,6 @@ class World:
             return
         self.tick += 1
         if self.recovery_end_tick and self.tick >= self.recovery_end_tick:
-            self.hero.hp = self.hero.max_hp
             self.recovery_end_tick = 0
             self.record("recovered", "hero", hp=self.hero.hp)
         fight = self.combat
@@ -190,6 +193,18 @@ class World:
             return None
         skill, interval = ELITE_SKILLS[self.actors[fight.enemy_id].kind]
         return skill if fight.round_id % interval == 0 else None
+
+    @staticmethod
+    def attack_damage(actor, target, action, defending=False):
+        strength = actor.damage + actor.guild_training
+        if action == "strike":
+            strength = 12 if actor.specialization else 8
+        elif action == "magic":
+            strength = 10 if actor.specialization else 6
+        strength += actor.skill_bonuses.get(action, 0)
+        if defending:
+            strength = strength // 2 - int(target.guild_training >= 2) - target.skill_bonuses.get("defend", 0)
+        return max(1, strength - target.armor)
 
     def _resolve_round(self, now):
         fight = self.combat
@@ -220,15 +235,7 @@ class World:
                 if action not in ("attack", "strike", "magic"):
                     continue
                 target = self._opponent(actor.actor_id)
-                strength = actor.damage + actor.guild_training
-                if action == "strike":
-                    strength = 12 if actor.specialization else 8
-                if action == "magic":
-                    strength = 10 if actor.specialization else 6
-                strength += actor.skill_bonuses.get(action, 0)
-                if choices[target.actor_id] == "defend":
-                    strength = strength // 2 - int(target.guild_training >= 2) - target.skill_bonuses.get("defend", 0)
-                damage[target.actor_id] = max(1, strength - target.armor)
+                damage[target.actor_id] = self.attack_damage(actor, target, action, choices[target.actor_id] == "defend")
             attack_power = {"assist_attack": 2, "assist_spell": 3, "assist_shoot": 3, "assist_hunt": 4}
             attacks = sum(attack_power.get(action, 0) for action in fight.assistance.values())
             guards = sum(action == "assist_guard" for action in fight.assistance.values())
@@ -240,7 +247,7 @@ class World:
                     max(1, attacks // 2) if guarded else attacks)
             if "hero" in damage:
                 damage["hero"] = max(1, damage["hero"] - guards - fight.pet_support.get("boar", 0))
-            self.hero.hp = min(self.hero.max_hp, self.hero.hp + 3 * healing)
+            self.restore_health(self.hero, amount=3 * healing)
             enemy = participants[1]
             # Elite wards need a companion's intervention to break each round.
             if fight.group_required and not fight.assistance:
@@ -305,7 +312,7 @@ class World:
         elif enemy.kind in ELITE_SKILLS:
             xp += 15
         xp = max(4, xp)
-        gold = 50 if enemy.kind == "boss" and not self.boss_rewarded else 0
+        gold = self.balance.first_boss_gold if enemy.kind == "boss" and not self.boss_rewarded else 0
         if enemy.kind in ELITE_SKILLS and enemy.kind != "boss":
             gold = 5 + 2 * enemy.level
         self.hero.gold += gold
@@ -349,14 +356,36 @@ class World:
         return True
 
     def drink_potion(self, actor):
-        if not actor.potions or actor.hp >= actor.max_hp:
+        gain = self.potion_health(actor)
+        if not actor.potions or not gain:
             return False
         actor.potions -= 1
-        actor.hp = min(actor.max_hp, actor.hp + 25 + 5 * int(actor.guild_training >= 3)
-                       + actor.skill_bonuses.get("healing", 0))
+        self.restore_health(actor, amount=gain)
         return True
 
-    def intervene(self, kind, request_id, now, *, extra_effects=None, location=None):
+    def can_restore_health(self, actor):
+        return actor is not self.hero or self.tick >= self.healing_ready_tick
+
+    def start_healing_cooldown(self):
+        self.healing_ready_tick = self.tick + int(self.balance.healing_cooldown_seconds / TICK_SECONDS)
+
+    def potion_health(self, actor):
+        if not self.can_restore_health(actor):
+            return 0
+        medicine = actor.max_hp * 4 // 100 + int(actor.guild_training >= 3) + actor.skill_bonuses.get("healing", 0)
+        return min(actor.max_hp - actor.hp, actor.max_hp * 5 // 100, medicine)
+
+    def restore_health(self, actor, *, percent=5, amount=None):
+        if not self.can_restore_health(actor):
+            return 0
+        ceiling = actor.max_hp * percent // 100
+        gain = min(actor.max_hp - actor.hp, ceiling if amount is None else min(amount, ceiling))
+        actor.hp += gain
+        if gain and actor is self.hero:
+            self.start_healing_cooldown()
+        return gain
+
+    def intervene(self, kind, request_id, now, *, extra_effects=None, location=None, allow_healing=True):
         if kind not in ("positive", "negative"):
             raise ValueError("unknown sign")
         if request_id in self._signs:
@@ -366,7 +395,9 @@ class World:
                 or self.tick < self.sign_ready_tick or self.prana < 25):
             return None
         if kind == "positive":
-            effects = ["heal"] if hero.max_hp - hero.hp >= 10 else ["gold_gain"]
+            can_heal = (allow_healing and location != "temple" and not self.recovery_end_tick
+                        and hero.hp > 0 and self.can_restore_health(hero))
+            effects = ["heal"] if can_heal and hero.hp < hero.max_hp else ["gold_gain"]
         else:
             effects = []
             if hero.hp > 1:
@@ -384,7 +415,7 @@ class World:
         if extra_effects and effect in extra_effects:
             details = extra_effects[effect](effect)
         elif effect == "heal":
-            hero.hp = min(hero.max_hp, hero.hp + 15)
+            self.restore_health(hero)
         elif effect == "lightning":
             hero.hp = max(1, hero.hp - 10)
         elif effect == "gold_gain":

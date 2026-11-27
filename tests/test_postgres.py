@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from hero_remote.balance import Balance
 from hero_remote.session import SessionStore
 
 
@@ -11,6 +12,30 @@ _DSN = os.environ.get("HERO_REMOTE_TEST_POSTGRES_DSN")
 
 @unittest.skipUnless(_DSN, "требуется тестовая база PostgreSQL")
 class PostgresSessionTest(unittest.TestCase):
+    def test_import_keeps_owner_revision_and_balance(self):
+        with TemporaryDirectory() as directory:
+            file = Path(directory) / "source.sqlite"
+            source = SessionStore(file)
+            balance = Balance(starting_gold=37, healing_cooldown_seconds=17)
+            source.update_balance(balance)
+            owner = source.create("Лада", "female", 42)
+            snapshot = source.read(owner)
+
+            store = SessionStore(postgres_dsn=_DSN)
+            try:
+                self.assertEqual(store.import_sqlite(file), 1)
+                self.assertEqual(store.import_sqlite(file), 0)
+                self.assertEqual(store.read(owner), snapshot)
+            finally:
+                store.close()
+
+            restored = SessionStore(postgres_dsn=_DSN)
+            try:
+                self.assertEqual(restored.balance, balance)
+                self.assertEqual(restored.read(owner)["hero"]["gold"], 37)
+            finally:
+                restored.close()
+
     def test_owner_restart_sign_and_portable_backup(self):
         now = 100.0
         store = SessionStore(postgres_dsn=_DSN, clock=lambda: now)

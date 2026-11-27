@@ -12,16 +12,19 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from threading import RLock
 
+from .balance import Balance, DEFAULT_BALANCE
 from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign, load_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 8
+CLIENT_VERSION = 11
 LEASE_SECONDS = 5.0
 MAX_ACTIVE_WORLDS = 5
 _WORLD_TABLE = """CREATE TABLE IF NOT EXISTS worlds (
     owner TEXT PRIMARY KEY, name TEXT NOT NULL, gender TEXT NOT NULL,
     revision BIGINT NOT NULL, data TEXT NOT NULL)"""
+_BALANCE_TABLE = """CREATE TABLE IF NOT EXISTS game_balance (
+    id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL)"""
 
 
 class SessionNotFound(KeyError):
@@ -44,6 +47,7 @@ class SessionBusy(RuntimeError):
 class Tab:
     seq: int
     expires: float
+    dialogue_seq: int | None = None
 
 
 @dataclass
@@ -117,6 +121,9 @@ class SessionStore:
                 if not self._postgres:
                     db.execute("PRAGMA journal_mode=WAL")
                 db.execute(_WORLD_TABLE)
+                db.execute(_BALANCE_TABLE)
+                row = db.execute("SELECT data FROM game_balance WHERE id=1").fetchone()
+                self.balance = Balance(**json.loads(row[0])) if row else DEFAULT_BALANCE
         except BaseException:
             self.close()
             raise
@@ -135,6 +142,19 @@ class SessionStore:
             with closing(sqlite3.connect(self.path, timeout=2)) as db, db:
                 yield db
 
+    def check_database(self):
+        with self._lock, self._db() as db:
+            db.execute("SELECT 1").fetchone()
+
+    def update_balance(self, balance):
+        with self._lock:
+            with self._db() as db:
+                db.execute("INSERT INTO game_balance VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET data=excluded.data",
+                           (json.dumps(asdict(balance)),))
+            self.balance = balance
+            for session in self._sessions.values():
+                session.campaign.world.balance = balance
+
     def create(self, name, gender, seed=None, *, owner=None):
         with self._lock:
             if owner:
@@ -150,6 +170,8 @@ class SessionStore:
             token = secrets.token_urlsafe(32)
             key = _owner_key(token)
             campaign = self._create(secrets.randbits(63) if seed is None else seed)
+            campaign.world.balance = self.balance
+            campaign.world.hero.gold += self.balance.starting_gold - DEFAULT_BALANCE.starting_gold
             campaign.world.event_clock = self.wall_clock
             if self._combat_provider:
                 campaign.attach_combat_provider(self._combat_provider, key)
@@ -176,6 +198,7 @@ class SessionStore:
                 if versions != (SCHEMA_VERSION, RULES_VERSION, CATALOG_VERSION):
                     raise IncompatibleSave("Версия мира требует миграции сохранения")
                 campaign = self._restore(envelope["state"])
+                campaign.world.balance = self.balance
                 campaign.world.event_clock = self.wall_clock
                 if self._combat_provider or getattr(campaign, "model_combat", False):
                     campaign.attach_combat_provider(self._combat_provider, key)
@@ -203,11 +226,17 @@ class SessionStore:
 
     def _sync(self, key, session, now, *, before_command=False):
         deadline = session.active_until()
+        campaign = session.campaign
+        if hasattr(campaign, "playing_dialogues"):
+            campaign.playing_dialogues = frozenset(
+                tab.dialogue_seq for tab in session.tabs.values()
+                if tab.expires > now and tab.dialogue_seq is not None
+            )
         # Команда, принятая на границе тика, обрабатывается перед фазами мира.
         upper_tick = math.nextafter(now, -math.inf) if before_command and now < deadline else now
         dirty = False
         while session.next_tick is not None and session.next_tick <= min(deadline, upper_tick):
-            session.campaign.advance(session.next_tick)
+            campaign.advance(session.next_tick)
             session.next_tick += TICK_SECONDS
             dirty = True
         if session.next_tick is not None and now >= deadline:
@@ -241,11 +270,14 @@ class SessionStore:
             return {"events": [asdict(event) for event in reversed(events[start:end])],
                     "before": events[start].seq if start else None}
 
-    def heartbeat(self, owner, tab_id, seq, visible_ready, *, client_version=CLIENT_VERSION):
+    def heartbeat(self, owner, tab_id, seq, visible_ready, *, client_version=CLIENT_VERSION,
+                  dialogue_seq=None, dialogue_finished_seq=None):
         if type(client_version) is not int or client_version != CLIENT_VERSION:
             raise IncompatibleClient("Обновите клиент игры")
         if (not isinstance(tab_id, str) or not 1 <= len(tab_id) <= 64 or not tab_id.isascii()
-                or type(seq) is not int or seq < 0 or type(visible_ready) is not bool):
+                or type(seq) is not int or seq < 0 or type(visible_ready) is not bool
+                or any(value is not None and (type(value) is not int or value < 1)
+                       for value in (dialogue_seq, dialogue_finished_seq))):
             raise ValueError("Некорректный сигнал вкладки")
         with self._lock:
             key = _owner_key(owner)
@@ -264,13 +296,20 @@ class SessionStore:
                 session.campaign.world.set_paused(False, now)
                 session.next_tick = now + TICK_SECONDS
                 self._save(key, session)
-            session.tabs[tab_id] = Tab(seq, now + LEASE_SECONDS if visible_ready else 0.0)
+            snapshot = self._snapshot(session)
+            conversation = snapshot.get("conversation")
+            active_seq = conversation["seq"] if visible_ready and conversation else None
+            if dialogue_seq != active_seq:
+                dialogue_seq = None
+            if active_seq is not None and active_seq == dialogue_finished_seq:
+                session.campaign.finished_dialogue = active_seq
+            session.tabs[tab_id] = Tab(seq, now + LEASE_SECONDS if visible_ready else 0.0, dialogue_seq)
             if visible_ready:
                 session.grace_until = 0.0
             elif (previous is not None and previous.expires > now
                   and not any(tab.expires > now for tab in session.tabs.values())):
                 session.grace_until = now + LEASE_SECONDS
-            return self._snapshot(session)
+            return snapshot
 
     def intervene(self, owner, kind, request_id):
         if (kind not in ("positive", "negative") or not isinstance(request_id, str)
@@ -302,5 +341,33 @@ class SessionStore:
                 with target:
                     target.execute(_WORLD_TABLE)
                     target.executemany("INSERT INTO worlds VALUES (?, ?, ?, ?, ?)", rows)
+                    target.execute(_BALANCE_TABLE)
+                    target.executemany("INSERT INTO game_balance VALUES (?, ?)",
+                                       source.execute("SELECT id,data FROM game_balance"))
             else:
                 source.backup(target)
+
+    def import_sqlite(self, path):
+        """Import one SQLite snapshot without overwriting an existing world or setting."""
+        uri = Path(path).resolve().as_uri() + "?mode=ro"
+        with self._lock, closing(sqlite3.connect(uri, uri=True)) as source, self._db() as target:
+            source.execute("BEGIN")
+            worlds = source.execute("SELECT owner,name,gender,revision,data FROM worlds")
+            imported = 0
+            for row in worlds:
+                cursor = target.execute("INSERT INTO worlds VALUES (?, ?, ?, ?, ?) ON CONFLICT (owner) DO NOTHING", row)
+                if cursor.rowcount:
+                    imported += 1
+                elif target.execute("SELECT owner,name,gender,revision,data FROM worlds WHERE owner=?",
+                                    (row[0],)).fetchone() != row:
+                    raise ValueError("Сохранение уже существует в целевой базе с другим состоянием")
+            has_balance = source.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='game_balance'").fetchone()
+            row = source.execute("SELECT data FROM game_balance WHERE id=1").fetchone() if has_balance else None
+            if row:
+                balance = Balance(**json.loads(row[0]))
+                target.execute("INSERT INTO game_balance VALUES (1, ?) ON CONFLICT (id) DO NOTHING", row)
+                current, = target.execute("SELECT data FROM game_balance WHERE id=1").fetchone()
+                if Balance(**json.loads(current)) != balance:
+                    raise ValueError("В целевой базе уже сохранены другие настройки")
+        return imported

@@ -31,6 +31,7 @@ def dump_world(world):
         **{name: getattr(world, name) for name in _WORLD_FIELDS},
         "rng": world.rng.getstate(),
         "sign_effects": world.sign_effects,
+        "healing_ready_tick": world.healing_ready_tick,
         "actors": {key: asdict(actor) for key, actor in world.actors.items()},
         "events": [asdict(event) for event in world.events],
         "combat": combat,
@@ -44,6 +45,7 @@ def load_world(data):
         setattr(world, name, data[name])
     _restore_rng(world.rng, data["rng"])
     world.sign_effects = data.get("sign_effects", {})
+    world.healing_ready_tick = data.get("healing_ready_tick", 0)
     world.actors = {key: Actor(**actor) for key, actor in data["actors"].items()}
     world.hero = world.actors["hero"]
     world.events = [Event(**event) for event in data["events"]]
@@ -185,6 +187,8 @@ def load_campaign(data):
     initial_jobs = campaign.npc_jobs.copy()
     for name in _CAMPAIGN_FIELDS:
         setattr(campaign, name, data[name])
+    if campaign.location == "temple" and not campaign.rest_paid:
+        campaign.rest_until = 0
     campaign.guild_rotation = data.get("guild_rotation", campaign.quest_cursor)
     campaign.sign_wait_until = data.get("sign_wait_until", 0)
     campaign.model_combat = data.get("model_combat", False)

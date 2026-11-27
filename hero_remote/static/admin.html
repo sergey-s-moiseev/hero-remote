@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Баланс игры · Герой на удалёнке</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #171b17; color: #f2ebdb; }
+    main { max-width: 44rem; margin: 3rem auto; padding: 0 1.25rem; }
+    a { color: #eec684; }
+    h1 { font: 2.5rem Georgia, serif; margin: .8rem 0; }
+    p, small { color: #c9c4b5; }
+    form { padding: 1.25rem; background: #212721; border: 1px solid #4f574a; border-radius: .75rem; }
+    #fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
+    label { display: grid; gap: .35rem; align-content: end; }
+    input, button { font: inherit; padding: .6rem; border-radius: .35rem; }
+    input { border: 1px solid #68725e; background: #171b17; color: inherit; width: 100%; box-sizing: border-box; }
+    button { margin-top: 1.25rem; background: #eec684; color: #171b17; border: 1px solid transparent; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: wait; }
+    #status { min-height: 1.5em; margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="/">← Вернуться в игру</a>
+    <h1>Баланс игры</h1>
+    <p>Настройки действуют на все миры этого сервера. Стартовое золото применяется при создании героя, а запущенные таймеры сохраняют свой срок.</p>
+    <form>
+      <div id="fields"></div>
+      <button disabled>Сохранить параметры</button>
+      <p id="status" role="status">Загрузка параметров…</p>
+    </form>
+  </main>
+  <script>
+    const endpoint = "/api/admin/balance";
+    const form = document.querySelector("form");
+    const fields = document.querySelector("#fields");
+    const status = document.querySelector("#status");
+    const save = document.querySelector("button");
+
+    async function request(options) {
+      const response = await fetch(endpoint, options);
+      if (!response.ok) {
+        const body = await response.json();
+        throw new Error(typeof body.detail === "string" ? body.detail : `Ошибка ${response.status}`);
+      }
+      return response.json();
+    }
+
+    async function load() {
+      try {
+        const { values, fields: metadata } = await request();
+        for (const [name, spec] of Object.entries(metadata)) {
+          const label = document.createElement("label");
+          const input = document.createElement("input");
+          const range = document.createElement("small");
+          label.append(spec.label, input, range);
+          Object.assign(input, {
+            name, type: "number", required: true, step: 1, min: spec.min, max: spec.max, value: values[name],
+          });
+          range.textContent = `От ${spec.min} до ${spec.max}`;
+          fields.append(label);
+        }
+        status.textContent = "";
+        save.disabled = false;
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      save.disabled = true;
+      status.textContent = "Сохранение…";
+      const values = Object.fromEntries(Array.from(new FormData(form), ([key, value]) => [key, Number(value)]));
+      try {
+        await request({
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(values),
+        });
+        status.textContent = "Параметры сохранены.";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        save.disabled = false;
+      }
+    });
+    load();
+  </script>
+</body>
+</html>

@@ -2,21 +2,27 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager, suppress
+from dataclasses import asdict, fields
 from logging import getLogger
 from pathlib import Path
+from secrets import compare_digest
 from typing import Annotated, Literal
 
-from fastapi import Cookie, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
+from .balance import Balance
 from .credentials import load_credential
 from .ledger import campaign_usage
 from .narrative import NarrativeJournal
+from .postgres import configured_dsn
 from .session import CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
 
 STATIC = Path(__file__).with_name("static")
+SILERO_MODEL = STATIC.parents[1] / ".bench" / "voices" / "v5_6_ru.pt"
 COOKIE = "hero_owner"
 LOG = getLogger(__name__)
 
@@ -39,6 +45,14 @@ class Heartbeat(Command):
     seq: int
     visible_ready: bool
     client_version: int | str
+    dialogue_seq: int | None = None
+    dialogue_finished_seq: int | None = None
+    dialogue_line: str | None = Field(default=None, min_length=1, max_length=160)
+
+
+class DialogueSpeech(Command):
+    seq: int = Field(ge=1)
+    line: str = Field(min_length=1, max_length=160)
 
 
 class Intervention(Command):
@@ -49,10 +63,29 @@ class Intervention(Command):
 def create_app(path=None, *, postgres_dsn=None):
     path = path or Path(__file__).resolve().parents[1] / ".bench" / "worlds.sqlite3"
 
-    postgres_dsn = postgres_dsn or os.environ.get("HERO_REMOTE_POSTGRES_DSN")
+    postgres_dsn = postgres_dsn or configured_dsn()
+    admin_file = os.environ.get("HERO_REMOTE_ADMIN_PASSWORD_FILE")
+    admin_password = (Path(admin_file).read_text(encoding="utf-8").strip() if admin_file
+                      else os.environ.get("HERO_REMOTE_ADMIN_PASSWORD"))
+    basic = HTTPBasic(auto_error=False)
+
+    def require_admin(credentials: Annotated[HTTPBasicCredentials | None, Depends(basic)]):
+        if not admin_password:
+            raise HTTPException(404)
+        if (credentials is None or credentials.username != "admin"
+                or not compare_digest(credentials.password.encode(), admin_password.encode())):
+            raise HTTPException(401, headers={"WWW-Authenticate": 'Basic realm="Hero Remote Admin"'})
 
     @asynccontextmanager
     async def lifespan(app):
+        app.state.speech = None
+        if SILERO_MODEL.is_file():
+            from .speech import SileroSpeech
+
+            try:
+                app.state.speech = await asyncio.to_thread(SileroSpeech, SILERO_MODEL)
+            except Exception:
+                LOG.exception("Не удалось загрузить голоса Silero")
         limit = os.environ.get("HERO_REMOTE_LIVE_COMBAT_BUDGET_USD")
         provider = None
         behavior = None
@@ -122,6 +155,7 @@ def create_app(path=None, *, postgres_dsn=None):
     app = FastAPI(lifespan=lifespan)
     app.mount("/art", StaticFiles(directory=STATIC / "art"), name="art")
     app.mount("/music", StaticFiles(directory=STATIC / "music"), name="music")
+    app.mount("/effects", StaticFiles(directory=STATIC / "effects"), name="effects")
     godot = Path(__file__).resolve().parents[1] / ".bench" / "godot"
     scene_path = f"/scene/v{CLIENT_VERSION}"
 
@@ -154,8 +188,37 @@ def create_app(path=None, *, postgres_dsn=None):
         return response
 
     @app.get("/api/view")
-    async def view():
-        return {"godot": (godot / "index.html").is_file(), "scene_url": f"{scene_path}/"}
+    async def view(request: Request):
+        return {"godot": (godot / "index.html").is_file(), "scene_url": f"{scene_path}/",
+                "neural_speech": request.app.state.speech is not None, "sound_effects": True}
+
+    @app.get("/health", include_in_schema=False)
+    def health(request: Request):
+        try:
+            request.app.state.store.check_database()
+        except Exception:
+            raise HTTPException(503, "База данных недоступна") from None
+        return {"status": "ok"}
+
+    @app.get("/admin", dependencies=[Depends(require_admin)], include_in_schema=False)
+    async def admin():
+        return FileResponse(STATIC / "admin.html")
+
+    @app.get("/api/admin/balance", dependencies=[Depends(require_admin)])
+    def read_balance(request: Request):
+        return {"values": asdict(request.app.state.store.balance),
+                "fields": {setting.name: dict(setting.metadata) for setting in fields(Balance)}}
+
+    @app.put("/api/admin/balance", dependencies=[Depends(require_admin)])
+    def update_balance(values: dict, request: Request):
+        if values.keys() != {setting.name for setting in fields(Balance)}:
+            raise HTTPException(422, "Передайте полный набор параметров")
+        try:
+            balance = Balance(**values)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        request.app.state.store.update_balance(balance)
+        return asdict(balance)
 
     def invoke(call, *args, **kwargs):
         try:
@@ -167,20 +230,23 @@ def create_app(path=None, *, postgres_dsn=None):
         except ValueError as error:
             raise HTTPException(409, str(error)) from None
 
-    def with_journal(request, owner, snapshot):
+    def with_journal(request, owner, snapshot, *, dialogue_seq=None, dialogue_line=None):
         journal = request.app.state.journal
         world_id = _owner_key(owner)
         conversation = snapshot["conversation"]
         if conversation:
             event = next((event for event in reversed(snapshot["events"]) if event["seq"] == conversation["seq"]), None)
+            if dialogue_seq == conversation["seq"] and dialogue_line:
+                journal.use_dialogue(conversation, world_id, dialogue_line)
             line = journal.dialogue(conversation, event, world_id)
             if line:
                 conversation["line"] = line
+            if event and not event["details"].get("speech"):
+                event["details"]["speech"] = conversation
         for event in snapshot["events"]:
-            journal.offer(event, world_id)
-            line = journal.text(event, world_id)
-            if line:
-                event["text"] = line
+            if not event["details"].get("speech"):
+                journal.offer(event, world_id)
+            event.update(journal.entry(event, world_id))
         return snapshot
 
     @app.get("/")
@@ -191,6 +257,26 @@ def create_app(path=None, *, postgres_dsn=None):
     async def sound(name: Literal["hit", "heal", "lightning", "tavern_loop"]):
         audio = Path(__file__).resolve().parents[1] / "godot" / "assets" / f"{name}.wav"
         return FileResponse(audio, media_type="audio/wav")
+
+    @app.post("/api/dialogue/audio")
+    def dialogue_audio(command: DialogueSpeech, request: Request, hero_owner: str | None = Cookie(default=None)):
+        speech = request.app.state.speech
+        if not hero_owner or speech is None:
+            raise HTTPException(404)
+        snapshot = invoke(request.app.state.store.read, hero_owner)
+        conversation = snapshot["conversation"]
+        if not conversation or conversation["seq"] != command.seq:
+            raise HTTPException(404)
+        if not request.app.state.journal.use_dialogue(conversation, _owner_key(hero_owner), command.line):
+            raise HTTPException(404)
+        try:
+            audio = speech.synthesize(conversation["npc"], command.line)
+        except TimeoutError:
+            raise HTTPException(503) from None
+        except Exception:
+            LOG.exception("Ошибка синтеза реплики NPC %s", conversation["npc"])
+            raise HTTPException(503) from None
+        return Response(audio, media_type="audio/wav")
 
     @app.get("/fonts/PTSerif-Bold.ttf")
     async def heading_font():
@@ -236,9 +322,7 @@ def create_app(path=None, *, postgres_dsn=None):
         page = invoke(request.app.state.store.journal_page, hero_owner, before)
         world_id = _owner_key(hero_owner)
         for event in page["events"]:
-            line = request.app.state.journal.text(event, world_id)
-            if line:
-                event["text"] = line
+            event.update(request.app.state.journal.entry(event, world_id))
         return page
 
     @app.get("/api/usage")
@@ -252,8 +336,10 @@ def create_app(path=None, *, postgres_dsn=None):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         result = invoke(request.app.state.store.heartbeat, hero_owner, command.tab_id, command.seq,
-                        command.visible_ready, client_version=command.client_version)
-        return with_journal(request, hero_owner, result)
+                        command.visible_ready, client_version=command.client_version,
+                        dialogue_seq=command.dialogue_seq, dialogue_finished_seq=command.dialogue_finished_seq)
+        return with_journal(request, hero_owner, result, dialogue_seq=command.dialogue_seq if command.visible_ready else None,
+                            dialogue_line=command.dialogue_line)
 
     @app.post("/api/intervention")
     async def intervene(command: Intervention, request: Request, hero_owner: str | None = Cookie(default=None)):

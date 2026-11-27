@@ -7,23 +7,38 @@ from hero_remote.store import dump_campaign, load_campaign
 
 
 class PartyInventoryTest(unittest.TestCase):
-    def test_training_is_paid_once_per_trip_and_persists(self):
+    def test_companion_pays_once_per_own_expedition_without_rerouting_hero(self):
         campaign = Campaign()
-        campaign.location = "guild_kennel"
+        campaign.location = "field"
         stock = campaign.adventurer_stock["party_lada"]
         stock["pet"] = "rat"
-        campaign._train_pet()
-        campaign._train_pet()
-        self.assertEqual(campaign.world.hero.gold, 12)
+        amount = campaign.world.hero.gold
+        old_target = campaign._guild_target()
+        campaign.world.tick = 119
+        campaign.advance(30)
+        self.assertEqual(stock["gold"], 6)
+        self.assertEqual(stock["pet_rank"], 1)
+        self.assertEqual(campaign.world.hero.gold, amount)
+        self.assertEqual(campaign._guild_target(), old_target)
+        trained = next(event for event in campaign.world.events if event.kind == "pet_trained")
+        self.assertEqual(trained.actor_id, "party_lada")
+        self.assertEqual(trained.details["payer"], "party_lada")
+
         restored = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
-        self.assertEqual(restored._adventurer("party_lada")["pet_rank"], 1)
-        self.assertIsNone(restored._pet_training_offer())
+        stock = restored.adventurer_stock["party_lada"]
+        stock["gold"] = 23
         restored.world.hero.trips += 1
-        self.assertIsNone(restored._pet_training_offer())
-        restored.world.hero.gold = 24
-        restored._train_pet()
-        self.assertEqual(restored._adventurer("party_lada")["pet_rank"], 2)
-        self.assertEqual(restored.world.hero.gold, 8)
+        restored._train_companion_pets()
+        self.assertEqual(stock["pet_rank"], 1)
+
+        restored.party.append("party_lada")
+        restored._train_companion_pets()
+        self.assertEqual(stock["pet_rank"], 1)
+        restored._finish_trip()
+        restored._train_companion_pets()
+        self.assertEqual(stock["pet_rank"], 2)
+        self.assertEqual(stock["gold"], 7)
+        self.assertEqual(restored.world.hero.gold, amount)
 
     def test_each_pet_skill_changes_the_appropriate_damage(self):
         def round_damage(pet=None, guarded=False):

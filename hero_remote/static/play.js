@@ -27,7 +27,16 @@ let fallbackView;
 let lastMiniMarker;
 const soundButton = el("sound");
 const volume = el("volume");
-const sounds = Object.fromEntries(["hit", "heal", "lightning"].map(name => [name, new Audio("/sound/" + name)]));
+const dialogueVolume = el("dialogue-volume");
+const originalSounds = ["hit", "heal", "lightning"];
+const effects = [
+  "steps", "scroll", "quest", "reward", "coins", "loot", "rare_loot", "equip", "break", "chest",
+  "potion", "encounter", "victory", "defeat", "portal", "bless", "curse", "wind", "forge", "prayer",
+];
+const sounds = Object.fromEntries([
+  ...originalSounds.map(name => [name, new Audio(`/sound/${name}`)]),
+  ...effects.map(name => [name, new Audio(`/effects/${name}.wav`)]),
+]);
 const music = {
   town: new Audio("/music/town.mp3"),
   exploration: new Audio("/music/exploration.mp3"),
@@ -41,6 +50,132 @@ let soundEnabled = false;
 let musicZone = "town";
 let musicMix = zoneMix(musicZone);
 let fadeFrame = 0;
+let gameEffects = false;
+const speech = window.speechSynthesis;
+const DialogueAudioContext = window.AudioContext || window.webkitAudioContext;
+let neuralSpeech = false;
+let dialogueContext;
+let dialogueGain;
+// Voice family, stable slot within that family, pitch and speaking rate.
+const npcVoices = {
+  clerk: ["Milena", 0, 0.94, 1.02],
+  innkeeper: ["Milena", 1, 0.88, 0.93],
+  caretaker: ["Yuri", 2, 0.83, 0.86],
+  guard: ["Milena", 3, 0.99, 1.12],
+  guild_registrar: ["Yuri", 0, 1.04, 1.03],
+  guild_instructor: ["Milena", 4, 1.02, 1.08],
+  guild_ranker: ["Yuri", 1, 0.90, 0.89],
+  guild_pet_trainer: ["Yuri", 3, 1.13, 1.04],
+  blacksmith: ["Yuri", 4, 0.75, 0.94],
+  tavern_server: ["Milena", 5, 1.18, 1.10],
+  guild_server: ["Yuri", 5, 0.94, 0.96],
+  party_taya: ["Milena", 6, 1.28, 1.15],
+  party_klim: ["Yuri", 6, 0.98, 0.85],
+  party_vara: ["Milena", 7, 0.91, 1.15],
+  party_miron: ["Yuri", 7, 0.81, 0.99],
+  party_lada: ["Milena", 8, 1.11, 1.19],
+};
+const voiceFamilies = {
+  Milena: /milena|милена|irina|ирина|tatyana|татьяна|svetlana|светлана|dariya|дарья|alena|ал[её]на/i,
+  Yuri: /yuri|yury|юрий|pavel|павел|dmitri|дмитрий|maksim|maxim|максим|ivan|иван/i,
+};
+let spokenDialogue;
+let finishedDialogueSeq;
+let activeDialogue;
+
+function stopDialogue() {
+  const playback = activeDialogue;
+  if (!playback) return;
+  activeDialogue = undefined;
+  applyVolume();
+  clearTimeout(playback.timeout);
+  playback.cancel?.();
+}
+
+function finishDialogue(playback, completed) {
+  if (activeDialogue !== playback) return;
+  if (completed) finishedDialogueSeq = playback.conversation.seq;
+  stopDialogue();
+  if (!document.hidden) heartbeat();
+}
+
+function russianVoices() {
+  return speech?.getVoices().filter(voice => /^ru($|[-_])/i.test(voice.lang))
+    .sort((a, b) => a.voiceURI.localeCompare(b.voiceURI)) ?? [];
+}
+
+function playBrowserDialogue(playback, voices) {
+  if (!voices.length) {
+    finishDialogue(playback, false);
+    return;
+  }
+  const {conversation} = playback;
+  const [family, slot, pitch, rate] = npcVoices[conversation.npc] ?? ["Milena", 0, 1, 1];
+  const matching = voices.filter(candidate => voiceFamilies[family].test(candidate.name));
+  const choices = matching.length ? matching : voices;
+  const utterance = new SpeechSynthesisUtterance(conversation.line);
+  utterance.voice = choices[slot % choices.length];
+  utterance.lang = "ru-RU";
+  utterance.pitch = pitch;
+  utterance.rate = rate;
+  utterance.volume = Number(dialogueVolume.value);
+  playback.cancel = () => speech.cancel();
+  utterance.onend = () => finishDialogue(playback, true);
+  utterance.onerror = () => finishDialogue(playback, false);
+  speech.speak(utterance);
+}
+
+async function playNeuralDialogue(playback) {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 4000);
+  playback.cancel = () => controller.abort();
+  try {
+    const {seq, line} = playback.conversation;
+    const response = await fetch("/api/dialogue/audio", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({seq, line}), signal: controller.signal,
+    });
+    if (!response.ok) throw new Error("Озвучка недоступна");
+    const buffer = await dialogueContext.decodeAudioData(await response.arrayBuffer());
+    if (activeDialogue !== playback) return;
+    if (dialogueContext.state !== "running") throw new Error("Звук браузера приостановлен");
+    const source = dialogueContext.createBufferSource();
+    source.buffer = buffer;
+    source.connect(dialogueGain);
+    playback.cancel = () => {
+      source.onended = null;
+      source.stop();
+      source.disconnect();
+    };
+    source.onended = () => finishDialogue(playback, true);
+    source.start();
+  } catch {
+    if (activeDialogue === playback) playBrowserDialogue(playback, russianVoices());
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+function syncDialogue() {
+  const conversation = state?.conversation;
+  const canPlay = soundEnabled && !document.hidden && Number(dialogueVolume.value);
+  if (activeDialogue && (!canPlay || conversation?.seq !== spokenDialogue.seq)) {
+    stopDialogue();
+    if (document.hidden) spokenDialogue = undefined;
+  }
+  if (!canPlay || !conversation?.line || spokenDialogue?.seq === conversation.seq) return;
+  const voices = russianVoices();
+  if (!dialogueContext && !voices.length) return;
+
+  spokenDialogue = conversation;
+  const playback = {conversation};
+  activeDialogue = playback;
+  applyVolume();
+  playback.timeout = setTimeout(() => finishDialogue(playback, false), 24000);
+  if (dialogueContext) playNeuralDialogue(playback);
+  else playBrowserDialogue(playback, voices);
+  if (activeDialogue === playback) heartbeat();
+}
 
 function zoneMix(zone) {
   return Object.fromEntries(Object.keys(music).map(name => [name, name === zone ? 1 : 0]));
@@ -48,7 +183,7 @@ function zoneMix(zone) {
 
 function applyVolume() {
   const level = Number(volume.value);
-  for (const sound of Object.values(sounds)) sound.volume = level;
+  for (const sound of Object.values(sounds)) sound.volume = level * (activeDialogue ? .46 : .82);
   for (const [name, track] of Object.entries(music)) track.volume = Math.sqrt(musicMix[name]) * level;
 }
 applyVolume();
@@ -64,6 +199,7 @@ function syncAudio() {
     applyVolume();
     audioTracks.forEach(track => track.pause());
   }
+  syncDialogue();
 }
 
 function updateMusic(zone, underground) {
@@ -95,6 +231,15 @@ soundButton.addEventListener("click", () => {
   soundEnabled = !soundEnabled;
   soundButton.setAttribute("aria-pressed", String(soundEnabled));
   soundButton.title = soundEnabled ? "Выключить звук" : "Включить звук";
+  if (soundEnabled && neuralSpeech && DialogueAudioContext) {
+    if (!dialogueContext) {
+      dialogueContext = new DialogueAudioContext();
+      dialogueGain = dialogueContext.createGain();
+      dialogueGain.connect(dialogueContext.destination);
+      dialogueGain.gain.value = Number(dialogueVolume.value);
+    }
+    dialogueContext.resume().catch(() => {});
+  }
   syncAudio();
 });
 volume.addEventListener("input", () => {
@@ -102,19 +247,63 @@ volume.addEventListener("input", () => {
   soundButton.toggleAttribute("data-silent", level === 0);
   applyVolume();
 });
+dialogueVolume.addEventListener("input", () => {
+  if (dialogueGain) dialogueGain.gain.value = Number(dialogueVolume.value);
+  syncDialogue();
+});
+speech?.addEventListener("voiceschanged", syncDialogue);
+window.addEventListener("pagehide", stopDialogue);
 document.addEventListener("visibilitychange", syncAudio);
+
+const actionCues = {
+  travel_started: "steps", chest_examined: "scroll", chest_opened: "chest", equipped: "equip",
+  gear_repaired: "forge", gear_replaced: "equip", potion_used: "potion", prayer: "prayer",
+  trade: "coins", smith_trade: "coins", adventurer_trade: "coins", tavern_drink: "potion",
+};
+const eventCues = {
+  encounter_started: "encounter", victory: "victory", defeat: "defeat", recovered: "prayer",
+  quest_available: "scroll", quest_accepted: "quest", quest_objective: "quest", quest_reward: "reward",
+  guild_training: "quest", guild_rank: "reward", class_decision: "quest", party_formed: "quest",
+  delve_started: "portal", mimic_revealed: "break", gear_broken: "break", auction_sold: "coins", loot: "loot",
+};
+const divineCues = {
+  heal: "heal", lightning: "lightning", gold_gain: "coins", gold_loss: "curse", mend_gear: "bless",
+  wear_gear: "curse", supply_potion: "bless", lost_potion: "curse", gift_gear: "rare_loot",
+  boon_xp: "bless", ward: "bless", frailty: "curse", foe_exposed: "bless", foe_barrier: "curse", headwind: "wind",
+};
+
+function playSound(name) {
+  if (!soundEnabled || document.hidden || !name || (!gameEffects && !originalSounds.includes(name))) return;
+  const sound = sounds[name];
+  if (!sound) return;
+  sound.currentTime = 0;
+  sound.play().catch(() => {});
+}
 
 function playEventAudio(before, after) {
   if (!soundEnabled || document.hidden || !before) return;
+  let action, important, divine;
   for (const event of after.events || []) {
     if (event.seq <= before.event_seq) continue;
-    const signAudio = {heal: "heal", mend_gear: "heal", ward: "heal",
-                       lightning: "lightning", frailty: "lightning", wear_gear: "hit"};
-    const effect = event.kind === "sign" ? signAudio[event.details.effect] :
-      el("scene").hidden && event.kind === "round_resolved" && Object.keys(event.details.damage).length ? "hit" : null;
-    if (!effect || !sounds[effect]) continue;
-    sounds[effect].currentTime = 0;
-    sounds[effect].play().catch(() => {});
+    if (event.kind === "sign") {
+      divine = divineCues[event.details.effect] ??
+        (event.details.kind_of_sign === "positive" ? "bless" : "curse");
+    } else if (event.kind === "loot" && ["blue", "purple", "gold"].includes(event.details.rarity)) {
+      important = "rare_loot";
+    } else if (eventCues[event.kind]) {
+      important = eventCues[event.kind];
+    } else if (event.kind === "round_resolved" && el("scene").hidden && Object.keys(event.details.damage).length) {
+      action = "hit";
+    } else if (actionCues[event.kind]) {
+      action = actionCues[event.kind];
+    }
+  }
+  const cue = gameEffects ? important || action : action;
+  if (divine && (gameEffects || originalSounds.includes(divine))) {
+    playSound(divine);
+    if (cue && cue !== divine) setTimeout(() => playSound(cue), 130);
+  } else {
+    playSound(cue);
   }
 }
 
@@ -182,7 +371,7 @@ usage.addEventListener("keydown", (event) => {
 });
 
 const messages = {
-  recovered: "Храм выписал героя. Услуга «Встать на ноги» оказана.",
+  recovered: "Герой пришёл в себя в храме.",
   action_blocked: "Герой пересмотрел тактику после встречи с действительностью.",
   route_blocked: "Карта сулила проход. Местность подала возражение.",
 };
@@ -377,13 +566,53 @@ function renderSmithStock(items) {
 }
 
 const journalClock = new Intl.DateTimeFormat("ru-RU", {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+const routineEvents = new Set([
+  "action_blocked", "route_blocked", "hunt_started", "trip_finished", "sign_interpreted", "prayer",
+  "rest_started", "rested", "tavern_drink", "guild_chat", "chest_examined", "chest_bypassed",
+]);
+
+function updateJournalFact(content, text, items) {
+  const key = JSON.stringify([text, items]);
+  if (content.dataset.key === key) return;
+  content.dataset.key = key;
+  const parts = [];
+  let cursor = 0;
+  for (const item of items) {
+    const index = text.indexOf(item.name, cursor);
+    if (index < 0) continue;
+    let start = index;
+    let end = index + item.name.length;
+    if (start > cursor && text[start - 1] === "«" && text[end] === "»") {
+      start--;
+      end++;
+    }
+    const label = document.createElement("span");
+    label.className = "event-item";
+    if (item.rarity) label.dataset.itemRarity = item.rarity;
+    label.textContent = [text.slice(start, end), `${item.level} ур.`, qualityNames[item.rarity]]
+      .filter(Boolean).join(" · ");
+    parts.push(text.slice(cursor, start), label);
+    cursor = end;
+  }
+  content.replaceChildren(...parts, text.slice(cursor));
+}
+
+function updateJournalText(entry, event) {
+  const text = event.text || messages[event.kind] || "";
+  const speech = event.speech ? `${event.speech.speaker}. «${event.speech.line}»` : "";
+  const content = entry.querySelector(".event-text");
+  const quote = entry.querySelector(".event-speech");
+  updateJournalFact(content, text, event.items || []);
+  if (quote.textContent !== speech) quote.textContent = speech;
+  quote.hidden = !speech;
+}
 
 function journalItems(events) {
   return events.flatMap(event => {
-    const text = event.text || messages[event.kind];
-    if (!text) return [];
+    if (!event.text && !messages[event.kind] && !event.speech) return [];
     const li = document.createElement("li");
     li.dataset.seq = event.seq;
+    li.toggleAttribute("data-routine", routineEvents.has(event.kind));
     const timestamp = Number.isFinite(event.occurred_at_ms) ? new Date(event.occurred_at_ms) : null;
     const time = document.createElement(timestamp ? "time" : "span");
     time.className = "event-time";
@@ -407,8 +636,10 @@ function journalItems(events) {
     }
     const content = document.createElement("span");
     content.className = "event-text";
-    content.textContent = text;
-    li.append(content);
+    const quote = document.createElement("span");
+    quote.className = "event-speech";
+    li.append(content, quote);
+    updateJournalText(li, event);
     return [li];
   });
 }
@@ -420,13 +651,13 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 function updateEventFeed(events, previousSeq) {
   if (previousSeq !== undefined) {
-    const updates = new Map(events.filter(event => event.seq <= previousSeq && event.text)
-      .map(event => [String(event.seq), event.text]));
-    for (const entry of eventList.children) {
-      const text = updates.get(entry.dataset.seq);
-      if (text) {
-        const content = entry.querySelector(".event-text");
-        if (content.textContent !== text) content.textContent = text;
+    const updates = new Map(events.filter(event => event.seq <= previousSeq)
+      .map(event => [String(event.seq), event]));
+    const lists = journal.open ? [eventList, el("journal-log")] : [eventList];
+    for (const list of lists) {
+      for (const entry of list.children) {
+        const event = updates.get(entry.dataset.seq);
+        if (event) updateJournalText(entry, event);
       }
     }
   }
@@ -530,7 +761,7 @@ function renderSignStatus(snapshot) {
     : prana < 25 ? ["◇", "Прана восстанавливается молитвой в храме"]
     : negativeUnavailable ? ["◇", "Отрицательный знак недоступен при 1 HP и без золота"]
     : travel ? ["➜", "В пути · знаки доступны"]
-    : recovery_end_tick ? ["+", "Восстанавливает здоровье в храме"]
+    : recovery_end_tick ? ["+", "Приходит в себя в храме"]
     : ["⏵", "Действует самостоятельно"];
   el("hero-status-icon").textContent = icon;
   el("hero-status-text").textContent = text;
@@ -543,6 +774,7 @@ function render(snapshot) {
   const previousEventSeq = state?.event_seq;
   playEventAudio(state, snapshot);
   state = snapshot;
+  syncDialogue();
   window.heroRemoteSnapshot = JSON.stringify(snapshot);
   el("welcome").hidden = true;
   el("game").hidden = false;
@@ -621,25 +853,28 @@ function render(snapshot) {
   const skill = {quake: "Готовит сокрушительный удар", mend: "Готовит самолечение"}[fight?.elite_skill];
   const pack = state.room_encounters?.find(entry => entry.location === state.location);
   const threat = pack?.count > 1 ? ` · Врагов в комнате: ${pack.count}` : "";
-  const conversation = state.conversation;
+  const conversation = spokenDialogue?.seq === state.conversation?.seq
+    ? spokenDialogue : state.conversation;
   const pastime = {
     hunt_forest: "Охотится на Лесной меже", hunt_creek: "Охотится у ручья", hunt_quarry: "Охотится в каменоломне",
     tavern_drink: "Пьёт эль в таверне", guild_chat: "Болтает в гильдии",
   }[state.pastime?.action];
   const effects = Object.entries(state.sign_effects || {}).map(([id, hits]) => `${signStatus[id]} (${hits})`);
   const activeSigns = effects.length ? ` · ${effects.join(" · ")}` : "";
-  activity.textContent = state.sign_wait_until > state.tick ? "Ветер задержал героя. Возражения унесло."
+  const healingWait = Math.ceil((state.healing_ready_tick - state.tick) / TICKS_PER_SECOND);
+  activity.textContent = conversation?.line ? `${conversation.speaker}. «${conversation.line}»`
+    : state.sign_wait_until > state.tick ? "Ветер задержал героя. Возражения унесло."
     : state.travel?.portal
     ? (underground ? "Выходит на поверхность" : "Спускается в подземелье")
     : fight
     ? `Бой · раунд ${fight.round_id}. ${enemy} · здоровье ${fight.enemy_hp} / ${fight.enemy_max_hp}${threat}${skill ? ` · ${skill}` : ""}${aid}${activeSigns}`
     : destination ? ""
     : state.chest_visit?.phase === "approach" ? "Осматривает сундук"
-    : conversation?.line ? `${conversation.speaker}. «${conversation.line}»`
     : state.praying ? "Молится в храме"
     : pastime ? pastime
     : state.auction ? `Аукцион · лот из ${state.auction.quantity} · ставка ${state.auction.price} золота`
-    : state.recovery_end_tick ? "Восстанавливает здоровье в храме"
+    : state.recovery_end_tick ? "Приходит в себя в храме"
+    : healingWait > 0 && hero.hp * 4 <= hero.max_hp ? `Ждёт восстановления · ${healingWait} с`
     : state.location === "guild_board" && waiting.some(member => member.looking_for_group)
       ? `Ищут группу · ${waiting.filter(member => member.looking_for_group).map(member => member.name).join(", ")}`
     : chest ? (chest.open ? "У открытого сундука" : "У закрытого сундука")
@@ -942,7 +1177,18 @@ function draw(now) {
 async function heartbeat(visible = !document.hidden) {
   if (!state) return;
   try {
-    const snapshot = await api("/api/heartbeat", {tab_id:tab, seq:++seq, visible_ready:visible, client_version:version}, !visible);
+    const message = {tab_id: tab, seq: ++seq, visible_ready: visible, client_version: version};
+    if (version >= 10) {
+      const conversation = visible ? activeDialogue?.conversation : null;
+      if (conversation) {
+        message.dialogue_seq = conversation.seq;
+        if (version >= 11) message.dialogue_line = conversation.line;
+      }
+      if (visible && finishedDialogueSeq === state.conversation?.seq) {
+        message.dialogue_finished_seq = finishedDialogueSeq;
+      }
+    }
+    const snapshot = await api("/api/heartbeat", message, !visible);
     render(snapshot);
     error("");
   } catch (err) {
@@ -1027,6 +1273,8 @@ async function start() {
   try {
     version = (await api("/api/version")).client_version;
     const view = await api("/api/view");
+    neuralSpeech = view.neural_speech;
+    gameEffects = view.sound_effects;
     if (view.godot) {
       const scene = el("scene");
       window.addEventListener("message", (event) => {
@@ -1040,9 +1288,8 @@ async function start() {
           displayedModelKey = event.data.request;
           equipmentModel.src = event.data.image;
           equipmentModel.hidden = false;
-        } else if (event.data === "hero-remote-impact" && soundEnabled && !document.hidden) {
-          sounds.hit.currentTime = 0;
-          sounds.hit.play().catch(() => {});
+        } else if (event.data === "hero-remote-impact") {
+          playSound("hit");
         }
       });
       scene.src = view.scene_url;

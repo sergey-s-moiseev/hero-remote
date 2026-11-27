@@ -11,6 +11,7 @@ const SignVisuals = preload("res://sign_visuals.gd")
 const ActorPerformance = preload("res://actor_performance.gd")
 const FIGHT_PLACES := {
 	"field": ["training"], "forest": ["forest", "boar", "fungus"], "antechamber": ["dungeon", "crawler"],
+	"creek": ["rat"], "quarry": ["fungus"],
 	"boss_room": ["boss"], "pantry": ["rat", "crawler", "mimic"], "records_vault": ["crawler", "sporeling", "mimic"],
 	"cistern": ["bat", "crawler", "mimic"], "pump_room": ["rat", "bat"], "reliquary": ["seal_guard"],
 	"archive": ["sporeling", "dungeon"], "maintenance": ["crawler"], "exit_passage": ["bat"],
@@ -304,9 +305,10 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 		mob.hide()
 	var occupied := {}
 	for entry in entries:
-		if not outdoor_mobs.has(entry.kind):
-			outdoor_mobs[entry.kind] = _new_actor(entry.kind)
-		var mob: Node3D = outdoor_mobs[entry.kind]
+		var key := _mob_key(entry.kind, entry.location, 0)
+		if not outdoor_mobs.has(key):
+			outdoor_mobs[key] = _new_actor(entry.kind)
+		var mob: Node3D = outdoor_mobs[key]
 		mob.position = Vector3(entry.position[0], 0.0, entry.position[1])
 		mob.show()
 	for entry in room_encounters:
@@ -324,10 +326,10 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 	if combat == null:
 		return
 	var kind: String = str(combat.enemy_id).get_slice("-", 0)
-	var local_mob: Node3D = outdoor_mobs.get(kind)
-	if local_mob != null and not dungeon_rooms.has(location):
-		local_mob.show()
-		combat_actor = local_mob
+	if not dungeon_rooms.has(location):
+		combat_actor = outdoor_mobs.get(_mob_key(kind, location, 0))
+		if combat_actor != null:
+			combat_actor.show()
 		return
 	if not ACTORS.has(kind) and not kind in NEW_MOBS:
 		return
@@ -405,7 +407,7 @@ func _set_corpses(entries: Array) -> void:
 			continue
 		var kind: String = corpse.kind
 		var model := _new_actor(kind)
-		var field_mob: Node3D = outdoor_mobs.get(kind)
+		var field_mob: Node3D = outdoor_mobs.get(_mob_key(kind, corpse.location, 0))
 		var outdoor_position: Variant = corpse.get("position")
 		model.position = Vector3(outdoor_position[0], 0, outdoor_position[1]) if outdoor_position is Array \
 			else _room_mob_post(corpse.location, int(corpse.get("slot", 0)))
@@ -748,10 +750,23 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			_show_projectile(avatar.position + Vector3.UP * 1.05, combat_actor.position, shape == "sling")
 	_set_corpses(snapshot.get("corpses", []))
 	var conversation: Variant = snapshot.get("conversation")
-	if conversation is Dictionary and int(conversation.seq) > last_talk_event:
-		last_talk_event = int(conversation.seq)
-		if npcs.has(conversation.npc) and npc_locations.get(conversation.npc) == location:
-			performance.play_talk(npcs[conversation.npc])
+	var talk_event := int(conversation.seq) if conversation is Dictionary else 0
+	var speaker: Node3D
+	if talk_event > 0:
+		var id: String = conversation.npc
+		speaker = adventurers.get(id)
+		if npc_locations.get(id) == location:
+			speaker = npcs.get(id)
+		elif id == "innkeeper" and location == "tavern_upper" and town != null:
+			speaker = npcs.get(id)
+			if speaker != null:
+				speaker.position = town.tavern_seat([0.55, -2.17]) + Vector3.UP * 3.07
+				speaker.show()
+	if talk_event != last_talk_event:
+		last_talk_event = talk_event
+		performance.stop_talk()
+		if speaker != null:
+			performance.play_talk(speaker)
 	for event in snapshot.get("events", []):
 		if event.kind == "sign" and int(event.seq) > last_sign_event:
 			last_sign_event = int(event.seq)
@@ -878,6 +893,8 @@ func _update_camera(delta: float, snap: bool) -> void:
 		for id in npc_locations:
 			var post: String = npc_locations[id]
 			npcs[id].visible = guild_open if GUILD_POSTS.has(post) or post == "guild_board" else town.room_is_open(post)
+			if id == "innkeeper" and location == "tavern_upper" and performance.talker == npcs[id]:
+				npcs[id].visible = room == "tavern"
 	if guild_weight > 0.0:
 		var framing := lerpf(1.34, 1.53, smoothstep(guild_radius - 1.0, guild_radius + 1.0, guild_distance))
 		distance_scale = lerpf(1.0, maxf(framing, minf(1.68, 1.89 / maxf(aspect, 0.85))), guild_weight)
@@ -1004,7 +1021,7 @@ func _process(delta: float) -> void:
 	street_life.advance(delta)
 	for npc in npcs.values():
 		npc.rotation.z = sin(idle_clock * 1.7 + npc.position.x) * 0.021
-	var slime: Node3D = outdoor_mobs.get("forest")
+	var slime: Node3D = outdoor_mobs.get(_mob_key("forest", "forest", 0))
 	if slime != null and slime.visible:
 		slime.scale.y = 1.0 + sin(idle_clock * 4.0) * 0.07
 	for key in underground_mobs:
@@ -1012,19 +1029,11 @@ func _process(delta: float) -> void:
 			underground_mobs[key].flap(idle_clock)
 	_update_camera(delta, false)
 	_update_table_service(delta)
-	if performance.talker != null:
-		if speed < 0.15 and avatar.position.distance_to(points[location]) < 0.32:
-			performance.animate_talk(delta, avatar)
-		elif performance.talk_age > 0.0:
-			performance.stop_talk()
 	var action := performance.hero_action if performance.round_active() else "idle"
 	var time := performance.round_age
 	if chest_visit.get("phase") == "approach" and _chest_fraction(render_tick) >= 0.78:
 		action = "distract"
 		time = 0.30
-	if performance.talker != null and performance.talk_age > 0.65:
-		action = "talk"
-		time = performance.talk_age - 0.65
 	avatar.animate(delta, step.length(), speed, action, time)
 	if resting and town != null:
 		var bed: Vector3 = town.tavern_seat([1.52, -2.17]) + Vector3.UP * 3.07
@@ -1033,6 +1042,8 @@ func _process(delta: float) -> void:
 	elif dining:
 		_pose_at_table()
 	_update_adventurers(delta, speed)
+	if performance.talker != null and speed < 0.15:
+		performance.animate_talk(delta, avatar)
 	var kneeling: bool = praying and town != null and town.room_is_open("temple") and speed < 0.12
 	prayer_weight = lerpf(prayer_weight, 1.0 if kneeling else 0.0, 1.0 - exp(-delta * 8.0))
 	prayer_light.light_energy = 1.1 * prayer_weight

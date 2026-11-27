@@ -1,13 +1,32 @@
 """Регрессии сквозного прохождения на уровне симуляции."""
 import unittest
 
-from hero_remote.campaign import Campaign
+from hero_remote.campaign import Campaign, Quest
 from hero_remote.campaign_map import DUNGEON, EDGES, dungeon_plan
+from hero_remote.decisions import Traits
 from hero_remote.inventory import Stack, add, count
 from hero_remote.world import TICK_SECONDS
 
 
 class CampaignTest(unittest.TestCase):
+    def test_wounded_hero_can_start_regular_and_boss_fights_above_fifteen_percent(self):
+        for location in ("field", "boss_room"):
+            for hp in (15, 16):
+                with self.subTest(location=location, hp=hp):
+                    campaign = Campaign(42)
+                    campaign.location = location
+                    if location == "boss_room":
+                        campaign.party = ["party_klim"]
+                        campaign.minds["hero"].traits = Traits(bravery=100)
+                    world = campaign.world
+                    world.hero.hp = hp
+                    world.start_healing_cooldown()
+
+                    campaign.advance(TICK_SECONDS)
+
+                    self.assertEqual(world.combat is not None, hp == 16)
+                    self.assertEqual(campaign.retreating, hp == 15)
+
     def test_autonomous_first_quest_and_boss(self):
         campaign = Campaign(42)
         for tick in range(1, 36001):
@@ -79,6 +98,24 @@ class CampaignTest(unittest.TestCase):
         campaign.advance(0.5)
         self.assertIsNone(world.pending_sign)
         self.assertEqual(len([e for e in world.events if e.kind == "rest_interrupted"]), 1)
+
+    def test_safe_finishing_hit_takes_priority_over_fleeing(self):
+        campaign = Campaign(42)
+        campaign.location = "forest"
+        world = campaign.world
+        world.hero.hp = 45
+        campaign._start_combat("fungus", 0)
+        world.actors[world.combat.enemy_id].hp = 2
+        campaign._combat_choices(0)
+        self.assertIn(world.combat.choices["hero"], ("attack", "strike", "magic"))
+
+    def test_travelling_to_forest_does_not_start_training_combat(self):
+        campaign = Campaign(42)
+        campaign.location = "field"
+        campaign.quest = Quest(2, "forest", "accepted")
+        campaign._outside(0)
+        self.assertIsNone(campaign.world.combat)
+        self.assertIn(campaign.travel.destination, ("forest", "creek"))
 
     def test_full_backpack_rejects_extra_items(self):
         backpack = [Stack("junk", 5) for _ in range(8)]

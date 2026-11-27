@@ -2,9 +2,11 @@ import json
 import secrets
 import sqlite3
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from hero_remote.balance import DEFAULT_BALANCE
 from hero_remote.decisions import Mind, choose
 from hero_remote.policy import Context, DecisionPolicy
 from hero_remote.session import IncompatibleClient, IncompatibleSave, SessionNotFound, SessionStore
@@ -49,6 +51,26 @@ class SessionTests(unittest.TestCase):
 
     def beat(self, tab, seq, visible=True):
         return self.store.heartbeat(self.owner, tab, seq, visible)
+
+    def test_balance_survives_restart_and_updates_loaded_worlds(self):
+        session = next(iter(self.store._sessions.values()))
+        world = session.campaign.world
+        world.start_healing_cooldown()
+        previous_ready_tick = world.healing_ready_tick
+        balance = replace(DEFAULT_BALANCE, starting_gold=31, healing_cooldown_seconds=11)
+
+        self.store.update_balance(balance)
+
+        self.assertEqual(world.balance, balance)
+        self.assertEqual(world.healing_ready_tick, previous_ready_tick)
+        self.assertEqual(world.hero.gold, DEFAULT_BALANCE.starting_gold)
+        world.start_healing_cooldown()
+        self.assertEqual(world.healing_ready_tick, 44)
+        restarted = self.new_store()
+        self.assertEqual(restarted.balance, balance)
+        restarted.create("Новый герой", "male", 42)
+        new_world = next(iter(restarted._sessions.values())).campaign.world
+        self.assertEqual(new_world.hero.gold, 31)
 
     def test_new_session_waits_and_ignores_incompatible_client(self):
         self.now += 240

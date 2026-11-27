@@ -65,6 +65,7 @@ button:disabled { cursor: default; }
   color: #f2dab1;
 }
 .sound-settings .icon-button { min-height: 32px; width: 34px; border-color: transparent; }
+.sound-settings label { display: grid; gap: 2px; font-size: .75rem; }
 .sound-settings input { width: clamp(54px, 7vw, 92px); margin: 0; accent-color: #e6b776; }
 .speaker-icon { position: relative; display: block; width: 22px; height: 18px; }
 .speaker-icon::before {
@@ -241,6 +242,23 @@ button:hover:not(:disabled) { background-color: #234d47; }
 .event-feed ul { margin: 0; padding-left: 1.3em; }
 .event-feed li::marker { color: #e7be83; }
 .event-time { opacity: .8; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-routine] .event-text { font-weight: 200; }
+.event-speech {
+  display: block;
+  margin-block: .12em .2em;
+  padding-inline-start: .5em;
+  border-inline-start: 2px solid currentColor;
+  font-weight: 400;
+}
+.event-feed .event-speech { color: #ffdfa4; }
+.journal-log .event-speech { color: #6b3818; }
+.event-item { color: var(--quality-color, currentColor); font-weight: 400; }
+.event-feed .event-item[data-item-rarity="gray"] { --quality-color: #d2c8b7; }
+.event-feed .event-item[data-item-rarity="white"] { --quality-color: #fff0d5; }
+.event-feed .event-item[data-item-rarity="green"] { --quality-color: #9cdaa5; }
+.event-feed .event-item[data-item-rarity="blue"] { --quality-color: #a9d0ff; }
+.event-feed .event-item[data-item-rarity="purple"] { --quality-color: #dfbbff; }
+.event-feed .event-item[data-item-rarity="gold"] { --quality-color: #ffd47d; }
 .divine-mark { white-space: nowrap; }
 li[data-divine] { font-weight: 750; list-style: none; }
 .event-feed li[data-divine="positive"] { color: #ffe498; background: #c28a2f30; }

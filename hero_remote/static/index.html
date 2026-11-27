@@ -17,7 +17,12 @@
         <button id="sound" class="icon-button" type="button" aria-label="Звук" aria-pressed="false" title="Включить звук">
           <span class="speaker-icon" aria-hidden="true"></span>
         </button>
-        <input id="volume" type="range" min="0" max="1" value=".4" step=".05" aria-label="Громкость" title="Громкость">
+        <label>Музыка и эффекты
+          <input id="volume" type="range" min="0" max="1" value=".4" step=".05">
+        </label>
+        <label>Диалоги
+          <input id="dialogue-volume" type="range" min="0" max="1" value=".7" step=".05">
+        </label>
       </div>
       <details id="usage" class="usage" hidden>
         <summary>Расход ИИ</summary>

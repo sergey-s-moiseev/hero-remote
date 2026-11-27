@@ -18,7 +18,7 @@ class Context:
     target_id: str
     risk: str
     threats: tuple[str, ...] = ()
-    rules_version: str = "2026-11-27.3"
+    rules_version: str = "2026-11-27.5"
     equipment_version: str = "starter"
     safe: bool = False
     force_new: bool = False

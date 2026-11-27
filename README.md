@@ -63,15 +63,81 @@ openspec show hero-remote-mvp
 
 ## Игровая кампания в браузере
 
+### Стедж в Docker Compose
+
+Симуляция, HTTP API и статика работают в одном процессе FastAPI/Uvicorn на Python 3.14. Интерфейс написан на HTML, CSS и JavaScript. Видимая вкладка получает снимки мира по HTTP, а 3D-сцену рисует веб-сборка Godot 4.6.3 Compatibility. Приложение подключается к PostgreSQL 16 через `psycopg`. Сохранения и параметры баланса остаются в томе `postgres_data` между пересозданиями контейнеров. PostgreSQL доступен по внутренней сети Compose.
+
+На машине сборки установите Godot 4.6.3 и официальные шаблоны web-экспорта. Команда `./tools/export_web.sh` создаёт сборку в `.bench/godot`, которую Docker включает в образ приложения.
+
+```sh
+./tools/export_web.sh
+mkdir -p -m 700 .keys/compose
+(set -C; openssl rand -hex 24 > .keys/compose/postgres)
+(set -C; openssl rand -hex 24 > .keys/compose/admin)
+chmod 644 .keys/compose/postgres .keys/compose/admin
+docker compose -p hero-remote-stage up -d --build --wait
+```
+
+Шаг создания секретов выполняется при первом запуске. Каталог `.keys/compose` закрыт правами 0700, а файлы доступны на чтение непривилегированным пользователям контейнеров через Compose secrets.
+
+Игра доступна на [localhost:8876](http://localhost:8876/), параметр `HERO_REMOTE_PORT` меняет порт на хосте. `/health` проверяет подключение к базе. Для обновления повторите экспорт Godot, если изменился проект сцены, и запустите Compose с `--build`. Для этого тома запускается один экземпляр приложения.
+
+Провайдеры решений и диалогов в стандартном Compose-запуске отключены. Для озвучки Silero подготовьте модель как описано ниже, затем выполните:
+
+```sh
+docker compose -p hero-remote-stage -f compose.yaml -f compose.speech.yaml up -d --build --wait
+```
+
+### Админка баланса
+
+Панель открывается на [localhost:8876/admin](http://localhost:8876/admin). Логин `admin`, пароль хранится в `.keys/compose/admin`. При локальном запуске без Compose доступ включает переменная `HERO_REMOTE_ADMIN_PASSWORD_FILE` или `HERO_REMOTE_ADMIN_PASSWORD`.
+
+В панели настраиваются стартовое золото, порог отступления, перерыв между лечениями, цена и длительность отдыха, награды за основное поручение и первую победу над боссом, шанс выпадения экипировки с обычного врага. Изменения применяются при следующем подходящем действии во всех мирах сервера. Стартовое золото действует при создании героя. Запущенные таймеры сохраняют свои сроки, выданные награды сохраняются.
+
+### Перенос сохранений из SQLite
+
+Остановите исходный сервер, чтобы зафиксировать последнее состояние. Сделайте отдельную копию средствами SQLite, которые учитывают WAL. Для прежнего стеджа источник называется `.bench/worlds-stage-8876.sqlite3`, для обычного локального запуска — `.bench/worlds.sqlite3`.
+
+```sh
+sqlite3 .bench/worlds-stage-8876.sqlite3 '.backup .bench/worlds-stage-migration.sqlite3'
+sqlite3 .bench/worlds-stage-migration.sqlite3 'PRAGMA journal_mode=DELETE;'
+docker compose -p hero-remote-stage stop app
+docker compose -p hero-remote-stage up -d --wait db
+docker compose -p hero-remote-stage build app
+docker compose -p hero-remote-stage run --rm --no-deps -T \
+  -v "$PWD/.bench/worlds-stage-migration.sqlite3:/migration.sqlite3:ro" \
+  app python -m tools.migrate_worlds /migration.sqlite3
+docker compose -p hero-remote-stage up -d --wait
+```
+
+Перенос сохраняет идентификаторы владельцев, ревизии, состояния и настройки, если они были в источнике. Повторный импорт того же файла пропускает совпадающие записи. Отличающаяся запись с тем же владельцем отменяет импорт целиком. После переноса откройте игру на том же адресе, чтобы браузер отправил сохранённую cookie владельца.
+
+### Запуск из Python
+
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m uvicorn hero_remote.game_server:app --host 127.0.0.1 --port 8766
 ```
 
-Откройте [локальную кампанию](http://127.0.0.1:8766/). Герой действует сам. Видимая вкладка поддерживает активность мира, а после закрытия последней вкладки мир ставится на паузу. Сервер сохраняет его в `.bench/worlds.sqlite3`. Для PostgreSQL 16 установите `requirements-postgres.txt` и задайте `HERO_REMOTE_POSTGRES_DSN`. Запускайте один процесс симуляции на базу.
+Откройте [локальную кампанию](http://127.0.0.1:8766/). Герой действует сам. Видимая вкладка поддерживает активность мира, а после закрытия последней вкладки мир ставится на паузу. Этот режим по умолчанию сохраняет миры в SQLite `.bench/worlds.sqlite3`. Для подключения к PostgreSQL 16 из Python установите `requirements-postgres.txt` и задайте `HERO_REMOTE_POSTGRES_DSN`.
 
 Веб-сборка использует Godot 4.6.3 Compatibility. Установите официальные web-шаблоны этой версии и выполните `./tools/export_web.sh` перед запуском сервера. При отсутствии сборки браузер показывает карту сверху. Для звука нажмите «Включить звук».
+
+Ползунок «Диалоги» управляет громкостью голосов отдельно от музыки и эффектов. Герой ждёт конца реплики. При выключенной или недоступной озвучке время ожидания зависит от длины текста.
+
+Короткие звуки отмечают действия, добычу, поручения, бой и божественные знаки. Во время реплик эффекты играют тише. Исходные настройки синтеза находятся в `tools/build_audio_assets.py`.
+
+Для нейросетевой озвучки установите дополнительную зависимость и скачайте русскую модель Silero v5.6. Она работает на сервере без API-ключа. Для каждого NPC задан один из пяти голосов и свои настройки темпа и интонации.
+
+```sh
+.venv/bin/python -m pip install -r requirements-tts.txt
+mkdir -p .bench/voices
+curl -fL https://models.silero.ai/models/tts/ru/v5_6_ru.pt -o .bench/voices/v5_6_ru.pt.part
+mv .bench/voices/v5_6_ru.pt.part .bench/voices/v5_6_ru.pt
+```
+
+Перезапустите сервер и включите звук в игре. Если модель недоступна, браузер использует свои русские голоса. Модель Silero v5.6 распространяется для некоммерческого использования. [Проект и лицензия модели](https://github.com/snakers4/silero-models#licence)
 
 `python3 -m hero_remote.experiment` сравнивает локальные стратегии учебного боя. `python3 -m hero_remote.behavior_probe` репетирует парный эксперимент для двух провайдеров, двух языков инструкции и двух порядков вариантов. Кампания по умолчанию использует локальную политику. Флаг `--live` в эксперименте включает платные вызовы с общим лимитом `--cap`.
 

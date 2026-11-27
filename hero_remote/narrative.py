@@ -9,12 +9,8 @@ from time import monotonic, time
 from .campaign import QUESTS
 from .campaign_map import PLACES
 from .flavor import CLASS_NAMES, DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES
-from .inventory import GEAR, ITEM_NAMES
+from .inventory import GEAR, ITEM_NAMES, describe_item, item_rarity
 from .providers import ProviderError, _encode, _post
-
-QUALITY_NAMES = {"gray": "Хлам", "white": "Обычное", "green": "Необычное",
-                 "blue": "Редкое", "purple": "Эпическое", "gold": "Легендарное"}
-
 
 @dataclass(frozen=True)
 class Scene:
@@ -106,8 +102,10 @@ def scene_for(event) -> Scene | None:
     if kind == "animal_tamed":
         return Scene(f'{details["hunter"]} приручила зверя. В группе появился сотрудник, согласный на оплату кормом.')
     if kind == "pet_trained":
-        return Scene(f'Питомец {details["hunter"]} освоил «{details["skill"]}» {details["rank"]}-го ранга. '
-                     f'Золото −{details["cost"]}. Лапой подписано.')
+        fact = f'Питомец {details["hunter"]} освоил «{details["skill"]}» {details["rank"]}-го ранга.'
+        if details.get("payer") == details["owner"]:
+            return Scene(f'{fact} Хозяйка заплатила {details["cost"]} золотых. Лапой подписано.')
+        return Scene(f'{fact} Герой заплатил {details["cost"]} золотых.')
     if kind == "tavern_scuffle":
         return Scene(f'Устная претензия в таверне приняла рукопашную форму. Здоровье −{details["damage"]}.')
     if kind == "hunt_started":
@@ -129,7 +127,12 @@ def scene_for(event) -> Scene | None:
     if kind == "group_required":
         return Scene("На двери сказано «Одному не входить». Герой возвращается за соучастниками.")
     if kind == "prayer":
-        return Scene(f'Небесная приёмная приняла молитву. Прана +{details.get("prana", 0)}.')
+        fact = "Небесная приёмная приняла молитву."
+        if details.get("prana"):
+            fact += f' Прана +{details["prana"]}.'
+        if details.get("healed"):
+            fact += f' Здоровье +{details["healed"]}.'
+        return Scene(fact)
     if kind == "auction_opened":
         return Scene(f'Добыча выставлена на аукцион. Предметов {details["quantity"]}. Цена {details["price"]} золота.')
     if kind == "auction_bid":
@@ -148,9 +151,7 @@ def scene_for(event) -> Scene | None:
         return Scene("Сундук раскрыл пасть. Мелкий шрифт оказался зубами.")
     if kind in ("loot", "equipped") and details["item"] in GEAR:
         action = "Поступило в распоряжение" if kind == "loot" else "Принято на вооружение"
-        rarity = QUALITY_NAMES.get(details.get("rarity"))
-        quality = f" · {rarity}" if rarity else ""
-        return Scene(f'{action} — {ITEM_NAMES[details["item"]]}{quality}.')
+        return Scene(f'{action} — {ITEM_NAMES[details["item"]]}.')
     if kind == "loot_discarded":
         item, replacement = (ITEM_NAMES[details[key]] for key in ("item", "replacement"))
         return Scene(f'Из рюкзака списано: {item} ×{details["quantity"]}. Освобождено место под {replacement}.')
@@ -212,7 +213,8 @@ def scene_for(event) -> Scene | None:
             ))
         return Scene("Герой остался в храме восстанавливать здоровье. Оплата пока принимается терпением.")
     if kind == "rested":
-        return Scene("Герой выспался. Книга жалоб снова кажется слишком тяжёлой.")
+        recovery = f' Здоровье +{details["healed"]}.' if details.get("healed") else ""
+        return Scene(f"Герой выспался.{recovery} Книга жалоб снова кажется слишком тяжёлой.")
     if kind in ("trade", "smith_trade"):
         if details["action"] == "sell_gear":
             return Scene(f'Снаряжение продано: «{ITEM_NAMES[details["item"]]}». Золото в кошельке — {details["gold"]}.')
@@ -243,6 +245,24 @@ def voice_card(mind):
 def template(event) -> str | None:
     scene = scene_for(event)
     return scene.fact if scene else None
+
+
+def journal_items(event):
+    kind = event["kind"] if isinstance(event, dict) else event.kind
+    details = event["details"] if isinstance(event, dict) else event.details
+    items = []
+    for key, quality_key in (("item", "rarity"), ("replacement", "replacement_rarity")):
+        item = details.get(key)
+        if item not in GEAR:
+            continue
+        rarity = details.get(quality_key)
+        if kind == "gear_replaced" or (kind == "smith_trade" and details["action"].startswith("upgrade_")):
+            rarity = item_rarity(item, rarity)
+        elif kind == "sign" and details.get("effect") == "gift_gear":
+            rarity = rarity or "green"
+        description = describe_item(item)
+        items.append({"name": description["name"], "level": description["level"], "rarity": rarity})
+    return items
 
 
 class DeepSeekNarrator:
@@ -334,6 +354,7 @@ class NarrativeJournal:
         self._published = {}
         self._last_dialogue = {}
         self._dialogue = {}
+        self._spoken = {}
 
     def dialogue(self, conversation, event, world_id):
         """Возвращает уточнённую реплику, если она уже готова."""
@@ -344,6 +365,9 @@ class NarrativeJournal:
         if scene is None:
             return None
         with self._lock:
+            spoken = self._spoken.get(world_id, {}).get(seq)
+            if spoken:
+                return spoken[1]
             old = self._dialogue.get(world_id, {})
             if seq in old:
                 return old[seq][1]
@@ -355,6 +379,18 @@ class NarrativeJournal:
                 self._pending = True
                 Thread(target=self._run_dialogue, args=args, daemon=True).start()
         return None
+
+    def use_dialogue(self, conversation, world_id, line):
+        seq = conversation["seq"]
+        with self._lock:
+            spoken = self._spoken.get(world_id, {}).get(seq)
+            if spoken:
+                return spoken[1] == line
+            generated = self._dialogue.get(world_id, {}).get(seq)
+            if line != conversation["line"] and (not generated or line != generated[1]):
+                return False
+            self._remember(self._spoken, world_id, seq, (conversation["speaker"], line))
+            return True
 
     def _run_dialogue(self, world_id, seq, scene, speaker, npc, tone, recent, deadline):
         line = None
@@ -409,12 +445,24 @@ class NarrativeJournal:
             del published[next(iter(published))]
 
     def text(self, event, world_id) -> str | None:
+        entry = self.entry(event, world_id)
+        if speech := entry["speech"]:
+            return ' '.join(filter(None, (entry["text"], f'{speech["speaker"]}. «{speech["line"]}»')))
+        return entry["text"]
+
+    def entry(self, event, world_id):
         fact = template(event)
         seq = event["seq"] if isinstance(event, dict) else event.seq
+        details = event["details"] if isinstance(event, dict) else event.details
         with self._lock:
             line = self._published.get(world_id, {}).get(seq)
-            speech = self._dialogue.get(world_id, {}).get(seq)
+            speech = self._spoken.get(world_id, {}).get(seq) or self._dialogue.get(world_id, {}).get(seq)
         if speech:
             speaker, quote = speech
-            return f'{fact} {speaker}. «{quote}»'
-        return f"{fact} {line}" if line else fact
+            dialogue = {"speaker": speaker, "line": quote}
+        elif authored := details.get("speech"):
+            dialogue = {"speaker": authored["speaker"], "line": authored["line"]}
+        else:
+            dialogue = None
+        text = f"{fact} {line}" if line and not dialogue else fact
+        return {"text": text, "speech": dialogue, "items": journal_items(event) if fact else []}

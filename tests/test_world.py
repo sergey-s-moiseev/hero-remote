@@ -1,6 +1,6 @@
 import unittest
 
-from hero_remote.world import World
+from hero_remote.world import HEALING_COOLDOWN_TICKS, ROUND_TICKS, World
 
 
 class WorldTests(unittest.TestCase):
@@ -61,7 +61,8 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(0, world.hero.hp)
         self.assertEqual(1, world.hero.trips)
         self.ticks(240)
-        self.assertEqual(105, world.hero.hp)
+        self.assertEqual(0, world.hero.hp)
+        self.assertEqual(0, world.recovery_end_tick)
         self.assertEqual(1, sum(e.kind == "victory" for e in world.events))
 
     def test_replaying_a_sign_and_its_reaction(self):
@@ -76,6 +77,43 @@ class WorldTests(unittest.TestCase):
         self.assertFalse(world.interpret("approval", first.seq))
         self.assertEqual(second, world.pending_sign)
         self.assertTrue(world.interpret("trial", second.seq))
+
+    def test_healing_potion_and_positive_sign_are_capped_and_temple_sign_does_not_heal(self):
+        world = self.world
+        hero = world.hero
+        hero.hp, hero.max_hp = 20, 105
+        hero.guild_training = 3
+        hero.skill_bonuses["healing"] = 8
+        self.assertTrue(world.drink_potion(hero))
+        self.assertEqual(hero.hp, 25)
+        sign = world.intervene("positive", "during_cooldown", 0)
+        self.assertEqual(sign.details["effect"], "gold_gain")
+        self.assertEqual(hero.hp, 25)
+        world.interpret("approval", sign.seq)
+        self.ticks(HEALING_COOLDOWN_TICKS)
+        sign = world.intervene("positive", "outside", 0)
+        self.assertEqual(sign.details["effect"], "heal")
+        self.assertEqual(hero.hp, 30)
+        world.interpret("approval", sign.seq)
+        self.ticks(HEALING_COOLDOWN_TICKS)
+        sign = world.intervene("positive", "temple", 10, location="temple")
+        self.assertEqual(sign.details["effect"], "gold_gain")
+        self.assertEqual(hero.hp, 30)
+
+    def test_elite_mend_restores_its_full_amount_during_hero_healing_cooldown(self):
+        world = self.world
+        enemy_id = world.start_combat("warden", group_required=True)
+        enemy = world.actors[enemy_id]
+        enemy.hp = 40
+        world.combat.round_id = 3
+        world.start_healing_cooldown()
+        self.submit("hero", "defend")
+        self.submit(enemy_id, "defend")
+
+        self.ticks(ROUND_TICKS)
+
+        self.assertEqual(enemy.hp, 40 + 7 + 2 * enemy.level)
+        self.assertEqual(world.healing_ready_tick, HEALING_COOLDOWN_TICKS)
 
     def test_sign_reopens_combat_decisions_with_original_deadline(self):
         world = self.world

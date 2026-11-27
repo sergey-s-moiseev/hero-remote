@@ -1,6 +1,19 @@
 """Необязательное хранилище PostgreSQL для одного процесса симуляции."""
 
 from contextlib import contextmanager
+from os import environ
+from pathlib import Path
+
+
+def configured_dsn():
+    dsn = environ.get("HERO_REMOTE_POSTGRES_DSN")
+    host = environ.get("HERO_REMOTE_POSTGRES_HOST")
+    if dsn or not host:
+        return dsn
+    from psycopg.conninfo import make_conninfo
+
+    password = Path(environ["HERO_REMOTE_POSTGRES_PASSWORD_FILE"]).read_text(encoding="utf-8").strip()
+    return make_conninfo(host=host, dbname="hero_remote", user="hero_remote", password=password)
 
 
 # Advisory lock scope is the database. One server owns all in-memory tab leases.

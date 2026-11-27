@@ -25,11 +25,47 @@ var talker: Node3D
 var talk_arm: Node3D
 var talk_arm_base := 0.0
 var talk_age := 0.0
-var speech: Label3D
+var speech: Sprite3D
 
 
 func _ready() -> void:
-	speech = _label("•••", Color("#fff1c5"), 55, 0.0054)
+	var cloud := SubViewport.new()
+	cloud.size = Vector2i(96, 64)
+	cloud.transparent_bg = true
+	cloud.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(cloud)
+	var paper := Color("#fff1cc")
+	var outline := Color("#69452f")
+	var tail := Polygon2D.new()
+	tail.color = outline
+	tail.polygon = PackedVector2Array([Vector2(36, 42), Vector2(61, 42), Vector2(47, 62)])
+	cloud.add_child(tail)
+	var fill := Polygon2D.new()
+	fill.color = paper
+	fill.polygon = PackedVector2Array([Vector2(40, 42), Vector2(57, 42), Vector2(47, 57)])
+	cloud.add_child(fill)
+	var body := Panel.new()
+	body.position = Vector2(2, 2)
+	body.size = Vector2(92, 45)
+	var style := StyleBoxFlat.new()
+	style.bg_color = paper
+	style.border_color = outline
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(20)
+	body.add_theme_stylebox_override("panel", style)
+	cloud.add_child(body)
+	var dots := Label.new()
+	dots.text = "•••"
+	dots.size = body.size
+	dots.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dots.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dots.add_theme_color_override("font_color", outline)
+	dots.add_theme_font_size_override("font_size", 26)
+	body.add_child(dots)
+	speech = Sprite3D.new()
+	speech.texture = cloud.get_texture()
+	speech.pixel_size = 0.006
+	speech.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(speech)
 	speech.hide()
 
@@ -154,20 +190,17 @@ func animate_talk(delta: float, hero: Node3D) -> void:
 	if talker == null:
 		return
 	talk_age += delta
-	if talk_age > 1.40:
-		stop_talk()
+	speech.visible = talker.visible
+	if not speech.visible:
 		return
 	var facing := talker.position - hero.position
 	var yaw := atan2(facing.x, facing.z)
 	hero.rotation.y = lerp_angle(hero.rotation.y, yaw, 1.0 - exp(-delta * 10.0))
 	talker.rotation.y = lerp_angle(talker.rotation.y, yaw + PI, 1.0 - exp(-delta * 10.0))
-	var npc_speaking := talk_age < 0.73
 	if talk_arm != null:
-		var accent := sin(talk_age * 16.0) * 0.13 - 0.32 if npc_speaking else 0.0
+		var accent := sin(talk_age * 8.0) * 0.12 - 0.20
 		talk_arm.rotation.x = lerpf(talk_arm.rotation.x, talk_arm_base + accent, 1.0 - exp(-delta * 13.0))
-	var speaker: Node3D = talker if npc_speaking else hero
-	speech.position = speaker.position + Vector3.UP * (2.02 + 0.035 * sin(talk_age * 12.0))
-	speech.show()
+	speech.position = talker.position + Vector3.UP * (2.28 + 0.035 * sin(talk_age * 8.0))
 
 
 func _accent(age: float, peak: float, rise: float, fall: float) -> float:

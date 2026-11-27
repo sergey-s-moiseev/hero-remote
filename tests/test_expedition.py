@@ -4,6 +4,7 @@ import unittest
 from collections import Counter
 
 from hero_remote.campaign import CORPSE_TICKS, Campaign, Quest, Travel
+from hero_remote.decisions import Traits
 from hero_remote.equipment import CATALOG
 from hero_remote.inventory import MAX_DURABILITY, RARITY_ROLLS, Stack, count, roll_rarity
 from hero_remote.store import dump_campaign, load_campaign
@@ -15,6 +16,36 @@ def reload_campaign(campaign):
 
 
 class ExpeditionTest(unittest.TestCase):
+    def test_curious_hero_collects_supplies_and_rare_gear_with_room_in_pack(self):
+        campaign = Campaign(42)
+        campaign.minds["hero"].traits = Traits(curiosity=100, greed=0)
+        campaign.backpack.clear()
+        campaign.world.hero.potions = 0
+        campaign.location = "forest"
+        campaign.loot["forest"] = ["junk", "potion", {"item": "rolling_pin", "rarity": "blue"}]
+
+        for _ in range(3):
+            self.assertTrue(campaign._collect_loot())
+
+        self.assertEqual(count(campaign.backpack, "junk"), 1)
+        self.assertEqual(count(campaign.backpack, "potion"), 1)
+        self.assertEqual(campaign.world.hero.potions, 1)
+        self.assertEqual(campaign.equipment_rarity["main_hand"], "blue")
+
+    def test_retreat_saves_potion_and_keeps_recovery_available(self):
+        campaign = Campaign(42)
+        campaign.location = "forest"
+        campaign.retreating = True
+        world = campaign.world
+        world.hero.hp = 45
+
+        campaign._outside(0)
+
+        self.assertEqual(count(campaign.backpack, "potion"), 1)
+        self.assertEqual(world.hero.hp, 45)
+        self.assertTrue(world.can_restore_health(world.hero))
+        self.assertEqual(campaign.travel.destination, "field")
+
     def test_chest_disguise_and_result_survive_reload(self):
         for seed, result in ((0, "open"), (3, "revealed")):
             with self.subTest(result=result):
