@@ -110,6 +110,8 @@ class Combat:
 
 
 class World:
+    SIGNS_LIMIT = 256  # максимум запомненных знаков; самые старые вытесняются
+
     def __init__(self, seed=0):
         self.balance = DEFAULT_BALANCE
         self.rng = Random(seed)
@@ -648,6 +650,10 @@ class World:
         self.pending_sign = self.record("sign", "hero", request_id=request_id, kind_of_sign=kind,
                                         effect=effect, hp=hero.hp, gold=hero.gold, location=location, **details)
         self._signs[request_id] = self.pending_sign
+        if len(self._signs) > self.SIGNS_LIMIT:
+            # Вытеснение самых старых знаков: окно дедупликации request_id
+            # и поиск предыдущего знака ограничиваются последними SIGNS_LIMIT.
+            del self._signs[next(iter(self._signs))]
         return self.pending_sign
 
     def interpret(self, interpretation_id, sign_seq):

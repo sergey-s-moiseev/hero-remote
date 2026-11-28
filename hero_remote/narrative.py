@@ -1,4 +1,5 @@
 """Факты дневника, авторские шутки и фоновые реплики DeepSeek."""
+from collections import OrderedDict
 from dataclasses import dataclass
 import json
 from logging import getLogger
@@ -655,18 +656,44 @@ class DeepSeekNarrator:
 class NarrativeJournal:
     """Добавляет к событиям реплики, сохраняя сам игровой факт."""
 
+    WORLD_CACHE_LIMIT = 64  # максимум миров в кэше; старые миры вытесняются целиком (LRU)
+
     def __init__(self, provider=None, *, save_line=None):
         self._provider = provider
         self._save_line = save_line
         self._lock = Lock()
-        self._last_seen = {}
+        self._last_seen = OrderedDict()
         self._pending = None
         self._worker = None
-        self._recent_lines = {}
-        self._published = {}
-        self._last_dialogue = {}
-        self._dialogue = {}
-        self._spoken = {}
+        self._recent_lines = OrderedDict()
+        self._published = OrderedDict()
+        self._last_dialogue = OrderedDict()
+        self._dialogue = OrderedDict()
+        self._spoken = OrderedDict()
+
+    def _world_caches(self):
+        return (self._last_seen, self._recent_lines, self._published,
+                self._dialogue, self._spoken, self._last_dialogue)
+
+    def _track_world(self, world_id):
+        """Обновляет LRU-порядок мира и вытесняет самые старые миры целиком.
+
+        Вызывается под self._lock. Мир с незавершённой генерацией реплики
+        не вытесняется, чтобы воркер мог опубликовать результат.
+        """
+        pending_world = self._pending[0] if self._pending else None
+        caches = self._world_caches()
+        for cache in caches:
+            if world_id in cache:
+                cache.move_to_end(world_id)
+        for cache in caches:
+            while len(cache) > self.WORLD_CACHE_LIMIT:
+                for old in cache:
+                    if old != pending_world:
+                        del cache[old]
+                        break
+                else:
+                    break
 
     def dialogue(self, conversation, event, world_id, *, generate=True, recent_lines=()):
         """Возвращает уточнённую реплику, если она уже готова."""
@@ -701,6 +728,7 @@ class NarrativeJournal:
                         conversation.get("_voice"))
                 self._last_dialogue[world_id] = seq
                 self._pending = (world_id, seq)
+                self._track_world(world_id)
                 self._worker = Thread(target=self._run_dialogue, args=args, daemon=True)
                 self._worker.start()
         return None
@@ -766,6 +794,7 @@ class NarrativeJournal:
             if seq <= self._last_seen.get(world_id, 0):
                 return
             self._last_seen[world_id] = seq
+            self._track_world(world_id)
             if scene is None or not scene.lines or "_selected_narration" in details:
                 return
             recent = self._recent_lines.get(world_id, ())
@@ -805,12 +834,12 @@ class NarrativeJournal:
         self._recent_lines[world_id] = (*recent[-3:], line)
         self._remember(self._published, world_id, seq, line)
 
-    @staticmethod
-    def _remember(cache, world_id, seq, value):
+    def _remember(self, cache, world_id, seq, value):
         published = cache.setdefault(world_id, {})
         published[seq] = value
         if len(published) > 100:
             del published[next(iter(published))]
+        self._track_world(world_id)
 
     def text(self, event, world_id) -> str | None:
         entry = self.entry(event, world_id)

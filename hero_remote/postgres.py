@@ -39,7 +39,7 @@ class PostgresStorage:
             raise
 
     def execute(self, sql, params=()):
-        return self._connection.execute(sql.replace("?", "%s"), params)
+        return self._connection.execute(_psycopg_placeholders(sql), params)
 
     @contextmanager
     def transaction(self):
@@ -48,3 +48,29 @@ class PostgresStorage:
 
     def close(self):
         self._connection.close()
+
+
+def _psycopg_placeholders(sql):
+    """Заменяет '?' на '%s' вне строковых литералов ('...', экранирование '')."""
+    result = []
+    index = 0
+    in_string = False
+    while index < len(sql):
+        char = sql[index]
+        if in_string:
+            result.append(char)
+            if char == "'":
+                if index + 1 < len(sql) and sql[index + 1] == "'":
+                    result.append("'")
+                    index += 1
+                else:
+                    in_string = False
+        elif char == "'":
+            in_string = True
+            result.append(char)
+        elif char == "?":
+            result.append("%s")
+        else:
+            result.append(char)
+        index += 1
+    return "".join(result)

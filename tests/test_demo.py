@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from hero_remote.decisions import CATALOG, Decision
+from hero_remote.decisions import ACTION_CATALOG, Decision
 from hero_remote.demo import simulate_combat
 
 
@@ -9,7 +9,7 @@ class CombatDemoTest(unittest.TestCase):
     def test_defensive_hero_reconsiders_after_stalemate(self):
         def prefer_defense(observation):
             action = "defend" if "defend" in observation.actions else "attack"
-            return Decision(action, CATALOG[action])
+            return Decision(action, ACTION_CATALOG[action])
 
         with patch("hero_remote.demo.choose", prefer_defense):
             world, _ = simulate_combat(326)

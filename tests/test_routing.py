@@ -67,6 +67,18 @@ class RoutingTest(unittest.TestCase):
         self.jev.effect = None
         self.assertEqual(self.router.decide(self.obs, "probe").provider, "jev")
 
+    def test_commission_can_use_deepseek_budget_when_jev_budget_is_exhausted(self):
+        self.budget.run_limit_usd = Decimal("0")
+        self.router.deepseek_budget = Budget("0.10")
+        self.router.deepseek_situations = {"commission"}
+        self.obs.situation = "commission"
+        self.assertEqual(self.router.decide(self.obs, "commission").provider, "deepseek")
+        self.assertEqual(self.budget.total_usd, Decimal("0"))
+        self.assertGreater(self.router.deepseek_budget.total_usd, 0)
+        self.obs.situation = "routine"
+        self.assertIsNone(self.router.decide(self.obs, "routine").decision)
+        self.assertEqual(len(self.backup.calls), 1)
+
     def test_late_success_settles_usage_but_does_not_apply(self):
         self.jev.effect = lambda: setattr(self, "time", self.time + 3)
         result = self.router.decide(self.obs, "late")

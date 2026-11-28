@@ -441,6 +441,7 @@ def unlocked_surface_edges(local_quests):
 
 
 def next_hop(start, destination, plan=None, extra_edges=()):
+    """Первый шаг к цели; при недостижимой цели возвращает start («некуда идти»)."""
     queue = deque([(start, start)])
     visited = {start}
     while queue:
@@ -453,7 +454,7 @@ def next_hop(start, destination, plan=None, extra_edges=()):
             if neighbor not in visited:
                 visited.add(neighbor)
                 queue.append((neighbor, neighbor if node == start else first))
-    raise ValueError("Нет пути")
+    return start
 
 
 def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=(), floor=None, fortress_locked=True):

@@ -125,6 +125,18 @@ class Mind:
     _seen: dict = field(default_factory=dict, repr=False)
     combat_lessons: dict[str, set[str]] = field(default_factory=dict)
 
+    SEEN_LIMIT = 4096  # максимум запомненных событий; самые старые вытесняются
+
+    @property
+    def _next_order(self) -> int:
+        # Счётчик монотонен и не зависит от вытеснения; после загрузки сейва
+        # (store подставляет _seen напрямую) восстанавливается из данных.
+        counter = self.__dict__.get("_order_counter")
+        if counter is None:
+            counter = max(self._seen.values(), default=0) + 1
+            self.__dict__["_order_counter"] = counter
+        return counter
+
     @classmethod
     def from_seed(cls, actor_id: str, seed: int) -> Mind:
         rng = Random(f"{seed}:{actor_id}")
@@ -139,8 +151,13 @@ class Mind:
             return
         if interpretation_id is not None and interpretation_id not in SIGN_OPTIONS.get(outcome, {}).values():
             raise ValueError("Толкование несовместимо с наблюдаемым знаком")
-        self._seen[event_id] = len(self._seen) + 1
-        episode = Episode(event_id, outcome, tuple(tags), important, len(self._seen))
+        order = self._next_order
+        self.__dict__["_order_counter"] = order + 1
+        self._seen[event_id] = order
+        if len(self._seen) > self.SEEN_LIMIT:
+            # dict упорядочен по вставке: вытесняем самое старое событие.
+            del self._seen[next(iter(self._seen))]
+        episode = Episode(event_id, outcome, tuple(tags), important, order)
         self.recent.append(episode)
         if important:
             self.important.append(episode)
@@ -178,12 +195,13 @@ class Mind:
             else:
                 contradictions += (episode.event_id,)
             # После смены мнения нужны новые подтверждения.
-            last_doubt = self._seen[contradictions[-1]] if contradictions else 0
-            last_support = self._seen[supports[-1]] if supports else 0
+            # Вытесненные из _seen события считаются древними (порядок 0).
+            last_doubt = self._seen.get(contradictions[-1], 0) if contradictions else 0
+            last_support = self._seen.get(supports[-1], 0) if supports else 0
             established = previous.established
-            if len(supports) >= 3 and self._seen[supports[-3]] > last_doubt:
+            if len(supports) >= 3 and self._seen.get(supports[-3], 0) > last_doubt:
                 established = True
-            if len(contradictions) >= 2 and self._seen[contradictions[-2]] > last_support:
+            if len(contradictions) >= 2 and self._seen.get(contradictions[-2], 0) > last_support:
                 established = False
             self.beliefs[(tag, meaning)] = Belief(tag, meaning, supports, contradictions, established)
 
@@ -207,7 +225,7 @@ class Mind:
 
     def observe(self, situation, goal, facts, actions, tags=()) -> Observation:
         actions = tuple(actions)
-        if not actions or len(set(actions)) != len(actions) or any(a not in CATALOG for a in actions):
+        if not actions or len(set(actions)) != len(actions) or any(a not in ACTION_CATALOG for a in actions):
             raise ValueError("Требуется непустой набор различных допустимых действий каталога")
         context = set(tags) | {goal, situation}
         memories = self.recollections(context)
@@ -226,7 +244,7 @@ class Decision:
     interpretation_id: str | None = None
 
 
-CATALOG = {
+ACTION_CATALOG = {
     "attack": "fight", "strike": "melee", "magic": "magic", "distract": "cunning",
     "defend": "safety", "flee": "escape", "potion": "heal", "first_aid": "heal",
     "open_chest": "loot", "bypass": "safety", "return_town": "regroup", "leave_loot": "travel",
@@ -252,6 +270,7 @@ CATALOG = {
     "class_knight": "melee", "class_mage": "magic", "class_trickster": "cunning",
     "class_healer": "medicine", "defer_class": "explore",
     **dict.fromkeys(SURFACE_QUESTS, "discover"),
+    **dict.fromkeys((f"commission_{index}" for index in range(12)), "duty"),
 }
 
 SIGN_OPTIONS = {
@@ -264,7 +283,7 @@ SIGN_TRUST = {"approval": 1, "trial": 1, "call_to_change": -1, "unclear": 0}
 def decision_options(observation: Observation) -> tuple[Decision, ...]:
     interpretations = SIGN_OPTIONS.get(observation.situation)
     return tuple(
-        Decision(action, CATALOG[action], interpretations[action] if interpretations else None)
+        Decision(action, ACTION_CATALOG[action], interpretations[action] if interpretations else None)
         for action in observation.actions
         if interpretations is None or action in interpretations
     )
@@ -290,6 +309,8 @@ def validate_response(observation: Observation, response: dict | str) -> Decisio
 def choose(observation: Observation) -> Decision:
     """Фиксированная эталонная политика для офлайн-проверок контракта."""
     o = observation
+    if o.situation == "commission":
+        return decision_options(o)[0]
     t = o.traits
     facts = o.facts
     hp = facts.get("hp", 100) / max(1, facts.get("max_hp", 100))
@@ -461,4 +482,8 @@ def choose(observation: Observation) -> Decision:
     choices = decision_options(o)
     if not choices:
         raise ValueError("Нет допустимой реакции на знак")
+    # Действия без специальной оценки (например, локальные квесты вне своей
+    # ситуации) получают умеренный скор любопытства, чтобы выбор не падал.
+    for action in o.actions:
+        scores.setdefault(action, 40 + curiosity / 5)
     return max(choices, key=lambda choice: (scores[choice.action_id], choice.action_id))

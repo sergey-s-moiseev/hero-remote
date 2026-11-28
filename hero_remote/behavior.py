@@ -15,7 +15,7 @@ class BehaviorRequest:
     future: Future | None
     choice: Decision | None = None
     reported: bool = False
-    live: bool = False
+    source: str = "local"
 
 
 class BehaviorChoices:
@@ -69,10 +69,10 @@ class BehaviorChoices:
         if future is None or now >= request.deadline or not future.done():
             return None
         try:
-            result = future.result().decision
+            result = future.result()
         except Exception:
             return None
-        return result if result in decision_options(observation) else None
+        return result if result.decision in decision_options(observation) else None
 
     def prefetch_routine(self, token, observation, deadline, local):
         pattern = self._pattern(observation, local)
@@ -83,7 +83,8 @@ class BehaviorChoices:
         request = self._requests.pop((observation.actor_id, observation.situation), None)
         pattern = self._pattern(observation, local)
         if request and request.token == (token, pattern):
-            decision = self._result(request, observation, now)
+            result = self._result(request, observation, now)
+            decision = result.decision if result else None
             self._learn(pattern, observation.facts["shift"], decision, local)
             return decision
         return None
@@ -101,21 +102,24 @@ class BehaviorChoices:
             if request.future and now < request.deadline and not request.future.done():
                 return None, None
             result = self._result(request, observation, now)
-            self._learn(pattern, episode, result, local)
-            request.choice = result or local
-            request.live = result is not None
-        source = None if request.reported else ("jev" if request.live else "local")
+            decision = result.decision if result else None
+            self._learn(pattern, episode, decision, local)
+            request.choice = decision or local
+            request.source = result.provider if result else "local"
+        source = None if request.reported else request.source
         request.reported = True
         return request.choice, source
 
 
-def configured_behavior(limit, key, *, budget=None):
+def configured_behavior(limit, key, *, budget=None, deepseek_key=None, deepseek_budget=None):
     from .ledger import SQLiteBudget
     from .probe import RATES
-    from .providers import JevProvider
+    from .providers import DeepSeekProvider, JevProvider
     from .routing import DecisionRouter
 
     if budget is None:
         budget = SQLiteBudget(limit, run_id="campaign-behavior")
-    router = DecisionRouter(JevProvider(key), None, budget=budget, rates=RATES)
+    router = DecisionRouter(JevProvider(key) if key else None, DeepSeekProvider(deepseek_key) if deepseek_key else None,
+                            budget=budget, rates=RATES, deepseek_budget=deepseek_budget,
+                            deepseek_situations={"commission"})
     return CombatProvider(router, workers=2)

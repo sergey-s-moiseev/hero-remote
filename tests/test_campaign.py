@@ -1,5 +1,6 @@
 """Регрессии сквозного прохождения на уровне симуляции."""
 import unittest
+from unittest import mock
 
 from hero_remote.campaign import (ADVENTURERS, SURFACE_COMBAT, SURFACE_HUNTS_BEFORE_CELLAR,
                                   SURFACE_HUNTS_BEFORE_DELVE, Campaign, Quest, Travel)
@@ -295,8 +296,10 @@ class CampaignTest(unittest.TestCase):
 
     def test_autonomous_first_quest_and_boss(self):
         campaign = Campaign(42)
-        for tick in range(1, 80001):
-            campaign.advance(tick * TICK_SECONDS)
+        # Сценарий читает полную историю (~75 тыс. событий), поэтому лимит журнала поднят.
+        with mock.patch("hero_remote.campaign.HISTORY_LIMIT", 1_000_000):
+            for tick in range(1, 80001):
+                campaign.advance(tick * TICK_SECONDS)
         world = campaign.world
         events = world.events
         first_reward = next(event for event in events if event.kind == "quest_reward")

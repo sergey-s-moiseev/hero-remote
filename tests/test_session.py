@@ -10,7 +10,8 @@ from hero_remote.balance import DEFAULT_BALANCE
 from hero_remote.campaign import ADVENTURERS, Campaign
 from hero_remote.decisions import Mind, choose
 from hero_remote.policy import Context, DecisionPolicy
-from hero_remote.session import IncompatibleClient, IncompatibleSave, SessionNotFound, SessionStore
+from hero_remote.session import (LEASE_SECONDS, MAX_SYNC_TICKS, MAX_TABS,
+                                 IncompatibleClient, IncompatibleSave, SessionNotFound, SessionStore)
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.store import (dump_campaign, dump_mind, dump_policy, dump_world,
                                load_campaign, load_mind, load_policy, load_world)
@@ -98,7 +99,8 @@ class SessionTests(unittest.TestCase):
 
     def test_new_session_advances_without_any_tab_and_rejects_incompatible_client(self):
         self.now += 240
-        state = self.store.read(self.owner)
+        for _ in range(3):  # догон ограничен MAX_SYNC_TICKS тиками за вызов
+            state = self.store.read(self.owner)
         self.assertEqual((state["name"], state["tick"], state["paused"]), ("Лада", 960, False))
         with self.assertRaises(IncompatibleClient):
             self.store.heartbeat(self.owner, "one", 1, True, client_version=0)
@@ -150,6 +152,63 @@ class SessionTests(unittest.TestCase):
         self.store.step_all()
         self.assertEqual(self.store.read(self.owner)["tick"], 28)
         self.assertEqual(self.beat("one", 2)["event_seq"], 1)
+
+    def test_catch_up_is_limited_per_call_and_continues_from_next_tick(self):
+        self.now += 300  # 1200 пропущенных тиков при TICK_SECONDS=0.25
+        self.assertEqual(self.store.read(self.owner)["tick"], MAX_SYNC_TICKS)
+        self.assertEqual(self.store.read(self.owner)["tick"], 2 * MAX_SYNC_TICKS)
+        self.assertEqual(self.store.read(self.owner)["tick"], 1200)
+        self.assertEqual(self.store.read(self.owner)["tick"], 1200)
+        session = next(iter(self.store._sessions.values()))
+        self.assertGreater(session.next_tick, self.now)
+
+    def test_intervene_catches_up_fully_before_applying_command(self):
+        self.now += 300
+        result = self.store.intervene(self.owner, "positive", "boost")
+        # Команда ложится на актуальное состояние: догон без лимита, но до строго
+        # прошедшей границы тика (последний тик ещё не наступил).
+        self.assertEqual((result["tick"], result["prana"]), (1199, 75))
+
+    def test_journal_page_honors_event_offset_after_trimming(self):
+        session = next(iter(self.store._sessions.values()))
+        world = session.campaign.world
+        for index in range(5):
+            world.record("test_event", "hero", index=index)
+        world.events = world.events[2:]
+        world.event_offset += 2
+
+        page = self.store.journal_page(self.owner)
+        self.assertEqual([event["seq"] for event in page["events"]], [5, 4, 3])
+        self.assertIsNone(page["before"])  # страница достигла начала буфера
+        page = self.store.journal_page(self.owner, before=5)
+        self.assertEqual([event["seq"] for event in page["events"]], [4, 3])
+        page = self.store.journal_page(self.owner, before=4)
+        self.assertEqual([event["seq"] for event in page["events"]], [3])
+        for before in (2, 3):  # before на уже обрезанное событие — пустая страница
+            page = self.store.journal_page(self.owner, before=before)
+            self.assertEqual(page["events"], [])
+            self.assertIsNone(page["before"])
+
+        for index in range(70):
+            world.record("test_event", "hero", index=index)
+        page = self.store.journal_page(self.owner)
+        self.assertEqual(len(page["events"]), 60)
+        self.assertEqual(page["before"], page["events"][-1]["seq"])
+        older = self.store.journal_page(self.owner, before=page["before"])
+        self.assertEqual(older["events"][0]["seq"], page["before"] - 1)
+        self.assertEqual(older["events"][-1]["seq"], 3)  # первое уцелевшее событие
+
+    def test_tabs_are_capped_and_expired_leases_are_purged(self):
+        session = next(iter(self.store._sessions.values()))
+        for index in range(MAX_TABS + 2):
+            self.beat(f"tab-{index}", 1)
+        self.assertEqual(len(session.tabs), MAX_TABS)
+        self.assertIn(f"tab-{MAX_TABS + 1}", session.tabs)
+        self.assertNotIn("tab-0", session.tabs)
+        self.assertNotIn("tab-1", session.tabs)
+        self.now += LEASE_SECONDS + 1
+        self.beat("fresh", 1)
+        self.assertEqual(set(session.tabs), {"fresh"})
 
     def test_catalog_mismatch_refuses_old_save_and_backup_keeps_it(self):
         with sqlite3.connect(self.path) as db:
@@ -267,7 +326,8 @@ class CampaignSaveTest(unittest.TestCase):
             store = SessionStore(Path(folder) / "worlds.sqlite", clock=lambda: now)
             owner = store.create("Лада", "female", 42)
             now += 650
-            store.step_all()
+            for _ in range(7):  # 2600 тиков догоняются порциями по MAX_SYNC_TICKS
+                store.step_all()
             snapshot = store.read(owner)
             self.assertGreater(snapshot["hero"]["level"], 1)
             self.assertTrue(any(member["earned_xp"] > 0 for member in snapshot["guild_adventurers"] + snapshot["party"]))

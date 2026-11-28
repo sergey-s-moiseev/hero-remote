@@ -9,6 +9,40 @@ from hero_remote.world import TICK_SECONDS
 
 
 class LocalQuestsTest(unittest.TestCase):
+    def test_high_level_civic_offer_replaces_old_board_job_and_survives_leveling(self):
+        campaign = Campaign(42)
+        campaign.completed_quests = 1
+        campaign.location = "town_hall"
+        campaign.world.hero.level = 28
+        campaign._record_local_clue("market_weights")
+        campaign.local_goal = "market_weights"
+        self.assertTrue(campaign._local_work(0))
+        key = campaign.local_goal
+        self.assertNotEqual(key, "market_weights")
+        self.assertNotIn("market_weights", campaign.local_quests)
+        quest, = campaign._quest_log()
+        self.assertEqual(quest["level"], 28)
+        self.assertGreaterEqual(len(CIVIC_QUESTS[key].evidence), 2)
+        self.assertEqual(campaign.local_quests[key], "accepted")
+
+        restored = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        restored.world.hero.level = 32
+        for step in CIVIC_QUESTS[key].evidence:
+            restored.location = step.place
+            self.assertTrue(restored._local_work(1))
+        restored.location = "town_hall"
+        self.assertTrue(restored._local_work(2))
+        self.assertEqual(restored.quest_history[-1].level, 28)
+        self.assertEqual(restored.world.events[-1].details["xp"], quest["xp"])
+
+    def test_discovery_skips_a_low_level_quest(self):
+        campaign = Campaign()
+        campaign.completed_quests = 1
+        campaign.world.hero.level = 7
+        campaign.location = "quarry_upper"
+        campaign._discover_local_evidence()
+        self.assertNotIn("quarry_log", campaign.local_quests)
+
     def test_board_quest_visits_two_locations_and_keeps_its_id_and_evidence(self):
         campaign = Campaign(42)
         campaign.world.hero.level = 3

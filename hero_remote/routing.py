@@ -1,4 +1,5 @@
 """Маршрут платного выбора и резервирование стоимости до отправки запроса."""
+from collections import OrderedDict
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -7,6 +8,7 @@ from threading import BoundedSemaphore, Lock, Thread
 import time
 
 from .decisions import Decision
+from .policy import POLICY_RULES_VERSION
 from .providers import PROMPT_VERSION, ProviderError
 
 
@@ -129,15 +131,22 @@ class RouteResult:
 
 
 class DecisionRouter:
-    def __init__(self, jev, deepseek, *, budget, rates, monotonic=time.monotonic, wall_time=time.time):
+    SEEN_LIMIT = 4096  # максимум запомненных (world_id, decision_id) для дедупликации
+
+    def __init__(self, jev, deepseek, *, budget, rates, monotonic=time.monotonic, wall_time=time.time,
+                 deepseek_budget=None, deepseek_situations=None):
         self.providers = {"jev": jev, "deepseek": deepseek}
         self.budget = budget
+        self.deepseek_budget = deepseek_budget if deepseek_budget is not None else budget
+        self.deepseek_situations = deepseek_situations
         self.rates = dict(rates)
         self.monotonic = monotonic
         self.wall_time = wall_time
         self._lock = Lock()
         self._slots = BoundedSemaphore(4)
-        self._seen = set()
+        # FIFO-окно дедупликации (world_id, decision_id): сверх лимита старые
+        # записи вытесняются, и повтор такого id перестаёт считаться дублем.
+        self._seen = OrderedDict()
         self._pending = set()
         self._jev_failures = 0
         self._open_until = 0.0
@@ -151,7 +160,9 @@ class DecisionRouter:
         with self._lock:
             if key in self._seen or actor in self._pending:
                 return RouteResult(None, None, (), "duplicate_or_pending")
-            self._seen.add(key)
+            self._seen[key] = None
+            if len(self._seen) > self.SEEN_LIMIT:
+                self._seen.popitem(last=False)
             self._pending.add(actor)
             probe = bool(self._open_until and start >= self._open_until and not self._probing)
             if probe:
@@ -199,6 +210,9 @@ class DecisionRouter:
             adapter = self.providers[name]
             if adapter is None:
                 continue
+            if (name == "deepseek" and self.deepseek_situations is not None
+                    and obs.situation not in self.deepseek_situations):
+                continue
             if name not in self.rates:
                 reason = "unknown_rate"
                 break
@@ -213,14 +227,15 @@ class DecisionRouter:
                 reason = "busy"
                 break
             try:
-                reservation = self.budget.offer(name, world_id, reserve, self.wall_time(), exploratory)
+                budget = self.deepseek_budget if name == "deepseek" else self.budget
+                reservation = budget.offer(name, world_id, reserve, self.wall_time(), exploratory)
             except Exception:
                 self._slots.release()
                 raise
             if reservation is None:
                 self._slots.release()
                 reason = "budget"
-                break
+                continue
             result, error = self._call(adapter, obs, decision_id, deadline)
             if error and not isinstance(error, ProviderError):
                 raise error
@@ -231,7 +246,7 @@ class DecisionRouter:
             charged = reserve
             if inputs is not None and (outputs is not None or rate.output_per_million == 0):
                 charged = rate.cost(inputs, outputs or 0)
-                self.budget.settle(reservation, charged, input_tokens=inputs, output_tokens=outputs)
+                budget.settle(reservation, charged, input_tokens=inputs, output_tokens=outputs)
             if end >= deadline or (result is None and error is None):
                 reason = "deadline"
             elif error:
@@ -244,7 +259,7 @@ class DecisionRouter:
                 input_tokens=inputs, output_tokens=outputs, reserved_usd=reserve,
                 charged_usd=charged, elapsed_ms=(end - start) * 1000,
                 requested_model=adapter.model, returned_model=returned_model,
-                prompt_version=PROMPT_VERSION, rules_version="2026-11-27",
+                prompt_version=PROMPT_VERSION, rules_version=POLICY_RULES_VERSION,
                 deadline_ms=(deadline - start) * 1000,
                 usage_confirmed=inputs is not None and (outputs is not None or rate.output_per_million == 0),
                 confidence=getattr(result, "confidence", None),

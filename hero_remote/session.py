@@ -20,6 +20,11 @@ from .world import TICK_SECONDS
 
 CLIENT_VERSION = 59
 LEASE_SECONDS = 5.0
+# Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
+# один отставший мир не должен блокировать общий замок на десятки тысяч тиков.
+MAX_SYNC_TICKS = 400
+# Максимум вкладок на сессию: новая вкладка вытесняет самую старую по аренде.
+MAX_TABS = 8
 SAVE_INTERVAL = 5.0
 TRUST_DECAY_SECONDS = 24 * 60 * 60
 LOG = getLogger(__name__)
@@ -285,12 +290,20 @@ class SessionStore:
         upper_tick = math.nextafter(now, -math.inf) if before_command else now
         observed_until = max((tab.expires for tab in session.tabs.values()), default=0.0)
         observe_player = getattr(campaign, "observe_player", None)
-        while session.next_tick <= upper_tick:
+        # Догон после простоя ограничен: недогнанный мир продолжит с того же
+        # монотонного next_tick при следующем read/heartbeat/step_all, а сохранение
+        # промежуточного состояния по save_at корректно, так как next_tick не отматывается.
+        # Для intervene (before_command) лимит не применяется: команда должна лечь на
+        # актуальное состояние мира, а вмешательства редки и не создают нагрузки.
+        remaining = None if before_command else MAX_SYNC_TICKS
+        while session.next_tick <= upper_tick and (remaining is None or remaining > 0):
             if observe_player is not None and session.next_tick < observed_until:
                 observe_player()
             campaign.advance(session.next_tick)
             session.next_tick += TICK_SECONDS
             session.dirty = True
+            if remaining is not None:
+                remaining -= 1
         neglect_player = getattr(campaign, "neglect_player", None)
         if neglect_player is not None:
             wall_now = self.wall_clock()
@@ -326,7 +339,10 @@ class SessionStore:
         with self._lock:
             session = self._get(_owner_key(owner))
             events = session.campaign.world.events
-            end = len(events) if before is None else min(len(events), before - 1)
+            offset = session.campaign.world.event_offset
+            # Индекс события с seq == N равен N - offset - 1; before, указывающий
+            # на уже обрезанное событие, даёт пустую страницу без исключений.
+            end = len(events) if before is None else max(0, min(len(events), before - offset - 1))
             start = max(0, end - 60)
             return {"name": session.name, "events": [asdict(event) for event in reversed(events[start:end])],
                     "before": events[start].seq if start else None}
@@ -386,6 +402,15 @@ class SessionStore:
                 dialogue_seq = None
             if active_seq is not None and active_seq == dialogue_finished_seq:
                 session.campaign.finished_dialogue = active_seq
+            # Протухшие аренды больше ни на что не влияют и убираются здесь же;
+            # вкладки без видимости (expires == 0.0) хранят seq и чистятся лимитом.
+            session.tabs = {tid: tab for tid, tab in session.tabs.items()
+                            if tab.expires > now or tab.expires == 0.0 or tid == tab_id}
+            if tab_id not in session.tabs and len(session.tabs) >= MAX_TABS:
+                # Вытесняем самую старую по аренде: легитимный клиент с новой
+                # вкладкой не должен ломаться из-за накопленных забытых.
+                stalest = min(session.tabs, key=lambda tid: session.tabs[tid].expires)
+                del session.tabs[stalest]
             session.tabs[tab_id] = Tab(seq, now + LEASE_SECONDS if visible_ready else 0.0, dialogue_seq)
             if (not visible_ready and previous is not None and previous.expires > now
                     and not any(tab.expires > now for tab in session.tabs.values()) and session.dirty):

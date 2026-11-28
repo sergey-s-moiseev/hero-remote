@@ -1,10 +1,11 @@
 from concurrent.futures import Future
 import unittest
 
-from hero_remote.campaign import Campaign, Quest
+from hero_remote.campaign import ADVENTURERS, Campaign, Quest
 from hero_remote.decisions import Decision, decision_options
 from hero_remote.inventory import count, remove
 from hero_remote.routing import RouteResult
+from hero_remote.solo_adventures import independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
 
 
@@ -18,11 +19,11 @@ class BehaviorProvider:
         self.calls.append((observation, future))
         return future
 
-    def reply(self, action):
+    def reply(self, action, provider="jev"):
         observation, future = self.calls[-1]
         choice = next((option for option in decision_options(observation) if option.action_id == action),
                       Decision(action, "invalid"))
-        future.set_result(RouteResult(choice, "jev", (), "ok"))
+        future.set_result(RouteResult(choice, provider, (), "ok"))
 
 
 class BehaviorTest(unittest.TestCase):
@@ -31,6 +32,51 @@ class BehaviorTest(unittest.TestCase):
         self.provider = BehaviorProvider()
         self.campaign.attach_behavior_provider(self.provider, "test")
         self.campaign._behavior_now = 1
+
+    def test_registrar_commissions_for_each_recipient_at_their_own_level(self):
+        member = "party_klim"
+        self.campaign.adventurer_stock[member]["level"] = 12
+        solo = independent_campaign(self.campaign, member, ADVENTURERS[member])
+        self.campaign.world.hero.level = 20
+        for campaign, recipient in ((self.campaign, "hero"), (solo, member)):
+            campaign.completed_quests, campaign.guild_rank = 3, 2
+            campaign.location = "guild_reception"
+            campaign._behavior_now = 1
+            # An old offer outside the permitted window must be replaced before acceptance.
+            campaign.quest = Quest(1, "archive", "available", 3)
+            campaign.quest_cursor = 1
+            campaign._guild_quest()
+            observation, _ = self.provider.calls[-1]
+            self.assertEqual(observation.actor_id, "guild_registrar")
+            self.assertEqual(observation.facts["recipient"], recipient)
+            level = campaign.world.hero.level
+            self.assertEqual(observation.facts["recipient_level"], level)
+            contracts = observation.facts["contracts"]
+            self.assertTrue(all(contract["level"] == level for contract in contracts.values()))
+            if recipient == member:
+                self.assertFalse(any(contract["group_required"] for contract in contracts.values()))
+            action = observation.actions[-1]
+            self.provider.reply(action, provider="deepseek")
+            campaign._guild_quest()
+            self.assertEqual(campaign.quest.template, contracts[action]["target"])
+            self.assertEqual(campaign.quest.level, level)
+            self.assertEqual(campaign.world.events[-2].details["source"], "deepseek")
+            self.assertEqual(campaign.world.events[-1].details["recipient"], recipient)
+
+    def test_guild_acceptance_uses_the_issued_level_and_includes_both_boundaries(self):
+        campaign = self.campaign
+        campaign.world.hero.level, campaign.guild_rank = 12, 2
+        for index, (level, eligible) in enumerate(((None, False), (8, False), (9, True), (15, True), (16, False))):
+            with self.subTest(level=level):
+                campaign.quest = Quest(index, "archive", "available", level)
+                campaign._accept_quest(campaign.quest)
+                if eligible:
+                    observation, _ = self.provider.calls[-1]
+                    self.assertEqual(observation.facts["level"], level)
+                    self.provider.reply("accept_quest")
+                    campaign._accept_quest(campaign.quest)
+                self.assertEqual(campaign.quest.status, "accepted" if eligible else "available")
+        self.assertEqual(len(self.provider.calls), 2)
 
     def test_quest_deferral_keeps_an_alternative_available(self):
         campaign = self.campaign

@@ -22,6 +22,27 @@ from .postgres import configured_dsn
 from .session import CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
 from .world import TICK_SECONDS
 
+def accepted_encodings(header):
+    """Разбирает Accept-Encoding: токен принимается, если его q (по умолчанию 1) больше нуля."""
+    accepted = set()
+    for item in header.split(","):
+        token, *params = item.split(";")
+        token = token.strip().lower()
+        if not token:
+            continue
+        quality = 1.0
+        for param in params:
+            name, _, value = param.partition("=")
+            if name.strip() == "q":
+                try:
+                    quality = float(value)
+                except ValueError:
+                    quality = 0.0
+        if quality > 0:
+            accepted.add(token)
+    return accepted
+
+
 STATIC = Path(__file__).with_name("static")
 SILERO_MODEL = STATIC.parents[1] / ".bench" / "voices" / "v5_6_ru.pt"
 COOKIE = "hero_owner"
@@ -110,6 +131,7 @@ def create_app(path=None, *, postgres_dsn=None):
         provider = None
         behavior = None
         narrator = None
+        deepseek_key = narrative_budget = None
         narrative_limit = os.environ.get("HERO_REMOTE_NARRATIVE_BUDGET_USD")
         if narrative_limit is not None:
             from .narrative import DeepSeekNarrator
@@ -121,8 +143,8 @@ def create_app(path=None, *, postgres_dsn=None):
                 LOG.warning("%s", error)
                 deepseek_key = None
             if deepseek_key:
-                budget = make_budget(narrative_limit, run_id="campaign-narrative")
-                narrator = DeepSeekNarrator(deepseek_key, rate=RATES["deepseek"], budget=budget)
+                narrative_budget = make_budget(narrative_limit, run_id="campaign-narrative")
+                narrator = DeepSeekNarrator(deepseek_key, rate=RATES["deepseek"], budget=narrative_budget)
             else:
                 LOG.warning("DeepSeek недоступен, используются авторские реплики")
         try:
@@ -135,9 +157,10 @@ def create_app(path=None, *, postgres_dsn=None):
                 except ValueError as error:
                     LOG.warning("%s", error)
                     jev_key = None
-                if jev_key:
+                if jev_key or deepseek_key:
                     budget = make_budget(behavior_limit, run_id="campaign-behavior")
-                    behavior = configured_behavior(behavior_limit, jev_key, budget=budget)
+                    behavior = configured_behavior(behavior_limit, jev_key, budget=budget,
+                                                   deepseek_key=deepseek_key, deepseek_budget=narrative_budget)
                 else:
                     LOG.warning("Jev недоступен, используется локальная политика поведения")
             if limit is not None:
@@ -199,9 +222,8 @@ def create_app(path=None, *, postgres_dsn=None):
         zipped = raw.with_suffix(".wasm.gz")
         if not raw.is_file():
             raise HTTPException(404)
-        encodings = {item.strip().split(";")[0] for item in request.headers.get("accept-encoding", "").split(",")
-                     if "q=0" not in item or "q=0." in item}
-        if zipped.is_file() and "gzip" in encodings:
+        encodings = accepted_encodings(request.headers.get("accept-encoding", ""))
+        if zipped.is_file() and ("gzip" in encodings or "*" in encodings):
             return FileResponse(zipped, media_type="application/wasm",
                                 headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
         return FileResponse(raw, media_type="application/wasm", headers={"Vary": "Accept-Encoding"})
@@ -218,7 +240,15 @@ def create_app(path=None, *, postgres_dsn=None):
         response = await call_next(request)
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
         response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
-        response.headers["Cache-Control"] = "no-store"
+        path = request.url.path
+        if path.startswith(f"{scene_path}/"):
+            # Путь сцены версионирован CLIENT_VERSION, поэтому кэшируется подолгу.
+            response.headers["Cache-Control"] = "public, max-age=3600"
+        elif path.startswith(("/art/", "/music/", "/effects/", "/fonts/", "/sound/")):
+            response.headers["Cache-Control"] = "public, max-age=300"
+        else:
+            # API и HTML по-прежнему не кэшируются.
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.get("/api/view")

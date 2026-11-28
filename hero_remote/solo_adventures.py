@@ -107,7 +107,8 @@ def _record_progress(campaign, member, solo, stock, previous, level, xp, potions
     for event in solo.world.events[previous:]:
         details = event.details
         if event.kind in ("quest_accepted", "local_quest_accepted"):
-            campaign.world.record("adventurer_solo_accepted", member, target=details["target"])
+            campaign.world.record("adventurer_solo_accepted", member, target=details["target"],
+                                  quest_level=details["level"], level=level)
         elif event.kind in ("quest_reward", "local_quest_reward"):
             campaign.world.record("adventurer_solo_reward", member, target=details["target"],
                                   xp=details["xp"], gold=details["gold"], level=hero.level)

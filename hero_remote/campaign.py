@@ -134,6 +134,7 @@ QUESTS = {
 QUEST_ROTATION = ("field", "forest", "archive", "boss_room", "records_vault", "cistern",
                   "pantry", "antechamber", "pump_room", "warden_room", "overseer_room")
 RECOVERY_QUESTS = frozenset(("archive", "pantry", "records_vault"))
+QUEST_LEVEL_WINDOW = 3
 LESSONS = ((1, "Удар по предмету спора"), (2, "Самооборона по инструкции"), (3, "Доврачебное зельеварение"))
 RANKS = ((0, "Вне штата"), (1, "Стажёр с печатью"), (3, "Штатный герой"), (6, "Ветеран отчётности"))
 PRAYER_TICKS = 8
@@ -245,6 +246,22 @@ DUNGEON_PATHS = {
     "antechamber": "boss_room",
 }
 TRIAL_TAGS = {"strike": "melee", "magic": "magic", "distract": "cunning", "first_aid": "medicine"}
+# Лимит журнала событий: с запасом покрывает окна рефлексии, диалогов, снапшота
+# и сканы недавних охот. Длинные регрессионные тесты поднимают лимит локально.
+HISTORY_LIMIT = 20_000
+
+
+def _trim_events(world, limit=HISTORY_LIMIT):
+    excess = len(world.events) - limit
+    if excess <= 0:
+        return
+    pending = world.pending_sign
+    if pending is not None:
+        # Страховка: ожидающий знак не обрезаем, даже если он старше лимита.
+        excess = min(excess, pending.seq - 1 - world.event_offset)
+    if excess > 0:
+        del world.events[:excess]
+        world.event_offset += excess
 
 
 @dataclass
@@ -301,6 +318,7 @@ class Campaign:
         self.local_quests = {}
         self.local_evidence = {}
         self.local_quest_sources = {}
+        self.local_quest_levels = {}
         self.local_goal = None
         self.local_detour = None
         self.next_local_trip = 0
@@ -357,6 +375,8 @@ class Campaign:
         self.playing_dialogues = frozenset()
         self.finished_dialogue = None
         self.retreating = False
+        self.practiced_abilities = set()
+        self.boss_attempted = False
 
     def attach_combat_provider(self, provider, world_id):
         from .live_combat import CombatObserver
@@ -516,11 +536,13 @@ class Campaign:
                         [item for item in definition.evidence
                          if item.place in self.local_evidence.get(quest.template, ())])
             destination = hunt[0] if hunt else step.place if step else definition.destination
+            level = quest.level or definition.level
+            xp, gold = self._local_quest_rewards(quest.template, level)
             return dict(asdict(quest), title=definition.title, objective=step.objective if step else definition.objective,
                         description=description, destination=PLACES[destination].label,
                         source=self._local_quest_source(quest.template),
                         evidence=[item.finding for item in evidence],
-                        level=definition.level, xp=definition.xp, gold=definition.gold, rarity="common",
+                        level=level, xp=xp, gold=gold, rarity="common",
                         giver=NPCS[definition.giver][0], turn_in=PLACES[definition.office].label,
                         **({"reward_item": "Деталь ключа Горного Затвора", "group_required": True,
                             "targets": len(definition.hunt_route) * HUNT_PACK_SIZE,
@@ -538,7 +560,8 @@ class Campaign:
     def _quest_log(self):
         entries = [quest for quest in (self.quest, self.side_quest, self.tavern_quest)
                    if quest and quest.status != "rewarded"]
-        entries.extend(Quest(self._local_quest_id(key), key, status) for key, status in self.local_quests.items()
+        entries.extend(Quest(self._local_quest_id(key), key, status, self._local_quest_level(key))
+                       for key, status in self.local_quests.items()
                        if status != "rewarded")
         return [self._quest_snapshot(quest) for quest in (*entries, *reversed(self.quest_history))]
 
@@ -1276,6 +1299,7 @@ class Campaign:
                                                               relations={owner: 1})
             if event.kind != "victory" or not defeated:
                 self._reflect_on_adventure(event)
+        _trim_events(self.world, HISTORY_LIMIT)
 
     def _set_reaction(self, event, speaker, lines, *, memory=None):
         line = lines if isinstance(lines, str) else lines[int(self._mind(speaker).outlook.prudence > 50)]
@@ -1310,14 +1334,17 @@ class Campaign:
         interpretation = None
         cutoff = event.tick - SIGN_REFLECTION_TICKS
         events = self.world.events
-        for index in range(event.seq - 2, -1, -1):
+        offset = self.world.event_offset
+        for index in range(event.seq - offset - 2, -1, -1):
             prior = events[index]
             if prior.tick < cutoff:
                 break
             if prior.kind != "sign_interpreted":
                 continue
             sign_seq = prior.details["sign_seq"]
-            sign = events[sign_seq - 1]
+            if sign_seq - offset - 1 < 0:
+                break
+            sign = events[sign_seq - offset - 1]
             if sign_seq <= self.reflected_sign or sign.tick < cutoff:
                 break
             encounter = sign.details.get("encounter_id")
@@ -1951,6 +1978,7 @@ class Campaign:
                 self.fortress_guard_damage[self.location] = max(previous, guard.max_hp - guard.hp)
             if self.location == "field" and choices["hero"] == self.practice_ability:
                 world.record("ability_practiced", "hero", action=self.practice_ability)
+                self.practiced_abilities.add(self.practice_ability)
                 self.practice_ability = None
             if choices["hero"] == "potion":
                 remove(self.backpack, "potion")
@@ -2311,18 +2339,31 @@ class Campaign:
         source = SURFACE_QUESTS[key].source
         return self.local_quest_sources.get(key, "encounter" if source == "discovery" else source)
 
+    def _matches_quest_level(self, level):
+        return abs(self.world.hero.level - level) <= QUEST_LEVEL_WINDOW
+
+    def _local_quest_level(self, key):
+        return self.local_quest_levels.get(key, SURFACE_QUESTS[key].level)
+
+    @staticmethod
+    def _local_quest_rewards(key, level):
+        quest = SURFACE_QUESTS[key]
+        boost = max(0, level - max(ARCHIVE_MAX_LEVEL, quest.level)) if key in CIVIC_QUESTS else 0
+        return quest.xp + 3 * boost, quest.gold + boost
+
     def _next_local_evidence(self, key):
         evidence = self.local_evidence.get(key, ())
         return next((item for item in SURFACE_QUESTS[key].evidence if item.place not in evidence), None)
 
-    def _record_local_clue(self, key, *, discovered=False):
+    def _record_local_clue(self, key, *, discovered=False, level=None):
         self.local_quests[key] = "available"
         self.local_evidence.pop(key, None)
         quest = SURFACE_QUESTS[key]
+        self.local_quest_levels[key] = quest.level if level is None else level
         source = "encounter" if quest.source == "discovery" and not discovered else quest.source
         self.local_quest_sources[key] = source
         self.world.record("local_quest_clue", "hero", target=key, quest_id=self._local_quest_id(key),
-                          source=source)
+                          source=source, level=self._local_quest_level(key))
 
     def _discover_local_evidence(self):
         if not self.completed_quests:
@@ -2330,6 +2371,7 @@ class Campaign:
         for key, quest in LOCAL_QUESTS.items():
             if (quest.source != "discovery" or self.location != quest.destination
                     or self.world.hero.level < quest.level
+                    or not self._matches_quest_level(quest.level)
                     or self.local_quests.get(key) not in (None, "available")):
                 continue
             if key not in self.local_quests:
@@ -2366,9 +2408,37 @@ class Campaign:
         step = self._next_local_evidence(key)
         return step.place if step else quest.destination
 
+    def _post_civic_quest(self):
+        level = self.world.hero.level
+        keys = tuple(key for key, quest in CIVIC_QUESTS.items()
+                     if quest.level <= level and (quest.level > ARCHIVE_MAX_LEVEL) == (level > ARCHIVE_MAX_LEVEL))
+        outstanding = next((key for key in CIVIC_QUESTS
+                            if self.local_quests.get(key) in ("available", "accepted", "objective_complete")), None)
+        if outstanding:
+            if (self.local_quests[outstanding] != "available"
+                    or self._matches_quest_level(self._local_quest_level(outstanding))):
+                return True
+            if outstanding in keys:
+                self._record_local_clue(outstanding, level=level)
+                return True
+        offset = (self.seed + self.civic_cursor) % len(keys)
+        previous = next((quest.template for quest in reversed(self.quest_history) if quest.template in CIVIC_QUESTS), None)
+        candidates = {key: level for key in keys[offset:] + keys[:offset] if key != previous}
+        target = self._commission_target("clerk", candidates, scope=self.civic_cursor)
+        if target is None:
+            return False
+        if outstanding:
+            del self.local_quests[outstanding]
+            self.local_quest_levels.pop(outstanding, None)
+        self._record_local_clue(target, level=candidates[target])
+        return True
+
     def _local_work(self, now, *, safe_only=False):
         world, hero = self.world, self.world.hero
         safe = PLACES[self.location].zone in SAFE_ZONES
+        if (self.local_quests.get(self.local_goal) == "available"
+                and not self._matches_quest_level(self._local_quest_level(self.local_goal))):
+            self.local_goal = self.local_detour = None
         if not self.local_goal:
             key_hunt = not safe_only and self._fortress_level_eligible() and self._fortress_parts() < len(FORTRESS_QUESTS)
             civic_cooldown = False
@@ -2378,28 +2448,32 @@ class Campaign:
             if key_hunt:
                 for key in FORTRESS_QUESTS:
                     if key not in self.local_quests:
-                        self._record_local_clue(key)
+                        self._record_local_clue(key, level=hero.level)
+                    elif self.local_quests[key] == "available" and not self._matches_quest_level(self._local_quest_level(key)):
+                        self.local_quest_levels[key] = hero.level
             else:
                 if not safe_only and self._fortress_pending():
                     return False
                 for key in LOCAL_QUESTS:
-                    if key not in self.local_quests:
+                    if key not in self.local_quests and self._matches_quest_level(LOCAL_QUESTS[key].level):
                         self._record_local_clue(key)
                 if not safe_only and hero.trips < self.next_local_trip:
                     civic_cooldown = bool(not self.local_deferrals and self.quest_history
                                           and self.quest_history[-1].template in CIVIC_QUESTS)
                     if not civic_cooldown:
                         return False
-                civic_key = tuple(CIVIC_QUESTS)[(self.seed + self.civic_cursor) % len(CIVIC_QUESTS)]
-                if hero.level >= CIVIC_QUESTS[civic_key].level and self.local_quests.get(civic_key, "rewarded") == "rewarded":
-                    self._record_local_clue(civic_key)
+                if hero.level >= min(quest.level for quest in CIVIC_QUESTS.values()):
+                    if not self._post_civic_quest():
+                        return True
             candidates = {}
             pool = FORTRESS_QUESTS if key_hunt else LOCAL_QUESTS | CIVIC_QUESTS
             for key, quest in pool.items():
                 if civic_cooldown and key in CIVIC_QUESTS:
                     continue
                 status = self.local_quests.get(key)
-                if status in (None, "rewarded") or hero.level < quest.level:
+                level = self._local_quest_level(key)
+                if status in (None, "rewarded") or (status == "available"
+                        and (hero.level < quest.level or not self._matches_quest_level(level))):
                     continue
                 if safe_only:
                     if quest.hunt_route:
@@ -2410,8 +2484,9 @@ class Campaign:
                     if hero.hp * 2 < hero.max_hp and PLACES[quest.destination].zone not in SAFE_ZONES:
                         continue
                 destination = self._local_destination(key)
+                xp, gold = self._local_quest_rewards(key, level)
                 candidates[key] = {"destination": PLACES[destination].label, "objective": quest.objective,
-                                   "gold": quest.gold, "xp": quest.xp, "status": status,
+                                   "level": level, "gold": gold, "xp": xp, "status": status,
                                    "source": self._local_quest_source(key), "giver": quest.giver,
                                    "distance": round(dist(POSITIONS[self.location], POSITIONS[destination])),
                                    "combat_detour": bool(quest.combat_detour or quest.hunt_route),
@@ -2485,7 +2560,8 @@ class Campaign:
         if status == "available":
             self.local_quests[key] = "accepted"
             event = world.record("local_quest_accepted", quest.giver, target=key, quest_id=quest_id,
-                                 source=self._local_quest_source(key))
+                                 source=self._local_quest_source(key), level=self._local_quest_level(key),
+                                 recipient=self._surface_actor)
             self._mind(quest.giver).remember(self._shared_event_id(event), "gave_local_quest",
                                             (self._surface_actor, key), important=True)
             if (quest.combat_detour and hero.hp * 4 >= hero.max_hp * 3 and hero.potions
@@ -2506,12 +2582,14 @@ class Campaign:
         quest = SURFACE_QUESTS[key]
         quest_id = self._local_quest_id(key)
         self.local_quests[key] = "rewarded"
-        self.quest_history = [*self.quest_history[-4:], Quest(quest_id, key, "rewarded")]
+        level = self._local_quest_level(key)
+        self.quest_history = [*self.quest_history[-4:], Quest(quest_id, key, "rewarded", level)]
         companions = ()
         if quest.hunt_route:
             companions = next((event.details.get("companions", ()) for event in reversed(world.events)
                                if event.kind == "fortress_patrol_cleared" and event.details["target"] == key), ())
-        reward = self._party_reward(quest.xp, quest.gold, companions)
+        xp, gold = self._local_quest_rewards(key, level)
+        reward = self._party_reward(xp, gold, companions)
         supplies = key == "quarry_log" and not hero.potions and add(self.backpack, "potion")
         if supplies:
             hero.potions += 1
@@ -2816,6 +2894,7 @@ class Campaign:
                 candidates.append((tier_priority, cost, dist(POSITIONS[self.location], POSITIONS[target]), target))
         if not candidates:
             return False
+        # Скан ограничен окном истории: после обрезки журнала последние охоты гарантированно в окне.
         recent_hunts = list(islice((event.details["target"] for event in reversed(world.events)
                                     if event.kind in ("hunt_started", "hire_hunt_started")),
                                    SURFACE_HUNTS_BEFORE_CELLAR))
@@ -3029,9 +3108,7 @@ class Campaign:
 
     def _queue_practice(self):
         ability = CLASSES[self.world.hero.specialization].ability
-        practiced = any(event.kind == "ability_practiced" and event.details["action"] == ability
-                        for event in self.world.events)
-        self.practice_ability = None if practiced else ability
+        self.practice_ability = None if ability in self.practiced_abilities else ability
 
     def _practice_new_ability(self):
         if (not self.practice_ability or self.party or self.pastime
@@ -3281,6 +3358,7 @@ class Campaign:
         observation = solo._observation("hero", "join_party", "decide_whether_to_join", facts,
                                         ("join_party", "decline_party"), ("guild_board", "hero", target))
         observation = replace(observation, actor_id=member)
+        # Ответ на найм идёт вне advance соло-мира: подставляем текущее время для кеша поведения.
         solo._behavior_now = self._behavior_now
         reply, source = solo._behavior_choice(observation, scope=scope)
         if reply in decision_options(observation):
@@ -3301,30 +3379,64 @@ class Campaign:
         return tuple(quest for quest in (self.side_quest, self.quest)
                      if quest and quest.status == "objective_complete")
 
+    def _commission_target(self, giver, levels, *, scope, ask_provider=True):
+        if len(levels) == 1 or not ask_provider or not self._behavior:
+            return next(iter(levels))
+        contracts = {}
+        for index, (target, level) in enumerate(levels.items()):
+            definition = QUESTS.get(target) or SURFACE_QUESTS[target]
+            destination = definition.destination if target in SURFACE_QUESTS else target
+            contracts[f"commission_{index}"] = {
+                "target": target, "title": definition.title, "objective": definition.objective,
+                "location": PLACES[destination].label, "level": level,
+                "evidence_steps": len(definition.evidence) if target in SURFACE_QUESTS else 0,
+                "group_required": target in QUESTS and definition.rarity != "common",
+            }
+        hero = self.world.hero
+        choice = self._decide_behavior(giver, "commission", "issue_suitable_quest", {
+            "recipient": self._surface_actor, "recipient_level": hero.level,
+            "specialization": hero.specialization, "guild_rank": self.guild_rank,
+            "recent_contracts": [quest.template for quest in self.quest_history[-3:]],
+            "contracts": contracts,
+        }, tuple(contracts), (giver, self._surface_actor), scope=scope)
+        return contracts[choice.action_id]["target"] if choice else None
+
+    def _contract_level(self, target):
+        return max(QUESTS[target].level, self.world.hero.level) if target in DUNGEON else QUESTS[target].level
+
     def _guild_quest(self):
         world = self.world
         if ready := self._guild_turn_ins():
             self._turn_in_guild(ready)
             return
-        if self.tavern_quest and (not self.quest or self.quest.status != "accepted"):
+        if self.quest and self.quest.status == "accepted":
+            return
+        if self.tavern_quest:
             self.quest, self.tavern_quest = self.tavern_quest, None
-        elif not self.quest or self.quest.status != "available" or not self._quest_eligible(self.quest.template):
+        elif (not self.quest or self.quest.status != "available"
+              or not self._quest_eligible(self.quest.template, self.quest.level or QUESTS[self.quest.template].level)):
             available = [room for room in QUEST_ROTATION if self._quest_eligible(room)]
             if not available:
                 return
             available = [room for room in available if f"deferred:{room}" not in self.occupancies] or available
-            target = available[self.guild_rotation % len(available)]
+            offset = self.guild_rotation % len(available)
+            levels = {room: self._contract_level(room) for room in available[offset:] + available[:offset]}
+            target = self._commission_target("guild_registrar", levels, scope=self.quest_cursor,
+                                             ask_provider=self.completed_quests > 0)
+            if target is None:
+                return
             self.guild_rotation += 1
             self.quest_cursor += 1
-            self.quest = Quest(self.quest_cursor, target, "available", world.hero.level if target in DUNGEON else None)
-            world.record("quest_available", "guild_registrar", quest_id=self.quest.quest_id, target=target)
+            self.quest = Quest(self.quest_cursor, target, "available", levels[target])
+            world.record("quest_available", "guild_registrar", quest_id=self.quest.quest_id, target=target,
+                         level=self.quest.level, recipient=self._surface_actor)
         else:
             target = self.quest.template
             if (target in ("boss_room", "records_vault") and self.side_quest is None
                     and self._quest_eligible("reliquary") and "deferred:reliquary" not in self.occupancies):
-                self.side_quest = Quest("dungeon_seal", "reliquary", "available", world.hero.level)
+                self.side_quest = Quest("dungeon_seal", "reliquary", "available", self._contract_level("reliquary"))
                 world.record("quest_available", "guild_registrar", quest_id=self.side_quest.quest_id,
-                             target=self.side_quest.template)
+                             target=self.side_quest.template, level=self.side_quest.level, recipient=self._surface_actor)
                 return
             if self.side_quest and self.side_quest.status == "available":
                 self._accept_quest(self.side_quest)
@@ -3340,7 +3452,9 @@ class Campaign:
 
     def _accept_quest(self, quest):
         target = quest.template
-        if not self._quest_eligible(target):
+        definition = QUESTS[target]
+        level = quest.level or definition.level
+        if not self._quest_eligible(target, level):
             if quest is self.side_quest:
                 self.side_quest = None
             return
@@ -3349,9 +3463,8 @@ class Campaign:
             room != target and self._quest_eligible(room) and f"deferred:{room}" not in self.occupancies
             for room in QUEST_ROTATION)
         actions = (*local, "defer_quest") if self._behavior and alternative else local
-        definition = QUESTS[target]
         choice = self._decide_behavior("hero", "quest", "prepare_trip", {
-            "title": definition.title, "objective": definition.objective, "level": definition.level,
+            "title": definition.title, "objective": definition.objective, "level": level,
             "rarity": definition.rarity, "hero_level": self.world.hero.level,
         }, actions, ("guild_reception", target), local_actions=local, scope=quest.quest_id)
         if choice and choice.action_id == "defer_quest":
@@ -3363,20 +3476,24 @@ class Campaign:
         elif choice:
             quest.status = "accepted"
             self.world.record("quest_accepted", "hero", quest_id=quest.quest_id, target=target,
-                              location="guild_reception")
+                              location="guild_reception", level=level)
 
-    def _quest_eligible(self, target):
+    def _quest_eligible(self, target, quest_level=None):
         definition = QUESTS[target]
         level = self.world.hero.level
         if self.solo_adventurer and definition.rarity != "common":
             return False
         if self.guild_rank < definition.rank:
             return False
+        if not self._matches_quest_level(self._contract_level(target) if quest_level is None else quest_level):
+            return False
         if target in DUNGEON:
             return self._archive_level_eligible() and level >= definition.level
+        if target == "field":
+            return level <= 2
         if target == "forest":
-            return definition.level - 1 <= level < ARCHIVE_MIN_LEVEL
-        return abs(level - definition.level) <= 1
+            return level < ARCHIVE_MIN_LEVEL
+        return True
 
     @staticmethod
     def _quest_xp(quest):
@@ -3452,11 +3569,16 @@ class Campaign:
             targets = [room for room in ("pantry", "cistern", "forest", "field")
                        if room != current and self._quest_eligible(room)]
             if targets:
-                target = targets[hero.trips % len(targets)]
+                offset = hero.trips % len(targets)
+                levels = {room: self._contract_level(room) for room in targets[offset:] + targets[:offset]}
+                target = self._commission_target("innkeeper", levels, scope=self.quest_cursor,
+                                                 ask_provider=self.completed_quests > 0)
+                if target is None:
+                    return True
                 if self._behavior:
                     definition = QUESTS[target]
                     choice = self._decide_behavior("hero", "tavern_quest", "prepare_trip", {
-                        "title": definition.title, "objective": definition.objective, "level": definition.level,
+                        "title": definition.title, "objective": definition.objective, "level": levels[target],
                         "hero_level": hero.level,
                     }, ("accept_quest", "defer_quest"), ("tavern", target), local_actions=("accept_quest",))
                     if choice is None:
@@ -3466,13 +3588,13 @@ class Campaign:
                         return False
                 self.occupancies["tavern_story"] = "heard"
                 self.quest_cursor += 1
-                contract = Quest(self.quest_cursor, target, "accepted", hero.level if target in DUNGEON else None)
+                contract = Quest(self.quest_cursor, target, "accepted", levels[target])
                 if self.quest and self.quest.status in ("accepted", "objective_complete"):
                     self.tavern_quest = contract
                 else:
                     self.quest = contract
                 world.record("quest_accepted", "hero", quest_id=contract.quest_id,
-                             target=target, location="tavern")
+                             target=target, location="tavern", level=contract.level)
                 return True
         self.occupancies["tavern_story"] = "heard"
         if roll == 7:
@@ -4285,6 +4407,8 @@ class Campaign:
         if kind != "training" and enemy_id not in self.minds:
             self.minds[enemy_id] = Mind.from_seed(enemy_id, self.seed)
             self.policies[enemy_id] = DecisionPolicy(enemy_id, seed=self.seed)
+        if kind == "boss":
+            self.boss_attempted = True
         self.combat_stall.clear()
 
     @staticmethod
@@ -4378,9 +4502,7 @@ class Campaign:
 
     def _needs_boss_detour(self):
         return (self.quest is not None and self.quest.template == "boss_room"
-                and not self.world.boss_rewarded
-                and any(event.kind == "encounter_started" and event.actor_id == "boss"
-                        for event in reversed(self.world.events)))
+                and not self.world.boss_rewarded and self.boss_attempted)
 
     def _choose_route(self, sidetrack, direct, episode):
         hero = self.world.hero

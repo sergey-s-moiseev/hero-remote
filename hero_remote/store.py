@@ -186,6 +186,7 @@ def dump_campaign(campaign):
         "local_quests": campaign.local_quests.copy(),
         "local_evidence": {key: list(evidence) for key, evidence in campaign.local_evidence.items()},
         "local_quest_sources": campaign.local_quest_sources.copy(),
+        "local_quest_levels": campaign.local_quest_levels.copy(),
         "local_goal": campaign.local_goal,
         "local_detour": campaign.local_detour,
         "next_local_trip": campaign.next_local_trip,
@@ -221,6 +222,8 @@ def dump_campaign(campaign):
         "combat_selections": {key: [asdict(selection) for selection in selections]
                               for key, selections in campaign.combat_selections.items()},
         "route_selection": asdict(campaign.route_selection) if campaign.route_selection else None,
+        "practiced_abilities": sorted(campaign.practiced_abilities),
+        "boss_attempted": campaign.boss_attempted,
     }
 
 
@@ -251,6 +254,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.local_quests = data.get("local_quests", {}).copy()
     campaign.local_evidence = {key: list(evidence) for key, evidence in data.get("local_evidence", {}).items()}
     campaign.local_quest_sources = data.get("local_quest_sources", {}).copy()
+    campaign.local_quest_levels = data.get("local_quest_levels", {}).copy()
     campaign.fortress_progress = data.get("fortress_progress", 0)
     campaign.fortress_hunt_kills = data.get("fortress_hunt_kills", {}).copy()
     campaign.fortress_room_kills = data.get("fortress_room_kills", {}).copy()
@@ -317,6 +321,17 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.prayer_until = data.get("prayer_until", 0)
     campaign.watched_ticks = data.get("watched_ticks", 0)
     campaign.reflected_sign = data.get("reflected_sign", 0)
+    # Старые сейвы без новых полей: состояние восстанавливаем сканом полной истории.
+    if "practiced_abilities" in data:
+        campaign.practiced_abilities = set(data["practiced_abilities"])
+    else:
+        campaign.practiced_abilities = {event.details["action"] for event in campaign.world.events
+                                        if event.kind == "ability_practiced"}
+    if "boss_attempted" in data:
+        campaign.boss_attempted = data["boss_attempted"]
+    else:
+        campaign.boss_attempted = any(event.kind == "encounter_started" and event.actor_id == "boss"
+                                      for event in campaign.world.events)
     campaign.ambush = data.get("ambush")
     campaign.npc_injuries = data.get("npc_injuries", {}).copy()
     campaign.travel = Travel(**data["travel"]) if data["travel"] else None

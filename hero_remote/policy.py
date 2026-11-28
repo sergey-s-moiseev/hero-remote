@@ -7,6 +7,9 @@ from .decisions import Decision, Observation, decision_options
 
 
 MODES = ("fresh", "plans", "habits")
+# Единственная точка правды для версии правил принятия решений
+# (не путать с store.RULES_VERSION — версией формата сейвов).
+POLICY_RULES_VERSION = "2026-11-27.5"
 REPEATABLE = frozenset(("attack", "explore", "familiar_route", "sell", "return_town"))
 MILESTONES = frozenset(("class_choice", "positive_sign", "negative_sign", "first_boss"))
 
@@ -18,7 +21,7 @@ class Context:
     target_id: str
     risk: str
     threats: tuple[str, ...] = ()
-    rules_version: str = "2026-11-27.5"
+    rules_version: str = POLICY_RULES_VERSION
     equipment_version: str = "starter"
     safe: bool = False
     force_new: bool = False

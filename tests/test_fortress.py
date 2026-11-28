@@ -1,5 +1,6 @@
 import json
 import unittest
+from unittest import mock
 
 from hero_remote.campaign import Campaign, Quest
 from hero_remote.campaign_map import FORTRESS_FLOORS, FORTRESS_PORTALS, fortress_plan
@@ -106,24 +107,26 @@ class FortressTest(unittest.TestCase):
         hero.level, hero.hp, hero.max_hp = 30, 100, 100
         resumed = False
         hunt_saved = False
-        for tick in range(1, 55000):
-            campaign.advance(tick * TICK_SECONDS)
-            if not hunt_saved and sum(campaign.fortress_hunt_kills.values()) == 1:
-                campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
-                campaign.world.set_paused(False, tick * TICK_SECONDS)
-                self.assertEqual(sum(campaign.fortress_hunt_kills.values()), 1)
-                hunt_saved = True
-            if not resumed and campaign.travel and campaign.travel.destination == "fortress_foundry_entry":
-                before = campaign.snapshot()
-                campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
-                after = campaign.snapshot()
-                self.assertEqual(after["travel"], before["travel"])
-                self.assertEqual(after["known_map"], before["known_map"])
-                self.assertEqual(after["fortress"]["cleared"], 1)
-                campaign.world.set_paused(False, tick * TICK_SECONDS)
-                resumed = True
-            if campaign.fortress_progress == 3 and campaign.location in ("square", "guild_gate"):
-                break
+        # Сценарий читает полную историю событий, поэтому лимит журнала поднят.
+        with mock.patch("hero_remote.campaign.HISTORY_LIMIT", 1_000_000):
+            for tick in range(1, 55000):
+                campaign.advance(tick * TICK_SECONDS)
+                if not hunt_saved and sum(campaign.fortress_hunt_kills.values()) == 1:
+                    campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+                    campaign.world.set_paused(False, tick * TICK_SECONDS)
+                    self.assertEqual(sum(campaign.fortress_hunt_kills.values()), 1)
+                    hunt_saved = True
+                if not resumed and campaign.travel and campaign.travel.destination == "fortress_foundry_entry":
+                    before = campaign.snapshot()
+                    campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+                    after = campaign.snapshot()
+                    self.assertEqual(after["travel"], before["travel"])
+                    self.assertEqual(after["known_map"], before["known_map"])
+                    self.assertEqual(after["fortress"]["cleared"], 1)
+                    campaign.world.set_paused(False, tick * TICK_SECONDS)
+                    resumed = True
+                if campaign.fortress_progress == 3 and campaign.location in ("square", "guild_gate"):
+                    break
 
         self.assertTrue(resumed)
         self.assertTrue(hunt_saved)
