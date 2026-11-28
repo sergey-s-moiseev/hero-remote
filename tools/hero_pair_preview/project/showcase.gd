@@ -3,6 +3,19 @@ extends Node3D
 const CHARACTERS := ["male", "female"]
 const BUILDS := ["", "-fuller", "-slim"]
 const LABELS := ["Среднее", "Крепкое", "Стройное"]
+const SKIN_LABELS := ["Тёплый", "Светлый", "Медный", "Тёмный"]
+const HAIR_LABELS := ["Тёмный каштан", "Каштан", "Рыжий", "Медовый"]
+const SKIN_SCALES := [Vector3.ONE, Vector3(1.035, 1.15, 1.24),
+	Vector3(0.78, 0.66, 0.58), Vector3(0.55, 0.41, 0.34)]
+const HAIR_SCALES := [Color(0.46, 0.36, 0.30), Color.WHITE,
+	Color(1.22, 0.69, 0.47), Color(1.04, 1.16, 1.23)]
+const SKIN_SHADER := preload("res://skin_palette.gdshader")
+
+var catalog: Dictionary
+var selections: Array[Dictionary] = []
+var body_meshes: Array[MeshInstance3D] = []
+var hair_meshes: Array[Dictionary] = []
+var hair_color_options: Array[OptionButton] = []
 var pivots: Array[Node3D] = []
 var actors: Array[Node3D] = []
 var players: Array[AnimationPlayer] = []
@@ -11,6 +24,7 @@ var camera: Camera3D
 var close_up := false
 
 func _ready() -> void:
+	catalog = JSON.parse_string(FileAccess.get_file_as_string("res://appearance_catalog.json"))
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
@@ -36,6 +50,10 @@ func _ready() -> void:
 		pivots.append(pivot)
 		actors.append(null)
 		players.append(null)
+		body_meshes.append(null)
+		hair_meshes.append({})
+		hair_color_options.append(null)
+		selections.append({"face": 0, "hair": 2, "skin": 0, "hair_color": 1})
 		select_body(i, 0)
 	get_viewport().size_changed.connect(frame_camera)
 	frame_camera()
@@ -74,10 +92,93 @@ func select_body(character: int, build_id: int) -> void:
 	actors[character] = actor
 	var player := actor.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 	players[character] = player
+	body_meshes[character] = actor.find_child("Body", true, false) as MeshInstance3D
+	attach_hair(character, actor)
+	apply_face(character)
+	apply_skin(character)
+	apply_hair(character)
 	for clip in player.get_animation_list():
 		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	player.play(animation)
 	player.seek(progress, true)
+
+func attach_hair(character: int, actor: Node3D) -> void:
+	var rig := actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var head := BoneAttachment3D.new()
+	head.bone_name = "head"
+	rig.add_child(head)
+	var head_index := rig.find_bone("head")
+	var hair_scene := load("res://models/%s-hair.glb" % CHARACTERS[character]) as PackedScene
+	var hairs := hair_scene.instantiate() as Node3D
+	head.add_child(hairs)
+	var rig_space := rig.global_transform.affine_inverse() * actor.global_transform
+	hairs.transform = rig.get_bone_global_rest(head_index).affine_inverse() * rig_space
+	hair_meshes[character].clear()
+	for mesh in hairs.find_children("Hair*", "MeshInstance3D", true, false):
+		hair_meshes[character][int(String(mesh.name).trim_prefix("Hair"))] = mesh
+
+func select_option(character: int, option: String, value: int) -> void:
+	selections[character][option] = value
+	match option:
+		"face":
+			apply_face(character)
+		"skin":
+			apply_skin(character)
+		"hair", "hair_color":
+			apply_hair(character)
+
+func apply_face(character: int) -> void:
+	var face: int = selections[character]["face"]
+	var body := body_meshes[character]
+	var geometry := body.mesh as ArrayMesh
+	for index in geometry.get_blend_shape_count():
+		var face_id := int(String(geometry.get_blend_shape_name(index)).trim_prefix("Face"))
+		body.set_blend_shape_value(index, float(face_id == face))
+
+func apply_skin(character: int) -> void:
+	var tone: int = selections[character]["skin"]
+	var body := body_meshes[character]
+	for index in body.mesh.get_surface_count():
+		var original := body.mesh.surface_get_material(index) as StandardMaterial3D
+		if not original or not original.albedo_texture or tone == 0:
+			body.set_surface_override_material(index, null)
+			continue
+		var finish := ShaderMaterial.new()
+		finish.shader = SKIN_SHADER
+		finish.set_shader_parameter("skin_texture", original.albedo_texture)
+		finish.set_shader_parameter("skin_scale", SKIN_SCALES[tone])
+		finish.set_shader_parameter("painted_face", "face" in original.resource_name.to_lower())
+		finish.set_shader_parameter("surface_roughness", original.roughness)
+		body.set_surface_override_material(index, finish)
+
+func apply_hair(character: int) -> void:
+	var look := selections[character]
+	for style in hair_meshes[character]:
+		var mesh := hair_meshes[character][style] as MeshInstance3D
+		mesh.visible = style == look["hair"]
+		if not mesh.visible:
+			continue
+		if look["hair_color"] == 1:
+			mesh.set_surface_override_material(0, null)
+		else:
+			var original := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+			var finish := original.duplicate() as StandardMaterial3D
+			finish.albedo_color *= HAIR_SCALES[look["hair_color"]]
+			mesh.set_surface_override_material(0, finish)
+	var colors := hair_color_options[character]
+	if colors:
+		colors.disabled = look["hair"] == 1
+
+func option_picker(options: Array, selected: int, caption: String) -> OptionButton:
+	var choice := OptionButton.new()
+	choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	choice.tooltip_text = caption
+	choice.add_theme_font_size_override("font_size", 15)
+	choice.custom_minimum_size.x = 108
+	for value in options:
+		choice.add_item(value)
+	choice.select(selected)
+	return choice
 
 func select_animation(clip: String) -> void:
 	animation = clip
@@ -95,8 +196,8 @@ func frame_camera() -> void:
 	var spacing := 0.39 if close_up else 0.61
 	pivots[0].position.x = -spacing
 	pivots[1].position.x = spacing
-	camera.size = maxf(1.83 if not close_up else 0.89, (2.21 if not close_up else 1.31) / aspect)
-	var target := Vector3(0, 0.51 if not close_up else 0.91, 0)
+	camera.size = maxf(1.96 if not close_up else 0.94, (2.21 if not close_up else 1.31) / aspect)
+	var target := Vector3(0, 0.56 if not close_up else 0.93, 0)
 	camera.position = target + Vector3(0, 0.26 if not close_up else 0.07, 4)
 	camera.look_at(target)
 
@@ -133,9 +234,9 @@ func add_controls() -> void:
 	var builds := HBoxContainer.new()
 	root.add_child(builds)
 	builds.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	builds.offset_top = 56
-	builds.offset_left = -205
-	builds.offset_right = 205
+	builds.offset_top = 50
+	builds.offset_left = -450
+	builds.offset_right = 450
 	builds.alignment = BoxContainer.ALIGNMENT_CENTER
 	builds.add_theme_constant_override("separation", 24)
 	for i in CHARACTERS.size():
@@ -145,13 +246,27 @@ func add_controls() -> void:
 		label.text = "Герой" if i == 0 else "Героиня"
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		group.add_child(label)
-		var choice := OptionButton.new()
-		choice.custom_minimum_size.x = 144
-		for value in LABELS:
-			choice.add_item(value)
-		choice.select(0)
-		group.add_child(choice)
+		var row := HBoxContainer.new()
+		group.add_child(row)
+		var choice := option_picker(LABELS, 0, "Телосложение")
+		row.add_child(choice)
 		choice.item_selected.connect(func(index): select_body(i, index))
+		var profile: Dictionary = catalog[CHARACTERS[i]]
+		var face := option_picker(profile["faces"], 0, "Лицо")
+		row.add_child(face)
+		face.item_selected.connect(func(index): select_option(i, "face", index))
+		var hair := option_picker(profile["hair"], 2, "Причёска")
+		row.add_child(hair)
+		hair.item_selected.connect(func(index): select_option(i, "hair", index))
+		var palettes := HBoxContainer.new()
+		group.add_child(palettes)
+		var skin := option_picker(SKIN_LABELS, 0, "Тон кожи")
+		palettes.add_child(skin)
+		skin.item_selected.connect(func(index): select_option(i, "skin", index))
+		var color := option_picker(HAIR_LABELS, 1, "Цвет волос")
+		palettes.add_child(color)
+		color.item_selected.connect(func(index): select_option(i, "hair_color", index))
+		hair_color_options[i] = color
 	var controls := VBoxContainer.new()
 	root.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)

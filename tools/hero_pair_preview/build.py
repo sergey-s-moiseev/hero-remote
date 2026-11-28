@@ -1,5 +1,6 @@
 """Build fitted review meshes and three looping animations from the two Meshy sculpts."""
 import argparse
+import json
 from math import copysign, cos, exp, pi, sin, tau
 from pathlib import Path
 import sys
@@ -13,8 +14,12 @@ from mathutils.bvhtree import BVHTree
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from geometry import flow_lock, smoothstep
+import female_variants
+import male_variants
 
 SOURCE = HERE.parents[1] / "openspec/changes/hero-remote-mvp/references/visual/hero-pair/meshy"
+
+VARIANTS = {"male": male_variants, "female": female_variants}
 
 PROFILES = {
     "male": dict(shoulder=(.145, .038, .699), elbow=(.211, .019, .586),
@@ -535,30 +540,50 @@ def trim_front(profile, c, tree, materials):
                                  (b[0], y, z+b[1], .0022)])
     return stitch, make_mesh("Brass buckle", verts, faces, materials["brass"])
 
-def hair_for(profile, c, tree, mat):
+def hair_for(profile, c, tree, mat, style):
     verts, faces = [], []
     center = Vector((0, c["head_y"], .905))
     steps, rings = 88, 30
     female = profile == "female"
+    settings = VARIANTS[profile].hair_parameters(style)
+    standard = settings.get("depth", .016 if female else .013)
+    bands = settings.get("bands", 8 if female else 6)
+    curl_depth, ridge = settings.get("curl", .013), settings.get("ridge", .005)
+    drop = settings.get("back_drop", .079 if female else .043)
+    side_flare = settings.get("side_flare", .11)
+    sweep = settings.get("sweep", 0.0)
+    is_new_cap = settings["kind"] == "cap"
+    max_depth = settings.get("max_depth", .086 if female else .092)
     for j in range(rings + 1):
         t = max(.006, j/rings)
+        samples = []
         for i in range(steps):
             theta = tau * i/steps
             front = cos(theta)
             back = smoothstep(.1, .95, 1 - front)
-            curl = sin(theta * (8 if female else 6) + t*4 + .8)
+            curl = sin(theta * bands + t*4 + .8 + sweep*t*3)
             edge = 1.46 - .60 * front + .09 * sin(3 * theta)
-            angle = edge * t
-            vec = Vector((sin(theta)*sin(angle), -front*sin(angle), cos(angle)))
+            edge += settings.get("hairline", 0) + settings.get("front_height", 0) * max(0, front)
+            angle = max(.47, edge) * t
+            azimuth = theta + sweep * t * .38 * max(0, front)
+            vec = Vector((sin(azimuth)*sin(angle), -cos(azimuth)*sin(angle), cos(angle)))
             _, _, _, depth = tree.ray_cast(center, vec, .22)
             depth = depth if depth is not None else .081
-            standard = .016 if female else .013
-            wave = (standard + .013 * curl + .005 * sin(18 * theta - 9 * t)) * (sin(pi * t * .84) ** .55)
+            if is_new_cap:
+                # Long lateral rays can hit an ear instead of the scalp.
+                limit = smoothstep(.58, .89, abs(sin(theta))) * smoothstep(.99, 1.28, angle)
+                depth += (min(depth, max_depth) - depth) * limit
+            samples.append((theta, vec, depth, curl, back))
+        for i, (theta, vec, depth, curl, back) in enumerate(samples):
+            if is_new_cap:
+                depth = sum(samples[(i + offset) % steps][2] * weight
+                            for offset, weight in zip(range(-2, 3), (1, 2, 3, 2, 1))) / 9
+            wave = (standard + curl_depth * curl + ridge * sin(18 * theta - 9 * t)) * (sin(pi * t * .84) ** .55)
             point = center + vec * (depth + standard + wave)
             fall = smoothstep(.61, 1, t) * back
-            point.z -= fall * ((.079 if female else .043) + .013 * sin(9 * theta))
+            point.z -= fall * (drop + min(.013, drop*.5) * sin(9 * theta))
             point.y += .013 * fall
-            point.x *= 1 + .11*fall
+            point.x *= 1 + side_flare * fall
             verts.append(point)
             if j:
                 a = (j-1)*steps+i
@@ -566,7 +591,7 @@ def hair_for(profile, c, tree, mat):
                 faces.append((a, b, b+steps, a+steps))
     faces.append(tuple(range(steps - 1, -1, -1)))
     for side, length in [(-1, 1), (1, .82)]:
-        for i in range(4):
+        for i in range(settings.get("locks", 4)):
             spread = i * .006
             flow_lock(verts, faces, [
                 (side*(.008+spread), -.036+spread, 1.016+i*.0009, .002),
@@ -575,8 +600,9 @@ def hair_for(profile, c, tree, mat):
                 (side*(.079+spread), -.043+spread, .962-i*.004, .013),
                 (side*(.074+spread), -.031+spread, .924 - length*(.020 if female else .004)-i*.004, .001),
             ])
-    model = make_mesh("Chestnut waves", verts, faces, mat, 2.5)
-    return model
+    for tuft in settings.get("tufts", ()):
+        flow_lock(verts, faces, tuft)
+    return make_mesh(f"Hair{style}", verts, faces, mat, 2.5)
 
 def make_rig(c, transform):
     armature = bpy.data.armatures.new("Skeleton")
@@ -621,9 +647,7 @@ def bind(obj, rig, c):
         x, y, z = vertex.co
         point = Vector((abs(x), y, z))
         side = "L" if x > 0 else "R"
-        if obj.name == "Chestnut waves":
-            weights = {"head": 1}
-        elif obj.name in ("Belt", "Brass buckle", "Tunic hem", "Hem stitches"):
+        if obj.name in ("Belt", "Brass buckle", "Tunic hem", "Hem stitches"):
             weights = {"hips": 1}
         elif obj.name == "Body" and z < c["wrist"][2] - .018:
             # The visible body below the wrist is skin from the hands only.
@@ -742,7 +766,6 @@ def build(output, profile, chest_volume=0, name=None, strength=0):
         "leather_edge": surface("Leather cuff", (.146,.072,.033), "grain"),
         "sole": surface("Dark soles", (.060,.032,.018), "grain"),
         "brass": surface("Antique brass", (.59,.31,.081), None, .47),
-        "hair": surface("Chestnut hair", (.168,.064,.024), "hair", .66),
     }
     mats["brass"].node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value = .6
     objects = fit_surfaces(mesh, c, mats)
@@ -751,13 +774,19 @@ def build(output, profile, chest_volume=0, name=None, strength=0):
     objects.extend(boots_for(profile, c, mats))
     objects += trim_front(profile, c, tree, mats)
     objects += tunic_skirt(profile, c, mats)
-    objects.append(hair_for(profile, c, tree, mats["hair"]))
     mesh.free()
     rig = make_rig(c, transform)
     for obj in objects:
         bind(obj, rig, c)
+        positions = [vertex.co.copy() for vertex in obj.data.vertices] if obj.name == "Body" else []
         for vertex in obj.data.vertices:
             vertex.co = transform(vertex.co)
+        if positions:
+            obj.shape_key_add(name="Basis")
+            for face_id in range(1, 10):
+                shape = obj.shape_key_add(name=f"Face{face_id}")
+                for vertex, position in zip(shape.data, positions):
+                    vertex.co = transform(VARIANTS[profile].transform_face(position, face_id))
         obj.data.update()
     scene = bpy.context.scene
     scene.render.fps = 30
@@ -771,20 +800,54 @@ def build(output, profile, chest_volume=0, name=None, strength=0):
     model_name = name or profile
     bpy.ops.export_scene.gltf(filepath=str(output / f"{model_name}.glb"),
                              export_format="GLB", export_animation_mode="NLA_TRACKS",
-                             export_animations=True, export_force_sampling=True)
+                             export_animations=True, export_force_sampling=True, export_morph=True)
     print("Built", profile, [(obj.name, len(obj.data.polygons)) for obj in objects], flush=True)
+
+def build_hair(output, profile):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    c = PROFILES[profile]
+    coords, faces = load_sculpt(profile)
+    mesh = core_mesh(coords, faces)
+    mesh.verts.index_update()
+    tree = BVHTree.FromPolygons([v.co for v in mesh.verts], [[v.index for v in f.verts] for f in mesh.faces])
+    material = surface("Chestnut hair", (.168,.064,.024), "hair", .66)
+    transform = body_shape(profile, 0, 0)
+    for style in VARIANTS[profile].HAIRSTYLES:
+        if VARIANTS[profile].hair_parameters(style)["kind"] == "bald":
+            continue
+        hair = hair_for(profile, c, tree, material, style)
+        for vertex in hair.data.vertices:
+            vertex.co = transform(vertex.co)
+        hair.data.update()
+    mesh.free()
+    bpy.ops.export_scene.gltf(filepath=str(output / f"{profile}-hair.glb"),
+                             export_format="GLB", export_animations=False)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--hair-only", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     args.output.mkdir(parents=True, exist_ok=True)
-    build(args.output, "male")
-    build(args.output, "male", name="male-fuller", strength=1)
-    build(args.output, "male", name="male-slim", strength=-1)
-    build(args.output, "female", .011, "female")
-    build(args.output, "female", .041, "female-fuller", .97)
-    build(args.output, "female", 0, "female-slim", -.94)
+    if not args.hair_only:
+        build(args.output, "male")
+        build(args.output, "male", name="male-fuller", strength=1)
+        build(args.output, "male", name="male-slim", strength=-1)
+        build(args.output, "female", .011, "female")
+        build(args.output, "female", .041, "female-fuller", .97)
+        build(args.output, "female", 0, "female-slim", -.94)
+    catalog = {}
+    for profile, variants in VARIANTS.items():
+        if set(variants.FACES) != set(range(10)) or set(variants.HAIRSTYLES) != set(range(10)):
+            raise ValueError(f"Incomplete {profile} face or hair catalogue")
+        build_hair(args.output, profile)
+        catalog[profile] = {
+            "faces": [variants.FACES[i] for i in range(10)],
+            "hair": [variants.HAIRSTYLES[i] for i in range(10)],
+        }
+    (args.output.parent / "appearance_catalog.json").write_text(
+        json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

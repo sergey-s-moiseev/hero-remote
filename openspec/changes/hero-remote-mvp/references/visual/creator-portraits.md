@@ -2,6 +2,10 @@
 
 Встроенный ImageGen получил портрет из интерфейса как ориентир манеры и рендер пилотного героя как ориентир внешности. Лист разрезан на 12 квадратных WebP-карточек. Строки соответствуют лицам `0`, `3`, `5`, столбцы причёскам `0`, `1`, `2`, `8`. Те же иллюстрации используются в круглом портрете. Цвета и форма головы отображаются на живой модели.
 
+## Расширенный каталог
+
+Эталонные облики используют лицо `0` и причёску `2`. Каждый профиль получает лица `0–9` и причёски `0–9`. Вариант `1` отображает открытую голову, поэтому портрет определяется лицом и тоном кожи. Для остальных причёсок четыре цвета волос комбинируются с четырьмя тонами кожи. Полная матрица покрывает 1480 сочетаний на профиль, 2960 на оба. Число описывает целевое покрытие, а выпуск файлов проверяется отдельно. [Требования редактора](../../specs/web-platform/spec.md)
+
 ## Задание для ImageGen
 
 > Create a production sprite atlas of 12 original illustrated portrait icons for a satirical tabletop-fantasy RPG character creator. Use the first reference for expressive hand-painted fantasy caricature, ink accents and chunky warm shadows. Use the second reference for the character’s likeness: very large round nose, wide protruding ears, adult male, warm tan skin and a teal cloth tunic. Make him a witty, down-on-his-luck junior adventurer.
