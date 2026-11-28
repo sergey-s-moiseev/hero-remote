@@ -336,8 +336,8 @@ main:has(#game:not([hidden])) #error:not(:empty) {
 .event-dock { position: relative; display: flex; height: min(156px, 32dvh); padding: 5px 7px; }
 #open-journal {
   position: absolute;
-  right: -11px;
-  bottom: calc(100% - 7px);
+  top: -12px;
+  left: calc(100% - 5px);
   height: 44px;
   border: 0;
   background: transparent;
@@ -1083,6 +1083,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   .tracked-quests { max-height: 35dvh; }
   .hud-bottom { grid-template-columns: min(100%, 410px); justify-content: center; }
   .stage-events { width: 100%; margin-bottom: 0; }
+  .stage-events:has(#journal[hidden]) { padding-inline-end: 40px; }
   #scene-dialogue { grid-area: 1 / 1; }
   .stage-events:has(#journal:not([hidden])) .event-dock { display: none; }
   .hero-card { --portrait-size: 48px; gap: 4px; }
