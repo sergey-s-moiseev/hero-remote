@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from .equipment import CATALOG
+from .progression import CLASSES
 
 
 SLOTS = 8
@@ -71,11 +72,21 @@ def item_bonuses(item, rarity):
     return dict.fromkeys(SKILLS_BY_SLOT[GEAR[item]], quality) if quality and item in GEAR else {}
 
 
-def equipment_rating(item, rarity):
+def gear_allowed(item, specialization):
+    if not specialization or GEAR[item] == "accessory":
+        return True
+    if item == "guard_outfit":
+        return specialization == "class_knight"
+    entry = CATALOG.get(item)
+    return entry is None or entry.shape in CLASSES[specialization].gear_types
+
+
+def equipment_rating(item, rarity, specialization=None):
     entry = CATALOG.get(item)
     if entry:
         base = entry.damage + entry.armor
-        return base + (entry.bonus + RARITY_BONUS[rarity]) / 2, RARITY_RANK[rarity]
+        usable = (not specialization or entry.skill in ("attack", "defend", "healing", CLASSES[specialization].ability))
+        return base + (entry.bonus + RARITY_BONUS[rarity]) / 2 * usable, RARITY_RANK[rarity]
     base = WEAPON_DAMAGE.get(item, OUTFIT_ARMOR.get(item, SHIELD_ARMOR.get(item, 0)))
     return base + RARITY_BONUS[rarity], RARITY_RANK[rarity]
 
@@ -122,6 +133,11 @@ def add(backpack, item, durability=None, rarity=None):
         return False
     backpack.append(Stack(item, durability=durability, rarity=rarity))
     return True
+
+
+def take_equipment(backpack, stack):
+    index = next(index for index, candidate in enumerate(backpack) if candidate is stack)
+    backpack.pop(index)
 
 
 def remove(backpack, item):

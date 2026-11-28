@@ -7,6 +7,7 @@ from time import monotonic
 import unittest
 from unittest.mock import patch
 
+from hero_remote.campaign import QUESTS
 from hero_remote.ledger import SQLiteBudget
 from hero_remote.narrative import DeepSeekNarrator, NarrativeJournal, scene_for
 from hero_remote.routing import Budget, Rate
@@ -93,5 +94,8 @@ class NarrativeTest(unittest.TestCase):
         retry = {"seq": 2, "kind": "victory", "details": {"enemy": "boss", "gold": 0, "xp": 50}}
         self.assertIn("уже выплачена", journal.text(retry, "boss"))
         quest = {"kind": "quest_accepted", "details": {"target": "archive", "location": "guild_reception"}}
-        self.assertIn("Выписка о наличии выписки", scene_for(quest).fact)
-        self.assertIsNone(scene_for({"kind": "round_resolved", "details": {"damage": {"hero": 3}}}))
+        self.assertIn(QUESTS["archive"].title, scene_for(quest).fact)
+        round_scene = scene_for({"kind": "round_resolved", "details": {
+            "round_id": 2, "choices": {"hero": "defend"}, "damage": {"hero": 3},
+        }})
+        self.assertEqual(round_scene.fact, "Раунд 2. Герой — защита. Герой теряет 3 здоровья.")

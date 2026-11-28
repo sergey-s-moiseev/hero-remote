@@ -3,7 +3,8 @@ import unittest
 
 from hero_remote.campaign import Campaign, DANGERS, Quest
 from hero_remote.campaign_map import DUNGEON, GUILD_PLACES
-from hero_remote.inventory import Stack, count
+from hero_remote.inventory import Stack, count, gear_price
+from hero_remote.narrative import journal_items, template
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import HEALING_COOLDOWN_TICKS, TICK_SECONDS
 
@@ -26,6 +27,64 @@ class GuildEconomyTest(unittest.TestCase):
                 self.assertEqual(hero.gold, 5)
                 self.assertEqual(hero.potions, 1)
                 self.assertEqual(count(campaign.backpack, "potion"), 1)
+
+    def test_smith_repairs_multiple_items_in_one_conversation_with_limited_gold(self):
+        campaign = Campaign()
+        campaign.location = "smithy"
+        campaign.quest = Quest(1, "field", "accepted")
+        campaign.world.hero.guild_training = 1
+        campaign.durability.update(main_hand=12, off_hand=19, outfit=27)
+        hero = campaign.world.hero
+        hero.gold = 13
+        campaign.advance(TICK_SECONDS)
+
+        repairs = [event for event in campaign.world.events if event.kind == "gear_repaired"]
+        event, = repairs
+        self.assertEqual(event.details["cost"], 13)
+        self.assertEqual(event.details["restored"], 26)
+        self.assertEqual([row["restored"] for row in event.details["items"]], [20, 6])
+        self.assertEqual((hero.gold, campaign.durability["off_hand"], campaign.durability["outfit"]), (0, 25, 27))
+        self.assertEqual(campaign.snapshot()["conversation"]["seq"], event.seq)
+        self.assertEqual(len(journal_items(event)), 2)
+        self.assertIn("Золото −13", template(event))
+
+    def test_bulk_potion_sale_keeps_one_potion_and_records_one_trade(self):
+        campaign = Campaign()
+        campaign.location = "tavern"
+        campaign.quest = Quest(1, "field", "accepted")
+        campaign.world.hero.guild_training = 1
+        campaign.occupancies["tavern_story"] = "heard"
+        campaign.backpack = [Stack("potion", 4), Stack("potion", 2)]
+        hero = campaign.world.hero
+        hero.potions = 6
+        campaign.advance(TICK_SECONDS)
+
+        event, = [event for event in campaign.world.events if event.kind == "trade"]
+        self.assertEqual(event.details["quantity"], 5)
+        self.assertEqual(hero.gold, 35)
+        self.assertEqual(hero.potions, 1)
+        self.assertEqual(count(campaign.backpack, "potion"), 1)
+        self.assertEqual(campaign.snapshot()["conversation"]["seq"], event.seq)
+
+    def test_peer_buyout_obeys_budget_and_does_not_buy_duplicate_slots(self):
+        campaign = Campaign()
+        campaign.location = "guild_board"
+        first = Stack("fine_rolling_pin", durability=10, rarity="green")
+        second = Stack("pot_lid")
+        duplicate = Stack("rolling_pin")
+        costly = Stack("guard_outfit", rarity="gold")
+        campaign.backpack = [first, second, duplicate, costly]
+        expected_price = gear_price(first) + gear_price(second)
+        stock = campaign.adventurer_stock["party_taya"]
+        stock["gold"] = expected_price
+
+        self.assertTrue(campaign._guild_trade())
+        event, = [event for event in campaign.world.events if event.kind == "adventurer_trade"]
+        self.assertEqual(event.details["price"], expected_price)
+        self.assertEqual([row["item"] for row in event.details["items"]], [first.item, second.item])
+        self.assertEqual(set(stock["gear"]), {"main_hand", "off_hand"})
+        self.assertEqual(campaign.backpack, [duplicate, costly])
+        self.assertEqual(stock["gold"], 0)
 
     def test_expedition_waits_for_healing_only_at_or_below_fifteen_percent(self):
         for location in ("square", "guild_gate"):

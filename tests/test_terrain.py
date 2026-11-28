@@ -3,7 +3,7 @@ import unittest
 
 from hero_remote.campaign import Campaign
 from hero_remote.campaign_map import ARRIVALS, DUNGEON, EDGES, GUILD_INTERIOR, GUILD_PLACES, PORTAL, TAVERN_FLOORS, POSITIONS, SURFACE, VISITS, dungeon_layout, open_route, travel_path
-from hero_remote.terrain import ENCOUNTERS, STREET_LOOPS
+from hero_remote.terrain import ENCOUNTERS, ROADS, STREET_LOOPS, _near_line
 from hero_remote.world import TICK_SECONDS
 
 
@@ -20,6 +20,18 @@ class TerrainTest(unittest.TestCase):
                 self.assertEqual(path, travel_path(destination, origin)[::-1])
                 outdoors = open_route(origin, destination)
                 self.assertTrue(all(terrain.clear(a, b) for a, b in zip(outdoors, outdoors[1:])))
+
+    def test_hero_follows_the_rendered_road_between_crossroads_and_guild(self):
+        path = travel_path("crossroads", "guild_gate")
+        self.assertGreater(len(path), 10)
+        for a, b in zip(path[1:-2], path[2:-1]):
+            midpoint = tuple((x + y) / 2 for x, y in zip(a, b))
+            self.assertTrue(any(_near_line(midpoint, road, 0.65) for road in ROADS), midpoint)
+
+        campaign = Campaign(42)
+        campaign.location = "crossroads"
+        campaign._move("guild_gate")
+        self.assertEqual(campaign.snapshot()["travel"]["path"], path)
 
     def test_underground_routes_are_on_the_shared_paving(self):
         tiles = set(dungeon_layout(DUNGEON)["tiles"])
@@ -47,12 +59,12 @@ class TerrainTest(unittest.TestCase):
 
     def test_forest_trip_detours_to_a_crossing_and_meets_the_offroad_mob(self):
         campaign = Campaign(42)
-        campaign.location = "field"
+        campaign.location = "crossroads"
         campaign._move("forest")
         trip = campaign.snapshot()["travel"]
-        self.assertFalse(SURFACE.clear(POSITIONS["field"], POSITIONS["forest"]))
+        self.assertFalse(SURFACE.clear(POSITIONS["crossroads"], POSITIONS["forest"]))
         self.assertGreater(len(trip["path"]), 2)
-        self.assertEqual(trip["path"], travel_path("field", "forest"))
+        self.assertEqual(trip["path"], travel_path("crossroads", "forest"))
         self.assertTrue(SURFACE.clear(POSITIONS["forest"], ENCOUNTERS["forest"]))
 
         for tick in range(1, trip["end_tick"] + 2):

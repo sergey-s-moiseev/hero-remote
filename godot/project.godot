@@ -11,6 +11,7 @@ file_logging/enable_file_logging.pc=false
 window/size/viewport_width=960
 window/size/viewport_height=600
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

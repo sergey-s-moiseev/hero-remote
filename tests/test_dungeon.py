@@ -3,6 +3,7 @@ import unittest
 
 from hero_remote.campaign import Campaign
 from hero_remote.campaign_map import DUNGEON, dungeon_plan, next_hop
+from hero_remote.progression import CLASS_NAMES
 from hero_remote.terrain import _segment_distance
 from hero_remote.store import dump_campaign, load_campaign
 
@@ -86,10 +87,13 @@ class DungeonTest(unittest.TestCase):
         hunter, = snapshot["party"]
         self.assertEqual(hunter["pet"], "bat")
         self.assertEqual(hunter["equipment"]["main_hand"], "hunting_bow")
-        gear = {row["class"]: row["equipment"] for row in snapshot["guild_adventurers"]}
-        self.assertEqual(gear["Лекарь"]["outfit"], "healer_robe")
-        self.assertEqual(gear["Воин"]["off_hand"], "steel_shield")
-        self.assertEqual(gear["Паладин"]["main_hand"], "longsword")
+        roster = {row["id"]: row for row in snapshot["guild_adventurers"]}
+        self.assertEqual(roster["party_klim"]["equipment"]["outfit"], "healer_robe")
+        self.assertEqual(roster["party_vara"]["equipment"]["off_hand"], "steel_shield")
+        self.assertEqual(roster["party_miron"]["equipment"]["main_hand"], "longsword")
+        self.assertEqual(roster["party_vara"]["class"], CLASS_NAMES["class_knight"])
+        self.assertEqual(roster["party_miron"]["class"], CLASS_NAMES["class_knight"])
+        self.assertEqual(hunter["class"], CLASS_NAMES["class_trickster"])
 
     def test_pack_is_visible_before_combat_and_slots_stay_fixed(self):
         campaign = Campaign(3)

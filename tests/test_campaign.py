@@ -65,7 +65,7 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(dungeon, ["dungeon_entry"])
 
     def test_autonomous_routes_can_take_or_bypass_the_guard_room(self):
-        for seed, branch in ((0, ("maintenance", "boss_room")),
+        for seed, branch in ((5, ("maintenance", "boss_room")),
                              (1, ("antechamber", "boss_room"))):
             with self.subTest(seed=seed):
                 campaign = Campaign(seed)
@@ -74,10 +74,10 @@ class CampaignTest(unittest.TestCase):
                 legs = {(event.details["origin"], event.details["destination"])
                         for event in campaign.world.events if event.kind == "arrived"}
                 self.assertIn(branch, legs)
-                if seed == 0:
+                if branch[0] == "maintenance":
                     self.assertIn(("tavern", "market"), legs)
-                    self.assertIn(("field", "creek"), legs)
-                    self.assertIn(("field", "quarry"), legs)
+                    self.assertIn(("crossroads", "creek"), legs)
+                    self.assertIn(("crossroads", "quarry"), legs)
                     self.assertIn(("exit_passage", "records_vault"), legs)
                     self.assertNotIn(("antechamber", "boss_room"), legs)
 
@@ -109,13 +109,36 @@ class CampaignTest(unittest.TestCase):
         campaign._combat_choices(0)
         self.assertIn(world.combat.choices["hero"], ("attack", "strike", "magic"))
 
-    def test_travelling_to_forest_does_not_start_training_combat(self):
+    def test_group_leaves_for_its_contract_without_visiting_training(self):
         campaign = Campaign(42)
-        campaign.location = "field"
+        campaign.location = "guild_gate"
         campaign.quest = Quest(2, "forest", "accepted")
+        campaign.world.hero.guild_training = 1
+        campaign.party = ["party_klim"]
+        campaign._guild()
+        self.assertEqual(campaign.travel.destination, "crossroads")
+        campaign._arrive()
         campaign._outside(0)
         self.assertIsNone(campaign.world.combat)
         self.assertIn(campaign.travel.destination, ("forest", "creek"))
+
+    def test_new_class_ability_gets_one_solo_practice_trip_between_contracts(self):
+        campaign = Campaign(42)
+        campaign.location = "guild_gate"
+        campaign.quest = Quest(1, "field", "rewarded")
+        hero = campaign.world.hero
+        hero.guild_training = 1
+        hero.specialization = "class_mage"
+        campaign._queue_practice()
+        self.assertEqual(campaign.practice_ability, "magic")
+        self.assertTrue(campaign._practice_new_ability())
+        self.assertEqual(campaign.travel.destination, "field")
+        for tick in range(1, 260):
+            campaign.advance(tick * TICK_SECONDS)
+        practices = [event.details["action"] for event in campaign.world.events if event.kind == "ability_practiced"]
+        self.assertEqual(practices, ["magic"])
+        campaign._queue_practice()
+        self.assertIsNone(campaign.practice_ability)
 
     def test_full_backpack_rejects_extra_items(self):
         backpack = [Stack("junk", 5) for _ in range(8)]

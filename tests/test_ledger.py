@@ -1,12 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 
-from hero_remote.ledger import SQLiteBudget, campaign_usage
+from hero_remote.ledger import SQLiteBudget, campaign_usage, daily_campaign_usage
 
 
 class LedgerTest(unittest.TestCase):
@@ -37,6 +38,34 @@ class LedgerTest(unittest.TestCase):
             self.assertEqual(usage["deepseek"]["unconfirmed_requests"], 1)
             self.assertEqual(usage["deepseek"]["reserved_usd"], "0.01")
             self.assertEqual(usage["deepseek"]["cost_usd"], "0")
+
+    def test_daily_usage_groups_all_game_worlds_by_utc_day(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "usage.db"
+            day = datetime(2026, 11, 28, tzinfo=timezone.utc)
+            boundary = day.timestamp()
+            self.assertEqual(len(daily_campaign_usage(path, now=day)), 30)
+            SQLiteBudget("1", path, run_id="live-combat")
+            with closing(sqlite3.connect(path)) as db, db:
+                db.executemany(
+                    "INSERT INTO charges (run,provider,world,amount,at,settled,input_tokens,output_tokens) "
+                    "VALUES (?,?,?,?,?,?,?,?)",
+                    [
+                        ("live-combat", "jev", "one", "0.002", boundary - 1, 1, 9, 4),
+                        ("campaign-narrative", "deepseek", "two", "0.004", boundary, 1, 5, 2),
+                        ("campaign-behavior", "jev", "three", "0.006", boundary, 1, None, None),
+                        ("live-combat", "jev", "one", "0.008", boundary, 0, None, None),
+                        ("probe", "jev", "one", "0.1", boundary, 1, 1000, 1000),
+                    ],
+                )
+            empty, yesterday, today = daily_campaign_usage(path, now=day, days=3)
+            self.assertEqual(empty["cost_usd"], "0")
+            self.assertEqual((yesterday["date"], yesterday["cost_usd"]), ("2026-11-27", "0.002"))
+            self.assertEqual(today, {
+                "date": "2026-11-28", "cost_usd": "0.010", "reserved_usd": "0.008",
+                "input_tokens": 5, "output_tokens": 2, "confirmed_requests": 2,
+                "requests_without_tokens": 1, "unconfirmed_requests": 1,
+            })
 
     def test_concurrent_probes_share_hourly_limit_and_keep_unconfirmed_cost(self):
         with TemporaryDirectory() as folder:

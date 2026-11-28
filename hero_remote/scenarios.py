@@ -134,7 +134,7 @@ def _class_choice(seed):
     before = world.class_options()
     world.hero.trips = 3
     actions = world.class_options()
-    # Дважды отложив выбор, герой должен выбрать одно из трёх направлений.
+    # Дважды отложив выбор, герой должен выбрать класс.
     for _ in range(2):
         if not world.select_class("defer_class") or world.class_options():
             return _result("class_choice", "Выбор специализации", False)
@@ -144,7 +144,7 @@ def _class_choice(seed):
     mind = Mind.from_seed("hero", seed)
     _, choice = _decision(mind, "class_choice", "specialize", {}, required)
     selected = world.select_class(choice.action_id)
-    classes = {"class_knight", "class_mage", "class_trickster"}
+    classes = {"class_knight", "class_mage", "class_trickster", "class_healer"}
     passed = (not before and set(actions) == classes | {"defer_class"}
               and set(required) == classes and selected and not world.class_options())
     return _result("class_choice", "Выбор специализации", passed,

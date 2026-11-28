@@ -13,15 +13,29 @@ class TavernTest(unittest.TestCase):
         hero = campaign.world.hero
         hero.hp = 40
         campaign.advance(TICK_SECONDS)
+        snapshot = campaign.snapshot()
+        self.assertIsNone(snapshot["travel"])
+        conversation = snapshot["conversation"]
+        self.assertEqual(conversation["npc"], "innkeeper")
+        self.assertEqual(conversation["location"], "tavern")
+        campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        campaign.world.set_paused(False, TICK_SECONDS)
+        hero = campaign.world.hero
+        campaign.finished_dialogue = conversation["seq"]
+        campaign.advance(2 * TICK_SECONDS)
         travel = campaign.snapshot()["travel"]
         self.assertEqual(travel["destination"], "tavern_upper")
         self.assertEqual(travel["heights"][0], 0)
         self.assertGreater(travel["heights"][-1], 2)
         self.assertEqual(hero.gold, 20)
-        for tick in range(2, travel["end_tick"] + 2):
+        for tick in range(3, travel["end_tick"] + 2):
             campaign.advance(tick * TICK_SECONDS)
         self.assertEqual(campaign.location, "tavern_upper")
         self.assertEqual(hero.gold, 15)
+        snapshot = campaign.snapshot()
+        self.assertIsNone(snapshot["conversation"])
+        innkeeper = next(npc for npc in snapshot["npcs"] if npc["id"] == "innkeeper")
+        self.assertEqual(innkeeper["location"], "tavern")
         for tick in range(campaign.world.tick + 1, campaign.rest_until + 1):
             campaign.advance(tick * TICK_SECONDS)
         self.assertEqual(hero.hp, 55)

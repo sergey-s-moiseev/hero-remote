@@ -4,6 +4,9 @@ const WOOD := Color("#674431")
 const TIMBER := Color("#93684c")
 const INK := Color("#443128")
 const PAPER := Color("#f5d69c")
+const BRASS := Color("#c49451")
+const TROPHY_CLOTH := Color("#82524e")
+const BOOK_COVERS := [Color("#496763"), Color("#71526e"), Color("#aa765a")]
 const ROOM_COLORS := {
 	"archive": Color("#50636a"), "antechamber": Color("#76544b"), "boss_room": Color("#794f59"),
 	"pantry": Color("#736052"), "records_vault": Color("#595b7d"), "cistern": Color("#365b65"),
@@ -16,7 +19,7 @@ var quest_text: Label3D
 var group_text: Label3D
 
 
-func build_guild(parent: Node3D, board_position: Vector3) -> void:
+func build_guild(parent: Node3D, board_position: Vector3, furnishings: Array) -> void:
 	var board := Node3D.new()
 	parent.add_child(board)
 	board.position = board_position + Vector3(0, 0, -1.25)
@@ -38,6 +41,86 @@ func build_guild(parent: Node3D, board_position: Vector3) -> void:
 			_box(parent, center + Vector3(x * 0.84, 0.15, 0.86), Vector3(0.18, 0.30, 0.29), WOOD)
 		_box(parent, center + Vector3(-0.49, 0.879, 0.12), Vector3(0.36, 0.021, 0.29), PAPER).rotation.y = -0.37
 		_box(parent, center + Vector3(0.65, 0.901, -0.12), Vector3(0.39, 0.064, 0.27), Color("#496763"))
+		_cup(parent, center + Vector3(-0.94, 0.87, -0.22), TIMBER)
+		_cup(parent, center + Vector3(0.97, 0.87, 0.23), TIMBER)
+	for item in furnishings:
+		_furnish_guild(parent, item)
+
+
+func _furnish_guild(parent: Node3D, item: Array) -> void:
+	var center := Vector3(item[1], 0, item[2])
+	var size := Vector2(item[3], item[4]) * 2.0
+	match item[0]:
+		"table", "trophies":
+			_box(parent, center + Vector3.UP * 0.82, Vector3(size.x, 0.13, size.y), TIMBER)
+			for x in [-1.0, 1.0]:
+				for z in [-1.0, 1.0]:
+					var leg := Vector3(x * (size.x * 0.5 - 0.14), 0.38, z * (size.y * 0.5 - 0.12))
+					_box(parent, center + leg, Vector3(0.15, 0.76, 0.15), WOOD)
+			if item[0] == "trophies":
+				_box(parent, center + Vector3.UP * 0.891, Vector3(size.x - 0.13, 0.013, size.y - 0.09), TROPHY_CLOTH)
+				for offset in [-0.60, 0.0, 0.60]:
+					var base := center + Vector3(offset, 0.907, 0.015)
+					_box(parent, base + Vector3.UP * 0.041, Vector3(0.36, 0.082, 0.30), INK)
+					_box(parent, base + Vector3(0, 0.051, 0.153), Vector3(0.19, 0.043, 0.016), BRASS)
+					_trophy(parent, base + Vector3.UP * 0.083, int(round(offset * 5.0)) + 3)
+			else:
+				for offset in [-0.80, 0.0, 0.83]:
+					_cup(parent, center + Vector3(offset, 0.89, -0.1), BRASS if offset == 0.0 else TIMBER)
+				_box(parent, center + Vector3(-0.42, 0.899, 0.18), Vector3(0.30, 0.028, 0.24), PAPER)
+		"bench":
+			_box(parent, center + Vector3.UP * 0.40, Vector3(size.x, 0.12, size.y), TIMBER)
+			for side in [-1.0, 1.0]:
+				_box(parent, center + Vector3(side * (size.x * 0.5 - 0.17), 0.17, 0),
+					Vector3(0.16, 0.34, size.y - 0.05), WOOD)
+		"archives":
+			for side in [-1.0, 1.0]:
+				_box(parent, center + Vector3(side * 0.78, 0.96, 0), Vector3(0.12, 1.92, size.y), WOOD)
+			for row in range(4):
+				var base := center + Vector3.UP * (0.14 + row * 0.45)
+				_box(parent, base, Vector3(size.x, 0.07, size.y), TIMBER)
+				if row < 3:
+					for book in range(7):
+						_box(parent, base + Vector3(-0.63 + book * 0.19, 0.18, -0.03),
+							Vector3(0.13, 0.29, 0.28), BOOK_COVERS[(row + book) % BOOK_COVERS.size()])
+		"equipment":
+			_box(parent, center + Vector3.UP * 0.55, Vector3(size.x, 1.10, size.y), WOOD)
+			_box(parent, center + Vector3.UP * 1.12, Vector3(size.x, 0.10, size.y), TIMBER)
+			_trophy(parent, center + Vector3.UP * 1.18, 2)
+		"banner":
+			_box(parent, center + Vector3.UP * 0.08, Vector3(size.x, 0.16, size.y), WOOD)
+			_box(parent, center + Vector3.UP * 1.20, Vector3(0.08, 2.40, 0.08), TIMBER)
+			_box(parent, center + Vector3(0, 1.85, 0.07), Vector3(0.67, 0.97, 0.04), TROPHY_CLOTH)
+			_box(parent, center + Vector3(0, 1.85, 0.10), Vector3(0.25, 0.25, 0.02), BRASS).rotation.z = PI / 4.0
+
+
+func _cup(parent: Node3D, base: Vector3, color: Color) -> void:
+	var cup := CylinderMesh.new()
+	cup.radial_segments = 8
+	cup.top_radius = 0.080
+	cup.bottom_radius = 0.064
+	cup.height = 0.13
+	_mesh(parent, cup, base + Vector3.UP * 0.065, color)
+
+
+func _trophy(parent: Node3D, base: Vector3, variant: int) -> void:
+	if variant == 3:
+		var bowl := CylinderMesh.new()
+		bowl.radial_segments = 10
+		bowl.top_radius = 0.134
+		bowl.bottom_radius = 0.071
+		bowl.height = 0.18
+		_box(parent, base + Vector3.UP * 0.085, Vector3(0.057, 0.17, 0.057), BRASS)
+		_mesh(parent, bowl, base + Vector3.UP * 0.24, BRASS)
+	else:
+		var shield := CylinderMesh.new()
+		shield.radial_segments = 8
+		shield.top_radius = 0.19
+		shield.bottom_radius = 0.19
+		shield.height = 0.062
+		var disk := _mesh(parent, shield, base + Vector3.UP * 0.215, BRASS if variant == 2 else TROPHY_CLOTH)
+		disk.rotation.x = PI * 0.44
+		_box(parent, base + Vector3(0, 0.216, 0.047), Vector3(0.12, 0.12, 0.04), BRASS).rotation.z = PI / 4.0
 
 
 func build_kennel(parent: Node3D, center: Vector3) -> void:

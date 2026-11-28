@@ -68,7 +68,8 @@ class PartyInventoryTest(unittest.TestCase):
         campaign.backpack = [Stack("rolling_pin")] * 5 + [Stack("potion")]
         self.assertTrue(campaign._unload_pack())
         self.assertEqual(campaign.world.events[-1].details["action"], "sell_gear")
-        self.assertEqual(len(campaign.backpack), 5)
+        self.assertEqual(len(campaign.world.events[-1].details["items"]), 5)
+        self.assertEqual(campaign.backpack, [Stack("potion")])
         campaign.location = "archive"
         campaign.backpack = [Stack("potion")] * 7 + [Stack("junk")]
         campaign.loot["archive"] = [{"item": "long_sword.5.4", "rarity": "blue"}]

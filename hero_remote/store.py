@@ -5,7 +5,8 @@ from dataclasses import asdict, astuple
 
 from .decisions import Belief, Decision, Episode, Mind, Traits
 from .policy import Context, DecisionPolicy, Habit, HabitKey, Selection
-from .world import Actor, Combat, Event, World
+from .progression import CLASSES, allocate_aptitudes
+from .world import Actor, Combat, Event, RECOVERY_DESTINATION, World
 
 
 SCHEMA_VERSION = 1
@@ -139,13 +140,20 @@ def dump_campaign(campaign):
     return {
         **{name: getattr(campaign, name) for name in _CAMPAIGN_FIELDS},
         "seed": campaign.seed,
+        "appearance": campaign.appearance.copy(),
         "guild_rotation": campaign.guild_rotation,
         "sign_wait_until": campaign.sign_wait_until,
         "model_combat": campaign.model_combat,
         "guild_rank": campaign.guild_rank, "completed_quests": campaign.completed_quests,
         "auction": campaign.auction, "prayer_until": campaign.prayer_until,
+        "watched_ticks": campaign.watched_ticks, "reflected_sign": campaign.reflected_sign,
+        "practice_ability": campaign.practice_ability,
         "pastime": campaign.pastime, "pastime_history": campaign.pastime_history,
         "next_pastime_trip": campaign.next_pastime_trip,
+        "local_quests": campaign.local_quests.copy(),
+        "local_goal": campaign.local_goal,
+        "local_detour": campaign.local_detour,
+        "next_local_trip": campaign.next_local_trip,
         "chests": campaign.chests,
         "delve_level": campaign.delve_level,
         "room_kills": campaign.room_kills,
@@ -154,6 +162,7 @@ def dump_campaign(campaign):
         "minds": {key: dump_mind(mind) for key, mind in campaign.minds.items()},
         "travel": asdict(campaign.travel) if campaign.travel else None,
         "quest": asdict(campaign.quest) if campaign.quest else None,
+        "room_ready": campaign.room_ready,
         "tavern_quest": asdict(campaign.tavern_quest) if campaign.tavern_quest else None,
         "side_quest": asdict(campaign.side_quest) if campaign.side_quest else None,
         "party": campaign.party,
@@ -173,17 +182,26 @@ def dump_campaign(campaign):
 
 
 def load_campaign(data):
-    from .campaign import Campaign, Quest, Travel
-    from .campaign_map import DUNGEON, NEIGHBORS
+    from .campaign import NPCS, Campaign, Quest, Travel
+    from .campaign_map import DUNGEON, NEIGHBORS, unlocked_surface_edges
+    from .flavor import PEER_TRADE_LINES
     from .inventory import Stack, item_rarity
     from .world import ELITE_SKILLS, ENEMY_LEVELS
 
     campaign = Campaign(data["seed"])
+    saved_appearance = data.get("appearance", {})
+    if any(saved_appearance.values()):
+        campaign.appearance = saved_appearance.copy()
+    campaign.practice_ability = data.get("practice_ability")
     campaign.pastime = data.get("pastime")
     if campaign.pastime and campaign.pastime["action"] == "guild_chat" and campaign.pastime["target"] == "guild_reception":
         campaign.pastime = {**campaign.pastime, "target": "guild_board"}
     campaign.pastime_history = data.get("pastime_history", [])
     campaign.next_pastime_trip = data.get("next_pastime_trip", campaign.next_pastime_trip)
+    campaign.local_quests = data.get("local_quests", {}).copy()
+    campaign.local_goal = data.get("local_goal")
+    campaign.local_detour = data.get("local_detour")
+    campaign.next_local_trip = data.get("next_local_trip", 0)
     initial_jobs = campaign.npc_jobs.copy()
     for name in _CAMPAIGN_FIELDS:
         setattr(campaign, name, data[name])
@@ -193,7 +211,24 @@ def load_campaign(data):
     campaign.sign_wait_until = data.get("sign_wait_until", 0)
     campaign.model_combat = data.get("model_combat", False)
     campaign.world = load_world(data["world"])
+    if campaign.location == "temple" and campaign.world.recovery_end_tick:
+        campaign.location = RECOVERY_DESTINATION
+    campaign.room_ready = data.get("room_ready", False)
+    for event in campaign.world.events:
+        speech = event.details.get("speech")
+        if speech and speech.get("npc") in NPCS:
+            speech = event.details["speech"] = {**speech, "speaker": NPCS[speech["npc"]][0]}
+        if event.kind == "adventurer_trade" and speech:
+            lines = PEER_TRADE_LINES[event.details["action"]]
+            if speech["line"] not in lines:
+                event.details["speech"] = {**speech, "line": lines[0]}
     campaign.minds.update({key: load_mind(mind) for key, mind in data["minds"].items()})
+    hero = campaign.world.hero
+    campaign.world.award_xp(0)
+    if not hero.aptitudes:
+        profile = CLASSES.get(hero.specialization)
+        hero.aptitudes = ({profile.aptitude: hero.level} if profile else
+                          allocate_aptitudes(campaign.minds["hero"], hero.level))
     campaign.npc_jobs = {**initial_jobs, **campaign.npc_jobs}
     campaign.guild_rank = data.get("guild_rank", 0)
     campaign.completed_quests = data.get("completed_quests",
@@ -205,12 +240,16 @@ def load_campaign(data):
     campaign.room_kills = data.get("room_kills", {})
     campaign.corpses = data.get("corpses", {})
     campaign.prayer_until = data.get("prayer_until", 0)
+    campaign.watched_ticks = data.get("watched_ticks", 0)
+    campaign.reflected_sign = data.get("reflected_sign", 0)
     campaign.travel = Travel(**data["travel"]) if data["travel"] else None
     campaign.layout_id = data.get("layout_id", 0)
     if campaign.travel:
         origin = campaign.travel.origin
         neighbors = campaign._dungeon_plan().neighbors[origin] if origin in DUNGEON else NEIGHBORS[origin]
-        if campaign.travel.destination not in neighbors:
+        edge = {origin, campaign.travel.destination}
+        unlocked = any(set(route) == edge for route in unlocked_surface_edges(campaign.local_quests))
+        if campaign.travel.destination not in neighbors and not unlocked:
             campaign.travel = None
     if "delve_level" not in data and campaign.world.combat:
         fight = campaign.world.combat
@@ -229,7 +268,6 @@ def load_campaign(data):
     rarities = data.get("equipment_rarity", {})
     campaign.equipment_rarity = {slot: item_rarity(item, rarities.get(slot))
                                  for slot, item in campaign.equipment.items() if item}
-    campaign._sync_skill_bonuses()
     if "quest_history" in data:
         campaign.quest_history = [Quest(**quest) for quest in data["quest_history"]]
     else:
@@ -239,6 +277,7 @@ def load_campaign(data):
                    if event.kind == "quest_reward" and event.details["quest_id"] in targets]
         campaign.quest_history = [Quest(quest_id, targets[quest_id], "rewarded") for quest_id in rewards[-5:]]
     campaign.backpack = [Stack(**stack) for stack in data["backpack"] if stack.get("durability") != 0]
+    campaign._stow_incompatible_gear()
     campaign.known_rooms = set(data["known_rooms"]) & DUNGEON
     if "known_corridors" in data:
         campaign.known_corridors = {tuple(edge) for edge in data["known_corridors"]}

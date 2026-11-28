@@ -110,10 +110,13 @@ func _ground_cover(layout: Dictionary) -> void:
 	rng.seed = 1127
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bounds: Array = layout.get("town_clearing", [-11.4, -9.8, 11.4, 7.8])
+	var town := Rect2(bounds[0], bounds[1], float(bounds[2]) - float(bounds[0]),
+		float(bounds[3]) - float(bounds[1]))
 	for sample in range(2500):
 		var spot := Vector2(rng.randf_range(layout.bounds[0], layout.bounds[2]),
 			rng.randf_range(layout.bounds[1], layout.bounds[3]))
-		if (absf(spot.x) < 11.4 and absf(spot.y + 1.0) < 8.8) or _on_path(spot, layout):
+		if town.has_point(spot) or _on_path(spot, layout):
 			continue
 		var shade := Color("#697b45").lerp(Color("#939e54"), rng.randf())
 		var center := Vector3(spot.x, -0.025, spot.y)

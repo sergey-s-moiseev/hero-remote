@@ -15,6 +15,16 @@ class WorldTests(unittest.TestCase):
         world = self.world
         return world.submit(actor, world.combat_token(actor), action, world.tick / 4)
 
+    def test_experience_keeps_remainder_and_stops_at_level_100(self):
+        world = self.world
+        world.award_xp(105)
+        self.assertEqual((3, 5, 90), (world.hero.level, world.hero.xp, world.hero.next_level_xp))
+        world.hero.level = 20
+        self.assertEqual(88674, world.hero.next_level_xp)
+        world.hero.level = 99
+        world.award_xp(world.hero.next_level_xp + 7)
+        self.assertEqual((100, 12, None), (world.hero.level, world.hero.xp, world.hero.next_level_xp))
+
     def test_barrier_waits_then_uses_one_defense(self):
         world = self.world
         enemy = world.start_combat()
@@ -61,8 +71,9 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(0, world.hero.hp)
         self.assertEqual(1, world.hero.trips)
         self.ticks(240)
-        self.assertEqual(0, world.hero.hp)
+        self.assertEqual(1, world.hero.hp)
         self.assertEqual(0, world.recovery_end_tick)
+        self.assertEqual("hospital", world.events[-1].details["location"])
         self.assertEqual(1, sum(e.kind == "victory" for e in world.events))
 
     def test_replaying_a_sign_and_its_reaction(self):

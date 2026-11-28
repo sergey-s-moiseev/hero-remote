@@ -131,9 +131,12 @@ FAMILIES_BY_SLOT = {
 }
 
 
-def random_equipment(rng, level, *, slots=tuple(MATERIALS), minimum=1):
+def random_equipment(rng, level, *, slots=tuple(MATERIALS), minimum=1, families_by_slot=FAMILIES_BY_SLOT):
     slot = rng.choice(slots)
-    family = rng.choice(FAMILIES_BY_SLOT[slot])
+    family = rng.choice(families_by_slot[slot])
+    highest_tier = len(MATERIALS[slot])
+    level = min(highest_tier, level)
+    minimum = min(highest_tier, minimum)
     lower_tier = level > minimum and rng.randrange(4) == 0
-    tier = max(minimum, min(5, level - int(lower_tier)))
+    tier = max(minimum, level - int(lower_tier))
     return item_id(family, tier, rng.randrange(len(FINISHES)))

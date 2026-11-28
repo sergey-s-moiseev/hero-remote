@@ -52,6 +52,26 @@ class SessionTests(unittest.TestCase):
     def beat(self, tab, seq, visible=True):
         return self.store.heartbeat(self.owner, tab, seq, visible)
 
+    def test_admin_lists_and_deletes_an_active_hero_without_affecting_other_worlds(self):
+        other = self.store.create("Лада", "female", 43)
+        self.beat("visible", 1)
+        active_id = next(key for key, session in self.store._sessions.items() if session.next_tick is not None)
+        listing = self.store.list_heroes()
+        self.assertEqual(len(listing), 2)
+        self.assertTrue(all(row["name"] == "Лада" for row in listing))
+        self.assertNotIn(self.owner, [row["id"] for row in listing])
+
+        self.store.delete_hero(active_id)
+        with self.assertRaises(SessionNotFound):
+            self.beat("visible", 2)
+        self.store.step_all()
+        restarted = self.new_store()
+        self.assertEqual(len(restarted.list_heroes()), 1)
+        self.assertEqual(restarted.read(other)["name"], "Лада")
+        with self.assertRaises(SessionNotFound):
+            restarted.read(self.owner)
+        self.assertNotEqual(restarted.create("Забава", "female", 42, owner=self.owner), self.owner)
+
     def test_balance_survives_restart_and_updates_loaded_worlds(self):
         session = next(iter(self.store._sessions.values()))
         world = session.campaign.world

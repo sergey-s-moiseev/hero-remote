@@ -110,37 +110,45 @@ def body(fit):
         for side in (-1, 1):
             ellipsoid("Bust", (side * 0.082, -0.081, 1.086), (0.113, 0.120, 0.138), "skin", torso)
     ellipsoid("Neck", (0, 0, 1.35), (0.104, 0.105, 0.12), "skin", torso)
-    ellipsoid("Head", (0, -0.01, 1.57), (0.226, 0.182, 0.238), "skin", torso)
-    ellipsoid("Hair", (0, 0.049, 1.682), (0.230, 0.167, 0.137), palette, torso)
+    head = pivot("HeadRig", (0, 0, 0))
+    head.parent = torso
+    shape = pivot("HeadShape", (0, 0, 0))
+    shape.parent = head
+    hair = pivot("HairStyle", (0, 0, 0))
+    hair.parent = head
+    face = pivot("FaceFeatures", (0, 0, 0))
+    face.parent = head
+    ellipsoid("Head", (0, -0.01, 1.57), (0.226, 0.182, 0.238), "skin", shape)
+    ellipsoid("Hair", (0, 0.049, 1.682), (0.230, 0.167, 0.137), palette, hair)
     nose_size = (0.065, 0.092, 0.054) if female else (0.073, 0.105, 0.061)
-    ellipsoid("Nose", (0, -0.185, 1.535), nose_size, "nose", torso)
-    ellipsoid("Mouth", (0, -0.170, 1.475), (0.058, 0.011, 0.009), "hair", torso)
+    ellipsoid("Nose", (0, -0.185, 1.535), nose_size, "nose", face)
+    ellipsoid("Mouth", (0, -0.170, 1.475), (0.058, 0.011, 0.009), "hair", face)
     for sign, side in ((-1, "r"), (1, "l")):
         x = 0.087 * sign
-        ellipsoid("Eye", (x, -0.167, 1.591), (0.047, 0.014, 0.036), "eye", torso)
-        ellipsoid("Pupil", (x - 0.005, -0.180, 1.591), (0.018, 0.009, 0.022), "pupil", torso)
-        brow = ellipsoid("Brow", (x, -0.161, 1.638), (0.065, 0.022, 0.016), palette, torso)
+        ellipsoid("Eye", (x, -0.167, 1.591), (0.047, 0.014, 0.036), "eye", face)
+        ellipsoid("Pupil", (x - 0.005, -0.180, 1.591), (0.018, 0.009, 0.022), "pupil", face)
+        brow = ellipsoid("Brow", (x, -0.161, 1.638), (0.065, 0.022, 0.016), palette, face)
         brow.rotation_euler[1] = 0.20 * sign
-        ellipsoid("Ear", (0.220 * sign, 0, 1.555), (0.038, 0.048, 0.058), "skin", torso)
+        ellipsoid("Ear", (0.220 * sign, 0, 1.555), (0.038, 0.048, 0.058), "skin", shape)
         arm, leg = nodes[f"arm_{side}"], nodes[f"leg_{side}"]
         cylinder("BareArm", (0, 0, -0.015), (sign * 0.048, 0, -0.344), 0.088, 0.074, "skin", arm)
         ellipsoid("Palm", (sign * 0.058, -0.013, -0.394), (0.078, 0.070, 0.096), "skin", arm)
         cylinder("BareLeg", (0, 0, -0.025), (0, 0, -0.47), 0.097, 0.071, "skin", leg)
         ellipsoid("BareFoot", (0, -0.048, -0.55), (0.092, 0.139, 0.079), "skin", leg)
     if fit == "male":
-        ellipsoid("Stubble", (0, -0.02, 1.421), (0.157, 0.147, 0.081), "hair", torso)
+        ellipsoid("Stubble", (0, -0.02, 1.421), (0.157, 0.147, 0.081), "hair", face)
     else:
-        fringe = ellipsoid("Swept fringe", (-0.082, -0.133, 1.709), (0.169, 0.093, 0.076), palette, torso)
+        fringe = ellipsoid("Swept fringe", (-0.082, -0.133, 1.709), (0.169, 0.093, 0.076), palette, hair)
         fringe.rotation_euler.y = -0.39
-        ellipsoid("Temple lock", (0.180, -0.083, 1.653), (0.068, 0.093, 0.123), "auburn", torso)
+        ellipsoid("Temple lock", (0.180, -0.083, 1.653), (0.068, 0.093, 0.123), "auburn", hair)
         for index in range(6):
             shift = 0.012 if index % 2 else -0.012
             x = 0.211 + shift
             y = -0.065 - 0.028 * index
             z = 1.602 - 0.060 * index
             ellipsoid("Braid", (x, y, z), (0.075 - index * 0.005, 0.065 - index * 0.004, 0.071),
-                      palette if index % 2 else "auburn", torso)
-        ellipsoid("BraidTie", (0.215, -0.214, 1.275), (0.041, 0.050, 0.032), "brass", torso)
+                      palette if index % 2 else "auburn", hair)
+        ellipsoid("BraidTie", (0.215, -0.214, 1.275), (0.041, 0.050, 0.032), "brass", hair)
     finish(f"avatar_{fit}")
 
 
@@ -187,7 +195,12 @@ def equipment():
 
 
 if __name__ == "__main__":
+    import sys
+
+    bodies_only = "--bodies-only" in sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else False
     for variant in ("male", "female"):
         body(variant)
-        outfit(variant)
-    equipment()
+        if not bodies_only:
+            outfit(variant)
+    if not bodies_only:
+        equipment()

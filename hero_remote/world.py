@@ -8,8 +8,11 @@ from dataclasses import dataclass, field
 from random import Random
 
 from .balance import DEFAULT_BALANCE
+from .progression import CLASSES, class_candidates, next_level_xp
 
 TICK_SECONDS = 0.25
+RECOVERY_DESTINATION = "hospital"
+RECOVERY_TICKS = int(60 / TICK_SECONDS)
 HEALING_COOLDOWN_TICKS = int(DEFAULT_BALANCE.healing_cooldown_seconds / TICK_SECONDS)
 ROUND_TICKS = 6
 ROUND_TIMEOUT = 3.0
@@ -21,8 +24,8 @@ ENEMY_LEVELS = {"training": 1, "forest": 2, "boar": 2, "fungus": 3, "dungeon": 3
                 "mimic": 3, "bat": 4, "rat": 5, "seal_guard": 4, "boss": 5, "warden": 5, "overseer": 5, "sporeling": 4, "crawler": 4}
 ELITE_SKILLS = {"boss": ("quake", 4), "warden": ("mend", 3),
                 "seal_guard": ("mend", 4), "overseer": ("quake", 3)}
-CLASS_ABILITIES = {"class_knight": "strike", "class_mage": "magic", "class_trickster": "distract"}
-DIRECTIONS = tuple(CLASS_ABILITIES.values())
+DIRECTIONS = ("strike", "magic", "distract")
+CLASS_ABILITIES = {key: profile.ability for key, profile in CLASSES.items()}
 
 
 @dataclass
@@ -44,6 +47,12 @@ class Actor:
     guild_training: int = 0
     distraction: float = 0.0
     skill_bonuses: dict = field(default_factory=dict)
+    aptitudes: dict = field(default_factory=dict)
+    last_respec_at: float | None = None
+
+    @property
+    def next_level_xp(self) -> int | None:
+        return next_level_xp(self.level)
 
 
 @dataclass(frozen=True)
@@ -138,7 +147,9 @@ class World:
             actions.append("potion")
         if actor is self.hero and self.combat.round_id >= actor.next_ability_round:
             if actor.specialization:
-                actions.append(CLASS_ABILITIES[actor.specialization])
+                ability = CLASS_ABILITIES[actor.specialization]
+                if ability != "first_aid" or self.first_aid_health():
+                    actions.append(ability)
             elif self.location == "training":
                 actions.extend(DIRECTIONS)
         return tuple(actions)
@@ -180,7 +191,8 @@ class World:
         self.tick += 1
         if self.recovery_end_tick and self.tick >= self.recovery_end_tick:
             self.recovery_end_tick = 0
-            self.record("recovered", "hero", hp=self.hero.hp)
+            self.hero.hp = max(1, self.hero.hp)
+            self.record("recovered", "hero", hp=self.hero.hp, location=RECOVERY_DESTINATION)
         fight = self.combat
         if not fight or self.tick - fight.start_tick < ROUND_TICKS:
             return
@@ -196,11 +208,11 @@ class World:
 
     @staticmethod
     def attack_damage(actor, target, action, defending=False):
-        strength = actor.damage + actor.guild_training
+        strength = actor.damage + actor.guild_training + actor.aptitudes.get("brawn", 0) // 2
         if action == "strike":
-            strength = 12 if actor.specialization else 8
+            strength = (12 if actor.specialization else 8) + actor.aptitudes.get("brawn", 0)
         elif action == "magic":
-            strength = 10 if actor.specialization else 6
+            strength = (10 if actor.specialization else 6) + actor.aptitudes.get("magic", 0)
         strength += actor.skill_bonuses.get(action, 0)
         if defending:
             strength = strength // 2 - int(target.guild_training >= 2) - target.skill_bonuses.get("defend", 0)
@@ -215,17 +227,20 @@ class World:
                 choices[actor.actor_id] = "defend"
                 self.record("decision_timeout", actor.actor_id)
         escaped = []
+        first_aid = 0
         for actor in participants:
             action = choices[actor.actor_id]
             bonus = actor.distraction
             actor.distraction = 0.0
             if action == "potion":
                 self.drink_potion(actor)
-            if action in DIRECTIONS:
+            if action == "first_aid":
+                first_aid = self.restore_health(actor, percent=10, amount=self.first_aid_health())
+            if action in (*DIRECTIONS, "first_aid"):
                 actor.next_ability_round = fight.round_id + 4
                 if action == "distract":
                     actor.distraction = 1.0 if actor.specialization else 0.8
-            if action == "flee" and self.rng.random() < (bonus or 0.6):
+            if action == "flee" and self.rng.random() < (bonus or 0.6 + .05 * actor.aptitudes.get("agility", 0)):
                 escaped.append(actor.actor_id)
         damage = {}
         skill = None
@@ -270,7 +285,8 @@ class World:
             target.hp = max(0, target.hp - amount)
         self.record("round_resolved", "hero", encounter_id=fight.encounter_id,
                     round_id=fight.round_id, choices=dict(choices), damage=damage, escaped=escaped,
-                    assistance=dict(fight.assistance), elite_skill=skill, room_slot=fight.room_slot)
+                    assistance=dict(fight.assistance), elite_skill=skill, room_slot=fight.room_slot,
+                    **({"first_aid": first_aid} if first_aid else {}))
         enemy = participants[1]
         if escaped or self.hero.hp == 0 or enemy.hp == 0:
             self.combat = None
@@ -279,9 +295,9 @@ class World:
             if self.hero.hp == 0:
                 loss = self.hero.gold // 10
                 self.hero.gold -= loss
-                self.recovery_end_tick = self.tick + 240
+                self.recovery_end_tick = self.tick + RECOVERY_TICKS
                 self.return_to_town()
-                self.record("defeat", "hero", lost_gold=loss, destination="temple")
+                self.record("defeat", "hero", lost_gold=loss, destination=RECOVERY_DESTINATION)
             if enemy.kind != "boss":
                 del self.actors[enemy.actor_id]
         else:
@@ -323,8 +339,8 @@ class World:
 
     def award_xp(self, xp):
         self.hero.xp += xp
-        while self.hero.level < 5 and self.hero.xp >= 40 * self.hero.level:
-            self.hero.xp -= 40 * self.hero.level
+        while (threshold := self.hero.next_level_xp) is not None and self.hero.xp >= threshold:
+            self.hero.xp -= threshold
             self.hero.level += 1
             self.hero.max_hp += 5
 
@@ -338,11 +354,11 @@ class World:
 
     def class_options(self):
         hero = self.hero
-        if (self.paused or self.recovery_end_tick or self.location != "town"
+        if (self.paused or self.combat or self.recovery_end_tick or self.location != "town"
                 or hero.specialization or hero.trips < self._class_offer_trip
                 or (hero.level < 3 and hero.trips < 3)):
             return ()
-        return tuple(CLASS_ABILITIES) + (("defer_class",) if hero.class_deferrals < 2 else ())
+        return class_candidates(hero.aptitudes) + (("defer_class",) if hero.class_deferrals < 2 else ())
 
     def select_class(self, action):
         if action not in self.class_options():
@@ -354,6 +370,13 @@ class World:
             self.hero.specialization = action
         self.record("class_decision", "hero", action=action)
         return True
+
+    def first_aid_health(self):
+        hero = self.hero
+        if not self.can_restore_health(hero):
+            return 0
+        return min(hero.max_hp - hero.hp, hero.max_hp // 10,
+                   5 + hero.aptitudes.get("care", 0) + hero.skill_bonuses.get("healing", 0))
 
     def drink_potion(self, actor):
         gain = self.potion_health(actor)

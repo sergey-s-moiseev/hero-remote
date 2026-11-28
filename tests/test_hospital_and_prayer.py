@@ -1,0 +1,84 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from hero_remote.campaign import ATTENTION_TICKS, Campaign
+from hero_remote.session import SessionStore
+from hero_remote.store import dump_campaign, load_campaign
+from hero_remote.world import RECOVERY_TICKS, TICK_SECONDS
+
+
+class HospitalAndPrayerTest(unittest.TestCase):
+    def test_treatment_is_capped_and_only_a_successful_treatment_costs_gold(self):
+        campaign = Campaign()
+        campaign.location = "hospital"
+        hero = campaign.world.hero
+        hero.hp = 50
+        self.assertTrue(campaign._rest())
+        self.assertEqual((hero.hp, hero.gold, campaign.world.prana), (55, 19, 100))
+        self.assertFalse(campaign._rest())
+        self.assertEqual((hero.hp, hero.gold), (55, 19))
+        campaign.world.tick = campaign.world.healing_ready_tick
+        hero.hp = 98
+        self.assertTrue(campaign._rest())
+        self.assertEqual((hero.hp, hero.gold), (100, 18))
+
+    def test_penniless_hero_resumes_recovery_in_hospital_and_can_reach_the_temple(self):
+        campaign = Campaign()
+        campaign.location = "temple"
+        campaign.world.hero.hp = campaign.world.hero.gold = 0
+        campaign.world.recovery_end_tick = RECOVERY_TICKS
+        campaign = load_campaign(dump_campaign(campaign))
+        world = campaign.world
+        self.assertEqual(campaign.location, "hospital")
+        world.set_paused(False, 0)
+        for tick in range(1, RECOVERY_TICKS + 400):
+            campaign.advance(tick * TICK_SECONDS)
+            if world.events and world.events[-1].kind == "prayer":
+                break
+        self.assertEqual((campaign.location, world.hero.hp, world.hero.gold), ("temple", 11, 0))
+        self.assertFalse(any(e.kind == "hospital_treatment" for e in world.events))
+
+    def test_trust_changes_how_early_a_healthy_hero_visits_the_temple(self):
+        campaign = Campaign()
+        campaign.world.prana = 40
+        self.assertFalse(campaign._seek_prayer())
+        campaign.minds["hero"].trust = 60
+        self.assertTrue(campaign._seek_prayer())
+
+    def test_visible_time_counts_once_across_tabs_and_is_spent_on_an_outcome(self):
+        with TemporaryDirectory() as directory:
+            now = 100.0
+            store = SessionStore(Path(directory) / "worlds.sqlite", clock=lambda: now)
+            owner = store.create("Марта", "female", 42)
+            store.heartbeat(owner, "first", 1, True)
+            store.heartbeat(owner, "other", 1, True)
+            now += 1
+            store.heartbeat(owner, "first", 2, False)
+            store.heartbeat(owner, "other", 2, False)
+            campaign = next(iter(store._sessions.values())).campaign
+            self.assertEqual(campaign.watched_ticks, 4)
+            now += 1
+            store.step_all()
+            self.assertEqual(campaign.watched_ticks, 4)
+            self.assertEqual(campaign.snapshot()["divine_trust"], 50)
+        for _ in range(ATTENTION_TICKS - campaign.watched_ticks):
+            campaign.observe_player()
+        event = campaign.world.record("victory", "hero")
+        campaign._reflect_on_adventure(event)
+        campaign = load_campaign(dump_campaign(campaign))
+        self.assertEqual(campaign.snapshot()["divine_trust"], 51)
+        self.assertEqual(campaign.watched_ticks, 0)
+
+    def test_a_sign_can_influence_one_subsequent_outcome(self):
+        campaign = Campaign(42)
+        campaign.intervene("positive", "first", 0)
+        campaign._react_to_sign()
+        mind = campaign.minds["hero"]
+        self.assertEqual(mind.trust, 52)
+        first = campaign.world.record("victory", "hero")
+        mind.remember(first.seq, "victory")
+        campaign._reflect_on_adventure(first)
+        self.assertEqual(mind.trust, 53)
+        campaign._reflect_on_adventure(campaign.world.record("quest_reward", "hero"))
+        self.assertEqual(mind.trust, 53)

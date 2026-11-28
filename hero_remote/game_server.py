@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .balance import Balance
 from .credentials import load_credential
-from .ledger import campaign_usage
+from .ledger import campaign_usage, daily_campaign_usage
 from .narrative import NarrativeJournal
 from .postgres import configured_dsn
 from .session import CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
@@ -219,6 +219,19 @@ def create_app(path=None, *, postgres_dsn=None):
             raise HTTPException(422, str(error)) from None
         request.app.state.store.update_balance(balance)
         return asdict(balance)
+
+    @app.get("/api/admin/usage", dependencies=[Depends(require_admin)])
+    def admin_usage():
+        return {"days": daily_campaign_usage(), "timezone": "UTC"}
+
+    @app.get("/api/admin/heroes", dependencies=[Depends(require_admin)])
+    def admin_heroes(request: Request):
+        return {"heroes": request.app.state.store.list_heroes()}
+
+    @app.delete("/api/admin/heroes/{hero_id}", dependencies=[Depends(require_admin)])
+    def admin_delete_hero(hero_id: str, request: Request):
+        invoke(request.app.state.store.delete_hero, hero_id)
+        return {"deleted": True}
 
     def invoke(call, *args, **kwargs):
         try:

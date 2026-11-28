@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from functools import cache
 from heapq import heappop, heappush
+from itertools import pairwise
 from math import ceil, cos, dist, hypot, sin, sqrt
 from random import Random
 
@@ -10,27 +11,32 @@ BOUNDS = (-17, -34, 108, 36)
 HERO_RADIUS = 0.34
 DUNGEON_LODGE = (2.79, -5.80, -0.85)
 TOWN_BUILDINGS = {
-    "tavern": (5.4, 3.5, -0.05), "town_hall": (4.0, 2.8, 0.0),
-    "temple": (3.1, 2.7, 0.98), "house_1": (2.6, 2.2, -0.32),
-    "house_2": (2.8, 2.5, 0.24), "house_3": (2.6, 2.2, -2.05),
-    "house_4": (2.45, 2.15, -1.30),
-    "smithy": (3.55, 2.72, 0.0),
+    "tavern": (7.3, 5.2, 0.0), "town_hall": (5.0, 3.75, 0.0),
+    "temple": (4.28, 3.63, 0.70), "house_1": (3.78, 3.38, -0.08),
+    "house_2": (3.9, 3.48, 0.11), "house_3": (3.84, 3.38, 3.14159),
+    "house_4": (3.5, 3.15, 3.04), "smithy": (4.75, 3.68, 0.0),
+    "ferry": (3.45, 2.9, 3.14159), "quarry_office": (3.65, 3.0, 1.5708),
+    "hospital": (4.5, 3.8, 3.14159),
 }
 TOWN_VISITS = {
     "tavern": ((0, -1.0), (0, -2.04), (.40, -2.51)),
     "town_hall": ((0, -1.03), (0, -1.58), (.36, -1.87)),
     "temple": ((0, -1.05), (0, -1.93)),
     "smithy": ((0, -1.01), (0, -1.73), (.27, -2.12)),
+    "ferry": ((0, -1.0), (0, -1.68)), "quarry_office": ((0, -1.0), (0, -1.68)),
+    "hospital": ((0, -1.05), (0, -2.2)),
     **{f"house_{n}": ((0, -1.03), (0, -1.76)) for n in range(1, 5)},
 }
 TOWN_PROPS = {"well": (-0.7, 4.55), "stall": (-4.05, 4.65), "bench": (3.05, 1.7, -0.22)}
+OUTPOST_PROPS = {"ferry_shelter": (24.55, -5.2), "quarry_cart": (24.75, 18.4)}
 TOWN_TREES = (
-    (-5.4, -7.0), (-3.6, -8.75), (3.25, -8.5), (7.6, -7.7), (-9.4, .4),
-    (5.7, 7.0), (9.1, 3.65), (-6.55, 7.0), (-8.5, -8.2), (-6.5, -9.6),
-    (-3.5, -10.2), (-0.5, -10.4), (2.2, -10.3), (5.1, -9.5),
-    (8.9, -8.4), (-10.2, -5.6), (-10.7, -2.9),
+    (-12.4, -5.8), (-11.8, -9.6), (-10.1, -12.8), (-7.1, -13.2),
+    (-3.8, -12.8), (-0.9, -12.6), (2.4, -12.6), (5.7, -10.6),
+    (8.7, -11.5), (12.2, -13.0), (16.1, -11.4), (-12.8, 1.5),
+    (-6.4, 7.1), (-10.6, 7.2), (3.5, 7.2), (7.0, 10.0), (10.0, 10.1),
 )
-TOWN_BARRELS = ((-3.12, -5.42), (2.4, -5.05), (2.95, -5.6), (-2.45, 4.5), (1.45, 4.65))
+TOWN_BARRELS = ((-3.1, -4.15), (2.55, -4.25), (-2.45, 4.5), (1.45, 4.65), (-9.4, 5.75))
+TOWN_CLEARING = (-14, -14, 15, 11)
 
 STREET_LOOPS = {
     "villager_basket": ((2.7, 2.5), (-2.7, 1.5), (-3.7, 3.3), (-3.8, 5.7), (0.1, 6.0)),
@@ -50,7 +56,7 @@ def _curved(line):
     return line
 
 
-# Roads are scenery. The two bridges are the traversable parts of the river.
+# The road centre lines are shared by the renderer and the outdoor route planner.
 ROADS = tuple(map(_curved, (
     ((6.1, 0.8), (12, 0.7), (15, 3.1), (19, 4.5), (25, 6.8), (30, 8.7),
      (34, 9), (39, 9), (44, 10.8), (48, 14.4), (50.7, 16), (53, 16)),
@@ -68,6 +74,17 @@ GROVES = ((11, -14, 9, 7), (22, -21, 8, 8), (43, -19, 13, 10),
           (52, -8, 10, 12), (58, 3, 9, 10), (43, 20, 8, 8),
           (20, 18, 10, 9), (9, 14, 9, 8), (-9, 13, 10, 11))
 GUILD = (62, 16, 10.6)
+# Type, world X/Z and half extents of the furniture visible in the guild.
+GUILD_FURNISHINGS = (
+    ("trophies", 55.75, 20.50, 1.0, .42),
+    ("trophies", 65.95, 22.70, 1.0, .42),
+    ("table", 59.35, 22.70, 1.25, .53),
+    ("bench", 59.35, 23.59, 1.13, .19),
+    ("equipment", 69.35, 18.63, .49, .34),
+    ("archives", 58.30, 9.21, .84, .28),
+    ("bench", 65.82, 9.40, .72, .21),
+    ("banner", 61.62, 24.46, .38, .28),
+)
 LAKE = (20.6, -15.7, 5.3)
 MOUNTAINS = ((15, 26.4, 4.2, 6.7), (20.3, 26.3, 3.8, 7.8), (24.9, 27.5, 3.0, 5.2),
              (42, -26.8, 3.9, 7.8), (47.4, -28, 4.6, 10.3), (53.4, -27.4, 4.5, 8.0))
@@ -98,6 +115,12 @@ def _near_line(point, line, distance):
     return any(_segment_distance(point, a, b) < distance for a, b in zip(line, line[1:]))
 
 
+def _in_town(point):
+    x, y = point
+    left, top, right, bottom = TOWN_CLEARING
+    return left < x < right and top < y < bottom
+
+
 def _scatter(positions):
     rng = Random(6327)
     protected = [*positions.values(), *ENCOUNTERS.values()]
@@ -109,7 +132,7 @@ def _scatter(positions):
                 continue
             spot = (round(x + dx * rx, 2), round(y + dy * ry, 2))
             if (not (BOUNDS[0] < spot[0] < BOUNDS[2] and BOUNDS[1] < spot[1] < BOUNDS[3])
-                    or (-12 < spot[0] < 11 and -12 < spot[1] < 8)
+                    or _in_town(spot)
                     or any(dist(spot, feature[:2]) < feature[2] + 0.85 for feature in (LAKE, GUILD, *MOUNTAINS, *IDOLS))
                     or any(dist(spot, center) < (3.75 if center[0] > 11 else 2.2) for center in protected)
                     or any(_near_line(spot, road, 1.32) for road in ROADS)
@@ -125,7 +148,8 @@ def _scatter(positions):
     features.extend(IDOLS)
     for _ in range(42):
         spot = (round(rng.uniform(10, 53), 2), round(rng.uniform(-22, 27), 2))
-        if (any(_near_line(spot, road, 1.55) for road in ROADS) or _near_line(spot, RIVER, 2.0)
+        if (_in_town(spot)
+                or any(_near_line(spot, road, 1.55) for road in ROADS) or _near_line(spot, RIVER, 2.0)
                 or any(dist(spot, feature[:2]) < feature[2] + 0.65 for feature in (LAKE, GUILD, *MOUNTAINS))
                 or any(dist(spot, other[:2]) < 1.05 for other in features)
                 or any(dist(spot, place) < 1.5 for place in protected)):
@@ -195,6 +219,8 @@ def _obstacles(positions, scenery):
         yield Circle(x, y, 0.23)
     for x, y in TOWN_BARRELS:
         yield Circle(x, y, 0.33)
+    yield Box(*OUTPOST_PROPS["ferry_shelter"], 0.94, -0.19, 0.25, 0)
+    yield Box(*OUTPOST_PROPS["quarry_cart"], 0.59, -0.51, 0.51, 0)
     for x, y, radius, kind in scenery:
         if kind != "twig":
             yield Circle(x, y, radius)
@@ -215,9 +241,10 @@ class Surface:
     def __init__(self, positions):
         scenery = _scatter(positions)
         self.layout = {"bounds": BOUNDS, "roads": ROADS, "river": RIVER, "river_radius": RIVER_RADIUS,
-                       "bridges": BRIDGES, "guild": GUILD, "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES, "scenery": scenery,
-                       "town_buildings": TOWN_BUILDINGS, "town_props": TOWN_PROPS,
-                       "town_trees": TOWN_TREES, "town_barrels": TOWN_BARRELS,
+                       "bridges": BRIDGES, "guild": GUILD, "guild_furnishings": GUILD_FURNISHINGS,
+                       "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES, "scenery": scenery,
+                       "town_buildings": TOWN_BUILDINGS, "town_props": TOWN_PROPS, "town_clearing": TOWN_CLEARING,
+                       "town_trees": TOWN_TREES, "town_barrels": TOWN_BARRELS, "outpost_props": OUTPOST_PROPS,
                        "dungeon_lodge": (*positions["dungeon_entry"], *DUNGEON_LODGE)}
         self.obstacles = tuple(_obstacles(positions, scenery))
         self.layout["street_loops"] = self._street_paths()
@@ -229,6 +256,84 @@ class Surface:
             if all(legs):
                 paths[name] = (*[point for leg in legs for point in leg[:-1]], stops[0])
         return paths
+
+    @cache
+    def _road_graph(self):
+        lanes = []
+        for road in ROADS:
+            points = [road[0]]
+            for a, b in pairwise(road):
+                steps = ceil(dist(a, b) / 1.0)
+                points.extend(tuple(left + (right - left) * step / steps for left, right in zip(a, b))
+                              for step in range(1, steps))
+                points.append(b)
+            lanes.append(points)
+
+        graph = {point: [] for lane in lanes for point in lane}
+
+        def connect(a, b):
+            if a == b or not self.clear(a, b):
+                return
+            cost = dist(a, b) * 0.35
+            graph[a].append((b, cost))
+            graph[b].append((a, cost))
+
+        for index, lane in enumerate(lanes):
+            for a, b in pairwise(lane):
+                connect(a, b)
+            for other in lanes[:index]:
+                for a in lane:
+                    for b in other:
+                        if dist(a, b) <= 1.25:
+                            connect(a, b)
+        return graph
+
+    @cache
+    def road_route(self, start, goal):
+        graph = self._road_graph()
+
+        def approaches(endpoint):
+            close = sorted((dist(endpoint, point), point) for point, edges in graph.items()
+                           if edges and dist(endpoint, point) <= 12)
+            return {point: distance for distance, point in close[:16] if self.clear(endpoint, point)}
+
+        entrances, exits = approaches(start), approaches(goal)
+        if not entrances or not exits:
+            return self.route(start, goal)
+        frontier = []
+        costs = {}
+        parents = {}
+        for point, cost in entrances.items():
+            heappush(frontier, (cost, point))
+            costs[point] = cost
+        best_cost = dist(start, goal) if self.clear(start, goal) else float("inf")
+        end = None
+        while frontier:
+            cost, point = heappop(frontier)
+            if cost >= best_cost:
+                break
+            if cost != costs[point]:
+                continue
+            if point in exits and cost + exits[point] < best_cost:
+                best_cost = cost + exits[point]
+                end = point
+            for neighbor, step in graph[point]:
+                candidate = cost + step
+                if candidate < costs.get(neighbor, float("inf")):
+                    costs[neighbor] = candidate
+                    parents[neighbor] = point
+                    heappush(frontier, (candidate, neighbor))
+
+        if end is None:
+            return self.route(start, goal)
+        route = [goal]
+        while end is not None:
+            if end != route[-1]:
+                route.append(end)
+            end = parents.get(end)
+        if route[-1] != start:
+            route.append(start)
+        return tuple(reversed(route))
 
     def clear(self, a, b):
         return all(BOUNDS[0] <= x <= BOUNDS[2] and BOUNDS[1] <= y <= BOUNDS[3] for x, y in (a, b)) and not any(

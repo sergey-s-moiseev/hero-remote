@@ -18,7 +18,7 @@ def render(seed):
         if event.kind == "victory":
             outcome = f'Победа · +{event.details["xp"]} опыта'
         elif event.kind == "defeat":
-            outcome = "Поражение · возвращение в храм"
+            outcome = "Поражение · госпиталь"
         elif event.kind == "round_resolved" and event.details["escaped"]:
             outcome = "Побег · бой завершён"
     return f"""<!doctype html><html lang="ru"><meta charset="utf-8">

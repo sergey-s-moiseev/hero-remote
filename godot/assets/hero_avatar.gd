@@ -1,6 +1,7 @@
 extends Node3D
 
 const EquipmentVisual = preload("res://equipment_visuals.gd")
+const AvatarParts = preload("res://assets/avatar_parts.gd")
 const BODIES := {
 	"male": preload("res://assets/avatar_male.glb"),
 	"female": preload("res://assets/avatar_female.glb"),
@@ -30,6 +31,7 @@ const OUTFIT_FINISHES := {
 const BASE_LAYER := {"cloth": Color("#cfc3ad"), "pants": Color("#88776b")}
 
 var fit_profile := ""
+var fitted_parts := {}
 var body: Node3D
 var outfit: Node3D
 var joints := {}
@@ -52,22 +54,25 @@ var active_action := "idle"
 var visual_height := 0.0
 
 
-func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: Dictionary = {}, sleeping: bool = false) -> void:
+func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: Dictionary = {},
+		sleeping: bool = false, appearance: Dictionary = {}) -> void:
 	var requested := profile if BODIES.has(profile) else "male"
-	if requested != fit_profile:
-		_fit_body(requested)
+	if requested != fit_profile or appearance != fitted_parts:
+		_fit_body(requested, appearance)
 	_apply_equipment(SLEEP_GEAR if sleeping else equipment, {} if sleeping else details)
 
 
-func _fit_body(requested: String) -> void:
+func _fit_body(requested: String, appearance: Dictionary) -> void:
 	if is_instance_valid(body):
 		remove_child(body)
 		body.queue_free()
 		remove_child(outfit)
 		outfit.queue_free()
 	fit_profile = requested
+	fitted_parts = appearance.duplicate()
 	body = BODIES[fit_profile].instantiate() as Node3D
 	outfit = OUTFITS[fit_profile].instantiate() as Node3D
+	AvatarParts.apply(body, outfit, fitted_parts, fit_profile == "female")
 	add_child(body)
 	add_child(outfit)
 	for limb in LIMBS:
@@ -111,9 +116,10 @@ func _fit_body(requested: String) -> void:
 	breastplate.radius = 0.5
 	breastplate.height = 1.0
 	var female := fit_profile == "female"
+	var torso_fit := AvatarParts.clothing_fit(fitted_parts)
 	var chest_center := Vector3(0, 1.057, 0.164) if female else Vector3(0, 1.04, 0.116)
-	armor_pieces.append(_armor_piece(outfit, breastplate, iron, chest_center,
-		Vector3(0.37, 0.43, 0.239 if female else 0.19)))
+	armor_pieces.append(_armor_piece(outfit, breastplate, iron, chest_center * torso_fit,
+		Vector3(0.37, 0.43, 0.239 if female else 0.19) * torso_fit))
 	for limb in ["ArmR", "ArmL"]:
 		armor_pieces.append(_armor_piece(joints[limb][1], breastplate, iron,
 			Vector3(-0.025 if limb == "ArmR" else 0.025, -0.043, 0.015), Vector3(0.27, 0.19, 0.24)))
@@ -207,6 +213,8 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary) -> void:
 	if slot == "main_hand" or slot == "off_hand":
 		parent = joints["ArmL" if left else "ArmR"][0]
 	var model := EquipmentVisual.build(parent, slot, visual, fit_profile == "female")
+	if slot == "outfit":
+		model.scale *= AvatarParts.clothing_fit(fitted_parts)
 	if slot == "main_hand":
 		var grip := Vector3.ZERO
 		if visual.shape == "bow":
@@ -444,7 +452,7 @@ func _action_arms(action: String, elapsed: float) -> Vector2:
 			return Vector2(-0.31 + sin(elapsed * 18.0) * 0.27, -0.19)
 		"defend":
 			return Vector2(-0.12, -0.72)
-		"potion":
+		"potion", "first_aid":
 			return Vector2(-0.85, 0.13)
 		"distract":
 			return Vector2(-0.47, -0.60 + sin(elapsed * 12.0) * 0.22)

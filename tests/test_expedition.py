@@ -44,7 +44,7 @@ class ExpeditionTest(unittest.TestCase):
         self.assertEqual(count(campaign.backpack, "potion"), 1)
         self.assertEqual(world.hero.hp, 45)
         self.assertTrue(world.can_restore_health(world.hero))
-        self.assertEqual(campaign.travel.destination, "field")
+        self.assertEqual(campaign.travel.destination, "crossroads")
 
     def test_chest_disguise_and_result_survive_reload(self):
         for seed, result in ((0, "open"), (3, "revealed")):

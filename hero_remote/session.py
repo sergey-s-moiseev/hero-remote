@@ -17,7 +17,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 11
+CLIENT_VERSION = 13
 LEASE_SECONDS = 5.0
 MAX_ACTIVE_WORLDS = 5
 _WORLD_TABLE = """CREATE TABLE IF NOT EXISTS worlds (
@@ -146,6 +146,19 @@ class SessionStore:
         with self._lock, self._db() as db:
             db.execute("SELECT 1").fetchone()
 
+    def list_heroes(self):
+        with self._lock, self._db() as db:
+            rows = db.execute("SELECT owner,name,gender FROM worlds ORDER BY name,owner")
+            return [{"id": key, "name": name, "gender": gender} for key, name, gender in rows]
+
+    def delete_hero(self, key):
+        with self._lock:
+            with self._db() as db:
+                deleted = db.execute("DELETE FROM worlds WHERE owner=?", (key,)).rowcount
+                if not deleted:
+                    raise SessionNotFound("Гостевой мир не найден")
+            self._sessions.pop(key, None)
+
     def update_balance(self, balance):
         with self._lock:
             with self._db() as db:
@@ -235,7 +248,11 @@ class SessionStore:
         # Команда, принятая на границе тика, обрабатывается перед фазами мира.
         upper_tick = math.nextafter(now, -math.inf) if before_command and now < deadline else now
         dirty = False
+        observed_until = max((tab.expires for tab in session.tabs.values()), default=0.0)
+        observe_player = getattr(campaign, "observe_player", None)
         while session.next_tick is not None and session.next_tick <= min(deadline, upper_tick):
+            if observe_player is not None and session.next_tick < observed_until:
+                observe_player()
             campaign.advance(session.next_tick)
             session.next_tick += TICK_SECONDS
             dirty = True

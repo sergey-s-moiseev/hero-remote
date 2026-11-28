@@ -8,6 +8,8 @@ from random import Random
 from types import MappingProxyType
 from typing import Mapping
 
+from .local_quests import LOCAL_QUESTS
+
 
 def _bounded(value: int) -> int:
     return max(0, min(100, value))
@@ -85,7 +87,7 @@ class Mind:
         return cls(actor_id, traits, rng.choice(("spoon_collector", "map_collector")))
 
     def remember(self, event_id, outcome, tags=(), *, important=False,
-                 direction=None, success=None, interpretation_id=None):
+                 direction=None, success=None, interpretation_id=None, trust_change=0):
         """Принимает только события, наблюдавшиеся этим персонажем."""
         if event_id in self._seen:
             return
@@ -107,8 +109,9 @@ class Mind:
             self.preferences[direction] = _bounded(self.preferences.get(direction, 50) + change)
         if outcome in ("positive_sign", "negative_sign") and interpretation_id is not None:
             change = 2 if outcome == "positive_sign" else -2
-            self.trust = _bounded(self.trust + (1 if interpretation_id == "trial" else change))
+            trust_change += 1 if interpretation_id == "trial" else change
             self._record_belief(episode, interpretation_id)
+        self.trust = _bounded(self.trust + trust_change)
 
     def _record_belief(self, episode, interpretation_id):
         # Первый тег обозначает наблюдаемый предмет знака (например, сундук).
@@ -167,7 +170,7 @@ class Decision:
 
 CATALOG = {
     "attack": "fight", "strike": "melee", "magic": "magic", "distract": "cunning",
-    "defend": "safety", "flee": "escape", "potion": "heal",
+    "defend": "safety", "flee": "escape", "potion": "heal", "first_aid": "heal",
     "open_chest": "loot", "bypass": "safety", "return_town": "regroup", "leave_loot": "travel",
     "explore": "discover", "familiar_route": "safety", "sell": "profit", "sell_potion": "profit", "buy_potion": "prepare",
     "sell_gear": "profit", "repair_gear": "prepare", "replace_gear": "prepare",
@@ -184,7 +187,9 @@ CATALOG = {
     "take_loot": "loot", "upgrade_weapon": "prepare", "upgrade_outfit": "prepare",
     "upgrade_offhand": "prepare", "upgrade_accessory": "prepare",
     "work": "duty", "take_break": "recover",
-    "class_knight": "melee", "class_mage": "magic", "class_trickster": "cunning", "defer_class": "explore",
+    "class_knight": "melee", "class_mage": "magic", "class_trickster": "cunning",
+    "class_healer": "medicine", "defer_class": "explore",
+    **dict.fromkeys(LOCAL_QUESTS, "discover"),
 }
 
 SIGN_OPTIONS = {
@@ -238,7 +243,7 @@ def choose(observation: Observation) -> Decision:
         "magic": curiosity + o.preferences.get("magic", 50) - 54,
         "distract": (100 - courage) / 2,
         "defend": 20 + (o.fear - 50) / 4,
-        "potion": (1 - hp) * 65, "flee": (1 - hp) * (100 - courage),
+        "potion": (1 - hp) * 65, "first_aid": (1 - hp) * 105, "flee": (1 - hp) * (100 - courage),
         "open_chest": reward, "bypass": 55 + 5 * losses, "return_town": 65,
         "leave_loot": curiosity, "explore": curiosity, "familiar_route": 55 + 5 * losses,
         "sell": 35 + reward / 2, "sell_potion": 93, "sell_gear": 94, "keep_gold": 20 + reward / 3,
@@ -269,6 +274,7 @@ def choose(observation: Observation) -> Decision:
         "class_knight": t.bravery / 3 + o.preferences.get("melee", 50),
         "class_mage": curiosity / 3 + o.preferences.get("magic", 50),
         "class_trickster": (100 - courage) / 3 + o.preferences.get("cunning", 50),
+        "class_healer": (100 - t.greed) / 3 + o.preferences.get("medicine", 50),
         "defer_class": t.stubbornness / 2,
         "persist": t.stubbornness + (30 if o.situation == "positive_sign" else -10),
         "reconsider": 50 + 10 * warning,
@@ -276,10 +282,18 @@ def choose(observation: Observation) -> Decision:
     if o.situation == "pastime":
         for action, variation in facts["variation"].items():
             scores[action] += variation
+    if o.situation == "outing":
+        for action, target in facts["local_goals"].items():
+            approach = (t.bravery / 8 if target["combat_detour"]
+                        else t.bravery / 15 + max(0, curiosity - t.bravery - 15) / 3)
+            scores[action] = (49 + curiosity / 3 + approach
+                              + t.greed * target["gold"] / 100 - target["distance"] / 6
+                              + {"available": 0, "accepted": 8, "objective_complete": 25}[target["status"]])
     if o.situation == "training":
         scores["strike"] = t.bravery
         scores["magic"] = curiosity
-        scores["distract"] = min(100, (t.curiosity + (100 - t.bravery)) / 2)
+        scores["distract"] = (t.curiosity + (100 - t.bravery)) / 2
+        scores["first_aid"] = 100 - t.greed
     if facts.get("supply_chest"):
         scores["open_chest"] += 28 if hp >= 0.5 else -25
     if facts.get("elite_skill") == "quake":

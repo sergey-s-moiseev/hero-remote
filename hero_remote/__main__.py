@@ -34,7 +34,7 @@ def main():
                 if event.kind == "victory":
                     print(f'Победа. Герой получает {event.details["xp"]} опыта.')
                 elif event.kind == "defeat":
-                    print("Герой потерпел поражение и отправился в храм.")
+                    print("Герой потерпел поражение. Его отнесли в госпиталь.")
                 elif event.kind == "round_resolved" and event.details["escaped"]:
                     escaped = ", ".join("герой" if actor == "hero" else "противник"
                                         for actor in event.details["escaped"])

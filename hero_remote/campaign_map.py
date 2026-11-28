@@ -5,7 +5,8 @@ from functools import cache, lru_cache
 from math import cos, hypot, sin
 from random import Random
 
-from .terrain import BuildingInterior, GUILD, TOWN_BUILDINGS, Surface, _segment_distance, building_visits
+from .local_quests import LOCAL_QUESTS
+from .terrain import BuildingInterior, GUILD, GUILD_FURNISHINGS, TOWN_BUILDINGS, Surface, _segment_distance, building_visits
 
 
 @dataclass(frozen=True)
@@ -18,59 +19,70 @@ class Place:
 
 
 PLACES = {place.id: place for place in (
-    Place("square", "Площадь трёх справок", 0, 0.8, "town"),
-    Place("tavern", "Таверна «Увольнительная»", 0, -4.5, "town"),
-    Place("tavern_upper", "Комната отдыха на втором этаже", 0, -4.5, "town"),
-    Place("town_hall", "Ратуша приёмных часов", 5.2, -3.2, "town"),
-    Place("temple", "Храм «Рассмотрим вашу молитву»", -5.0, -0.3, "town"),
-    Place("house_1", "Дом архивариуса", 10.1, -4.4, "town"),
-    Place("house_2", "Дом трактирщицы", -7.0, -4.7, "town"),
-    Place("house_3", "Дом смотрителя", 6.0, 4.5, "town"),
-    Place("house_4", "Дом дозорной", 9.6, -1.5, "town"),
-    Place("market", "Рыночный двор · аукцион", -3.7, 3.3, "town"),
-    Place("smithy", "Кузня «Вроде держится»", -8.1, 4.60, "town"),
+    Place("square", "Колодезная площадь", 0, 0.8, "town"),
+    Place("tavern", "Таверна «Кривой гвоздь»", 0, -4.8, "town"),
+    Place("tavern_upper", "Комната над таверной", 0, -4.8, "town"),
+    Place("town_hall", "Ратуша", 6.9, -3.4, "town"),
+    Place("temple", "Храм Тихой свечи", -6.1, -1.1, "town"),
+    Place("hospital", "Городской госпиталь", -1.0, 7.2, "town"),
+    Place("house_1", "Дом архивариуса", 12.2, -7.3, "town"),
+    Place("house_2", "Дом трактирщицы", -6.7, -7.1, "town"),
+    Place("house_3", "Дом смотрителя", 7.0, 4.4, "town"),
+    Place("house_4", "Дом дозорной", 12.0, 4.9, "town"),
+    Place("market", "Рыночный двор", -3.7, 3.3, "town"),
+    Place("smithy", "Кузня «Две наковальни»", -8.4, 4.95, "town"),
     Place("alley", "Переулок печатников", -3.2, -2.8, "town"),
-    Place("field", "Поле учений «Живой пример»", 17.1, 1.8, "outdoors"),
-    Place("forest", "Лесная межа с неясным статусом", 44, -11.2, "outdoors"),
+    Place("crossroads", "Развилка за городом", 16.129, 3.495, "outdoors"),
+    Place("field", "Учебное поле", 17.1, 1.8, "outdoors"),
+    Place("forest", "Лесная межа", 44, -11.2, "outdoors"),
     Place("creek", "Тропа вдоль ручья", 25.5, -10, "outdoors"),
-    Place("quarry", "Каменоломня «Место работ закрыто»", 26, 17, "outdoors"),
-    Place("guild_gate", "Гильдия внештатных героев", 50.7, 16, "guild"),
-    Place("guild_reception", "Приёмная по факту подвигов", 55.2, 16, "guild"),
-    Place("guild_board", "Доска добровольно-принудительных работ", 58.4, 14.2, "guild"),
-    Place("guild_training", "Зал техники условной безопасности", 62.3, 10.2, "guild"),
-    Place("guild_kennel", "Дрессировка «Кадры и хвосты»", 65.8, 20.4, "guild"),
-    Place("guild_office", "Кабинет повышения за выслугу", 68, 16, "guild"),
-    Place("dungeon_entry", "Сторожка списанных подвигов", 79.7, 16, "dungeon"),
+    Place("quarry", "Каменоломня Белый срез", 26, 17, "outdoors"),
+    Place("ferry", "Паромная будка", 26.9, -7.1, "outdoors"),
+    Place("ford", "Северный брод", 34.9, -8.4, "outdoors"),
+    Place("quarry_office", "Табельная каменоломни", 23.6, 16.1, "outdoors"),
+    Place("quarry_upper", "Верхняя выработка", 28.9, 21.4, "outdoors"),
+    Place("guild_gate", "Гильдия искателей приключений", 50.7, 16, "guild"),
+    Place("guild_reception", "Приёмная гильдии", 55.2, 16, "guild"),
+    Place("guild_board", "Доска поручений", 58.4, 14.2, "guild"),
+    Place("guild_training", "Тренировочный зал", 62.3, 10.2, "guild"),
+    Place("guild_kennel", "Двор дрессировщика", 65.8, 20.4, "guild"),
+    Place("guild_office", "Кабинет старшины", 68, 16, "guild"),
+    Place("dungeon_entry", "Архивная сторожка", 79.7, 16, "dungeon"),
     Place("dungeon_landing", "Подземный спуск", 212, -10, "dungeon"),
-    Place("archive", "Архив списанных подвигов", 212, 0, "dungeon"),
+    Place("archive", "Подземный архив", 212, 0, "dungeon"),
     Place("pantry", "Кладовая", 200, 0, "dungeon"),
-    Place("antechamber", "Караульная второй свежести", 212, 12, "dungeon"),
-    Place("boss_room", "Кабинет непрохождения", 224, 24, "dungeon"),
-    Place("exit_passage", "Коридор «Только для своих»", 200, 12, "dungeon"),
-    Place("records_vault", "Хранилище вечных бланков", 200, 24, "dungeon"),
-    Place("cistern", "Цистерна питьевых претензий", 200, 36, "dungeon"),
+    Place("antechamber", "Караульная", 212, 12, "dungeon"),
+    Place("boss_room", "Кабинет начальника архива", 224, 24, "dungeon"),
+    Place("exit_passage", "Служебный коридор", 200, 12, "dungeon"),
+    Place("records_vault", "Хранилище ведомостей", 200, 24, "dungeon"),
+    Place("cistern", "Цистерна", 200, 36, "dungeon"),
     Place("warden_room", "Затопленная часовня", 200, 48, "dungeon"),
-    Place("maintenance", "Ремонтный лаз без наряда", 216, 36, "dungeon"),
-    Place("pump_room", "Насосная без гарантии", 208, 24, "dungeon"),
-    Place("overseer_room", "Зал окончательной ревизии", 236, 12, "dungeon"),
-    Place("reliquary", "Кладовая за мокрой печатью", 224, 12, "dungeon"),
+    Place("maintenance", "Ремонтный лаз", 216, 36, "dungeon"),
+    Place("pump_room", "Насосная", 208, 24, "dungeon"),
+    Place("overseer_room", "Ревизионный зал", 236, 12, "dungeon"),
+    Place("reliquary", "Хранилище печатей", 224, 12, "dungeon"),
 )}
 EDGES = (
     ("square", "tavern"), ("tavern", "tavern_upper"), ("square", "town_hall"), ("tavern", "temple"),
     ("temple", "town_hall"), ("town_hall", "house_1"), ("tavern", "house_2"),
-    ("square", "house_3"), ("town_hall", "house_4"), ("square", "field"),
-    ("square", "guild_gate"), ("guild_gate", "field"), ("guild_gate", "guild_reception"),
+    ("square", "house_3"), ("town_hall", "house_4"), ("square", "field"), ("square", "crossroads"), ("crossroads", "field"),
+    ("square", "guild_gate"), ("guild_gate", "crossroads"), ("guild_gate", "field"),
+    ("guild_gate", "guild_reception"),
     ("guild_reception", "guild_training"), ("guild_reception", "guild_office"),
     ("guild_training", "guild_office"), ("guild_office", "guild_kennel"),
     ("guild_reception", "guild_board"),
-    ("field", "forest"), ("field", "dungeon_entry"), ("dungeon_entry", "dungeon_landing"), ("dungeon_landing", "archive"),
+    ("crossroads", "forest"), ("crossroads", "dungeon_entry"), ("dungeon_entry", "dungeon_landing"), ("dungeon_landing", "archive"),
     ("archive", "pantry"), ("archive", "antechamber"), ("antechamber", "boss_room"),
     ("pantry", "exit_passage"), ("antechamber", "exit_passage"),
     ("tavern", "market"), ("market", "square"),
     ("market", "smithy"),
+    ("square", "hospital"), ("market", "hospital"),
     ("tavern", "alley"), ("alley", "town_hall"), ("alley", "temple"),
-    ("field", "creek"), ("creek", "forest"),
-    ("field", "quarry"), ("quarry", "dungeon_entry"),
+    ("crossroads", "creek"), ("creek", "forest"),
+    ("crossroads", "quarry"), ("quarry", "dungeon_entry"),
+    ("creek", "ferry"), ("creek", "ford"), ("ford", "forest"),
+    ("quarry", "quarry_office"), ("quarry_office", "quarry_upper"),
+    ("quarry", "quarry_upper"),
     ("exit_passage", "records_vault"), ("records_vault", "cistern"),
     ("cistern", "maintenance"), ("cistern", "warden_room"),
     ("maintenance", "boss_room"),
@@ -100,7 +112,9 @@ ARRIVALS = {**POSITIONS, **{name: path[-1] for name, path in VISITS.items()},
 SURFACE = Surface({name: POSITIONS[name] for name in PUBLIC_MAP if name != "tavern_upper"})
 GUILD_INTERIOR = BuildingInterior(POSITIONS, GUILD, ("guild_reception", "guild_training", "guild_office"),
                                   extra_boxes=((58.4, 12.95, 1.55, .24), (58.65, 19.03, 1.18, .52),
-                                               (62.15, 20.28, 1.18, .52)))
+                                               (58.65, 19.89, 1.01, .17), (62.15, 20.28, 1.18, .52),
+                                               (62.15, 21.14, 1.01, .17),
+                                               *(fixture[1:] for fixture in GUILD_FURNISHINGS)))
 PORTAL = frozenset(("dungeon_entry", "dungeon_landing"))
 ROOM_SIZES = {
     "dungeon_landing": (3, 2), "archive": (4, 3), "pantry": (4, 4),
@@ -249,10 +263,10 @@ def dungeon_layout(rooms):
 
 
 @cache
-def open_route(origin, destination):
+def open_route(origin, destination, *, follow_roads=True):
     # Share the exact same trail in the two directions.
     if origin > destination:
-        return open_route(destination, origin)[::-1]
+        return open_route(destination, origin, follow_roads=follow_roads)[::-1]
     stops = {origin, destination}
     if stops == TAVERN_FLOORS:
         return tavern_stair_route(origin)[0]
@@ -260,11 +274,12 @@ def open_route(origin, destination):
         return (POSITIONS[origin], POSITIONS[destination])
     if stops <= DUNGEON:
         return _dungeon_path(origin, destination)
+    start, goal = POSITIONS[origin], POSITIONS[destination]
     if stops <= GUILD_PLACES:
-        terrain = GUILD_INTERIOR
-    else:
-        terrain = SURFACE
-    return terrain.route(POSITIONS[origin], POSITIONS[destination])
+        return GUILD_INTERIOR.route(start, goal)
+    if follow_roads and ("guild_gate" in stops or any(PLACES[place].zone == "outdoors" for place in stops)):
+        return SURFACE.road_route(start, goal)
+    return SURFACE.route(start, goal)
 
 
 
@@ -276,16 +291,21 @@ def tavern_stair_route(origin):
 
 
 @cache
-def travel_path(origin, destination):
+def travel_path(origin, destination, *, follow_roads=True):
     if {origin, destination} == TAVERN_FLOORS:
         return tavern_stair_route(origin)[0]
-    path = open_route(origin, destination)
+    path = open_route(origin, destination, follow_roads=follow_roads)
     if not path:
         return ()
     return (*reversed(VISITS.get(origin, ())), *path, *VISITS.get(destination, ()))
 
 
-def next_hop(start, destination, plan=None):
+def unlocked_surface_edges(local_quests):
+    return tuple(quest.unlock for key, quest in LOCAL_QUESTS.items()
+                 if quest.unlock and local_quests.get(key) == "rewarded")
+
+
+def next_hop(start, destination, plan=None, extra_edges=()):
     queue = deque([(start, start)])
     visited = {start}
     while queue:
@@ -293,6 +313,7 @@ def next_hop(start, destination, plan=None):
         if node == destination:
             return first
         neighbors = plan.neighbors[node] if plan is not None and node in DUNGEON else NEIGHBORS[node]
+        neighbors += tuple(b if a == node else a for a, b in extra_edges if node in (a, b))
         for neighbor in neighbors:
             if neighbor not in visited:
                 visited.add(neighbor)
@@ -300,9 +321,10 @@ def next_hop(start, destination, plan=None):
     raise ValueError("Нет пути")
 
 
-def map_snapshot(known_rooms, plan, corridors, lead=()):
+def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=()):
     seen = PUBLIC_MAP | known_rooms
     edges = [edge for edge in EDGES if edge not in DUNGEON_EDGES] + sorted(corridors)
+    edges.extend(open_routes)
     nodes = []
     for place in PLACES.values():
         if place.id not in seen:
@@ -316,5 +338,6 @@ def map_snapshot(known_rooms, plan, corridors, lead=()):
             node["fixtures"] = plan.fixtures[place.id]
         nodes.append(node)
     return {"nodes": nodes, "edges": [edge for edge in edges if set(edge) <= seen],
+            "opened_routes": [{"id": a + ":" + b, "path": travel_path(a, b)} for a, b in open_routes],
             "dungeon": plan.visible_layout(known_rooms, corridors, lead),
             "terrain": SURFACE.layout}
