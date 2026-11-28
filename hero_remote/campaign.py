@@ -1,5 +1,6 @@
 """Автономный поход от ратуши до подземелья."""
 from dataclasses import asdict, dataclass, replace
+from itertools import islice
 from math import ceil, dist
 from random import Random
 from time import time
@@ -7,14 +8,14 @@ from time import time
 from .campaign_map import (DUNGEON, GUILD_PLACES, NEIGHBORS, PLACES, PORTAL, POSITIONS, SAFE_ZONES, SIGHT_DISTANCE,
                            TAVERN_FLOORS, VISITS, dungeon_plan, map_snapshot, next_hop, tavern_stair_route, travel_path,
                            unlocked_surface_edges, visible_path)
-from .decisions import Mind, choose, decision_options
+from .decisions import SIGN_TRUST, Mind, choose, decision_options
 from .equipment import FAMILIES_BY_SLOT, item_id, random_equipment
 from .flavor import ENEMY_NAMES, NPC_LINES, REPEAT_QUEST_LINES, TAVERN_QUEST_LINES
 from .inventory import (BUY_PRICE, GEAR, MAX_DURABILITY, OUTFIT_ARMOR, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
                         SELL_PRICE, SHIELD_ARMOR, SLOTS, UNARMED_DAMAGE, WEAPON_DAMAGE, Stack, add, can_add,
                         count, describe_item, equipment_rating, gear_allowed, gear_price, item_bonuses, item_rarity,
                         remove, roll_rarity, shop_price, take_equipment)
-from .local_quests import LOCAL_QUESTS
+from .local_quests import CIVIC_QUESTS, LOCAL_QUESTS, SURFACE_QUESTS
 from .policy import Context, DecisionPolicy
 from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, MAX_HERO_LEVEL, RESPEC_COST, RESPEC_SECONDS,
                           allocate_aptitudes, class_candidates)
@@ -208,6 +209,8 @@ class Campaign:
         self.local_goal = None
         self.local_detour = None
         self.next_local_trip = 0
+        self.local_deferrals = 0
+        self.civic_cursor = 0
         self.party = []
         self.adventurer_stock = {member: {"gold": 14, "potions": 1, "gear": {}} for member in ADVENTURERS}
         self.quest_cursor = 0
@@ -350,8 +353,8 @@ class Campaign:
                 "delve_level": self.delve_level if self.location in DUNGEON else None}
 
     def _quest_snapshot(self, quest):
-        if quest.template in LOCAL_QUESTS:
-            definition = LOCAL_QUESTS[quest.template]
+        if quest.template in SURFACE_QUESTS:
+            definition = SURFACE_QUESTS[quest.template]
             return dict(asdict(quest), title=definition.title, objective=definition.objective,
                         level=definition.level, xp=definition.xp, rarity="common",
                         giver=NPCS[definition.giver][0], turn_in=PLACES[definition.office].label)
@@ -433,7 +436,10 @@ class Campaign:
 
     def _dialogue_line(self, event):
         if event.kind in ("local_quest_accepted", "local_quest_reward"):
-            quest = LOCAL_QUESTS[event.details["target"]]
+            quest = SURFACE_QUESTS[event.details["target"]]
+            _, office, home = NPCS[quest.giver]
+            if self._npc_location(quest.giver, office, home) != quest.office:
+                return None
             line = quest.accepted_line if event.kind == "local_quest_accepted" else quest.reward_line
             return {"npc": quest.giver, "location": quest.office, "speaker": NPCS[quest.giver][0], "line": line}
         npc = DIALOGUE_EVENTS.get(event.kind)
@@ -466,9 +472,13 @@ class Campaign:
     def intervene(self, kind, request_id, now):
         world = self.world
         previous = world.pending_sign
+        hp_before = world.hero.hp
         event = world.intervene(kind, request_id, now, extra_effects=self._sign_effects(kind),
                                 location=self.location, allow_healing=not self.rest_until)
         if event and event is not previous and event is world.pending_sign:
+            event.details["hp_before"] = hp_before
+            if world.combat:
+                event.details["encounter_id"] = world.combat.encounter_id
             if self._behavior:
                 self._behavior.discard("hero")
             hero_policy = self.policies["hero"]
@@ -646,13 +656,21 @@ class Campaign:
             if prior.kind != "sign_interpreted":
                 continue
             sign_seq = prior.details["sign_seq"]
-            if sign_seq > self.reflected_sign and events[sign_seq - 1].tick >= cutoff:
+            sign = events[sign_seq - 1]
+            if sign_seq <= self.reflected_sign or sign.tick < cutoff:
+                break
+            encounter = sign.details.get("encounter_id")
+            related = (event.kind in ("victory", "defeat") and encounter == self.world.encounters
+                       if encounter is not None else self.location == sign.details.get("location"))
+            if related:
                 self.reflected_sign = sign_seq
                 interpretation = prior.details["interpretation_id"]
-            break
-        sign_change = (int(interpretation in ("approval", "trial")) if success
-                       else -int(interpretation in ("approval", "call_to_change")))
-        change = int(watched) + sign_change
+                break
+        change = int(watched)
+        if interpretation:
+            expected = {"approval": (2, -2), "trial": (2, 0), "call_to_change": (2, -1), "unclear": (0, -1)}
+            rng = Random(f"outcome-faith-v1:{self.seed}:{sign_seq}:{event.seq}")
+            change += expected[interpretation][not success] + rng.randint(-1, 1)
         if change:
             old = mind.trust
             mind.remember(f"faith:{event.seq}", "divine_reflection", ("faith",), trust_change=change)
@@ -732,6 +750,12 @@ class Campaign:
             return
         if fight or world.tick < self.sign_wait_until:
             return
+        if self.location in GUILD_PLACES and self._guild_turn_ins():
+            if self.location == "guild_reception":
+                self._guild_quest()
+            else:
+                self._move("guild_reception")
+            return
         self._equip_spare()
         if PLACES[self.location].zone in SAFE_ZONES and self._too_wounded_for_expedition():
             if not world.can_restore_health(world.hero) or self._rest():
@@ -781,11 +805,13 @@ class Campaign:
         kind = f'{sign.details["kind_of_sign"]}_sign'
         options = ("persist", "reconsider", "pray") if self.location == "temple" and not self.travel else ("persist", "reconsider")
         tags = (self.location,)
+        rng = Random(f"sign-reaction-v1:{self.seed}:{sign.seq}")
         choice = self._select("hero", kind, "survive", {"hp": world.hero.hp, "max_hp": world.hero.max_hp,
-                                                       "effect": sign.details["effect"]}, options, tags)
+                                                       "effect": sign.details["effect"],
+                                                       "reaction_roll": rng.randint(-14, 14)}, options, tags)
         if not choice or not world.interpret(choice.interpretation_id, sign.seq):
             return
-        self.minds["hero"].remember(sign.seq, kind, tags, important=True, interpretation_id=choice.interpretation_id)
+        self._remember_sign(sign, kind, tags, choice.interpretation_id, rng)
         if choice.action_id == "reconsider":
             self.combat_stall.clear()
             self.retreating = PLACES[self.location].zone not in SAFE_ZONES and world.hero.hp * 2 < world.hero.max_hp
@@ -793,6 +819,36 @@ class Campaign:
                 self.occupancies.pop("prayer_skipped", None)
         elif choice.action_id == "pray":
             self._pray()
+
+    def _remember_sign(self, sign, kind, tags, interpretation, rng):
+        world = self.world
+        mind = self.minds["hero"]
+        effect = sign.details["effect"]
+        endangered = sign.details.get("hp_before", world.hero.hp) * 2 <= world.hero.max_hp
+        reason = interpretation
+        change = SIGN_TRUST[interpretation]
+        if (effect == "heal" and endangered) or (effect == "ward" and sign.details.get("encounter_id") is not None):
+            change += 2
+            reason = "timely_help"
+        elif interpretation == "trial":
+            change += round((mind.traits.bravery - mind.fear) / 35)
+        elif kind == "negative_sign" and endangered:
+            change -= 1
+        recent_signs = 0
+        for event in reversed(world.events):
+            if event.tick < sign.tick - SIGN_REFLECTION_TICKS:
+                break
+            recent_signs += event.kind == "sign"
+        repeated = recent_signs >= 3
+        change += rng.choice((-2, -1, 0, 0, 1, 2)) - 2 * repeated
+        if repeated and change < 0:
+            reason = "too_many_signs"
+        old = mind.trust
+        mind.remember(sign.seq, kind, tags, important=True, interpretation_id=interpretation,
+                      trust_change=change)
+        if mind.trust != old:
+            world.record("divine_attitude", "hero", outcome="sign", sign_seq=sign.seq, reason=reason,
+                         interpreted=interpretation, change=mind.trust - old, trust=mind.trust)
 
     def _combat_choices(self, now):
         world = self.world
@@ -966,7 +1022,7 @@ class Campaign:
             self.minds["hero"].remember(event.seq, "defeat", tags, important=True)
             self.minds[enemy_id].remember(event.seq, "victory", ("hero",), important=kind == "boss")
             self.location = event.details["destination"]
-            self._finish_trip()
+            self._finish_trip(interrupted=True)
 
     def _tame_enemy(self, kind):
         if kind not in PET_SKILLS:
@@ -1092,7 +1148,8 @@ class Campaign:
             items.append({"item": item, "rarity": rarity})
         items.extend(supplies)
 
-    def _finish_trip(self):
+    def _finish_trip(self, *, interrupted=False):
+        abandon_local_goal = interrupted or self.retreating
         if "dungeon_entry" in self.occupancies:
             self.world.record("delve_finished", "hero", delve_id=self.delve_id)
         self.occupancies.clear()
@@ -1114,15 +1171,16 @@ class Campaign:
         self.retreating = False
         self.at_town_since = self.world.tick
         self.pastime = None
-        if self.local_goal:
+        if self.local_goal and abandon_local_goal:
             self.local_goal = self.local_detour = None
             self.next_local_trip = self.world.hero.trips + 1
 
-    def _local_destination(self):
-        quest = LOCAL_QUESTS[self.local_goal]
-        if self.local_detour:
+    def _local_destination(self, key=None):
+        if key is None and self.local_detour:
             return self.local_detour
-        return quest.destination if self.local_quests[self.local_goal] == "accepted" else quest.office
+        key = key or self.local_goal
+        quest = SURFACE_QUESTS[key]
+        return quest.destination if self.local_quests[key] == "accepted" else quest.office
 
     def _local_work(self, now):
         world, hero = self.world, self.world.hero
@@ -1130,30 +1188,46 @@ class Campaign:
         if not self.local_goal:
             if not safe or not self.completed_quests or self.occupancies.get("town_trial") == "pending":
                 return False
-            for key, quest in LOCAL_QUESTS.items():
+            for key in LOCAL_QUESTS:
                 if key not in self.local_quests:
                     self.local_quests[key] = "available"
                     world.record("local_quest_clue", "hero", target=key)
-            if hero.trips < self.next_local_trip or hero.hp * 4 < hero.max_hp * 3:
+            if hero.trips < self.next_local_trip:
                 return False
-            candidates = {key: quest for key, quest in LOCAL_QUESTS.items()
-                          if self.local_quests[key] != "rewarded"}
+            civic_key = tuple(CIVIC_QUESTS)[(self.seed + self.civic_cursor) % len(CIVIC_QUESTS)]
+            if hero.level >= CIVIC_QUESTS[civic_key].level and self.local_quests.get(civic_key, "rewarded") == "rewarded":
+                self.local_quests[civic_key] = "available"
+                world.record("local_quest_clue", "hero", target=civic_key)
+            candidates = {}
+            for key, quest in SURFACE_QUESTS.items():
+                status = self.local_quests.get(key)
+                if status in (None, "rewarded"):
+                    continue
+                if quest.combat_detour and hero.hp * 4 < hero.max_hp * 3:
+                    continue
+                if hero.hp * 2 < hero.max_hp and PLACES[quest.destination].zone not in SAFE_ZONES:
+                    continue
+                destination = self._local_destination(key)
+                candidates[key] = {"destination": PLACES[destination].label, "objective": quest.objective,
+                                   "gold": quest.gold, "xp": quest.xp, "status": status,
+                                   "distance": round(dist(POSITIONS[self.location], POSITIONS[destination])),
+                                   "combat_detour": quest.combat_detour is not None, "new_lead": key in LOCAL_QUESTS}
             if not candidates:
                 return False
+            # A detour can wait for a fresher hero, but a viable outing cannot be deferred forever.
+            can_defer = self.local_deferrals < 2 and all(self.local_quests[key] == "available" for key in candidates)
+            actions = (*candidates, "pursue_quest") if can_defer else tuple(candidates)
             choice = self._decide_behavior("hero", "outing", "choose_next_destination", {
                 "hp": hero.hp, "max_hp": hero.max_hp, "location": PLACES[self.location].label,
-                "local_goals": {key: {"destination": PLACES[quest.office].label,
-                                      "objective": quest.objective, "gold": quest.gold,
-                                      "distance": round(dist(POSITIONS[self.location], POSITIONS[quest.office])),
-                                      "status": self.local_quests[key],
-                                      "combat_detour": quest.combat_detour is not None}
-                                for key, quest in candidates.items()},
-            }, (*candidates, "pursue_quest"), ("outdoors",))
+                "local_goals": candidates,
+            }, actions, ("outdoors",))
             if choice is None:
                 return True
             if choice.action_id == "pursue_quest":
+                self.local_deferrals += 1
                 self.next_local_trip = hero.trips + 1
                 return False
+            self.local_deferrals = 0
             self.local_goal = choice.action_id
             world.record("local_goal_chosen", "hero", target=self.local_goal,
                          destination=self._local_destination())
@@ -1164,7 +1238,7 @@ class Campaign:
         if self._collect_loot() or self.retreating:
             return True
         key = self.local_goal
-        quest = LOCAL_QUESTS[key]
+        quest = SURFACE_QUESTS[key]
         destination = self._local_destination()
         if self.location != destination:
             self._move(destination)
@@ -1198,7 +1272,7 @@ class Campaign:
             self.minds["hero"].remember(event.seq, "completed_local_objective", ("outdoors", key), important=True)
         else:
             self.local_quests[key] = "rewarded"
-            self.quest_history = [*self.quest_history[-4:], Quest(key, key, "rewarded")]
+            self.quest_history = [*self.quest_history[-4:], Quest(f"{key}-{world.tick}", key, "rewarded")]
             hero.gold += quest.gold
             world.award_xp(quest.xp)
             supplies = key == "quarry_log" and not hero.potions and add(self.backpack, "potion")
@@ -1207,9 +1281,11 @@ class Campaign:
             event = world.record("local_quest_reward", quest.giver, target=key, gold=quest.gold, xp=quest.xp,
                                  supplies=bool(supplies))
             self.minds[quest.giver].remember(event.seq, "rewarded_local_quest", ("hero", key), important=True)
+            if key in CIVIC_QUESTS:
+                self.civic_cursor += 1
             self.local_goal = None
             self.next_local_trip = hero.trips + 2
-            self.retreating = True
+            self.retreating = not safe
         return True
 
     def _consider_pastime(self):
@@ -1343,8 +1419,7 @@ class Campaign:
             return "guild_training"
         if self.guild_rank + 1 < len(RANKS) and self.completed_quests >= RANKS[self.guild_rank + 1][0]:
             return "guild_office"
-        if (not self.quest or self.quest.status != "accepted"
-                or self.side_quest and self.side_quest.status == "objective_complete"):
+        if not self.quest or self.quest.status != "accepted" or self._guild_turn_ins():
             return "guild_reception"
         return None
 
@@ -1670,13 +1745,18 @@ class Campaign:
                 and ("party_checked" not in self.occupancies or self._requires_party() and not self.party)
                 and bool(self._group_candidates()))
 
+    def _guild_turn_ins(self):
+        return tuple(quest for quest in (self.side_quest, self.quest)
+                     if quest and quest.status == "objective_complete")
+
     def _guild_quest(self):
         world = self.world
-        if self.side_quest and self.side_quest.status == "objective_complete":
-            self._reward_quest(self.side_quest, gold=18)
-        elif self.quest and self.quest.status == "objective_complete":
-            self._reward_quest(self.quest, gold=world.balance.contract_base_gold + self.guild_rank)
-        elif self.tavern_quest and (not self.quest or self.quest.status != "accepted"):
+        if ready := self._guild_turn_ins():
+            for quest in ready:
+                gold = 18 if quest is self.side_quest else world.balance.contract_base_gold + self.guild_rank
+                self._reward_quest(quest, gold=gold)
+            return
+        if self.tavern_quest and (not self.quest or self.quest.status != "accepted"):
             self.quest, self.tavern_quest = self.tavern_quest, None
         elif not self.quest or self.quest.status != "available" or not self._quest_eligible(self.quest.template):
             available = [room for room in QUEST_ROTATION if self._quest_eligible(room)]
@@ -2378,9 +2458,18 @@ class Campaign:
         facts = {"visible_exits": len(neighbors), "exit_available": True,
                  "hp": hero.hp, "max_hp": hero.max_hp, "potions": hero.potions,
                  "destinations": {"explore": PLACES[sidetrack].label, "familiar_route": PLACES[direct].label}}
+        if PLACES[self.location].zone in ("town", "outdoors") and hero.hp * 4 >= hero.max_hp * 3 and not self.retreating:
+            recent = list(islice((event.details["destination"] for event in reversed(self.world.events)
+                                  if event.kind == "travel_started" and event.details["origin"] == self.location
+                                  and event.details["destination"] in (sidetrack, direct)), 3))
+            if len(recent) >= 2 and recent.count(recent[0]) == len(recent):
+                alternative = "explore" if recent[0] == direct else "familiar_route"
+                facts["route_interest"] = {alternative: len(recent) * 12}
+                facts["recent_passages"] = {PLACES[recent[0]].label: len(recent)}
         goal = f"{self.location}:{direct}"
         context = Context(episode, self.location, goal, "safe",
-                          safe=True, equipment_version=self._equipment_version("hero"))
+                          safe=True, force_new="route_interest" in facts,
+                          equipment_version=self._equipment_version("hero"))
         self.route_selection = self._policy_select("hero", "route", "explore", facts,
                                                    ("explore", "familiar_route"), context, (self.location,))
         if self.route_selection:

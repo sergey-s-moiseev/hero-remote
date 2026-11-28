@@ -3,7 +3,7 @@ import unittest
 
 from hero_remote.campaign import Campaign, DANGERS, Quest
 from hero_remote.campaign_map import DUNGEON, GUILD_PLACES
-from hero_remote.inventory import Stack, count, gear_price
+from hero_remote.inventory import SLOTS, Stack, count, gear_price
 from hero_remote.narrative import journal_items, template
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import HEALING_COOLDOWN_TICKS, TICK_SECONDS
@@ -127,6 +127,30 @@ class GuildEconomyTest(unittest.TestCase):
                 self.assertEqual(world.prana, prana)
                 self.assertEqual([event.details["destination"] for event in world.events
                                   if event.kind == "travel_started"], ["guild_gate", "guild_reception"])
+
+    def test_first_guild_visit_turns_in_both_contracts_with_a_full_backpack(self):
+        campaign = Campaign(42)
+        campaign.location = "guild_gate"
+        campaign.quest = Quest(18, "warden_room", "objective_complete", 9)
+        campaign.side_quest = Quest("dungeon_seal", "reliquary", "objective_complete", 9)
+        campaign.backpack = [Stack("junk", 5) for _ in range(SLOTS)]
+        hero = campaign.world.hero
+        hero.level = 9
+        gold, xp = hero.gold, hero.xp
+
+        campaign.advance(TICK_SECONDS)
+        self.assertEqual(campaign.travel.destination, "guild_reception")
+        arrival = campaign.travel.end_tick
+        for tick in range(2, arrival + 2):
+            campaign.advance(tick * TICK_SECONDS)
+
+        rewards = [event for event in campaign.world.events if event.kind == "quest_reward"]
+        self.assertEqual([event.details["target"] for event in rewards], ["reliquary", "warden_room"])
+        self.assertEqual({event.tick for event in rewards}, {arrival + 1})
+        self.assertEqual(hero.gold, gold + sum(event.details["gold"] for event in rewards))
+        self.assertEqual(hero.xp, xp + sum(event.details["xp"] for event in rewards))
+        self.assertEqual(len(campaign.backpack), SLOTS)
+        self.assertEqual([quest["status"] for quest in campaign.snapshot()["quests"]], ["rewarded", "rewarded"])
 
     def test_guild_leaves_for_the_field_after_declining_optional_services(self):
         campaign = Campaign(42)

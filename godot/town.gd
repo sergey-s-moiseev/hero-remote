@@ -6,6 +6,9 @@ const DARK_WOOD := Color("#563724")
 const STONE := Color("#b8aaa0")
 const TILE := Color("#ac5238")
 const TEAL := Color("#376e74")
+const SIGN_FONT := preload("res://assets/sign-serif-bold.ttf")
+const SIGN_BRASS := Color("#a77d43")
+const SIGN_INK := Color("#ffdb98")
 const TAVERN_UPPER := 2.35
 const HERO_TAVERN_SEAT := [0.95, -1.82]
 const PARTY_TAVERN_SEATS := [[2.78, -3.26], [2.78, -4.70]]
@@ -89,14 +92,7 @@ func build(places: Dictionary, layout: Dictionary, labels: Dictionary) -> void:
 			Vector3(0.36, 0.09, 1.63), CREAM if index % 2 == 0 else TILE)
 		awning.rotation.x = 0.23
 
-	var auction := Label3D.new()
-	auction.text = "АУКЦИОН"
-	auction.font_size = 42
-	auction.pixel_size = 0.008
-	auction.modulate = Color("#ffe2a6")
-	auction.outline_size = 5
-	stall.add_child(auction)
-	auction.position = Vector3(0, 1.49, 0.74)
+	_shop_sign(stall, "Аукцион", Vector3(0, 1.49, 0.78), 1.83, Color("#533739"))
 
 	var bench := _prop(_ground(layout.town_props.bench), layout.town_props.bench[2])
 	_box(bench, Vector3(0, 0.42, 0), Vector3(1.45, 0.13, 0.45), WOOD)
@@ -182,17 +178,10 @@ func _building(id: String, height: float, rise: float, roof_color: Color, title 
 		Vector3(0.57, rise + 0.56, 0.61), STONE)
 
 	if not title.is_empty():
-		_box(building, Vector3(0, (TAVERN_UPPER + 0.37 if id == "tavern" else height - 0.34), front + 0.24),
-			Vector3(minf(width - 0.54, 2.9), 0.53, 0.15), WOOD)
-		var sign_height := TAVERN_UPPER + 0.38 if id == "tavern" else height - 0.33
-		var sign := Label3D.new()
-		sign.text = title.to_upper()
-		sign.font_size = 56
-		sign.pixel_size = minf(0.007, (width - 0.58) / (title.length() * 36.0))
-		sign.modulate = Color("#ffdf9f")
-		sign.outline_size = 3
-		building.add_child(sign)
-		sign.position = Vector3(0, sign_height, front + 0.33)
+		var board_width := minf(width - 0.55, 3.65)
+		var sign_y := TAVERN_UPPER + 0.45 if id == "tavern" else height - 0.38
+		var color := Color("#244e4b") if roof_color == TEAL else Color("#55352c")
+		_shop_sign(building, title, Vector3(0, sign_y, front + 0.26), board_width, color)
 	if id == "town_hall":
 		_box(building, Vector3(1.34, 1.20, front + 0.36), Vector3(0.86, 0.99, 0.14), WOOD)
 		for offset in [Vector2(-0.20, 0.21), Vector2(0.17, 0.17), Vector2(-0.03, -0.19)]:
@@ -201,6 +190,47 @@ func _building(id: String, height: float, rise: float, roof_color: Color, title 
 
 	var interior := _build_interior(anchor, id, width, depth, middle, front)
 	rooms[id] = {"anchor": anchor, "outside": building, "inside": interior}
+
+
+func _shop_sign(parent: Node3D, title: String, at: Vector3, width: float, color: Color) -> void:
+	var sign := Node3D.new()
+	parent.add_child(sign)
+	sign.position = at
+	var heading := ""
+	var name := title
+	var quote := title.find("«")
+	if quote > 0:
+		heading = title.left(quote).strip_edges()
+		name = title.substr(quote + 1).trim_suffix("»")
+	elif title.length() > 19:
+		var split := title.find(" ")
+		if split > 0:
+			heading = title.left(split)
+			name = title.substr(split + 1)
+	var height := 0.46 if heading.is_empty() else 0.67
+	_box(sign, Vector3.ZERO, Vector3(width, height, 0.15), DARK_WOOD)
+	_box(sign, Vector3(0, 0, 0.077), Vector3(width - 0.10, height - 0.08, 0.035), SIGN_BRASS)
+	_box(sign, Vector3(0, 0, 0.099), Vector3(width - 0.155, height - 0.133, 0.034), color)
+	for side in [-1.0, 1.0]:
+		var rivet := _box(sign, Vector3(side * (width * 0.5 - 0.115), 0, 0.125),
+			Vector3(0.055, 0.055, 0.025), SIGN_BRASS.lightened(0.22))
+		rivet.rotation.z = PI / 4.0
+	if not heading.is_empty():
+		_sign_line(sign, heading, 0.135, width - 0.48, 0.175, SIGN_INK.darkened(0.12))
+	_sign_line(sign, name, 0.0 if heading.is_empty() else -0.098, width - 0.48, 0.32, SIGN_INK)
+
+
+func _sign_line(parent: Node3D, text: String, y: float, width: float, size: float, color: Color) -> void:
+	var label := Label3D.new()
+	label.font = SIGN_FONT
+	label.font_size = 64
+	var measured := SIGN_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size)
+	label.pixel_size = minf(size / label.font_size, width / measured.x)
+	label.text = text
+	label.modulate = color
+	label.outline_size = 0
+	parent.add_child(label)
+	label.position = Vector3(0, y, 0.122)
 
 
 func _build_interior(anchor: Node3D, id: String, width: float, depth: float, middle: float,

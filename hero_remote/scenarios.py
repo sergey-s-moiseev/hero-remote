@@ -1,6 +1,6 @@
 """Контрольные ситуации локального стенда, независимые от платных API."""
 
-from .decisions import Mind, Traits, choose
+from .decisions import SIGN_TRUST, Mind, Traits, choose
 from .demo import simulate_combat
 from .world import ROUND_TICKS, TICK_SECONDS, World
 
@@ -117,9 +117,7 @@ def _sign(seed, kind):
     interpreted = world.interpret(choice.interpretation_id, event.seq)
     mind.remember(event.seq, case_id, ("chest",), important=True,
                   interpretation_id=choice.interpretation_id)
-    expected_trust = 52 if kind == "positive" else 48
-    if choice.interpretation_id == "trial":
-        expected_trust = 51
+    expected_trust = 50 + SIGN_TRUST[choice.interpretation_id]
     repeated = world.intervene(kind, case_id, 0)
     final = (world.hero.hp, world.hero.gold, world.prana)
     passed = (interpreted and world.pending_sign is None and repeated == event

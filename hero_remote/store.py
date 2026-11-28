@@ -154,6 +154,8 @@ def dump_campaign(campaign):
         "local_goal": campaign.local_goal,
         "local_detour": campaign.local_detour,
         "next_local_trip": campaign.next_local_trip,
+        "local_deferrals": campaign.local_deferrals,
+        "civic_cursor": campaign.civic_cursor,
         "chests": campaign.chests,
         "delve_level": campaign.delve_level,
         "room_kills": campaign.room_kills,
@@ -202,6 +204,8 @@ def load_campaign(data):
     campaign.local_goal = data.get("local_goal")
     campaign.local_detour = data.get("local_detour")
     campaign.next_local_trip = data.get("next_local_trip", 0)
+    campaign.local_deferrals = data.get("local_deferrals", 0)
+    campaign.civic_cursor = data.get("civic_cursor", 0)
     initial_jobs = campaign.npc_jobs.copy()
     for name in _CAMPAIGN_FIELDS:
         setattr(campaign, name, data[name])

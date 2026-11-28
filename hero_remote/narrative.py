@@ -11,7 +11,7 @@ from .campaign_map import DUNGEON, PLACES
 from .flavor import DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES
 from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
 from .inventory import GEAR, ITEM_NAMES, describe_item, item_rarity
-from .local_quests import LOCAL_QUESTS
+from .local_quests import SURFACE_QUESTS
 from .providers import ProviderError, _encode, _post
 
 @dataclass(frozen=True)
@@ -42,8 +42,10 @@ def _actor_label(actor):
 def scene_for(event) -> Scene | None:
     kind = event["kind"] if isinstance(event, dict) else event.kind
     details = event["details"] if isinstance(event, dict) else event.details
+    if kind == "local_goal_chosen" and (quest := SURFACE_QUESTS.get(details["target"])):
+        return Scene(f'Герой выбрал поручение «{quest.title}». Следующая остановка — {PLACES[details["destination"]].label}.')
     if kind.startswith("local_quest_"):
-        quest = LOCAL_QUESTS.get(details.get("target"))
+        quest = SURFACE_QUESTS.get(details.get("target"))
         if quest:
             giver = NPCS[quest.giver][0].split(" · ")[0]
             if kind == "local_quest_clue":
@@ -95,10 +97,25 @@ def scene_for(event) -> Scene | None:
     if kind == "hospital_treatment":
         return Scene(f'Лекарь перевязала раны. Здоровье +{details["healed"]}. Золото −{details["cost"]}.')
     if kind == "divine_attitude":
-        if details["change"] < 0:
-            fact = "После поражения герой засомневался в недавнем знаке."
-        elif details["watched"]:
+        if details["outcome"] == "sign":
+            fact = {
+                "timely_help": "Помощь пришла, когда герой особенно в ней нуждался.",
+                "too_many_signs": "Герою надоело, что небо вмешивается так часто.",
+                "approval": "Герой прикидывает, можно ли положиться на небесную поддержку.",
+                "trial": ("Герой решил, что у испытания был смысл." if details["change"] > 0
+                          else "Герой признал испытание, хотя оно пошатнуло его доверие."),
+                "call_to_change": "Знак заставил героя сомневаться в своём плане.",
+                "unclear": "Герой пока гадает, чего от него хотели небеса.",
+            }[details["reason"]]
+        elif details["outcome"] == "defeat":
+            fact = ("После поражения герой засомневался в недавнем знаке." if details["change"] < 0
+                    else "Герой счёл поражение уроком и вспомнил недавний знак.")
+        elif details["watched"] and not details["interpreted"]:
             fact = "Герою показалось, что в удачный час божество было рядом."
+        elif details["change"] < 0:
+            fact = "Даже после удачи герой сомневается, что недавний знак помог."
+        elif details["interpreted"] == "call_to_change":
+            fact = "Герой связал удачу с тем, что вовремя пересмотрел план."
         else:
             fact = "Герой вспомнил недавний знак и связал его с удачей."
         return Scene(f'{fact} Доверие {details["change"]:+d}.')

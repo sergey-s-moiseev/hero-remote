@@ -69,4 +69,4 @@ blender --background --python-exit-code 2 --python tools/prepare_avatar_rig.py -
 
 Проверено на исходных Blender-мешах обоих профилей. Ветка импорта и нормализации проверена на локальном GLB. Рабочие GLB и сцена Godot остаются отдельной сборкой.
 
-Заголовки браузерного интерфейса используют [PT Serif Bold от ParaType](https://github.com/google/fonts/tree/main/ofl/ptserif). Копия лицензии SIL OFL хранится рядом со шрифтом в `hero_remote/static/fonts`.
+Заголовки браузерного интерфейса и вывески в сцене Godot используют [PT Serif Bold от ParaType](https://github.com/google/fonts/tree/main/ofl/ptserif). Godot импортирует копию из `sign-serif-bold.ttf`. Лицензия SIL OFL хранится в [OFL-PTSerif.txt](../../hero_remote/static/fonts/OFL-PTSerif.txt).

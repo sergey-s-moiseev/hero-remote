@@ -8,7 +8,7 @@ from random import Random
 from types import MappingProxyType
 from typing import Mapping
 
-from .local_quests import LOCAL_QUESTS
+from .local_quests import SURFACE_QUESTS
 
 
 def _bounded(value: int) -> int:
@@ -87,7 +87,7 @@ class Mind:
         return cls(actor_id, traits, rng.choice(("spoon_collector", "map_collector")))
 
     def remember(self, event_id, outcome, tags=(), *, important=False,
-                 direction=None, success=None, interpretation_id=None, trust_change=0):
+                 direction=None, success=None, interpretation_id=None, trust_change=None):
         """Принимает только события, наблюдавшиеся этим персонажем."""
         if event_id in self._seen:
             return
@@ -108,10 +108,10 @@ class Mind:
             change = 2 if success else -1
             self.preferences[direction] = _bounded(self.preferences.get(direction, 50) + change)
         if outcome in ("positive_sign", "negative_sign") and interpretation_id is not None:
-            change = 2 if outcome == "positive_sign" else -2
-            trust_change += 1 if interpretation_id == "trial" else change
             self._record_belief(episode, interpretation_id)
-        self.trust = _bounded(self.trust + trust_change)
+            if trust_change is None:
+                trust_change = SIGN_TRUST[interpretation_id]
+        self.trust = _bounded(self.trust + (trust_change or 0))
 
     def _record_belief(self, episode, interpretation_id):
         # Первый тег обозначает наблюдаемый предмет знака (например, сундук).
@@ -189,13 +189,14 @@ CATALOG = {
     "work": "duty", "take_break": "recover",
     "class_knight": "melee", "class_mage": "magic", "class_trickster": "cunning",
     "class_healer": "medicine", "defer_class": "explore",
-    **dict.fromkeys(LOCAL_QUESTS, "discover"),
+    **dict.fromkeys(SURFACE_QUESTS, "discover"),
 }
 
 SIGN_OPTIONS = {
     "positive_sign": {"persist": "approval", "reconsider": "unclear", "pray": "approval"},
     "negative_sign": {"persist": "trial", "reconsider": "call_to_change", "pray": "unclear"},
 }
+SIGN_TRUST = {"approval": 1, "trial": 1, "call_to_change": -1, "unclear": 0}
 
 
 def decision_options(observation: Observation) -> tuple[Decision, ...]:
@@ -282,12 +283,19 @@ def choose(observation: Observation) -> Decision:
     if o.situation == "pastime":
         for action, variation in facts["variation"].items():
             scores[action] += variation
+    if o.situation == "route":
+        for action, interest in facts.get("route_interest", {}).items():
+            scores[action] += interest
+    if o.situation in SIGN_OPTIONS and "reaction_roll" in facts:
+        scores["persist"] += (o.confidence - o.fear + o.trust - 50) / 5 + facts["reaction_roll"]
+        scores["reconsider"] += (1 - hp) * 18
     if o.situation == "outing":
         for action, target in facts["local_goals"].items():
             approach = (t.bravery / 8 if target["combat_detour"]
                         else t.bravery / 15 + max(0, curiosity - t.bravery - 15) / 3)
             scores[action] = (49 + curiosity / 3 + approach
                               + t.greed * target["gold"] / 100 - target["distance"] / 6
+                              + (8 if target.get("new_lead") else 0)
                               + {"available": 0, "accepted": 8, "objective_complete": 25}[target["status"]])
     if o.situation == "training":
         scores["strike"] = t.bravery

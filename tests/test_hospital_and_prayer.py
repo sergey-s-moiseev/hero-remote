@@ -72,13 +72,34 @@ class HospitalAndPrayerTest(unittest.TestCase):
 
     def test_a_sign_can_influence_one_subsequent_outcome(self):
         campaign = Campaign(42)
-        campaign.intervene("positive", "first", 0)
+        sign = campaign.intervene("positive", "first", 0)
         campaign._react_to_sign()
         mind = campaign.minds["hero"]
-        self.assertEqual(mind.trust, 52)
-        first = campaign.world.record("victory", "hero")
-        mind.remember(first.seq, "victory")
-        campaign._reflect_on_adventure(first)
-        self.assertEqual(mind.trust, 53)
+        initial = mind.trust
+        campaign.location = "market"
         campaign._reflect_on_adventure(campaign.world.record("quest_reward", "hero"))
-        self.assertEqual(mind.trust, 53)
+        self.assertEqual(mind.trust, initial)
+        self.assertEqual(campaign.reflected_sign, 0)
+        campaign.location = "square"
+        restored = load_campaign(dump_campaign(campaign))
+        first = campaign.world.record("victory", "hero")
+        campaign._reflect_on_adventure(first)
+        restored._reflect_on_adventure(restored.world.record("victory", "hero"))
+        self.assertEqual(campaign.reflected_sign, sign.seq)
+        self.assertEqual(mind.trust, restored.minds["hero"].trust)
+        after_reflection = mind.trust
+        campaign._reflect_on_adventure(campaign.world.record("quest_reward", "hero"))
+        self.assertEqual(mind.trust, after_reflection)
+
+    def test_button_polarity_does_not_determine_trust(self):
+        for kind in ("positive", "negative"):
+            with self.subTest(kind=kind):
+                changes = set()
+                for seed in range(48):
+                    campaign = Campaign(seed)
+                    campaign.intervene(kind, "first", 0)
+                    campaign._react_to_sign()
+                    changes.add(campaign.minds["hero"].trust - 50)
+                self.assertIn(0, changes)
+                self.assertTrue(any(change > 0 for change in changes))
+                self.assertTrue(any(change < 0 for change in changes))

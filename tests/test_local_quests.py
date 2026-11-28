@@ -3,7 +3,7 @@ import unittest
 
 from hero_remote.campaign import Campaign
 from hero_remote.campaign_map import POSITIONS, travel_path
-from hero_remote.local_quests import LOCAL_QUESTS
+from hero_remote.local_quests import CIVIC_QUESTS, LOCAL_QUESTS
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
 
@@ -24,10 +24,30 @@ class LocalQuestsTest(unittest.TestCase):
                 restored = True
 
         self.assertTrue(restored)
-        self.assertEqual(campaign.local_quests, dict.fromkeys(LOCAL_QUESTS, "rewarded"))
-        rewards = [event for event in campaign.world.events if event.kind == "local_quest_reward"]
+        self.assertEqual({key: campaign.local_quests[key] for key in LOCAL_QUESTS},
+                         dict.fromkeys(LOCAL_QUESTS, "rewarded"))
+        rewards = [event for event in campaign.world.events
+                   if event.kind == "local_quest_reward" and event.details["target"] in LOCAL_QUESTS]
         self.assertCountEqual([(event.actor_id, event.details["target"]) for event in rewards],
                               [(quest.giver, key) for key, quest in LOCAL_QUESTS.items()])
+
+    def test_civic_board_rotates_after_a_saved_outing_and_keeps_offering_work(self):
+        campaign = Campaign(42)
+        restored = False
+        for tick in range(1, 18000):
+            campaign.advance(tick * TICK_SECONDS)
+            if (not restored and campaign.local_goal == "ferry_manifest" and campaign.travel
+                    and campaign.local_quests["ferry_manifest"] == "objective_complete"):
+                campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+                campaign.world.set_paused(False, tick * TICK_SECONDS)
+                self.assertEqual(campaign.snapshot()["goal_destination"], "town_hall")
+                restored = True
+            if campaign.civic_cursor == 4:
+                break
+        self.assertTrue(restored)
+        rewards = [event.details["target"] for event in campaign.world.events
+                   if event.kind == "local_quest_reward" and event.details["target"] in CIVIC_QUESTS]
+        self.assertEqual(rewards, ["market_weights", "ferry_manifest", "quarry_markers", "market_weights"])
 
     def test_shortcut_opens_after_turn_in_and_survives_loading_during_crossing(self):
         campaign = Campaign()
