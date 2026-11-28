@@ -670,7 +670,8 @@ function renderQuests(quests) {
   const tracked = [
     ...active.filter(quest => quest.status === "objective_complete"),
     ...active.filter(quest => quest.status === "accepted"),
-  ].slice(0, 2);
+    ...available,
+  ].slice(0, 9);
   el("quest-tracker").hidden = tracked.length === 0;
   el("tracked-quests").replaceChildren(...tracked.map(quest => {
     const row = document.createElement("li");
@@ -690,7 +691,7 @@ function renderQuests(quests) {
     const objective = document.createElement("p");
     objective.textContent = quest.status === "objective_complete"
       ? (quest.turn_in ? `✓ Сдать · ${quest.turn_in}` : "✓ Сдать отчёт в приёмной гильдии")
-      : quest.objective;
+      : quest.status === "available" ? `Доступно · ${quest.objective}` : quest.objective;
     row.append(mark, title, objective);
     return row;
   }));

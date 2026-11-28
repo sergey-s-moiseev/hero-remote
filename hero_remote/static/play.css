@@ -841,7 +841,17 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   border-bottom: 1px solid #9a7b4e;
   font: 700 .88rem/1.15 Georgia, serif;
 }
-.tracked-quests { display: grid; gap: 7px; margin: 0; padding: 6px 7px 7px; list-style: none; }
+.tracked-quests {
+  display: grid;
+  gap: 7px;
+  max-height: min(52dvh, 32rem);
+  margin: 0;
+  padding: 6px 7px 7px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.tracked-quests:focus-visible { outline: 2px solid #ffe2a3; outline-offset: -2px; }
 .tracked-quests li {
   display: grid;
   grid-template-columns: .65rem minmax(0, 1fr);
@@ -866,6 +876,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   line-height: 1.2;
 }
 .tracked-quests [data-status="objective_complete"] p { color: #c3e3b5; }
+.tracked-quests [data-status="available"] p { color: #ddcaa6; }
 #journal {
   width: 100%;
   min-height: min(40dvh, 260px);
@@ -1047,6 +1058,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
     gap: 4px;
   }
   .target-panel h3 { font-size: .83rem; }
+  .tracked-quests { max-height: 35dvh; }
   .hud-bottom { grid-template-columns: min(100%, 410px); justify-content: center; }
   .stage-events { width: 100%; margin-bottom: 0; }
   #scene-dialogue { grid-area: 1 / 1; }
