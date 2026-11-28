@@ -4,7 +4,6 @@ const status = (message, tone = "idle") => {
   if (indicator.textContent !== message) indicator.textContent = message;
   indicator.dataset.tone = tone;
 };
-const error = (message) => { el("error").textContent = message; };
 const randomId = () => crypto.randomUUID();
 const tab = randomId();
 const TICKS_PER_SECOND = 4;
@@ -1949,7 +1948,6 @@ async function heartbeat(visible = !document.hidden) {
     }
     const snapshot = await api("/api/heartbeat", message, !visible);
     render(snapshot);
-    error("");
   } catch (err) {
     if (err.status === 404) {
       location.reload();
@@ -1962,8 +1960,10 @@ async function heartbeat(visible = !document.hidden) {
         return;
       }
     }
+    if (el("connection").dataset.tone !== "error") {
+      console.warn("Не удалось обновить состояние мира", err);
+    }
     status("Нет соединения", "error");
-    error(err.message);
   }
 }
 
@@ -2356,7 +2356,7 @@ async function start() {
     });
   } catch (err) {
     status("Ошибка загрузки", "error");
-    error(err.message);
+    console.error("Не удалось загрузить игру", err);
   }
 }
 requestAnimationFrame(draw);
