@@ -283,10 +283,11 @@ def scene_for(event) -> Scene | None:
             facts.append(f"{_actor_label(escaped[0])} сбежал.")
         return Scene(" ".join(facts)) if facts else None
     if kind == "combat_lesson":
+        actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
         lesson = {"guard": "как противник держит защиту", "heavy_hit": "насколько опасны удары противника",
                   "quake": "как противник готовит ударную волну", "mend": "как прервать самолечение"}[details["lesson"]]
         enemy = ENEMY_NAMES.get(details["enemy"], details["enemy"])
-        return Scene(f"{_actor_label(event.actor_id)} запоминает, {lesson}. Противник — {enemy}.")
+        return Scene(f"{actor} запоминает, {lesson}. Противник — {enemy}.")
     if kind == "room_discovered":
         place = PLACES.get(details.get("room"))
         if place and place.id != "dungeon_landing":

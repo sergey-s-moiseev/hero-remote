@@ -232,6 +232,28 @@ class DialogueTest(unittest.TestCase):
         solo._move("market")
         self.assertFalse(campaign._speaker_nearby(member))
 
+    def test_dungeon_combat_lesson_is_rendered_in_heartbeat_and_journal(self):
+        lesson = self.campaign.world.record("combat_lesson", "hero", enemy="boss", lesson="quake")
+        app = create_app(self.store.path)
+        app.state.store = self.store
+        app.state.journal = NarrativeJournal()
+        self.addCleanup(app.state.journal.close)
+        heartbeat = next(route.endpoint for route in app.routes if route.path == "/api/heartbeat")
+        journal = next(route.endpoint for route in app.routes if route.path == "/api/journal")
+        request = SimpleNamespace(app=app)
+        expected = NarrativeJournal().entry(lesson, "world")["text"]
+        self.assertIn("как противник готовит ударную волну", expected)
+
+        for seq in (1, 2):
+            command = Heartbeat(tab_id="dungeon", seq=seq, visible_ready=True, client_version=CLIENT_VERSION)
+            snapshot = run(heartbeat(command, request, self.owner))
+            entry = next(event for event in snapshot["events"] if event["seq"] == lesson.seq)
+            self.assertEqual(entry["text"], expected)
+
+        page = run(journal(request, hero_owner=self.owner))
+        entry = next(event for event in page["events"] if event["seq"] == lesson.seq)
+        self.assertEqual(entry["text"], expected)
+
     def test_journal_includes_level_and_actual_item_rarity(self):
         journal = NarrativeJournal()
         for kind, details, expected in (
