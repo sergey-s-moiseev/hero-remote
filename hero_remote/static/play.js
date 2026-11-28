@@ -138,6 +138,10 @@ async function playNeuralDialogue(playback) {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({seq, line}), signal: controller.signal,
     });
+    if (response.status === 404) {
+      finishDialogue(playback, false);
+      return;
+    }
     if (!response.ok) throw new Error("Озвучка недоступна");
     const buffer = await dialogueContext.decodeAudioData(await response.arrayBuffer());
     if (activeDialogue !== playback) return;
@@ -163,7 +167,9 @@ function syncDialogue() {
   const scene = state?.conversation;
   const canPlay = soundEnabled && !document.hidden && Number(dialogueVolume.value);
   const current = activeDialogue?.conversation;
-  if (current && (!canPlay || (current.transient ? scene : scene?.seq !== current.seq))) {
+  const leftSpeaker = current?.transient && (current.location !== state?.location ||
+    !state?.audible_speakers?.includes(current.npc));
+  if (current && (!canPlay || (current.transient ? scene || leftSpeaker : scene?.seq !== current.seq))) {
     stopDialogue();
     if (document.hidden && !current.transient) spokenDialogue = undefined;
   }
@@ -1037,10 +1043,11 @@ function filterJournal() {
 function updateEventFeed(events, previousSeq) {
   const existingFeed = new Map([...eventList.children].map(entry => [+entry.dataset.seq, entry]));
   for (const event of events) {
+    const feedEvent = event.speech_nearby === false ? {...event, speech: null} : event;
     const entry = existingFeed.get(event.seq);
-    if (entry) updateJournalText(entry, event);
+    if (entry) updateJournalText(entry, feedEvent);
     else if (event.seq > (previousSeq ?? 0)) {
-      const [next] = journalItems([event]);
+      const [next] = journalItems([feedEvent]);
       if (next) existingFeed.set(event.seq, next);
     }
   }

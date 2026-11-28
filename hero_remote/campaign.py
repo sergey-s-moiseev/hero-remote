@@ -395,6 +395,7 @@ class Campaign:
             lead = visible_path(path, min(length, distance + SIGHT_DISTANCE))
         return {"tick": world.tick, "location": self.location,
                 "travel": trip, "pursuit": self._pursuit(), "conversation": self._conversation(),
+                "audible_speakers": [actor for actor in ("hero", *NPCS, *ADVENTURERS) if self._speaker_nearby(actor)],
                 "pastime": self.pastime.copy() if self.pastime else None,
                 "guild_rank": RANKS[self.guild_rank][1],
                 "guild_skills": [name for _, name in LESSONS[:world.hero.guild_training]],
@@ -838,6 +839,25 @@ class Campaign:
             return "tavern"
         return home
 
+    def _speaker_nearby(self, actor):
+        if actor == "hero":
+            return True
+        if actor in self.party:
+            solo = self.solo_worlds.get(actor)
+            return solo is None or solo.world.hero.hp > 0
+        if self.travel:
+            return False
+        if actor in NPCS:
+            _, shop, home = NPCS[actor]
+            return self._npc_location(actor, shop, home) == self.location
+        if actor in ADVENTURERS:
+            solo = self.solo_worlds.get(actor)
+            stock = self.adventurer_stock[actor]
+            if solo and any(stock.get(key) for key in ("outing", "return_to_board", "night_social")):
+                return solo.location == self.location and not solo.travel and not solo.world.recovery_end_tick
+            return self.location == "guild_board"
+        return False
+
     def _conversation(self):
         if self.travel or self.world.combat or self.world.recovery_end_tick:
             return None
@@ -850,7 +870,7 @@ class Campaign:
             if event.kind == "room_ready" and self.npc_jobs["innkeeper"] != "work":
                 return None
             speech = event.details["speech"] if "speech" in event.details else self._dialogue_line(event)
-            if not speech or speech["location"] != self.location:
+            if not speech or speech["location"] != self.location or not self._speaker_nearby(speech["npc"]):
                 return None
             if event.kind in SMITH_DIALOGUE_EVENTS and age >= SMITH_DIALOGUE_MAX_TICKS:
                 return None
@@ -1203,6 +1223,7 @@ class Campaign:
         line = lines if isinstance(lines, str) else lines[int(self._mind(speaker).outlook.prudence > 50)]
         event.details["_reaction"] = {
             "actor": speaker, "line": line,
+            "location": self.location if self._speaker_nearby(speaker) else None,
             "context": self._voice_context(speaker, event, memory),
         }
 

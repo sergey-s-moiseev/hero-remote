@@ -279,14 +279,22 @@ def create_app(path=None, *, postgres_dsn=None):
         except ValueError as error:
             raise HTTPException(409, str(error)) from None
 
-    def recent_reaction(snapshot, seq=None):
+    def reaction_is_nearby(snapshot, reaction):
+        return reaction.get("location") == snapshot["location"] and reaction["actor"] in snapshot["audible_speakers"]
+
+    def nearby_reactions(snapshot):
         for event in reversed(snapshot["events"]):
             if snapshot["tick"] - event["tick"] >= 12 / TICK_SECONDS:
                 break
             details = event["details"]
-            if (details.get("_reaction") and not details.get("speech") and details.get("_generated_speech")
-                    and (seq is None or event["seq"] == seq)):
-                return {**details["_generated_speech"], "seq": event["seq"], "transient": True}
+            reaction = details.get("_reaction")
+            if reaction and not details.get("speech") and reaction_is_nearby(snapshot, reaction):
+                yield event
+
+    def recent_reaction(snapshot, seq=None):
+        for event in nearby_reactions(snapshot):
+            if (seq is None or event["seq"] == seq) and (saved := event["details"].get("_generated_speech")):
+                return {**saved, "seq": event["seq"], "location": snapshot["location"], "transient": True}
         return None
 
     def recent_speech(events, actor, before):
@@ -313,9 +321,7 @@ def create_app(path=None, *, postgres_dsn=None):
         else:
             snapshot["reaction"] = recent_reaction(snapshot)
             if visible:
-                event = next((event for event in reversed(snapshot["events"])
-                              if event["details"].get("_reaction") and not event["details"].get("speech")
-                              and snapshot["tick"] - event["tick"] < 12 / TICK_SECONDS), None)
+                event = next(nearby_reactions(snapshot), None)
                 if event:
                     actor = event["details"]["_reaction"]["actor"]
                     journal.reaction(event, world_id, snapshot["name"],
@@ -323,7 +329,11 @@ def create_app(path=None, *, postgres_dsn=None):
         for event in snapshot["events"]:
             if not any(event["details"].get(key) for key in ("speech", "_reaction", "silent_turn_in")):
                 journal.offer(event, world_id, generate=visible and snapshot["tick"] - event["tick"] < 12 / TICK_SECONDS)
-            event.update(journal.entry(event, world_id, hero_name=snapshot["name"]))
+            entry = journal.entry(event, world_id, hero_name=snapshot["name"])
+            reaction = event["details"].get("_reaction")
+            if reaction and not event["details"].get("speech") and not reaction_is_nearby(snapshot, reaction):
+                entry["speech_nearby"] = False
+            event.update(entry)
             event["details"].pop("_voice", None)
             event["details"].pop("_reaction", None)
             event["details"].pop("_generated_speech", None)

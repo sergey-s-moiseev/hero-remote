@@ -1,13 +1,15 @@
 import unittest
+from asyncio import run
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from hero_remote.campaign import ADVENTURERS, NPCS, Campaign, Quest
-from hero_remote.game_server import DialogueSpeech, create_app
+from hero_remote.game_server import DialogueSpeech, Heartbeat, create_app
 from hero_remote.narrative import NarrativeJournal
-from hero_remote.session import SessionStore, _owner_key
+from hero_remote.session import CLIENT_VERSION, SessionStore, _owner_key
+from hero_remote.solo_adventures import independent_campaign
 from hero_remote.speech import VOICES
 from hero_remote.world import TICK_SECONDS
 from fastapi import HTTPException
@@ -137,6 +139,72 @@ class DialogueTest(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             audio(DialogueSpeech(seq=event.seq, line="Другой текст."), request, self.owner)
         self.assertEqual(error.exception.status_code, 404)
+
+    def test_npc_reactions_are_generated_and_playable_only_in_their_scene(self):
+        campaign = self.campaign
+        campaign.location = "smithy"
+        remote = campaign.world.record("npc_routine", "clerk", job="work")
+        campaign._set_reaction(remote, "clerk", "Займусь бумагами.")
+        self.event.details["_selected_narration"] = "Поручение готово."
+        spoken = []
+        line = "В ратуше снова пахнет чернилами."
+
+        def speak(*args, **kwargs):
+            spoken.append(args[2])
+            return line
+
+        app = create_app(self.store.path)
+        app.state.store = self.store
+        app.state.journal = NarrativeJournal(SimpleNamespace(speak=speak, select=lambda *args: None),
+                                             save_line=self.store.save_generated_line)
+        app.state.speech = SimpleNamespace(synthesize=lambda actor, text: text.encode())
+        self.addCleanup(app.state.journal.close)
+        heartbeat = next(route.endpoint for route in app.routes if route.path == "/api/heartbeat")
+        audio = next(route.endpoint for route in app.routes if route.path == "/api/dialogue/audio")
+        request = SimpleNamespace(app=app)
+
+        def beat(seq):
+            command = Heartbeat(tab_id="proximity", seq=seq, visible_ready=True, client_version=CLIENT_VERSION)
+            return run(heartbeat(command, request, self.owner))
+
+        snapshot = beat(1)
+        self.assertIsNone(snapshot["reaction"])
+        self.assertIsNone(snapshot["events"][-1]["speech"])
+        app.state.journal.close()
+        self.assertEqual(spoken, [])
+        campaign.location = "town_hall"
+        self.assertIsNone(beat(2)["reaction"])
+        local = campaign.world.record("npc_routine", "clerk", job="work")
+        campaign._set_reaction(local, "clerk", "Займусь бумагами.")
+        beat(3)
+        app.state.journal.close()
+        self.assertEqual(spoken, ["clerk"])
+        self.assertEqual(beat(4)["reaction"]["seq"], local.seq)
+        command = DialogueSpeech(seq=local.seq, line=line)
+        self.assertEqual(audio(command, request, self.owner).body, line.encode())
+
+        campaign.npc_jobs["clerk"] = "take_break"
+        snapshot = beat(5)
+        self.assertIsNone(snapshot["reaction"])
+        self.assertFalse(snapshot["events"][-1]["speech_nearby"])
+        self.assertEqual(snapshot["events"][-1]["speech"]["line"], line)
+        with self.assertRaises(HTTPException) as error:
+            audio(command, request, self.owner)
+        self.assertEqual(error.exception.status_code, 404)
+
+    def test_mercenary_proximity_follows_their_actual_outing(self):
+        campaign = self.campaign
+        member = "party_lada"
+        campaign.location = "guild_board"
+        self.assertTrue(campaign._speaker_nearby(member))
+        solo = independent_campaign(campaign, member, ADVENTURERS[member])
+        solo.location = "smithy"
+        campaign.adventurer_stock[member]["outing"] = True
+        self.assertFalse(campaign._speaker_nearby(member))
+        campaign.location = "smithy"
+        self.assertTrue(campaign._speaker_nearby(member))
+        solo._move("market")
+        self.assertFalse(campaign._speaker_nearby(member))
 
     def test_journal_includes_level_and_actual_item_rarity(self):
         journal = NarrativeJournal()

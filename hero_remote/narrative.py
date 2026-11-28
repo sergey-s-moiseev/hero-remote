@@ -805,7 +805,7 @@ class NarrativeJournal:
                 dialogue["source"] = "deepseek"
         elif authored := details.get("speech"):
             dialogue = {"speaker": authored["speaker"], "line": authored["line"]}
-        elif reaction := details.get("_reaction"):
+        elif (reaction := details.get("_reaction")) and reaction.get("location", "legacy") is not None:
             dialogue = {"speaker": self._speaker(reaction["actor"], hero_name), "line": reaction["line"]}
         else:
             dialogue = None
