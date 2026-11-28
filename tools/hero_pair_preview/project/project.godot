@@ -1,0 +1,18 @@
+config_version=5
+
+[application]
+config/name="Hero Remote — примерка"
+run/main_scene="res://showcase.tscn"
+
+[debug]
+file_logging/enable_file_logging.pc=false
+
+[display]
+window/size/viewport_width=960
+window/size/viewport_height=660
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
