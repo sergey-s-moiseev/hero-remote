@@ -33,6 +33,22 @@ class BehaviorTest(unittest.TestCase):
         self.campaign.attach_behavior_provider(self.provider, "test")
         self.campaign._behavior_now = 1
 
+    def test_ferryman_chooses_from_her_own_level_matched_commissions(self):
+        campaign = self.campaign
+        campaign.world.hero.level = 9
+        campaign._remember_commission("market_weights")
+        self.assertFalse(campaign._post_local_commission())
+        observation, _ = self.provider.calls[-1]
+        self.assertEqual(observation.actor_id, "ferryman")
+        contracts = observation.facts["contracts"]
+        self.assertEqual({(item["target"], item["level"]) for item in contracts.values()},
+                         {("ferry_depth", 9), ("ferry_rope", 9)})
+        action = observation.actions[-1]
+        self.provider.reply(action)
+        self.assertTrue(campaign._post_local_commission())
+        self.assertEqual(campaign.world.events[-1].details["target"], contracts[action]["target"])
+        self.assertEqual(campaign.world.events[-1].actor_id, "ferryman")
+
     def test_registrar_commissions_for_each_recipient_at_their_own_level(self):
         member = "party_klim"
         self.campaign.adventurer_stock[member]["level"] = 12

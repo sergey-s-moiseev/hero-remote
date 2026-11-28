@@ -1,14 +1,53 @@
 import json
 import unittest
 
-from hero_remote.campaign import Campaign, Travel
-from hero_remote.campaign_map import POSITIONS, travel_path
-from hero_remote.local_quests import CIVIC_QUESTS, LOCAL_QUESTS
+from hero_remote.campaign import NPCS, Campaign, Travel
+from hero_remote.campaign_map import POSITIONS, next_hop, travel_path
+from hero_remote.local_quests import CIVIC_QUESTS, LOCAL_QUESTS, NPC_COMMISSIONS, REPEATABLE_QUESTS
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
 
 
 class LocalQuestsTest(unittest.TestCase):
+    def test_every_named_npc_can_offer_and_reward_a_level_matched_commission(self):
+        templates = {}
+        for key, quest in REPEATABLE_QUESTS.items():
+            templates.setdefault(quest.giver, []).append(key)
+        self.assertEqual(set(templates), set(NPCS))
+        for giver, keys in templates.items():
+            with self.subTest(giver=giver):
+                self.assertGreaterEqual(len(keys), 2)
+                campaign = Campaign(42)
+                campaign.world.hero.level = 10
+                previous = keys[0]
+                campaign.commission_history = [previous, *(options[0] for actor, options in templates.items()
+                                                           if actor != giver)]
+                self.assertTrue(campaign._post_local_commission())
+                offer, = campaign._quest_log()
+                key = offer["template"]
+                definition = REPEATABLE_QUESTS[key]
+                office = NPCS[giver][1]
+                self.assertIn(key, keys)
+                self.assertNotEqual(key, previous)
+                self.assertEqual((definition.office, offer["level"]), (office, 10))
+                self.assertEqual(campaign.world.events[-1].actor_id, giver)
+                campaign.location = office
+                campaign.local_goal = key
+                self.assertTrue(campaign._local_work(0))
+                self.assertEqual(campaign.world.events[-1].actor_id, giver)
+                for step in definition.evidence or (None,):
+                    destination = campaign._local_destination()
+                    self.assertNotEqual(next_hop(campaign.location, destination), campaign.location)
+                    self.assertEqual(destination, step.place if step else definition.destination)
+                    campaign.location = destination
+                    self.assertTrue(campaign._local_work(1))
+                self.assertEqual(campaign.local_quests[key], "objective_complete")
+                campaign.location = office
+                self.assertTrue(campaign._local_work(2))
+                reward = campaign.world.events[-1]
+                self.assertEqual((reward.actor_id, reward.details["quest_id"]), (giver, offer["quest_id"]))
+                self.assertEqual(campaign.local_quests[key], "rewarded")
+
     def test_harbor_manifest_goes_from_the_office_to_the_pier_and_back(self):
         campaign = Campaign(42)
         campaign.world.hero.level = 12
@@ -163,25 +202,49 @@ class LocalQuestsTest(unittest.TestCase):
         self.assertCountEqual([(event.actor_id, event.details["target"]) for event in rewards],
                               [(quest.giver, key) for key, quest in LOCAL_QUESTS.items()])
 
-    def test_civic_board_rotates_after_a_saved_outing_and_keeps_offering_work(self):
+    def test_autonomous_local_work_rotates_after_restoring_an_outing(self):
         campaign = Campaign(42)
         restored = False
-        for tick in range(1, 45000):
+        for tick in range(1, 60000):
             campaign.advance(tick * TICK_SECONDS)
-            if (not restored and campaign.local_goal == "ferry_manifest" and campaign.travel
-                    and campaign.local_quests["ferry_manifest"] == "objective_complete"):
+            goal = campaign.local_goal
+            if (not restored and goal in NPC_COMMISSIONS and campaign.travel
+                    and campaign.local_quests[goal] == "objective_complete"):
+                quest_id = campaign._local_quest_id(goal)
                 campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
                 campaign.world.set_paused(False, tick * TICK_SECONDS)
-                self.assertEqual(campaign.snapshot()["goal_destination"], "town_hall")
+                self.assertEqual(campaign.snapshot()["goal_destination"], NPC_COMMISSIONS[goal].office)
+                self.assertEqual(campaign._local_quest_id(goal), quest_id)
                 restored = True
-            if campaign.civic_cursor == 4:
+            if campaign.commission_cursor == 9:
                 break
         self.assertTrue(restored)
-        rewards = [event.details for event in campaign.world.events
-                   if event.kind == "local_quest_reward" and event.details["target"] in CIVIC_QUESTS]
-        self.assertEqual([event["target"] for event in rewards],
-                         ["market_weights", "ferry_manifest", "quarry_markers", "market_weights"])
-        self.assertEqual(len({event["quest_id"] for event in rewards}), len(rewards))
+        rewards = [event for event in campaign.world.events
+                   if event.kind == "local_quest_reward" and event.details["target"] in REPEATABLE_QUESTS]
+        self.assertEqual(len(rewards), 9)
+        self.assertGreaterEqual(len({event.actor_id for event in rewards}), 7)
+        self.assertTrue({"ferryman", "quarry_master", "harbor_master", "dockworker"}.issubset(
+            {event.actor_id for event in rewards}))
+        self.assertEqual(len({event.details["quest_id"] for event in rewards}), len(rewards))
+
+    def test_old_board_save_keeps_the_commission_id_and_moves_on_to_another_giver(self):
+        campaign = Campaign(42)
+        key = "market_weights"
+        campaign.world.hero.level = 10
+        campaign.location = "town_hall"
+        campaign._record_local_clue(key, level=9)
+        campaign.local_quests[key] = "objective_complete"
+        campaign.local_goal = key
+        payload = dump_campaign(campaign)
+        del payload["commission_cursor"], payload["commission_history"]
+        payload["civic_cursor"] = 17
+        campaign = load_campaign(json.loads(json.dumps(payload)))
+        self.assertEqual(campaign._local_quest_id(key), "market_weights:17")
+        self.assertTrue(campaign._local_work(0))
+        self.assertTrue(campaign._post_local_commission())
+        offered = next(quest for quest in campaign._quest_log() if quest["status"] == "available")
+        self.assertEqual(offered["level"], 10)
+        self.assertEqual(NPC_COMMISSIONS[offered["template"]].giver, "ferryman")
 
     def test_shortcut_opens_after_turn_in_and_survives_loading_during_crossing(self):
         campaign = Campaign()

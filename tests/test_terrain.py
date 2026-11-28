@@ -77,9 +77,9 @@ class TerrainTest(unittest.TestCase):
         for job in ("work", "take_break"):
             for npc in campaign.npc_jobs:
                 campaign.npc_jobs[npc] = job
-            port_posts = {"sea_pier", "trade_port"}
+            outdoor_posts = {"sea_pier", "trade_port", "west_post", "charcoal_camp", "forest_camp", "east_post"}
             self.assertTrue(all(npc["location"] in VISITS or npc["location"] in GUILD_PLACES
-                                or npc["location"] in port_posts for npc in campaign.snapshot()["npcs"]))
+                                or npc["location"] in outdoor_posts for npc in campaign.snapshot()["npcs"]))
 
     def test_great_sea_blocks_shortcuts_but_the_pier_is_walkable(self):
         campaign = Campaign(42)

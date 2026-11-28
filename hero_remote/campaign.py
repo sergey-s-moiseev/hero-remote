@@ -25,7 +25,7 @@ from .inventory import (BUY_PRICE, GEAR, MAX_DURABILITY, OUTFIT_ARMOR, RARITY_RA
                         occupies_both_hands, remove, roll_rarity, shop_price, take_equipment)
 from .local_quests import (ARCHIVE_MAX_LEVEL, ARCHIVE_MIN_LEVEL, CIVIC_QUESTS, COAST_QUESTS, FORTRESS_HUNT_ENEMIES,
                           FORTRESS_MAX_LEVEL, FORTRESS_MIN_LEVEL, FORTRESS_QUESTS, HUNT_PACK_SIZE,
-                          LOCAL_QUESTS, SURFACE_QUESTS)
+                          LOCAL_QUESTS, NPC_COMMISSIONS, REPEATABLE_QUESTS, SURFACE_QUESTS)
 from .policy import Context, DecisionPolicy
 from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, RESPEC_COST, RESPEC_SECONDS,
                           allocate_aptitudes, class_candidates, next_level_xp)
@@ -326,7 +326,8 @@ class Campaign:
         self.local_detour = None
         self.next_local_trip = 0
         self.local_deferrals = 0
-        self.civic_cursor = 0
+        self.commission_cursor = 0
+        self.commission_history = []
         self.fortress_progress = 0
         self.fortress_hunt_kills = {}
         self.fortress_room_kills = {}
@@ -479,8 +480,7 @@ class Campaign:
                                           fortress_locked=not self._fortress_can_enter()),
                 "combat": combat,
                 "npcs": [self._npc_snapshot(actor_id, label, shop, home)
-                         for actor_id, (label, shop, home) in NPCS.items()
-                         if actor_id not in FORTRESS_NPCS or hero.level >= FORTRESS_MIN_LEVEL],
+                         for actor_id, (label, shop, home) in NPCS.items()],
                 "street_looks": street_looks(self.seed),
                 "inventory": [self._inventory_entry(stack) for stack in self.backpack],
                 "inventory_capacity": SLOTS,
@@ -838,8 +838,6 @@ class Campaign:
     def _attack_exposed_civilians(self):
         tick = self.world.tick
         for actor, (_, shop, home) in NPCS.items():
-            if actor in FORTRESS_NPCS and self.world.hero.level < FORTRESS_MIN_LEVEL:
-                continue
             if injury := self.npc_injuries.get(actor):
                 if tick < injury["until"] + 240:
                     continue
@@ -2336,7 +2334,7 @@ class Campaign:
             self.next_local_trip = self.world.hero.trips + 1
 
     def _local_quest_id(self, key):
-        return f"{key}:{self.civic_cursor}" if key in CIVIC_QUESTS else key
+        return f"{key}:{self.commission_cursor}" if key in REPEATABLE_QUESTS else key
 
     def _local_quest_source(self, key):
         source = SURFACE_QUESTS[key].source
@@ -2351,7 +2349,7 @@ class Campaign:
     @staticmethod
     def _local_quest_rewards(key, level):
         quest = SURFACE_QUESTS[key]
-        boost = max(0, level - max(ARCHIVE_MAX_LEVEL, quest.level)) if key in CIVIC_QUESTS else 0
+        boost = max(0, level - max(ARCHIVE_MAX_LEVEL, quest.level)) if key in REPEATABLE_QUESTS else 0
         return quest.xp + 3 * boost, quest.gold + boost
 
     def _next_local_evidence(self, key):
@@ -2365,8 +2363,9 @@ class Campaign:
         self.local_quest_levels[key] = quest.level if level is None else level
         source = "encounter" if quest.source == "discovery" and not discovered else quest.source
         self.local_quest_sources[key] = source
-        self.world.record("local_quest_clue", "hero", target=key, quest_id=self._local_quest_id(key),
-                          source=source, level=self._local_quest_level(key))
+        self.world.record("local_quest_clue", quest.giver if key in REPEATABLE_QUESTS else "hero",
+                          target=key, quest_id=self._local_quest_id(key), source=source,
+                          level=self._local_quest_level(key))
 
     def _discover_local_evidence(self):
         if not self.completed_quests:
@@ -2413,29 +2412,52 @@ class Campaign:
         step = self._next_local_evidence(key)
         return step.place if step else quest.destination
 
-    def _post_civic_quest(self):
+    def _remember_commission(self, key):
+        giver = REPEATABLE_QUESTS[key].giver
+        self.commission_history = [item for item in self.commission_history if REPEATABLE_QUESTS[item].giver != giver]
+        self.commission_history.append(key)
+
+    def _post_local_commission(self):
         level = self.world.hero.level
-        keys = tuple(key for key, quest in CIVIC_QUESTS.items()
-                     if quest.level <= level and (quest.level > ARCHIVE_MAX_LEVEL) == (level > ARCHIVE_MAX_LEVEL))
-        outstanding = next((key for key in CIVIC_QUESTS
+        outstanding = next((key for key in REPEATABLE_QUESTS
                             if self.local_quests.get(key) in ("available", "accepted", "objective_complete")), None)
+        if outstanding and (self.local_quests[outstanding] != "available"
+                            or self._matches_quest_level(self._local_quest_level(outstanding))):
+            return True
+        by_giver = {}
+        for key, quest in REPEATABLE_QUESTS.items():
+            if (quest.level > level or (key in CIVIC_QUESTS and
+                    (quest.level > ARCHIVE_MAX_LEVEL) != (level > ARCHIVE_MAX_LEVEL))):
+                continue
+            if self._surface_host._npc_at_office(quest.giver, quest.office):
+                by_giver.setdefault(quest.giver, []).append(key)
         if outstanding:
-            if (self.local_quests[outstanding] != "available"
-                    or self._matches_quest_level(self._local_quest_level(outstanding))):
-                return True
-            if outstanding in keys:
+            giver = REPEATABLE_QUESTS[outstanding].giver
+            if outstanding in by_giver.get(giver, ()):
                 self._record_local_clue(outstanding, level=level)
                 return True
-        offset = (self.seed + self.civic_cursor) % len(keys)
-        previous = next((quest.template for quest in reversed(self.quest_history) if quest.template in CIVIC_QUESTS), None)
-        candidates = {key: level for key in keys[offset:] + keys[:offset] if key != previous}
-        target = self._commission_target("clerk", candidates, scope=self.civic_cursor)
+        if not by_giver:
+            return True
+        previous_by_giver = {REPEATABLE_QUESTS[key].giver: key for key in self.commission_history}
+        # Give each available NPC a turn before returning to the most recent giver.
+        order = [giver for giver in by_giver if giver not in previous_by_giver]
+        order.extend(giver for giver in previous_by_giver if giver in by_giver)
+        giver = order[0]
+        keys = by_giver[giver]
+        previous = previous_by_giver.get(giver)
+        if previous in keys and len(keys) > 1:
+            offset = keys.index(previous)
+            keys = keys[offset + 1:] + keys[:offset]
+        else:
+            offset = (self.seed + self.commission_cursor) % len(keys)
+            keys = keys[offset:] + keys[:offset]
+        target = self._commission_target(giver, dict.fromkeys(keys, level), scope=self.commission_cursor)
         if target is None:
             return False
         if outstanding:
             del self.local_quests[outstanding]
             self.local_quest_levels.pop(outstanding, None)
-        self._record_local_clue(target, level=candidates[target])
+        self._record_local_clue(target, level=level)
         return True
 
     def _local_work(self, now, *, safe_only=False):
@@ -2446,7 +2468,7 @@ class Campaign:
             self.local_goal = self.local_detour = None
         if not self.local_goal:
             key_hunt = not safe_only and self._fortress_level_eligible() and self._fortress_parts() < len(FORTRESS_QUESTS)
-            civic_cooldown = False
+            commission_cooldown = False
             if not safe or (not key_hunt and (not self.completed_quests
                                              or self.occupancies.get("town_trial") == "pending")):
                 return False
@@ -2462,23 +2484,28 @@ class Campaign:
                 for key, quest in (LOCAL_QUESTS | COAST_QUESTS).items():
                     if key not in self.local_quests and self._matches_quest_level(quest.level):
                         self._record_local_clue(key)
-                if not safe_only and hero.trips < self.next_local_trip:
-                    civic_cooldown = bool(not self.local_deferrals and self.quest_history
-                                          and self.quest_history[-1].template in CIVIC_QUESTS)
-                    if not civic_cooldown:
+                if hero.trips < self.next_local_trip:
+                    commission_cooldown = bool(not self.local_deferrals and self.quest_history
+                                               and self.quest_history[-1].template in REPEATABLE_QUESTS)
+                    if not safe_only and not commission_cooldown:
                         return False
-                if hero.level >= min(quest.level for quest in CIVIC_QUESTS.values()):
-                    if not self._post_civic_quest():
-                        return True
+                if (not safe_only and self.quest and self.quest.status == "accepted"
+                        and self.quest.template in DUNGEON and self._major_delve_due()):
+                    commission_cooldown = True
+                if not commission_cooldown and not self._post_local_commission():
+                    return True
             candidates = {}
-            pool = FORTRESS_QUESTS if key_hunt else LOCAL_QUESTS | COAST_QUESTS | CIVIC_QUESTS
+            pool = FORTRESS_QUESTS if key_hunt else LOCAL_QUESTS | COAST_QUESTS | REPEATABLE_QUESTS
             for key, quest in pool.items():
-                if civic_cooldown and key in CIVIC_QUESTS:
-                    continue
                 status = self.local_quests.get(key)
                 level = self._local_quest_level(key)
                 if status in (None, "rewarded") or (status == "available"
                         and (hero.level < quest.level or not self._matches_quest_level(level))):
+                    continue
+                if key in REPEATABLE_QUESTS and status == "available" and commission_cooldown:
+                    continue
+                if (key in NPC_COMMISSIONS and status in ("available", "objective_complete")
+                        and not self._surface_host._npc_at_office(quest.giver, quest.office)):
                     continue
                 if safe_only:
                     if quest.hunt_route:
@@ -2495,7 +2522,7 @@ class Campaign:
                                    "source": self._local_quest_source(key), "giver": quest.giver,
                                    "distance": round(dist(POSITIONS[self.location], POSITIONS[destination])),
                                    "combat_detour": bool(quest.combat_detour or quest.hunt_route),
-                                   "new_lead": key not in CIVIC_QUESTS}
+                                   "new_lead": key not in REPEATABLE_QUESTS}
             if not candidates:
                 return False
             # A detour can wait for a fresher hero, but a viable outing cannot be deferred forever.
@@ -2561,6 +2588,13 @@ class Campaign:
             world.record("local_cache_found", "hero", location=self.location)
             return True
         status = self.local_quests[key]
+        if (key in NPC_COMMISSIONS and status in ("available", "objective_complete")
+                and not self._surface_host._npc_at_office(quest.giver, quest.office)):
+            self.local_goal = None
+            if not safe:
+                self._move("square")
+                return True
+            return False
         quest_id = self._local_quest_id(key)
         if status == "available":
             self.local_quests[key] = "accepted"
@@ -2602,15 +2636,17 @@ class Campaign:
                              supplies=bool(supplies), **reward)
         self._mind(quest.giver).remember(self._shared_event_id(event), "rewarded_local_quest",
                                         (self._surface_actor, key), important=True)
-        if key in CIVIC_QUESTS:
-            self.civic_cursor += 1
+        if key in REPEATABLE_QUESTS:
+            self.commission_cursor += 1
+            self._remember_commission(key)
         elif key in FORTRESS_QUESTS and self._fortress_parts() == len(FORTRESS_QUESTS):
             world.record("fortress_key_assembled", "hero", destination="fortress_gate")
             world.apply_status(FORTRESS_KEY_EFFECT, FORTRESS_KEY_EFFECT, "hero")
         if self.local_goal == key:
             self.local_goal = None
-        self.next_local_trip = hero.trips + 2
         self.retreating = PLACES[self.location].zone not in SAFE_ZONES
+        # Returning from an outdoor turn-in closes the current outing.
+        self.next_local_trip = hero.trips + 2 + (self.retreating and key in REPEATABLE_QUESTS)
 
     def _consider_pastime(self):
         world, hero = self.world, self.world.hero

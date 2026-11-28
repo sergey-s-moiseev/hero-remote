@@ -191,7 +191,8 @@ def dump_campaign(campaign):
         "local_detour": campaign.local_detour,
         "next_local_trip": campaign.next_local_trip,
         "local_deferrals": campaign.local_deferrals,
-        "civic_cursor": campaign.civic_cursor, "fortress_progress": campaign.fortress_progress,
+        "commission_cursor": campaign.commission_cursor, "commission_history": campaign.commission_history.copy(),
+        "fortress_progress": campaign.fortress_progress,
         "fortress_hunt_kills": campaign.fortress_hunt_kills.copy(),
         "fortress_room_kills": campaign.fortress_room_kills.copy(),
         "fortress_guard_damage": campaign.fortress_guard_damage.copy(),
@@ -230,7 +231,7 @@ def dump_campaign(campaign):
 def load_campaign(data, *, personality_id=None, personality_seed=None):
     from .campaign import ADVENTURERS, NPCS, Campaign, Quest, Travel
     from .campaign_map import CELLAR_ROOMS, FORTRESS_PORTALS, NEIGHBORS, UNDERGROUND, unlocked_surface_edges
-    from .local_quests import FORTRESS_QUESTS, HUNT_PACK_SIZE
+    from .local_quests import CIVIC_QUESTS, FORTRESS_QUESTS, HUNT_PACK_SIZE
     from .flavor import PEER_TRADE_LINES
     from .inventory import Stack, item_rarity
     from .progression import MAX_HERO_LEVEL
@@ -270,7 +271,8 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.local_detour = data.get("local_detour")
     campaign.next_local_trip = data.get("next_local_trip", 0)
     campaign.local_deferrals = data.get("local_deferrals", 0)
-    campaign.civic_cursor = data.get("civic_cursor", 0)
+    campaign.commission_cursor = data.get("commission_cursor", data.get("civic_cursor", 0))
+    campaign.commission_history = list(data.get("commission_history", ()))
     initial_jobs = campaign.npc_jobs.copy()
     for name in _CAMPAIGN_FIELDS:
         setattr(campaign, name, data[name])
@@ -384,6 +386,13 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
         rewards = [event.details["quest_id"] for event in campaign.world.events
                    if event.kind == "quest_reward" and event.details["quest_id"] in targets]
         campaign.quest_history = [Quest(quest_id, targets[quest_id], "rewarded") for quest_id in rewards[-5:]]
+    if "commission_history" not in data and campaign.commission_cursor:
+        previous = next((quest.template for quest in reversed(campaign.quest_history)
+                         if quest.template in CIVIC_QUESTS), None)
+        if previous is None:
+            previous = next((key for key in CIVIC_QUESTS if campaign.local_quests.get(key) == "rewarded"), None)
+        if previous:
+            campaign._remember_commission(previous)
     campaign.backpack = [Stack(**stack) for stack in data["backpack"] if stack.get("durability") != 0]
     campaign.ammunition.update({kind: data.get("ammunition", {}).get(kind, 0) for kind in campaign.ammunition})
     campaign._stow_incompatible_gear()
