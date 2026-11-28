@@ -714,6 +714,7 @@ func _update_adventurers(delta: float) -> void:
 	var index := 0
 	var tavern_slot := 0
 	var guild_slot := 0
+	var reserved_guild_table := _hero_guild_table() if dining and location == "guild_board" else -1
 	var first_trail_distance := party_trail.length
 	for id in adventurers:
 		var model: HeroAvatar = adventurers[id]
@@ -728,6 +729,8 @@ func _update_adventurers(delta: float) -> void:
 		var table := Vector3.ZERO
 		var sip := false
 		var table_age := 0.0
+		var at_guild := false
+		var guild_guest := false
 		if walk.leaving:
 			var next_distance := minf(walk.leave_distance, party_trail.length)
 			walk.trail_distance = move_toward(walk.trail_distance, next_distance, 4.6 * delta)
@@ -761,6 +764,8 @@ func _update_adventurers(delta: float) -> void:
 		elif solo_outings.has(id):
 			_update_solo_walk(model, walk, solo_outings[id], delta)
 			var outing: Dictionary = solo_outings[id]
+			at_guild = (model.visible and outing.location == "guild_board" and walk.solo_tick >= 0.0
+				and walk.solo_leg.is_empty() and not outing.get("travel") and not outing.get("fighting", false))
 			if outing.get("fighting", false) and model.visible:
 				action = "attack"
 				elapsed = fposmod(idle_clock / 1.5, 1.0)
@@ -784,15 +789,26 @@ func _update_adventurers(delta: float) -> void:
 						table = town.tavern_seat([2.78, -3.98])
 					tavern_slot += 1
 					sip = pastime.get("action") == "tavern_drink"
-				elif outing.location == "guild_board" and guild_slot < 4:
-					table = Vector3(58.65, 0, 19.03) if guild_slot < 2 else Vector3(62.15, 0, 20.28)
-					seat = table + Vector3(-0.64 if guild_slot % 2 == 0 else 0.05, 0, 0.86)
-					guild_slot += 1
+				elif at_guild and pastime.get("action") == "guild_chat":
+					guild_guest = true
 		elif not walk.solo_leg.is_empty():
 			_finish_outing_walk(model, walk, delta)
 		else:
 			model.visible = guild_open
 			_walk_guild(model, walk, 0.0, delta)
+			at_guild = guild_open and walk.guild_distance <= 0.001
+		if at_guild and reserved_guild_table >= 0 and id == guild_tablemate:
+			table = PlaceDetails.TABLES[reserved_guild_table]
+			seat = PlaceDetails.guild_seat(reserved_guild_table, 1)
+			table_age = (render_tick - dining_since) / TICKS_PER_SECOND + 1.4
+		elif guild_guest:
+			var assignment := PlaceDetails.guild_guest_slot(guild_slot, reserved_guild_table)
+			guild_slot += 1
+			if assignment.x >= 0:
+				table = PlaceDetails.TABLES[assignment.x]
+				seat = PlaceDetails.guild_seat(assignment.x, assignment.y)
+		if at_guild and seat != Vector3.INF:
+			table.x = seat.x
 		if on_trail:
 			first_trail_distance = minf(first_trail_distance, walk.trail_distance)
 			model.visible = _adventurer_visible(model.position, false)
@@ -1353,7 +1369,11 @@ func _chest_position(tick: float) -> Vector3:
 func _hero_table_seat() -> Vector3:
 	if location == "tavern":
 		return town.tavern_seat(Town.HERO_TAVERN_SEAT)
-	return Vector3(62.72, 0, 21.14) if guild_tablemate == "party_vara" else Vector3(59.29, 0, 19.89)
+	return PlaceDetails.guild_seat(_hero_guild_table(), 0)
+
+
+func _hero_guild_table() -> int:
+	return 1 if guild_tablemate == "party_vara" else 0
 
 
 func _update_lighting(interior: bool) -> void:
@@ -1388,7 +1408,7 @@ func _update_lighting(interior: bool) -> void:
 
 
 func _pose_at_table() -> void:
-	avatar.rotation.y = (town.rooms.tavern.anchor.rotation.y + PI / 2.0) if location == "tavern" else PI - 0.37
+	avatar.rotation.y = (town.rooms.tavern.anchor.rotation.y + PI / 2.0) if location == "tavern" else PI
 	avatar.sit_at_table((render_tick - dining_since) / TICKS_PER_SECOND, _hero_table_seat() - avatar.position, drinking)
 
 

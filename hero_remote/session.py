@@ -18,7 +18,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 53
+CLIENT_VERSION = 54
 LEASE_SECONDS = 5.0
 SAVE_INTERVAL = 5.0
 TRUST_DECAY_SECONDS = 24 * 60 * 60
@@ -328,6 +328,32 @@ class SessionStore:
             start = max(0, end - 60)
             return {"name": session.name, "events": [asdict(event) for event in reversed(events[start:end])],
                     "before": events[start].seq if start else None}
+
+    def save_generated_line(self, world_id, seq, npc, speaker, line):
+        with self._lock:
+            if self._closed:
+                return
+            try:
+                session = self._get(world_id)
+            except SessionNotFound:
+                return
+            world = session.campaign.world
+            index = seq - world.event_offset - 1
+            if not 0 <= index < len(world.events):
+                return
+            event = world.events[index]
+            if event.seq != seq:
+                return
+            if npc:
+                if "_generated_speech" in event.details:
+                    return
+                event.details["_generated_speech"] = {"npc": npc, "speaker": speaker, "line": line,
+                                                       "source": "deepseek"}
+            else:
+                if "_selected_narration" in event.details:
+                    return
+                event.details["_selected_narration"] = line
+            self._save(world_id, session)
 
     def heartbeat(self, owner, tab_id, seq, visible_ready, *, client_version=CLIENT_VERSION,
                   dialogue_seq=None, dialogue_finished_seq=None):

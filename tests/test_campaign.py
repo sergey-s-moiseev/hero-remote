@@ -251,7 +251,7 @@ class CampaignTest(unittest.TestCase):
 
     def test_autonomous_routes_can_take_or_bypass_the_guard_room(self):
         for seed, branch in ((5, ("maintenance", "boss_room")),
-                             (42, ("antechamber", "boss_room"))):
+                             (1, ("antechamber", "boss_room"))):
             with self.subTest(seed=seed):
                 campaign = Campaign(seed)
                 for tick in range(1, 45001):

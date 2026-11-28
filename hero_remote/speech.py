@@ -11,6 +11,8 @@ from xml.sax.saxutils import escape
 SAMPLE_RATE = 24_000
 # Голос Silero, темп и высота в разметке SSML.
 VOICES = {
+    "hero_male": ("aidar", "medium", "medium"),
+    "hero_female": ("xenia", "medium", "medium"),
     "clerk": ("aidar", "medium", "high"),
     "innkeeper": ("baya", "medium", "low"),
     "caretaker": ("eugene", "slow", "low"),

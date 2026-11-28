@@ -1,12 +1,16 @@
 import unittest
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
-from hero_remote.campaign import ADVENTURERS, NPCS, Campaign
+from hero_remote.campaign import ADVENTURERS, NPCS, Campaign, Quest
+from hero_remote.game_server import DialogueSpeech, create_app
 from hero_remote.narrative import NarrativeJournal
-from hero_remote.session import SessionStore
+from hero_remote.session import SessionStore, _owner_key
 from hero_remote.speech import VOICES
 from hero_remote.world import TICK_SECONDS
+from fastapi import HTTPException
 
 
 class DialogueTest(unittest.TestCase):
@@ -88,8 +92,51 @@ class DialogueTest(unittest.TestCase):
         self.assertIsNotNone(campaign._dialogue_line(next_visit))
 
     def test_voice_profiles_cover_the_cast_and_use_five_speakers(self):
-        self.assertEqual(set(VOICES), set(NPCS) | set(ADVENTURERS))
+        self.assertEqual(set(VOICES), set(NPCS) | set(ADVENTURERS) | {"hero_female", "hero_male"})
         self.assertEqual(len({profile[0] for profile in VOICES.values()}), 5)
+
+    def test_registrar_speaks_once_for_a_batch_of_ready_quests(self):
+        campaign = Campaign(42)
+        campaign.location = "guild_reception"
+        campaign.quest = Quest(1, "forest", "objective_complete")
+        campaign.side_quest = Quest(2, "reliquary", "objective_complete")
+        campaign.advance(TICK_SECONDS)
+        rewards = [event for event in campaign.world.events if event.kind == "quest_reward"]
+        self.assertEqual(len(rewards), 2)
+        self.assertIsNone(rewards[0].details["speech"])
+        self.assertEqual(campaign.snapshot()["conversation"]["seq"], rewards[-1].seq)
+        offer = campaign.world.record("quest_available", "guild_registrar", target="field")
+        self.assertIsNone(campaign._dialogue_line(offer))
+        campaign.world.record("arrived", "hero", origin="guild_gate", destination="guild_reception")
+        offer = campaign.world.record("quest_available", "guild_registrar", target="field")
+        self.assertIsNotNone(campaign._dialogue_line(offer))
+
+    def test_generated_reaction_survives_restart_and_serves_its_own_audio(self):
+        campaign = self.campaign
+        campaign.location = "square"
+        event = campaign.world.record("local_quest_objective", "hero", target="ford_sign")
+        campaign._set_reaction(event, "hero", "Теперь обратно.")
+        line = "По светлым камням путь оказался верным."
+        provider = SimpleNamespace(speak=lambda *args, **kwargs: line)
+        journal = NarrativeJournal(provider, save_line=self.store.save_generated_line)
+        journal.reaction(asdict(event), _owner_key(self.owner), "Лада")
+        journal.close()
+
+        reopened = SessionStore(self.store.path, clock=lambda: self.now)
+        self.addCleanup(reopened.close)
+        entry = NarrativeJournal().entry(reopened.read(self.owner)["events"][-1], _owner_key(self.owner))
+        self.assertEqual(entry["speech"], {"speaker": "Лада", "line": line, "source": "deepseek"})
+        app = create_app(self.store.path)
+        app.state.store = reopened
+        app.state.journal = NarrativeJournal()
+        app.state.speech = SimpleNamespace(synthesize=lambda actor, text: f"{actor}:{text}".encode())
+        audio = next(route.endpoint for route in app.routes if route.path == "/api/dialogue/audio")
+        request = SimpleNamespace(app=app)
+        response = audio(DialogueSpeech(seq=event.seq, line=line), request, self.owner)
+        self.assertEqual(response.body, f"hero_female:{line}".encode())
+        with self.assertRaises(HTTPException) as error:
+            audio(DialogueSpeech(seq=event.seq, line="Другой текст."), request, self.owner)
+        self.assertEqual(error.exception.status_code, 404)
 
     def test_journal_includes_level_and_actual_item_rarity(self):
         journal = NarrativeJournal()

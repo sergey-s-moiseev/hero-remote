@@ -221,6 +221,11 @@ func _process(_delta: float) -> void:
 		return
 	if is_instance_valid(meshy):
 		meshy.pose(body, joints, gait_phase, gait_weight, idle_time)
+		var accessory: Node3D = generated.get("accessory")
+		if accessory and accessory.has_meta("collar_chain"):
+			var rig: Skeleton3D = meshy.skeleton
+			var collar := outfit.to_local(rig.to_global(rig.get_bone_global_pose(rig.find_bone("head")).origin))
+			accessory.position = collar + Vector3(0, -0.025, 0.14)
 		if holding_two_handed_melee and not seated:
 			_align_two_handed_weapon(generated.main_hand)
 	if carrying_shield and not seated:
@@ -308,6 +313,9 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 			model.position -= model.basis * EquipmentVisual.procedural_grip(shape)
 	elif slot == "outfit":
 		model.scale *= AvatarParts.clothing_fit(fitted_parts)
+	elif slot == "accessory" and shape == "chain" and model.has_meta("textured") and is_instance_valid(meshy):
+		model.set_meta("collar_chain", true)
+		model.rotation.x = 0.56
 	generated[slot] = model
 
 
@@ -463,7 +471,8 @@ func animate(delta: float, distance: float, speed: float, action: String, elapse
 	_set_joint("ArmR", lerpf(right_arm, action_arms.x, action_weight))
 	_set_joint("ArmL", lerpf(left_arm, action_arms.y, action_weight))
 	if holding_two_handed_melee and not seated:
-		var swing_arm := lerpf(-.53, action_arms.x, action_weight)
+		var carry_angle := -1.13 if int(fitted_parts.get("torso", 0)) == 2 else -0.97
+		var swing_arm := lerpf(carry_angle, minf(carry_angle + .06, action_arms.x), action_weight)
 		_set_joint("ArmR", swing_arm)
 		_set_joint("ArmL", swing_arm - .13)
 		for joint in joints.ArmR:

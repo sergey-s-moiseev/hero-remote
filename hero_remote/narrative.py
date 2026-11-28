@@ -1,6 +1,7 @@
 """Факты дневника, авторские шутки и фоновые реплики DeepSeek."""
 from dataclasses import dataclass
 import json
+from logging import getLogger
 from random import Random
 from sqlite3 import Error as SQLiteError
 from threading import Lock, Thread
@@ -16,6 +17,8 @@ from .ledger import LedgerError
 from .local_quests import FORTRESS_QUESTS, SURFACE_QUESTS
 from .providers import ProviderError, _encode, _post
 from .status_effects import EFFECTS
+
+LOG = getLogger(__name__)
 
 @dataclass(frozen=True)
 class Scene:
@@ -187,8 +190,11 @@ def scene_for(event) -> Scene | None:
                 "Последнее препятствие — человек, которому надо объяснить всё сначала.",
             ))
         issuer = "Гильдия" if details.get("location") == "guild_reception" else "Ратуша"
+        batch = details.get("turn_in_batch", ())
+        batch_note = (" Писарь принял за один визит " +
+                      ", ".join(f'«{QUESTS[key].title}»' for key in batch) + ".") if batch else ""
         return Scene(f'{issuer} приняла отчёт{title}. Золото +{details["gold"]}. Опыт +{details["xp"]}.'
-                     + _party_share_text(details), (
+                     + _party_share_text(details) + batch_note, (
             "Присутствие самого подвига при сдаче отчёта не потребовалось.",
         ))
     if kind == "guild_training":
@@ -622,21 +628,29 @@ class DeepSeekNarrator:
 class NarrativeJournal:
     """Добавляет к событиям реплики, сохраняя сам игровой факт."""
 
-    def __init__(self, provider=None):
+    def __init__(self, provider=None, *, save_line=None):
         self._provider = provider
+        self._save_line = save_line
         self._lock = Lock()
         self._last_seen = {}
-        self._pending = False
+        self._pending = None
+        self._worker = None
         self._recent_lines = {}
         self._published = {}
         self._last_dialogue = {}
         self._dialogue = {}
         self._spoken = {}
 
-    def dialogue(self, conversation, event, world_id):
+    def dialogue(self, conversation, event, world_id, *, generate=True, recent_lines=()):
         """Возвращает уточнённую реплику, если она уже готова."""
         npc, seq, speaker = (conversation[key] for key in ("npc", "seq", "speaker"))
         kind = event.get("kind") if isinstance(event, dict) else event.kind if event else None
+        details = event.get("details", {}) if isinstance(event, dict) else event.details if event else {}
+        saved = details.get("_generated_speech")
+        with self._lock:
+            spoken = self._spoken.get(world_id, {}).get(seq)
+            if spoken or saved:
+                return spoken[2] if spoken else saved["line"]
         if (self._provider is None or (npc not in NPC_VOICES and npc != "hero") or not conversation["line"]
                 or kind in ("adventurer_trade", "room_ready")):
             return None
@@ -650,35 +664,44 @@ class NarrativeJournal:
             old = self._dialogue.get(world_id, {})
             if seq in old:
                 return old[seq][2]
-            if not self._pending and seq > self._last_dialogue.get(world_id, 0):
+            if generate and self._pending is None and seq > self._last_dialogue.get(world_id, 0):
                 tone = Random(f"tone-v1:{world_id}:{npc}:{seq}").choice(DIALOGUE_TONES)
                 spoken_lines = {**old, **self._spoken.get(world_id, {})}
-                recent = tuple(line for _, (actor, _, line) in sorted(spoken_lines.items(), reverse=True)
-                               if actor == npc)[:4]
+                spoken_recent = tuple(line for _, (actor, _, line) in sorted(spoken_lines.items(), reverse=True)
+                                      if actor == npc)[:4]
+                recent = tuple(dict.fromkeys((*spoken_recent, *recent_lines)))[:4]
                 args = (world_id, seq, scene, speaker, npc, tone, recent, monotonic() + 5,
                         conversation.get("_voice"))
                 self._last_dialogue[world_id] = seq
-                self._pending = True
-                Thread(target=self._run_dialogue, args=args, daemon=True).start()
+                self._pending = (world_id, seq)
+                self._worker = Thread(target=self._run_dialogue, args=args, daemon=True)
+                self._worker.start()
         return None
 
-    def use_dialogue(self, conversation, world_id, line):
+    def pending(self, world_id, seq):
+        with self._lock:
+            return self._pending == (world_id, seq)
+
+    def use_dialogue(self, conversation, world_id, line, event=None):
         seq = conversation["seq"]
         with self._lock:
             spoken = self._spoken.get(world_id, {}).get(seq)
             if spoken:
                 return spoken[2] == line
             generated = self._dialogue.get(world_id, {}).get(seq)
-            if line != conversation["line"] and (not generated or line != generated[2]):
+            saved = event["details"].get("_generated_speech") if event else None
+            if line not in (conversation["line"], generated[2] if generated else None,
+                            saved["line"] if saved else None):
                 return False
             self._remember(self._spoken, world_id, seq, (conversation["npc"], conversation["speaker"], line))
             return True
 
-    def reaction(self, event, world_id, hero_name):
+    def reaction(self, event, world_id, hero_name, *, recent_lines=()):
         if reaction := event["details"].get("_reaction"):
             actor = reaction["actor"]
             self.dialogue({"npc": actor, "seq": event["seq"], "speaker": self._speaker(actor, hero_name),
-                           "line": reaction["line"], "_voice": reaction["context"]}, event, world_id)
+                           "line": reaction["line"], "_voice": reaction["context"]}, event, world_id,
+                          recent_lines=recent_lines)
 
     @staticmethod
     def _speaker(actor, hero_name):
@@ -689,24 +712,31 @@ class NarrativeJournal:
         return _actor_label(actor)
 
     def _run_dialogue(self, world_id, seq, scene, speaker, npc, tone, recent, deadline, personality):
-        line = None
         try:
             line = self._provider.speak(scene, speaker, npc, tone, recent, world_id, deadline,
                                         personality=personality)
+            if line and monotonic() < deadline and all(line.casefold() != old.casefold() for old in recent):
+                with self._lock:
+                    self._remember(self._dialogue, world_id, seq, (npc, speaker, line))
+                if self._save_line:
+                    self._save_line(world_id, seq, npc, speaker, line)
+        except Exception:
+            LOG.exception("Не удалось опубликовать сгенерированную реплику")
         finally:
             with self._lock:
-                if line and monotonic() < deadline and all(line.casefold() != old.casefold() for old in recent):
-                    self._remember(self._dialogue, world_id, seq, (npc, speaker, line))
-                self._pending = False
+                self._pending = None
 
-    def offer(self, event, world_id, voice="сухой отчёт"):
+    def offer(self, event, world_id, voice="сухой отчёт", *, generate=True):
+        if self._provider is not None and not generate:
+            return
         scene = scene_for(event)
         seq = event["seq"] if isinstance(event, dict) else event.seq
+        details = event["details"] if isinstance(event, dict) else event.details
         with self._lock:
             if seq <= self._last_seen.get(world_id, 0):
                 return
             self._last_seen[world_id] = seq
-            if scene is None or not scene.lines:
+            if scene is None or not scene.lines or "_selected_narration" in details:
                 return
             recent = self._recent_lines.get(world_id, ())
             lines = tuple(line for line in scene.lines if line not in recent)
@@ -714,20 +744,31 @@ class NarrativeJournal:
                 return
             if self._provider is None:
                 self._publish(world_id, seq, lines[seq % len(lines)])
-            elif not self._pending:
-                self._pending = True
+            elif generate and self._pending is None:
+                self._pending = (world_id, seq)
                 args = (world_id, seq, Scene(scene.fact, lines), voice, monotonic() + 5)
-                Thread(target=self._run, args=args, daemon=True).start()
+                self._worker = Thread(target=self._run, args=args, daemon=True)
+                self._worker.start()
+
+    def close(self):
+        with self._lock:
+            worker = self._worker
+        if worker:
+            worker.join(timeout=6)
 
     def _run(self, world_id, seq, scene, voice, deadline):
-        line = None
         try:
             line = self._provider.select(scene, world_id, voice, deadline)
+            if line in scene.lines and monotonic() < deadline:
+                with self._lock:
+                    self._publish(world_id, seq, line)
+                if self._save_line:
+                    self._save_line(world_id, seq, None, None, line)
+        except Exception:
+            LOG.exception("Не удалось опубликовать авторский вариант реплики")
         finally:
             with self._lock:
-                if line in scene.lines and monotonic() < deadline:
-                    self._publish(world_id, seq, line)
-                self._pending = False
+                self._pending = None
 
     def _publish(self, world_id, seq, line):
         recent = self._recent_lines.get(world_id, ())
@@ -752,11 +793,16 @@ class NarrativeJournal:
         seq = event["seq"] if isinstance(event, dict) else event.seq
         details = event["details"] if isinstance(event, dict) else event.details
         with self._lock:
-            line = self._published.get(world_id, {}).get(seq)
-            speech = self._spoken.get(world_id, {}).get(seq) or self._dialogue.get(world_id, {}).get(seq)
-        if speech:
+            line = details.get("_selected_narration") or self._published.get(world_id, {}).get(seq)
+            generated = self._dialogue.get(world_id, {}).get(seq)
+            speech = generated or self._spoken.get(world_id, {}).get(seq)
+        if saved := details.get("_generated_speech"):
+            dialogue = {"speaker": saved["speaker"], "line": saved["line"], "source": saved["source"]}
+        elif speech:
             _, speaker, quote = speech
             dialogue = {"speaker": speaker, "line": quote}
+            if generated:
+                dialogue["source"] = "deepseek"
         elif authored := details.get("speech"):
             dialogue = {"speaker": authored["speaker"], "line": authored["line"]}
         elif reaction := details.get("_reaction"):

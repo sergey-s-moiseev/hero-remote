@@ -43,7 +43,9 @@ const BIOME_PALETTES := {
 	"foundry": [Color("#594347"), Color("#866155"), Color("#a56348"), Color("#645055")],
 	"depths": [Color("#3d465e"), Color("#677c9e"), Color("#627b8a"), Color("#535273")],
 }
-const TABLES := [Vector3(58.65, 0, 19.03), Vector3(62.15, 0, 20.28)]
+const TABLES := [Vector3(58.65, 0, 19.03), Vector3(62.15, 0, 20.28), Vector3(59.35, 0, 22.70)]
+const GUILD_SEATS := [Vector3(0.60, 0, 0.86), Vector3(0.60, 0, -0.86),
+	Vector3(-0.60, 0, 0.86), Vector3(-0.60, 0, -0.86)]
 
 var quest_text: Label3D
 var group_text: Label3D
@@ -55,11 +57,32 @@ func build_guild(parent: Node3D, board_position: Vector3, furnishings: Array) ->
 	_title(board, "Соучастники", Vector3(0.74, 1.91, 0.166), 0.0036)
 	quest_text = _title(board, "", Vector3(-0.74, 1.37, 0.166), 0.0028)
 	group_text = _title(board, "", Vector3(0.74, 1.37, 0.166), 0.0028)
-	for center in TABLES:
+	for center in TABLES.slice(0, 2):
 		_indoor_prop(parent, "seated_table", center)
+		var opposite_bench := _indoor_prop(parent, "guild_bench", center + Vector3(0, 0, GUILD_SEATS[1].z))
+		opposite_bench.scale = Vector3(2.02, 1, 0.35)
 	for item in furnishings:
 		var at := Vector3(item[1], 0, item[2])
 		_indoor_prop(parent, "guild_" + item[0], at).scale = Vector3(item[3] * 2.0, 1.0, item[4] * 2.0)
+
+
+static func guild_guest_slot(slot: int, reserved_table: int) -> Vector2i:
+	var available := TABLES.size() - int(reserved_table >= 0)
+	var table_index := slot % available
+	var seat_index := floori(float(slot) / available)
+	if seat_index >= GUILD_SEATS.size():
+		return Vector2i(-1, -1)
+	if reserved_table >= 0 and table_index >= reserved_table:
+		table_index += 1
+	return Vector2i(table_index, seat_index)
+
+
+static func guild_seat(table_index: int, seat_index: int) -> Vector3:
+	var offset: Vector3 = GUILD_SEATS[seat_index]
+	if table_index == 1:
+		# Prefer the end clear of the pillar beside this table.
+		offset.x = -offset.x
+	return TABLES[table_index] + offset
 
 
 func build_guild_lighting(parent: Node3D) -> void:

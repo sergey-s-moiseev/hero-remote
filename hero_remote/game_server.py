@@ -125,7 +125,6 @@ def create_app(path=None, *, postgres_dsn=None):
                 narrator = DeepSeekNarrator(deepseek_key, rate=RATES["deepseek"], budget=budget)
             else:
                 LOG.warning("DeepSeek недоступен, используются авторские реплики")
-        app.state.journal = NarrativeJournal(narrator)
         try:
             behavior_limit = os.environ.get("HERO_REMOTE_JEV_BEHAVIOR_BUDGET_USD")
             if behavior_limit is not None:
@@ -151,6 +150,7 @@ def create_app(path=None, *, postgres_dsn=None):
                     LOG.warning("%s", error)
             app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, combat_provider=provider,
                                            behavior_provider=behavior)
+            app.state.journal = NarrativeJournal(narrator, save_line=app.state.store.save_generated_line)
         except BaseException:
             if provider:
                 provider.close()
@@ -176,12 +176,15 @@ def create_app(path=None, *, postgres_dsn=None):
                 await task
             finally:
                 try:
-                    app.state.store.close()
+                    await asyncio.to_thread(app.state.journal.close)
                 finally:
-                    if provider:
-                        provider.close()
-                    if behavior:
-                        behavior.close()
+                    try:
+                        app.state.store.close()
+                    finally:
+                        if provider:
+                            provider.close()
+                        if behavior:
+                            behavior.close()
 
     app = FastAPI(lifespan=lifespan)
     app.mount("/art", StaticFiles(directory=STATIC / "art"), name="art")
@@ -276,29 +279,55 @@ def create_app(path=None, *, postgres_dsn=None):
         except ValueError as error:
             raise HTTPException(409, str(error)) from None
 
-    def with_journal(request, owner, snapshot, *, dialogue_seq=None, dialogue_line=None):
+    def recent_reaction(snapshot, seq=None):
+        for event in reversed(snapshot["events"]):
+            if snapshot["tick"] - event["tick"] >= 12 / TICK_SECONDS:
+                break
+            details = event["details"]
+            if (details.get("_reaction") and not details.get("speech") and details.get("_generated_speech")
+                    and (seq is None or event["seq"] == seq)):
+                return {**details["_generated_speech"], "seq": event["seq"], "transient": True}
+        return None
+
+    def recent_speech(events, actor, before):
+        lines = (event["details"].get("_generated_speech") for event in reversed(events) if event["seq"] < before)
+        return tuple(line["line"] for line in lines if line and line["npc"] == actor)[:4]
+
+    def with_journal(request, owner, snapshot, *, dialogue_seq=None, dialogue_line=None, visible=False):
         journal = request.app.state.journal
         world_id = _owner_key(owner)
         conversation = snapshot["conversation"]
+        snapshot["reaction"] = None
         if conversation:
             event = next((event for event in reversed(snapshot["events"]) if event["seq"] == conversation["seq"]), None)
             if dialogue_seq == conversation["seq"] and dialogue_line:
-                journal.use_dialogue(conversation, world_id, dialogue_line)
-            line = journal.dialogue(conversation, event, world_id)
+                journal.use_dialogue(conversation, world_id, dialogue_line, event)
+            line = journal.dialogue(conversation, event, world_id, generate=visible,
+                                    recent_lines=recent_speech(snapshot["events"], conversation["npc"], conversation["seq"]))
             if line:
                 conversation["line"] = line
+            conversation["pending"] = not line and journal.pending(world_id, conversation["seq"])
             conversation.pop("_voice", None)
             if event and not event["details"].get("speech"):
                 event["details"]["speech"] = conversation
-        elif event := next((event for event in reversed(snapshot["events"])
-                            if "_reaction" in event["details"]), None):
-            journal.reaction(event, world_id, snapshot["name"])
+        else:
+            snapshot["reaction"] = recent_reaction(snapshot)
+            if visible:
+                event = next((event for event in reversed(snapshot["events"])
+                              if event["details"].get("_reaction") and not event["details"].get("speech")
+                              and snapshot["tick"] - event["tick"] < 12 / TICK_SECONDS), None)
+                if event:
+                    actor = event["details"]["_reaction"]["actor"]
+                    journal.reaction(event, world_id, snapshot["name"],
+                                     recent_lines=recent_speech(snapshot["events"], actor, event["seq"]))
         for event in snapshot["events"]:
-            if not (event["details"].get("speech") or event["details"].get("_reaction")):
-                journal.offer(event, world_id)
+            if not any(event["details"].get(key) for key in ("speech", "_reaction", "silent_turn_in")):
+                journal.offer(event, world_id, generate=visible and snapshot["tick"] - event["tick"] < 12 / TICK_SECONDS)
             event.update(journal.entry(event, world_id, hero_name=snapshot["name"]))
             event["details"].pop("_voice", None)
             event["details"].pop("_reaction", None)
+            event["details"].pop("_generated_speech", None)
+            event["details"].pop("_selected_narration", None)
         return snapshot
 
     @app.get("/")
@@ -317,12 +346,19 @@ def create_app(path=None, *, postgres_dsn=None):
             raise HTTPException(404)
         snapshot = invoke(request.app.state.store.read, hero_owner)
         conversation = snapshot["conversation"]
-        if not conversation or conversation["seq"] != command.seq:
-            raise HTTPException(404)
-        if not request.app.state.journal.use_dialogue(conversation, _owner_key(hero_owner), command.line):
-            raise HTTPException(404)
+        if conversation and conversation["seq"] == command.seq:
+            event = next((event for event in reversed(snapshot["events"]) if event["seq"] == command.seq), None)
+            if not request.app.state.journal.use_dialogue(conversation, _owner_key(hero_owner), command.line, event):
+                raise HTTPException(404)
+        else:
+            conversation = recent_reaction(snapshot, command.seq)
+            if not conversation or conversation["line"] != command.line:
+                raise HTTPException(404)
+        actor = conversation["npc"]
+        if actor == "hero":
+            actor = f'hero_{snapshot["gender"]}'
         try:
-            audio = speech.synthesize(conversation["npc"], command.line)
+            audio = speech.synthesize(actor, command.line)
         except TimeoutError:
             raise HTTPException(503) from None
         except Exception:
@@ -378,6 +414,8 @@ def create_app(path=None, *, postgres_dsn=None):
             event.update(request.app.state.journal.entry(event, world_id, hero_name=page["name"]))
             event["details"].pop("_voice", None)
             event["details"].pop("_reaction", None)
+            event["details"].pop("_generated_speech", None)
+            event["details"].pop("_selected_narration", None)
         del page["name"]
         return page
 
@@ -397,7 +435,7 @@ def create_app(path=None, *, postgres_dsn=None):
                         command.visible_ready, client_version=command.client_version,
                         dialogue_seq=command.dialogue_seq, dialogue_finished_seq=command.dialogue_finished_seq)
         return with_journal(request, hero_owner, result, dialogue_seq=command.dialogue_seq if command.visible_ready else None,
-                            dialogue_line=command.dialogue_line)
+                            dialogue_line=command.dialogue_line, visible=command.visible_ready)
 
     @app.post("/api/intervention")
     async def intervene(command: Intervention, request: Request, hero_owner: str | None = Cookie(default=None)):

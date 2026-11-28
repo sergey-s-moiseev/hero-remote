@@ -82,8 +82,8 @@ class Adventurer:
 
 ADVENTURERS = {
     "party_taya": Adventurer("Тая", "class_mage", "female", (56.7, 14.36), 0, "mage_staff", "mage_robe"),
-    "party_klim": Adventurer("Клим", "class_healer", "male", (58.5, 18.0), -1, "healer_staff", "healer_robe"),
-    "party_vara": Adventurer("Варя", "class_knight", "female", (62.2, 19.0), 1, "war_axe", "plate_armor", "steel_shield"),
+    "party_klim": Adventurer("Клим", "class_healer", "male", (59.02, 17.54), -1, "healer_staff", "healer_robe"),
+    "party_vara": Adventurer("Варя", "class_knight", "female", (62.2, 18.7), 1, "war_axe", "plate_armor", "steel_shield"),
     "party_miron": Adventurer("Мирон", "class_knight", "male", (63.9, 18.9), 0, "longsword", "paladin_plate", "steel_shield"),
     "party_lada": Adventurer("Лада", "class_trickster", "female", (57.8, 17.4), 0, "hunting_bow", "leather_armor"),
 }
@@ -158,7 +158,8 @@ SURFACE_COMBAT = {"creek": (2, 18, 3), "quarry": (3, 23, 4), "forest": (2, 27, 5
                   **{key: (ground.level, ground.hp, ground.damage) for key, ground in HUNTING_GROUNDS.items()}}
 CELLAR_COMBAT = {"cellar_store": (1, 12, 2), "cellar_vault": SURFACE_COMBAT["old_cellar"]}
 SURFACE_HUNTS_BEFORE_CELLAR = 3
-HUNT_LOCATIONS = {"hunt_forest": "forest", "hunt_creek": "creek", "hunt_quarry": "quarry"}
+HUNT_LOCATIONS = {"hunt_forest": "forest", "hunt_creek": "creek", "hunt_quarry": "quarry",
+                  **{f"hunt_{key}": key for key in HUNTING_GROUNDS}}
 HUNT_ACTIONS = frozenset((*HUNT_LOCATIONS, "hunt_supplies"))
 PASTIME_LOCATIONS = {**HUNT_LOCATIONS, "tavern_drink": "tavern", "guild_chat": "guild_board"}
 SOLO_DEVOTION_PLACE = "temple"
@@ -863,13 +864,22 @@ class Campaign:
     def _dialogue_line(self, event):
         if event.kind in ("local_quest_accepted", "local_quest_reward"):
             quest = SURFACE_QUESTS[event.details["target"]]
-            _, office, home = NPCS[quest.giver]
-            if self._npc_location(quest.giver, office, home) != quest.office:
+            if not self._surface_host._npc_at_office(quest.giver, quest.office):
                 return None
             line = quest.accepted_line if event.kind == "local_quest_accepted" else quest.reward_line
             return {"npc": quest.giver, "location": quest.office, "speaker": NPCS[quest.giver][0], "line": line}
         npc = DIALOGUE_EVENTS.get(event.kind)
         lines = NPC_LINES[event.kind]
+        if event.details.get("silent_turn_in"):
+            return None
+        if self.location == "guild_reception" and event.kind in ("quest_available", "quest_accepted"):
+            for index in range(event.seq - self.world.event_offset - 2, -1, -1):
+                previous = self.world.events[index]
+                if previous.kind in ("arrived", "travel_started", "defeat"):
+                    break
+                if previous.kind == "quest_reward":
+                    event.details["silent_turn_in"] = True
+                    return None
         if event.kind in SMITH_DIALOGUE_EVENTS and self.location == "smithy":
             for index in range(event.seq - self.world.event_offset - 2, -1, -1):
                 previous = self.world.events[index]
@@ -890,6 +900,8 @@ class Campaign:
         elif event.kind == "quest_accepted" and event.details.get("location") == "tavern":
             npc = "innkeeper"
             lines = TAVERN_QUEST_LINES
+        elif event.details.get("turn_in_batch"):
+            lines = ("Все отчёты приняты. Вот награда за выполненные поручения.",)
         elif event.kind == "quest_reward" and sum(q.template == event.details.get("target")
                                                   for q in self.quest_history) > 1:
             lines = REPEAT_QUEST_LINES
@@ -1340,7 +1352,8 @@ class Campaign:
         if self._handle_ambush(now):
             return
         if world.night_ticks_left:
-            self._spend_night(now)
+            if not self._night_turn_in():
+                self._spend_night(now)
             return
         if self.pastime and (self.pastime.get("night") or self.pastime["action"] == "night_rest"):
             self.pastime = None
@@ -1413,6 +1426,38 @@ class Campaign:
         if self.night_leisure.get("cycle") != cycle:
             self.night_leisure = {"cycle": cycle}
         return self.night_leisure
+
+    def _night_turn_in(self):
+        host = self._surface_host
+        registrar = "guild_registrar"
+        guild_ready = self._guild_turn_ins() if host._npc_at_office(registrar, "guild_reception") else ()
+        local_ready = [key for key, status in self.local_quests.items() if status == "objective_complete"
+                       and host._npc_at_office(SURFACE_QUESTS[key].giver, SURFACE_QUESTS[key].office)]
+        if guild_ready and self.location == "guild_reception":
+            self.pastime = None
+            self._turn_in_guild(guild_ready)
+            return True
+        for key in local_ready:
+            if self.location == SURFACE_QUESTS[key].office:
+                self.pastime = None
+                self._reward_local_quest(key)
+                return True
+        if (self.retreating or self._too_wounded_for_expedition() or PLACES[self.location].zone not in SAFE_ZONES):
+            return False
+        offices = ({"guild_reception"} if guild_ready else set())
+        offices.update(SURFACE_QUESTS[key].office for key in local_ready)
+        offices = {office for office in offices if PLACES[office].zone in SAFE_ZONES}
+        if offices:
+            destination = min(offices, key=lambda office: (dist(POSITIONS[office], POSITIONS[self.location]), office))
+            self._move(destination)
+            if self.travel:
+                self.pastime = None
+                return True
+        return False
+
+    def _npc_at_office(self, actor, office):
+        _, shop, home = NPCS[actor]
+        return self.npc_jobs[actor] == "work" and self._npc_location(actor, shop, home) == office
 
     def _spend_night(self, now):
         world = self.world
@@ -2347,29 +2392,36 @@ class Campaign:
         elif status == "accepted":
             self._check_local_evidence(key)
         else:
-            self.local_quests[key] = "rewarded"
-            self.quest_history = [*self.quest_history[-4:], Quest(quest_id, key, "rewarded")]
-            companions = ()
-            if quest.hunt_route:
-                companions = next((event.details.get("companions", ()) for event in reversed(world.events)
-                                   if event.kind == "fortress_patrol_cleared" and event.details["target"] == key), ())
-            reward = self._party_reward(quest.xp, quest.gold, companions)
-            supplies = key == "quarry_log" and not hero.potions and add(self.backpack, "potion")
-            if supplies:
-                hero.potions += 1
-            event = world.record("local_quest_reward", quest.giver, target=key, quest_id=quest_id,
-                                 supplies=bool(supplies), **reward)
-            self._mind(quest.giver).remember(self._shared_event_id(event), "rewarded_local_quest",
-                                            (self._surface_actor, key), important=True)
-            if key in CIVIC_QUESTS:
-                self.civic_cursor += 1
-            elif key in FORTRESS_QUESTS and self._fortress_parts() == len(FORTRESS_QUESTS):
-                world.record("fortress_key_assembled", "hero", destination="fortress_gate")
-                world.apply_status(FORTRESS_KEY_EFFECT, FORTRESS_KEY_EFFECT, "hero")
-            self.local_goal = None
-            self.next_local_trip = hero.trips + 2
-            self.retreating = not safe
+            self._reward_local_quest(key)
         return True
+
+    def _reward_local_quest(self, key):
+        world, hero = self.world, self.world.hero
+        quest = SURFACE_QUESTS[key]
+        quest_id = self._local_quest_id(key)
+        self.local_quests[key] = "rewarded"
+        self.quest_history = [*self.quest_history[-4:], Quest(quest_id, key, "rewarded")]
+        companions = ()
+        if quest.hunt_route:
+            companions = next((event.details.get("companions", ()) for event in reversed(world.events)
+                               if event.kind == "fortress_patrol_cleared" and event.details["target"] == key), ())
+        reward = self._party_reward(quest.xp, quest.gold, companions)
+        supplies = key == "quarry_log" and not hero.potions and add(self.backpack, "potion")
+        if supplies:
+            hero.potions += 1
+        event = world.record("local_quest_reward", quest.giver, target=key, quest_id=quest_id,
+                             supplies=bool(supplies), **reward)
+        self._mind(quest.giver).remember(self._shared_event_id(event), "rewarded_local_quest",
+                                        (self._surface_actor, key), important=True)
+        if key in CIVIC_QUESTS:
+            self.civic_cursor += 1
+        elif key in FORTRESS_QUESTS and self._fortress_parts() == len(FORTRESS_QUESTS):
+            world.record("fortress_key_assembled", "hero", destination="fortress_gate")
+            world.apply_status(FORTRESS_KEY_EFFECT, FORTRESS_KEY_EFFECT, "hero")
+        if self.local_goal == key:
+            self.local_goal = None
+        self.next_local_trip = hero.trips + 2
+        self.retreating = PLACES[self.location].zone not in SAFE_ZONES
 
     def _consider_pastime(self):
         world, hero = self.world, self.world.hero
@@ -2380,8 +2432,10 @@ class Campaign:
                                                for quest in (self.quest, self.side_quest))):
             return False
         last = self.pastime_history[-1] if self.pastime_history else None
+        reserved = self._reserved_hunting_sites()
         actions = [action for action in PASTIME_LOCATIONS if action != last
-                   and (action != "tavern_drink" or hero.gold >= TAVERN_DRINK_COST + 2)]
+                   and (action != "tavern_drink" or hero.gold >= TAVERN_DRINK_COST + 2)
+                   and (action not in HUNT_LOCATIONS or self._available_hunt(HUNT_LOCATIONS[action], reserved))]
         destinations = PASTIME_LOCATIONS
         if self.solo_adventurer and last != "pray":
             actions.append("pray")
@@ -2640,10 +2694,7 @@ class Campaign:
 
     def _start_supply_hunt(self, reasons, *, reason="dungeon_prep"):
         world, hero = self.world, self.world.hero
-        host = self._surface_host
-        reserved = {other.pastime["target"] for other in (host, *host.solo_worlds.values())
-                    if other is not self and not other.retreating and other.pastime
-                    and other.pastime["action"] in HUNT_ACTIONS}
+        reserved = self._reserved_hunting_sites()
         candidates = []
         for target in SURFACE_COMBAT:
             if target in reserved or not self._room_remaining(target):
@@ -2663,6 +2714,16 @@ class Campaign:
         world.record("hunt_started", "hero", target=target, reason=reason, needs=reasons)
         self._move(target)
         return True
+
+    def _reserved_hunting_sites(self):
+        host = self._surface_host
+        return {other.pastime["target"] for other in (host, *host.solo_worlds.values())
+                if other is not self and not other.retreating and other.pastime
+                and other.pastime["action"] in HUNT_ACTIONS}
+
+    def _available_hunt(self, target, reserved):
+        return (target not in reserved and self._room_remaining(target)
+                and self.world.hero.hp > self._retreat_hp() + self._surface_fight_cost(target, self._enemy_kind(target)))
 
     def _fortress_needs_recovery(self):
         hero = self.world.hero
@@ -2719,7 +2780,11 @@ class Campaign:
         if fortress:
             self._move("fortress_entry")
         elif self.world.hero.level > ARCHIVE_MAX_LEVEL:
-            action = tuple(HUNT_LOCATIONS)[(self.seed + self.world.hero.trips) % len(HUNT_LOCATIONS)]
+            reserved = self._reserved_hunting_sites()
+            actions = tuple(action for action, site in HUNT_LOCATIONS.items() if self._available_hunt(site, reserved))
+            if not actions:
+                return
+            action = actions[(self.seed + self.world.hero.trips) % len(actions)]
             target = HUNT_LOCATIONS[action]
             self.pastime = {"action": action, "target": target, "until": 0}
             self.world.record("hunt_started", "hero", target=target)
@@ -2883,7 +2948,12 @@ class Campaign:
             return
         hero = self.world.hero
         # The guild sends under-equipped heroes after smaller targets.
-        actions = ("hunt_creek", "hunt_quarry") if hero.hp * 4 < hero.max_hp * 3 or hero.level <= 3 else tuple(HUNT_LOCATIONS)
+        reserved = self._reserved_hunting_sites()
+        actions = [action for action, site in HUNT_LOCATIONS.items()
+                   if self._available_hunt(site, reserved)
+                   and (hero.hp * 4 >= hero.max_hp * 3 and hero.level > 3 or SURFACE_COMBAT[site][0] <= 3)]
+        if not actions:
+            return
         action = actions[(self.seed + hero.trips) % len(actions)]
         target = HUNT_LOCATIONS[action]
         self.pastime = {"action": action, "target": target, "until": 0, "hire_fund": True}
@@ -3107,8 +3177,7 @@ class Campaign:
     def _guild_quest(self):
         world = self.world
         if ready := self._guild_turn_ins():
-            for quest in ready:
-                self._reward_quest(quest)
+            self._turn_in_guild(ready)
             return
         if self.tavern_quest and (not self.quest or self.quest.status != "accepted"):
             self.quest, self.tavern_quest = self.tavern_quest, None
@@ -3134,6 +3203,13 @@ class Campaign:
                 self._accept_quest(self.side_quest)
                 return
             self._accept_quest(self.quest)
+
+    def _turn_in_guild(self, quests):
+        rewards = [self._reward_quest(quest) for quest in quests]
+        if len(rewards) > 1:
+            for event in rewards[:-1]:
+                event.details["silent_turn_in"] = True
+            rewards[-1].details["turn_in_batch"] = [quest.template for quest in quests]
 
     def _accept_quest(self, quest):
         target = quest.template
@@ -3202,6 +3278,7 @@ class Campaign:
                              location="guild_reception", **reward)
         self._mind("guild_registrar").remember(self._shared_event_id(event), "rewarded_quest",
                                               (self._surface_actor, "guild_reception"))
+        return event
 
     def _party_reward(self, xp, gold, companions):
         reward = self.world.distribute_rewards(xp, gold, companions)

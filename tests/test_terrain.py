@@ -1,8 +1,11 @@
 """Surface routes and forest encounter presentation use the same map."""
 import json
 import unittest
+from unittest.mock import patch
 
-from hero_remote.campaign import Campaign, FORTRESS_MIN_LEVEL, NIGHT_ESCAPE_SPEED, NIGHT_NOTICE_RADIUS
+from hero_remote.campaign import ADVENTURERS, Campaign, FORTRESS_MIN_LEVEL, NIGHT_ESCAPE_SPEED, NIGHT_NOTICE_RADIUS
+from hero_remote.decisions import Decision
+from hero_remote.solo_adventures import independent_campaign
 from hero_remote.campaign_map import ARRIVALS, DUNGEON, EDGES, GUILD_INTERIOR, GUILD_PLACES, PORTALS, TAVERN_FLOORS, UNDERGROUND, POSITIONS, SURFACE, VISITS, dungeon_layout, open_route, travel_path
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.terrain import ENCOUNTERS, HOSTILE_POST_BUFFER, ROADS, STREET_LOOPS, _near_line
@@ -10,6 +13,23 @@ from hero_remote.world import DAYLIGHT_TICKS, TICK_SECONDS
 
 
 class TerrainTest(unittest.TestCase):
+    def test_hero_and_mercenary_can_choose_shore_stones_for_ordinary_hunting(self):
+        for independent in (False, True):
+            with self.subTest(independent=independent):
+                host = Campaign(42)
+                actor = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"]) if independent else host
+                actor.location = "square"
+                actor.completed_quests = 1
+                actor.next_pastime_trip = 0
+                action = "hunt_river_stones"
+                with patch.object(actor, "_decide_behavior", return_value=Decision(action, "hunt")) as decide:
+                    self.assertTrue(actor._consider_pastime())
+                offered = decide.call_args.args[4]
+                self.assertIn(action, offered)
+                self.assertIn("hunt_creek", offered)
+                self.assertEqual(actor.pastime["target"], "river_stones")
+                self.assertIsNotNone(actor.travel)
+
     def test_surface_paths_clear_the_rendered_obstacles(self):
         for origin, destination in EDGES:
             stops = {origin, destination}

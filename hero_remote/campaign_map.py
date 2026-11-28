@@ -183,8 +183,9 @@ ARRIVALS = {**POSITIONS, **{name: path[-1] for name, path in VISITS.items()},
 SURFACE = Surface({name: POSITIONS[name] for name in PUBLIC_MAP if name != "tavern_upper"})
 GUILD_INTERIOR = BuildingInterior(POSITIONS, GUILD, ("guild_reception", "guild_training", "guild_office"),
                                   extra_boxes=((58.4, 12.95, 1.55, .24), (58.65, 19.03, 1.18, .52),
-                                               (58.65, 19.89, 1.01, .17), (62.15, 20.28, 1.18, .52),
-                                               (62.15, 21.14, 1.01, .17),
+                                               (58.65, 19.89, 1.01, .175), (58.65, 18.17, 1.01, .175),
+                                               (62.15, 20.28, 1.18, .52), (62.15, 21.14, 1.01, .175),
+                                               (62.15, 19.42, 1.01, .175),
                                                *(fixture[1:] for fixture in GUILD_FURNISHINGS)))
 PORTAL = frozenset(("dungeon_entry", "dungeon_landing"))
 PORTALS = frozenset((PORTAL, CELLAR_PORTAL, *map(frozenset, FORTRESS_PORTALS)))

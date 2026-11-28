@@ -81,6 +81,7 @@ const voiceFamilies = {
   Yuri: /yuri|yury|юрий|pavel|павел|dmitri|дмитрий|maksim|maxim|максим|ivan|иван/i,
 };
 let spokenDialogue;
+let spokenReactionSeq = 0;
 let finishedDialogueSeq;
 let activeDialogue;
 
@@ -95,9 +96,10 @@ function stopDialogue() {
 
 function finishDialogue(playback, completed) {
   if (activeDialogue !== playback) return;
-  if (completed) finishedDialogueSeq = playback.conversation.seq;
+  const transient = playback.conversation.transient;
+  if (completed && !transient) finishedDialogueSeq = playback.conversation.seq;
   stopDialogue();
-  if (!document.hidden) heartbeat();
+  if (!transient && !document.hidden) heartbeat();
 }
 
 function russianVoices() {
@@ -158,24 +160,28 @@ async function playNeuralDialogue(playback) {
 }
 
 function syncDialogue() {
-  const conversation = state?.conversation;
+  const scene = state?.conversation;
   const canPlay = soundEnabled && !document.hidden && Number(dialogueVolume.value);
-  if (activeDialogue && (!canPlay || conversation?.seq !== spokenDialogue.seq)) {
+  const current = activeDialogue?.conversation;
+  if (current && (!canPlay || (current.transient ? scene : scene?.seq !== current.seq))) {
     stopDialogue();
-    if (document.hidden) spokenDialogue = undefined;
+    if (document.hidden && !current.transient) spokenDialogue = undefined;
   }
-  if (!canPlay || !conversation?.line || spokenDialogue?.seq === conversation.seq) return;
+  const conversation = scene ?? state?.reaction;
+  if (!canPlay || activeDialogue || !conversation?.line || conversation.pending ||
+      (conversation.transient ? conversation.seq <= spokenReactionSeq : spokenDialogue?.seq === conversation.seq)) return;
   const voices = russianVoices();
   if (!dialogueContext && !voices.length) return;
 
-  spokenDialogue = conversation;
+  if (conversation.transient) spokenReactionSeq = conversation.seq;
+  else spokenDialogue = conversation;
   const playback = {conversation};
   activeDialogue = playback;
   applyVolume();
   playback.timeout = setTimeout(() => finishDialogue(playback, false), 24000);
   if (dialogueContext) playNeuralDialogue(playback);
   else playBrowserDialogue(playback, voices);
-  if (activeDialogue === playback) heartbeat();
+  if (!conversation.transient && activeDialogue === playback) heartbeat();
 }
 
 function zoneMix(zone) {
@@ -1595,6 +1601,9 @@ function render(snapshot) {
     ? spokenDialogue : state.conversation;
   const pastime = {
     hunt_forest: "Охотится на Лесной меже", hunt_creek: "Охотится у ручья", hunt_quarry: "Охотится в каменоломне",
+    hunt_meadow_burrows: "Охотится у Луговых нор", hunt_old_cellar: "Охотится в Старом погребе",
+    hunt_fallow_orchard: "Охотится в Заброшенном саду", hunt_birch_edge: "Охотится на Берёзовой опушке",
+    hunt_river_stones: "Охотится у Прибрежных камней",
     hunt_supplies: "Охотится за припасами",
     ...socialActivities, tavern_sleep: "Идёт снять комнату",
     practice_ability: "Отрабатывает умение на чучеле",
@@ -1937,10 +1946,12 @@ async function heartbeat(visible = !document.hidden) {
   try {
     const message = {tab_id: tab, seq: ++seq, visible_ready: visible, client_version: version};
     if (version >= 10) {
-      const conversation = visible ? activeDialogue?.conversation : null;
-      if (conversation) {
+      const awaitingSpeech = state.conversation?.pending && soundEnabled && Number(dialogueVolume.value) &&
+        (dialogueContext || russianVoices().length);
+      const conversation = visible ? activeDialogue?.conversation ?? (awaitingSpeech ? state.conversation : null) : null;
+      if (conversation && !conversation.transient) {
         message.dialogue_seq = conversation.seq;
-        if (version >= 11) message.dialogue_line = conversation.line;
+        if (version >= 11 && !conversation.pending) message.dialogue_line = conversation.line;
       }
       if (visible && finishedDialogueSeq === state.conversation?.seq) {
         message.dialogue_finished_seq = finishedDialogueSeq;

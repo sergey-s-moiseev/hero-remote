@@ -95,6 +95,21 @@ class NightTest(unittest.TestCase):
         self.assertIsNone(campaign.world.combat)
         self.assertEqual(campaign.quest.status, "accepted")
 
+    def test_hero_and_solo_mercenary_turn_in_at_night_when_giver_is_at_work(self):
+        for independent in (False, True):
+            for job in ("work", "take_break"):
+                with self.subTest(independent=independent, job=job):
+                    host = Campaign(42)
+                    host.world.tick = DAYLIGHT_TICKS + 10
+                    host.npc_jobs["clerk"] = job
+                    actor = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"]) if independent else host
+                    actor.location = "town_hall"
+                    actor.local_quests["market_weights"] = "objective_complete"
+                    actor.advance(TICK_SECONDS)
+                    expected = "rewarded" if job == "work" else "objective_complete"
+                    self.assertEqual(actor.local_quests["market_weights"], expected)
+                    self.assertEqual(sum(e.kind == "local_quest_reward" for e in actor.world.events), int(job == "work"))
+
     def test_healthy_hero_drinks_rents_once_and_returns_to_conversation(self):
         campaign = Campaign()
         campaign.location = "tavern"
