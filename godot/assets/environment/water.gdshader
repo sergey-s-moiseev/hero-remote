@@ -5,7 +5,7 @@ uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec4 deep_water : source_color = vec4(0.16, 0.42, 0.46, 1.0);
 uniform vec4 shallow_water : source_color = vec4(0.34, 0.60, 0.52, 1.0);
 uniform vec4 shore_foam : source_color = vec4(0.67, 0.81, 0.69, 1.0);
-uniform vec4 wet_shore : source_color = vec4(0.34, 0.43, 0.29, 1.0);
+uniform vec4 wet_shore : source_color = vec4(0.31, 0.34, 0.22, 1.0);
 uniform float flow_velocity = 0.18;
 uniform bool river = true;
 uniform bool vessel = false;
@@ -31,7 +31,7 @@ void fragment() {
 	water *= 0.88 + 0.24 * wash;
 	float reflection = vessel ? smoothstep(0.45, 0.63, wash - 0.13 * detail) * 0.36 : highlight * 0.26;
 	water = mix(water, shore_foam.rgb, clamp(reflection + foam * 0.76, 0.0, 0.85));
-	ALBEDO = vessel ? water : mix(water, wet_shore.rgb, smoothstep(0.95, 1.0, edge));
+	ALBEDO = vessel ? water : mix(water, wet_shore.rgb, smoothstep(0.87, 1.0, edge + (texture(grain, map_position * 1.12).r - 0.5) * 0.11));
 	ROUGHNESS = vessel ? 0.27 : 0.32 + 0.40 * edge;
 	SPECULAR = 0.30;
 	EMISSION = water * (0.09 + reflection * (vessel ? 0.46 : 0.10));

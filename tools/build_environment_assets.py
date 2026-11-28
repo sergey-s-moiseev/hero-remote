@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
 
 from build_village_props import MATERIALS, PALETTE, box, cylinder, export, material, mesh, name_and_finish, timber, tree
-from hero_remote.terrain import ROADS
 
 OUTPUT = ROOT / "godot/assets/environment"
 PALETTE.update({
@@ -23,7 +22,6 @@ PALETTE.update({
     "slate_blue": ((.22, .27, .26), (1, 1, 1)),
     "grout": ((.20, .18, .14), (1, 1, 1)),
     "soil": ((.43, .32, .19), (1, 1, 1)),
-    "road_edge": ((.32, .25, .15), (1, 1, 1)),
     "grass_yellow": ((.51, .52, .22), (1, 1, 1)),
     "petal": ((.83, .70, .36), (1, 1, 1)),
     "berry": ((.52, .18, .12), (1, 1, 1)),
@@ -188,40 +186,6 @@ def bridge():
         for x in (-.86, .86):
             timber("Gently raked handrail", (x-.87, y, .49), (x+.87, y, .57), (.13, .15), "oak")
             timber("Lower side rail", (x-.87, y, .26), (x+.87, y, .30), (.10, .10))
-
-
-def roads():
-    rng = Random(771)
-    for road in ROADS:
-        points = [Vector(point) for point in road]
-        offsets = (-1.02, -.67, 0, .67, 1.02)
-        vertices, uvs, faces = [], [], []
-        distance = 0.0
-        for index, point in enumerate(points):
-            previous = points[max(0, index - 1)]
-            following = points[min(len(points) - 1, index + 1)]
-            normal = (following - point).normalized() + (point - previous).normalized()
-            normal = Vector((-normal.y, normal.x)).normalized()
-            distance += (point - previous).length
-            for lane, offset in enumerate(offsets):
-                width = offset * (1.0 + .09 * sin(distance * 1.7) + rng.uniform(-.07, .07))
-                xy = point + normal * width
-                # Sink the shoulders into the terrain and leave the river above the road.
-                heights = (-.032, -.016, -.010, -.015, -.032)
-                vertices.append((xy.x, -xy.y, heights[lane]))
-                uvs.append((offset * .64 + .5, distance * .61))
-        stride = len(offsets)
-        for row in range(len(points) - 1):
-            for lane in range(stride - 1):
-                start = row * stride + lane
-                faces.append((start, start + 1, start + 1 + stride, start + stride))
-        obj = mesh("Worn dirt track", vertices, faces, "soil")
-        obj.data.materials.append(material("road_edge"))
-        uv = obj.data.uv_layers.new().data
-        for loop in obj.data.loops:
-            uv[loop.index].uv = uvs[loop.vertex_index]
-        for polygon in obj.data.polygons:
-            polygon.material_index = int(polygon.index % 4 in (0, 3))
 
 
 def cellar_entrance():
@@ -548,7 +512,7 @@ if __name__ == "__main__":
     OUTPUT.mkdir(parents=True, exist_ok=True)
     assets = {
         "rock": rock, "cliff": cliff, "oak": lambda: tree(2), "pine": pine, "hawthorn": hawthorn, "branch": branch, "idol": idol,
-        "grass": grass, "wildflowers": lambda: grass(True), "bridge": bridge, "roads": roads,
+        "grass": grass, "wildflowers": lambda: grass(True), "bridge": bridge,
         "cellar-entrance": cellar_entrance, "cellar-wall": cellar_wall, "cellar-tile": cellar_tile,
         "archive-lodge": archive_lodge, "fortress": fortress, "portcullis": portcullis,
         "cellar-steps": cellar_steps, "lantern": lantern, "mushrooms": mushrooms,

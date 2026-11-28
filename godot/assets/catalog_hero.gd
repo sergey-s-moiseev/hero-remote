@@ -50,10 +50,10 @@ func configure(profile: String, appearance: Dictionary) -> void:
 	_recolor_hair(int(appearance.get("hair", 2)), clampi(int(appearance.get("hair_color", 1)), 0, 3))
 
 
-func grip(side: String, closed: bool) -> void:
+func grip(side: String, closed: bool, curl := 1.0) -> void:
 	var index := face.find_blend_shape_by_name("Grip" + side)
 	if index >= 0:
-		face.set_blend_shape_value(index, float(closed))
+		face.set_blend_shape_value(index, curl if closed else 0.0)
 
 
 func _mount_model(profile: String, build: int) -> void:

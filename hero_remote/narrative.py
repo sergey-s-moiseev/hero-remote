@@ -327,6 +327,26 @@ def scene_for(event) -> Scene | None:
         partner = details.get("partner")
         return Scene(f"Герой задержался за разговором в гильдии. Собеседник — {partner}." if partner
                      else "Герой задержался за разговором в гильдии.")
+    if kind == "guild_cards":
+        ranks = {11: "В", 12: "Д", 13: "К", 14: "Т"}
+        hands = " · ".join(f"{_actor_label(actor)} — {ranks.get(rank, rank)}{'♠♥♦♣'[suit]}"
+                           for actor, (rank, suit) in zip(details["actors"], details["cards"]))
+        if "gold" in details:
+            wager = f'{details["gold"]} золотых с каждого'
+        elif "item" in details:
+            wager = f'по одному трофею «{ITEM_NAMES[details["item"]]}»'
+        else:
+            first, second = (ITEM_NAMES[stack["item"]] for stack in details["gear"])
+            wager = f'«{first}» против «{second}»'
+        winner = details["winner"]
+        if winner is None:
+            result = "Ничья. Каждый забирает свою ставку."
+        else:
+            result = f"Победитель — {_actor_label(winner)}."
+            if "gear" in details:
+                prize = details["gear"][1 - details["actors"].index(winner)]
+                result += f' Выигрыш — «{ITEM_NAMES[prize["item"]]}».'
+        return Scene(f"Карты в гильдии. {hands}. Ставка — {wager}. {result}")
     if kind == "delve_started" and "level" in details:
         if details.get("site") == "fortress":
             return Scene(f'Ключ открыл ворота Горного Затвора. Уровень вылазки {details["level"]}.')
@@ -527,6 +547,9 @@ def journal_items(event):
     details = event["details"] if isinstance(event, dict) else event.details
     items = [{"name": ITEM_NAMES[row["item"]], "level": describe_item(row["item"])["level"],
               "rarity": row["rarity"]} for row in details.get("items", ())]
+    if kind == "guild_cards":
+        items.extend({"name": ITEM_NAMES[row["item"]], "level": describe_item(row["item"])["level"],
+                      "rarity": item_rarity(row["item"], row["rarity"])} for row in details.get("gear", ()))
     for key, quality_key in (("item", "rarity"), ("replacement", "replacement_rarity")):
         item = details.get(key)
         if kind in ("loot", "loot_roll") and key == "item" and item in ITEM_NAMES and item not in GEAR:

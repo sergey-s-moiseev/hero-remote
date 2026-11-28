@@ -8,6 +8,7 @@ const HeroCreator = preload("res://hero_creator.gd")
 const HeroEquipment = preload("res://hero_equipment.gd")
 const EncounterModel = preload("res://encounter_model.gd")
 const PlaceDetails = preload("res://place_details.gd")
+const GuildCardTable = preload("res://guild_card_table.gd")
 const Town = preload("res://town.gd")
 const WalkRoute = preload("res://walk_route.gd")
 const StreetLife = preload("res://street_life.gd")
@@ -105,6 +106,8 @@ var dining := false
 var drinking := false
 var dining_since := 0.0
 var guild_tablemate := ""
+var guild_card_seats := {}
+var guild_card_tables := {}
 var dungeon_floor: Node3D
 var floor_signature := ""
 var dungeon_open := false
@@ -715,6 +718,13 @@ func _update_adventurers(delta: float) -> void:
 	var tavern_slot := 0
 	var guild_slot := 0
 	var reserved_guild_table := _hero_guild_table() if dining and location == "guild_board" else -1
+	var blocked_tables: Array[int] = []
+	for data: Dictionary in guild_card_tables.values():
+		blocked_tables.append(data.table)
+		var table_view: Node3D = data.model
+		table_view.show_time((render_tick - data.started) / TICKS_PER_SECOND)
+	if reserved_guild_table >= 0 and reserved_guild_table not in blocked_tables:
+		blocked_tables.append(reserved_guild_table)
 	var first_trail_distance := party_trail.length
 	for id in adventurers:
 		var model: HeroAvatar = adventurers[id]
@@ -797,12 +807,17 @@ func _update_adventurers(delta: float) -> void:
 			model.visible = guild_open
 			_walk_guild(model, walk, 0.0, delta)
 			at_guild = guild_open and walk.guild_distance <= 0.001
-		if at_guild and reserved_guild_table >= 0 and id == guild_tablemate:
+		var card_seat: Dictionary = guild_card_seats.get(id, {}) if at_guild else {}
+		if not card_seat.is_empty():
+			table = PlaceDetails.TABLES[card_seat.table]
+			seat = PlaceDetails.guild_seat(card_seat.table, card_seat.seat)
+			table_age = (render_tick - card_seat.host_started) / TICKS_PER_SECOND
+		elif at_guild and reserved_guild_table >= 0 and id == guild_tablemate:
 			table = PlaceDetails.TABLES[reserved_guild_table]
 			seat = PlaceDetails.guild_seat(reserved_guild_table, 1)
 			table_age = (render_tick - dining_since) / TICKS_PER_SECOND + 1.4
 		elif guild_guest:
-			var assignment := PlaceDetails.guild_guest_slot(guild_slot, reserved_guild_table)
+			var assignment := PlaceDetails.guild_guest_slot(guild_slot, blocked_tables)
 			guild_slot += 1
 			if assignment.x >= 0:
 				table = PlaceDetails.TABLES[assignment.x]
@@ -832,7 +847,10 @@ func _update_adventurers(delta: float) -> void:
 			if seat != Vector3.INF:
 				var across := table - seat
 				model.rotation.y = atan2(across.x, across.z)
-				model.sit_at_table(table_age, seat - model.position, sip)
+				if card_seat.is_empty():
+					model.sit_at_table(table_age, seat - model.position, sip)
+				else:
+					model.card_game_pose(table_age, seat - model.position, card_seat.seat)
 				name_anchor.position = model.to_local(seat) + Vector3.UP * (ACTOR_NAME_HEIGHT - 0.31)
 			if solo_outings.get(id, {}).get("praying", false):
 				model.prayer_pose(1.0, idle_clock)
@@ -1041,7 +1059,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		"details": snapshot.get("equipment_details", {}), "appearance": snapshot.get("appearance", {})}
 	_show_hero_equipment()
 	var activity: Variant = snapshot.get("pastime")
-	dining = activity is Dictionary and activity.get("action") in ["tavern_drink", "guild_chat", "tavern_chat"] \
+	dining = activity is Dictionary and activity.get("action") in ["tavern_drink", "guild_chat", "tavern_chat", "guild_cards"] \
 		and next_location in ["tavern", "guild_board"] \
 		and activity.get("target") == next_location and int(activity.get("until", 0)) > int(snapshot.get("tick", 0))
 	drinking = dining and activity.get("action") == "tavern_drink"
@@ -1110,6 +1128,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	position_chests(snapshot.get("chests", []))
 	position_npcs(snapshot.get("npcs", []))
 	_set_adventurers(snapshot.get("party", []), snapshot.get("guild_adventurers", []))
+	_set_guild_cards(activity if dining else null)
 	places.update_board(snapshot.get("quest"), snapshot.get("guild_adventurers", []))
 	if combat_actor != null and not recent.is_empty():
 		_play_combat_round(recent)
@@ -1366,14 +1385,60 @@ func _chest_position(tick: float) -> Vector3:
 			return post
 
 
+func _set_guild_cards(hero_activity: Variant) -> void:
+	guild_card_seats.clear()
+	_read_card_seat("hero", hero_activity, snapshot_tick)
+	for id in solo_outings:
+		var outing: Dictionary = solo_outings[id]
+		if outing.location == "guild_board" and not outing.get("travel"):
+			_read_card_seat(id, outing.get("pastime"), outing.tick)
+	var remaining := {}
+	for activity: Dictionary in guild_card_seats.values():
+		var game: int = activity.game
+		if remaining.has(game):
+			continue
+		if not guild_card_tables.has(game):
+			var model := GuildCardTable.new()
+			guild_details.add_child(model)
+			var at: Vector3 = PlaceDetails.TABLES[activity.table]
+			at.x += [0.28, -0.28, 0.52][int(activity.table)]
+			at.y = 0.891 if int(activity.table) == 2 else 0.868
+			model.position = at
+			model.setup(activity.cards)
+			guild_card_tables[game] = {"model": model, "table": int(activity.table),
+				"started": float(activity.host_started)}
+		remaining[game] = guild_card_tables[game]
+	for game in guild_card_tables:
+		if not remaining.has(game):
+			guild_card_tables[game].model.queue_free()
+	guild_card_tables = remaining
+
+
+func _read_card_seat(actor: String, activity: Variant, tick: float) -> void:
+	if (activity is Dictionary and activity.get("action") == "guild_cards"
+			and float(activity.get("until", 0)) > tick):
+		guild_card_seats[actor] = activity
+
+
 func _hero_table_seat() -> Vector3:
 	if location == "tavern":
 		return town.tavern_seat(Town.HERO_TAVERN_SEAT)
-	return PlaceDetails.guild_seat(_hero_guild_table(), 0)
+	return PlaceDetails.guild_seat(_hero_guild_table(), int(guild_card_seats.get("hero", {}).get("seat", 0)))
 
 
 func _hero_guild_table() -> int:
-	return 1 if guild_tablemate == "party_vara" else 0
+	if guild_card_seats.has("hero"):
+		return int(guild_card_seats.hero.table)
+	var preferred := int(guild_tablemate == "party_vara")
+	var taken: Array[int] = []
+	for data: Dictionary in guild_card_tables.values():
+		taken.append(data.table)
+	if preferred not in taken:
+		return preferred
+	for index in range(PlaceDetails.TABLES.size()):
+		if index not in taken:
+			return index
+	return preferred
 
 
 func _update_lighting(interior: bool) -> void:
@@ -1409,7 +1474,13 @@ func _update_lighting(interior: bool) -> void:
 
 func _pose_at_table() -> void:
 	avatar.rotation.y = (town.rooms.tavern.anchor.rotation.y + PI / 2.0) if location == "tavern" else PI
-	avatar.sit_at_table((render_tick - dining_since) / TICKS_PER_SECOND, _hero_table_seat() - avatar.position, drinking)
+	var offset := _hero_table_seat() - avatar.position
+	if guild_card_seats.has("hero"):
+		var game: Dictionary = guild_card_seats.hero
+		avatar.rotation.y = PI if int(game.seat) == 0 else 0.0
+		avatar.card_game_pose((render_tick - float(game.host_started)) / TICKS_PER_SECOND, offset, game.seat)
+	else:
+		avatar.sit_at_table((render_tick - dining_since) / TICKS_PER_SECOND, offset, drinking)
 
 
 func _process(delta: float) -> void:

@@ -66,15 +66,14 @@ func build_guild(parent: Node3D, board_position: Vector3, furnishings: Array) ->
 		_indoor_prop(parent, "guild_" + item[0], at).scale = Vector3(item[3] * 2.0, 1.0, item[4] * 2.0)
 
 
-static func guild_guest_slot(slot: int, reserved_table: int) -> Vector2i:
-	var available := TABLES.size() - int(reserved_table >= 0)
-	var table_index := slot % available
-	var seat_index := floori(float(slot) / available)
-	if seat_index >= GUILD_SEATS.size():
+static func guild_guest_slot(slot: int, reserved_tables: Array[int]) -> Vector2i:
+	var available: Array[int] = []
+	for index in range(TABLES.size()):
+		if index not in reserved_tables:
+			available.append(index)
+	if available.is_empty() or slot >= available.size() * GUILD_SEATS.size():
 		return Vector2i(-1, -1)
-	if reserved_table >= 0 and table_index >= reserved_table:
-		table_index += 1
-	return Vector2i(table_index, seat_index)
+	return Vector2i(available[slot % available.size()], floori(float(slot) / available.size()))
 
 
 static func guild_seat(table_index: int, seat_index: int) -> Vector3:

@@ -244,6 +244,7 @@ CATALOG = {
     "hunt_meadow_burrows": "hunt", "hunt_old_cellar": "hunt", "hunt_fallow_orchard": "hunt",
     "hunt_birch_edge": "hunt", "hunt_river_stones": "hunt",
     "tavern_drink": "unwind", "guild_chat": "socialize", "pursue_quest": "progress",
+    "cards_gold": "profit", "cards_trophy": "unwind", "cards_gear": "risk",
     "rest_tavern": "recover", "rest_temple": "recover", "accept_quest": "progress",
     "take_loot": "loot", "upgrade_weapon": "prepare", "upgrade_outfit": "prepare",
     "upgrade_offhand": "prepare", "upgrade_accessory": "prepare",
@@ -334,6 +335,9 @@ def choose(observation: Observation) -> Decision:
         "hunt_fallow_orchard": 30 + (courage + curiosity) / 5,
         "hunt_birch_edge": 31 + curiosity / 3,
         "hunt_river_stones": 32 + curiosity / 3,
+        "cards_gold": 35 + reward / 4,
+        "cards_trophy": 38 + curiosity / 5,
+        "cards_gear": 29 + courage / 4,
         "tavern_drink": 45 + (o.fear - t.greed) / 5,
         "guild_chat": 35 + t.vanity / 4 + o.trust / 8 + sociability,
         "pursue_quest": 40 + t.stubbornness / 5,
@@ -414,6 +418,8 @@ def choose(observation: Observation) -> Decision:
         scores["magic"] = curiosity
         scores["distract"] = (t.curiosity + (100 - t.bravery)) / 2
         scores["first_aid"] = 100 - t.greed
+    if o.situation == "guild_cards":
+        scores[facts["preferred_stake"]] += 18
     if facts.get("out_of_ammunition"):
         scores["flee"] += 28
     if facts.get("supply_chest"):

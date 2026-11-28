@@ -3,6 +3,7 @@ extends Node3D
 signal impact
 
 const EncounterModel = preload("res://encounter_model.gd")
+const HeroAvatar = preload("res://assets/hero_avatar.gd")
 
 const ATTACKS := ["attack", "strike", "magic"]
 const HERO_CONTACT := 0.28
@@ -200,14 +201,22 @@ func animate_talk(delta: float, hero: Node3D) -> void:
 	speech.visible = talker.visible
 	if not speech.visible:
 		return
-	var facing := talker.position - hero.position
-	var yaw := atan2(facing.x, facing.z)
-	hero.rotation.y = lerp_angle(hero.rotation.y, yaw, 1.0 - exp(-delta * 10.0))
-	talker.rotation.y = lerp_angle(talker.rotation.y, yaw + PI, 1.0 - exp(-delta * 10.0))
-	if talk_arm != null:
+	var hero_seated: bool = hero is HeroAvatar and hero.seated
+	var talker_seated: bool = talker is HeroAvatar and talker.seated
+	var speaker_position: Vector3 = talker.body.global_position if talker_seated else talker.global_position
+	var listener_position: Vector3 = hero.body.global_position if hero_seated else hero.global_position
+	var facing := speaker_position - listener_position
+	if Vector2(facing.x, facing.z).length_squared() > 0.001:
+		var yaw := atan2(facing.x, facing.z)
+		var turn := 1.0 - exp(-delta * 10.0)
+		if not hero_seated:
+			hero.rotation.y = lerp_angle(hero.rotation.y, yaw, turn)
+		if not talker_seated:
+			talker.rotation.y = lerp_angle(talker.rotation.y, yaw + PI, turn)
+	if talk_arm != null and not talker_seated:
 		var accent := sin(talk_age * 8.0) * 0.12 - 0.20
 		talk_arm.rotation.x = lerpf(talk_arm.rotation.x, talk_arm_base + accent, 1.0 - exp(-delta * 13.0))
-	speech.position = talker.position + Vector3.UP * (2.28 + 0.035 * sin(talk_age * 8.0))
+	speech.global_position = speaker_position + Vector3.UP * (2.28 + 0.035 * sin(talk_age * 8.0))
 
 
 func _accent(age: float, peak: float, rise: float, fall: float) -> float:

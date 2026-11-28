@@ -788,6 +788,7 @@ const socialActivities = {
   tavern_drink: "Пьёт эль в таверне",
   tavern_chat: "Разговаривает в таверне",
   guild_chat: "Болтает в гильдии",
+  guild_cards: "Играет в карты в гильдии",
 };
 const petEffects = {
   boar: "Снижает урон по герою.",
@@ -972,7 +973,7 @@ const importantEvents = new Set([
   "surface_ambush", "surface_escape", "encounter_started", "victory", "defeat", "flee", "enemy_flee",
   "loot", "loot_roll", "quest_accepted", "quest_objective",
   "local_quest_accepted", "local_quest_evidence", "local_quest_objective", "local_quest_reward",
-  "quest_reward", "sign", "gear_broken", "party_formed", "hospital_treatment", "divine_attitude", "status_applied",
+  "quest_reward", "sign", "gear_broken", "party_formed", "guild_cards", "hospital_treatment", "divine_attitude", "status_applied",
 ]);
 const battleEvents = new Set(["encounter_started", "victory", "defeat", "round_resolved", "mimic_revealed", "loot_roll"]);
 const eventList = el("event-list");

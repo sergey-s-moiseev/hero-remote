@@ -2,7 +2,8 @@ extends Node3D
 
 const GRASS := Color("#68744a")
 const MOUNTAIN := preload("res://assets/environment/cliff.glb")
-const ROAD := preload("res://assets/environment/roads.glb")
+const GROUND := preload("res://assets/environment/ground.gdshader")
+const EARTH := preload("res://assets/environment/paving-grain.png")
 const BRIDGE := preload("res://assets/environment/bridge.glb")
 const MEADOW := preload("res://assets/environment/meadow.png")
 const WATER := preload("res://assets/environment/water.gdshader")
@@ -39,7 +40,7 @@ const PROPS := {
 static var vessel_material: ShaderMaterial
 
 func build(layout: Dictionary) -> void:
-	_ground(layout.bounds, layout.groves, layout.get("cellar_opening", []))
+	_ground(layout)
 	if layout.has("lake"):
 		_lake(layout.lake)
 	for peak in layout.get("mountains", []):
@@ -48,16 +49,16 @@ func build(layout: Dictionary) -> void:
 		model.position = Vector3(peak[0], -0.048, peak[1])
 		model.scale = Vector3(peak[2], peak[3], peak[2])
 		model.rotation.y = float(peak[0]) * 0.42
-	var road: Node3D = ROAD.instantiate()
-	add_child(road)
-	for child in road.get_children():
-		child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_river(layout.river, layout.river_radius)
 	for spot in layout.bridges:
 		_bridge(spot, layout.river_radius * 2.0 + 1.20, layout.bridge_width)
 	_scenery(layout.scenery)
 	_landmarks(layout.get("landmarks", []))
 	_ground_cover(layout)
+
+
+static func _lake_radius(radius: float, angle: float) -> float:
+	return radius * (0.95 + 0.047 * cos(3.0 * angle) + 0.029 * sin(5.0 * angle))
 
 
 func _lake(spec: Array) -> void:
@@ -74,7 +75,7 @@ func _lake(spec: Array) -> void:
 					Vector2(a, lane), Vector2(b, outer), Vector2(b, lane)]:
 				var angle := corner.x
 				var edge: float = radii[int(corner.y)]
-				var radius: float = spec[2] * edge * (0.95 + 0.047 * cos(3.0 * angle) + 0.029 * sin(5.0 * angle))
+				var radius: float = _lake_radius(spec[2], angle) * edge
 				surface.set_normal(Vector3.UP)
 				surface.set_uv(Vector2(angle / TAU, edge))
 				surface.add_vertex(center + Vector3(cos(angle) * radius, -0.012 * pow(edge, 6), sin(angle) * radius * 0.88))
@@ -190,7 +191,13 @@ static func ground_base(opening: Array) -> Mesh:
 	return surface.commit()
 
 
-func _ground(bounds: Array, groves: Array, cellar_opening: Array) -> void:
+func _ground(layout: Dictionary) -> void:
+	var bounds: Array = layout.bounds
+	var groves: Array = layout.groves
+	var cellar_opening: Array = layout.get("cellar_opening", [])
+	var meadow_color := Color("#949457")
+	var forest_color := Color("#485e3d")
+	var foothill_color := Color("#8c8268")
 	var noise := FastNoiseLite.new()
 	noise.seed = 7219
 	noise.frequency = 0.26
@@ -204,12 +211,17 @@ func _ground(bounds: Array, groves: Array, cellar_opening: Array) -> void:
 	var shades := PackedColorArray()
 	for y in range(top, bottom + 1):
 		for x in range(left, right + 1):
-			var shade := GRASS.lerp(Color("#949457"), (noise.get_noise_2d(x, y) + 1.0) * 0.32)
+			var shade := GRASS.lerp(meadow_color, (noise.get_noise_2d(x, y) + 1.0) * 0.32)
 			var canopy := 0.0
 			for grove in groves:
 				var distance := Vector2((x - grove[0]) / grove[2], (y - grove[1]) / grove[3]).length()
 				canopy += 1.0 - smoothstep(0.33, 1.05, distance)
-			shade = shade.lerp(Color("#485e3d"), clampf(canopy * 0.50, 0.0, 0.8))
+			shade = shade.lerp(forest_color, clampf(canopy * 0.64, 0.0, 0.85))
+			var scree := 0.0
+			for peak in layout.get("mountains", []):
+				var distance := Vector2(x - peak[0], y - peak[1]).length() / float(peak[2])
+				scree = maxf(scree, 1.0 - smoothstep(0.8, 1.72, distance + noise.get_noise_2d(x, y) * 0.14))
+			shade = shade.lerp(foothill_color, scree * 0.80)
 			var distance_to_edge := mini(mini(x - left, right - x), mini(y - top, bottom - y))
 			shades.append(GRASS.lerp(shade, smoothstep(0.0, 3.0, distance_to_edge)))
 	var offsets := [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN,
@@ -230,7 +242,70 @@ func _ground(bounds: Array, groves: Array, cellar_opening: Array) -> void:
 				surface.set_uv(Vector2(x + offset.x, y + offset.y) * 0.43)
 				surface.add_vertex(Vector3(x + offset.x, -0.025, y + offset.y))
 	var mesh := _add_mesh(surface.commit(), Color.WHITE)
-	cover_ground(mesh)
+	var material := ShaderMaterial.new()
+	material.shader = GROUND
+	material.set_shader_parameter("meadow", MEADOW)
+	material.set_shader_parameter("earth", EARTH)
+	material.set_shader_parameter("transitions", _transition_texture(layout, Rect2i(left, top, right - left, bottom - top)))
+	material.set_shader_parameter("map_rect", Vector4(left, top, right - left, bottom - top))
+	mesh.material_override = material
+
+
+func _transition_texture(layout: Dictionary, area: Rect2i) -> ImageTexture:
+	const SAMPLES := 8
+	var image := Image.create_empty(area.size.x * SAMPLES, area.size.y * SAMPLES, false, Image.FORMAT_RGB8)
+	var noise := FastNoiseLite.new()
+	noise.seed = 7321
+	noise.frequency = 1.75
+	for road: Array in layout.roads:
+		_paint_line(image, area, SAMPLES, road, 1.68, true, noise)
+	_paint_line(image, area, SAMPLES, layout.river, layout.river_radius + 1.45, false, noise)
+	var lake: Array = layout.get("lake", [])
+	if not lake.is_empty():
+		var center := Vector2(lake[0], lake[1])
+		var reach := float(lake[2]) * 1.04 + 1.65
+		var window := Rect2(center - Vector2.ONE * reach, Vector2.ONE * reach * 2.0)
+		var region := _texture_region(window, image, area.position, SAMPLES)
+		for y in range(region.position.y, region.end.y):
+			for x in range(region.position.x, region.end.x):
+				var at := Vector2(area.position) + (Vector2(x, y) + Vector2(0.5, 0.5)) / SAMPLES
+				var radial := (at - center) / Vector2(1.0, 0.88)
+				var distance := radial.length() - _lake_radius(lake[2], radial.angle())
+				_paint_bank(image, x, y, distance + noise.get_noise_2d(at.x, at.y) * 0.32)
+	return ImageTexture.create_from_image(image)
+
+
+func _paint_line(image: Image, area: Rect2i, samples: int, line: Array, reach: float,
+		road: bool, noise: FastNoiseLite) -> void:
+	for index in range(line.size() - 1):
+		var a := Vector2(line[index][0], line[index][1])
+		var b := Vector2(line[index + 1][0], line[index + 1][1])
+		var window := Rect2(a, Vector2.ZERO).expand(b).grow(reach)
+		var region := _texture_region(window, image, area.position, samples)
+		for y in range(region.position.y, region.end.y):
+			for x in range(region.position.x, region.end.x):
+				var at := Vector2(area.position) + (Vector2(x, y) + Vector2(0.5, 0.5)) / samples
+				var distance := at.distance_to(Geometry2D.get_closest_point_to_segment(at, a, b))
+				distance += noise.get_noise_2d(at.x, at.y) * 0.32
+				if road:
+					var color := image.get_pixel(x, y)
+					color.r = maxf(color.r, 1.0 - smoothstep(0.46, 1.48, distance))
+					image.set_pixel(x, y, color)
+				else:
+					_paint_bank(image, x, y, distance - reach + 1.35)
+
+
+static func _texture_region(window: Rect2, image: Image, origin: Vector2i, samples: int) -> Rect2i:
+	var start := Vector2i(((window.position - Vector2(origin)) * samples).floor())
+	var end := Vector2i(((window.end - Vector2(origin)) * samples).ceil())
+	return Rect2i(start, end - start).intersection(Rect2i(Vector2i.ZERO, image.get_size()))
+
+
+static func _paint_bank(image: Image, x: int, y: int, distance: float) -> void:
+	var color := image.get_pixel(x, y)
+	color.g = maxf(color.g, 1.0 - smoothstep(0.06, 1.37, distance))
+	color.b = maxf(color.b, 1.0 - smoothstep(-0.22, 0.49, distance))
+	image.set_pixel(x, y, color)
 
 
 func _ground_cover(layout: Dictionary) -> void:
@@ -263,14 +338,19 @@ func _on_path(point: Vector2, layout: Dictionary) -> bool:
 		var offset := point.y - float(footprint[1])
 		if offset >= float(footprint[3]) and offset <= float(footprint[4]):
 			return true
-	for area in [layout.get("lake", []), layout.get("guild", [])] + layout.get("mountains", []):
+	var lake: Array = layout.get("lake", [])
+	if not lake.is_empty():
+		var radial := (point - Vector2(lake[0], lake[1])) / Vector2(1.0, 0.88)
+		if radial.length() <= _lake_radius(lake[2], radial.angle()) + 0.30:
+			return true
+	for area in [layout.get("guild", [])] + layout.get("mountains", []):
 		if area.size() >= 3 and point.distance_to(Vector2(area[0], area[1])) <= float(area[2]) + 0.16:
 			return true
 	for landmark: Array in layout.get("landmarks", []):
 		if point.distance_to(Vector2(landmark[1], landmark[2])) < float(landmark[4]) + 0.12:
 			return true
 	for line: Array in [layout.river] + layout.roads:
-		var buffer: float = layout.river_radius + 0.42 if line == layout.river else 1.20
+		var buffer: float = layout.river_radius + 0.30 if line == layout.river else 1.03
 		for i in range(line.size() - 1):
 			var a := Vector2(line[i][0], line[i][1])
 			var b := Vector2(line[i + 1][0], line[i + 1][1])

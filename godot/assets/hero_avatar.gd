@@ -261,7 +261,9 @@ func _update_hand_visibility() -> void:
 		if generated.has(slot):
 			generated[slot].visible = not seated
 	if is_instance_valid(meshy) and meshy.catalog:
-		meshy.catalog.grip("R", not seated and generated.has("main_hand") and not holding_bow)
+		var right_hand: Node3D = generated.get("main_hand")
+		var curl := 1.38 if right_hand != null and right_hand.has_meta("axe_grip") else 1.0
+		meshy.catalog.grip("R", not seated and right_hand != null and not holding_bow, curl)
 		meshy.catalog.grip("L", not seated and (holding_two_handed or generated.has("off_hand")))
 	table_mug.visible = seated
 
@@ -334,11 +336,19 @@ func _mount_gripped_item(model: Node3D, side: String, shape: String) -> void:
 	elif shape in UPRIGHT_HAND_GEAR:
 		basis = Basis(up.cross(forward), up, forward)
 	else:
-		var blade := (forward + Vector3.BACK * .22 if is_instance_valid(meshy) else
-			forward + up * .23).normalized()
+		var blade := (forward + Vector3.BACK * (0.06 if shape == "axe" else 0.22) if is_instance_valid(meshy)
+			else forward + up * 0.23).normalized()
 		var face := Vector3.BACK if is_instance_valid(meshy) else Vector3.RIGHT
 		var other := blade.cross(face).normalized()
 		basis = Basis(other, blade, other.cross(blade))
+	if shape == "axe":
+		model.set_meta("axe_grip", true)
+		if model.has_meta("textured"):
+			# The single blade is on the opposite side from the procedural blade.
+			basis *= Basis(Vector3.UP, PI)
+		if is_instance_valid(meshy):
+			# The shaft crosses the curl of the fingers, just inside the palm.
+			origin += Vector3(0, -0.029, 0.030)
 	var grip := Vector3.ZERO if model.has_meta("textured") else EquipmentVisual.procedural_grip(shape)
 	var rotated := basis.scaled_local(model.scale)
 	model.transform = Transform3D(rotated, origin - rotated * grip)
@@ -391,6 +401,20 @@ func sit_at_table(clock: float, offset: Vector3 = Vector3.ZERO, drinking := true
 	var palm := arm.find_child("Palm*", false, false) as Node3D
 	table_mug.basis = arm.basis.inverse() * Basis.from_euler(Vector3(-0.48 * sip, 0, 0.05))
 	table_mug.position = palm.position - table_mug.basis * Vector3(-0.107, 0.052, 0)
+
+
+func card_game_pose(clock: float, offset: Vector3, seat: int) -> void:
+	sit_at_table(0.0, offset, false)
+	var timing := clock - seat / 3.0
+	var deal := smoothstep(0.27, 0.67, timing) * (1.0 - smoothstep(1.12, 1.44, timing))
+	var reveal := smoothstep(1.85, 2.27, timing) * (1.0 - smoothstep(2.52, 2.91, timing))
+	var collect := smoothstep(7.73, 8.43, timing) * (1.0 - smoothstep(9.04, 9.38, timing))
+	var reach := maxf(deal * 0.68, maxf(reveal, collect))
+	present(offset + Vector3.DOWN * 0.31, -0.14 * reach)
+	_set_joint("ArmR", -0.58 - 0.76 * reach)
+	_set_joint("ArmL", -0.54 - 0.23 * collect)
+	for joint in joints["ArmR"]:
+		joint.rotation.z = 0.19 * reach
 
 
 func prepare_table_service(look: Dictionary, apron_color: Color) -> void:

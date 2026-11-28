@@ -16,6 +16,7 @@ from .decisions import PRIORITIES, SIGN_TRUST, Mind, choose, decision_options
 from .enemy_behavior import preferred_action as enemy_preferred_action, temperament as enemy_temperament
 from .equipment import AMMUNITION, CATALOG, FAMILIES_BY_SLOT, ammunition_for, item_id, random_equipment
 from .flavor import ADVENTURER_REACTIONS, ENEMY_NAMES, NPC_ENCOUNTERS, NPC_LINES, REPEAT_QUEST_LINES, TAVERN_QUEST_LINES
+from .guild_cards import ACTION as CARDS_ACTION, start_game as start_card_game
 from .hero_tactics import observed_lessons, preferred_action as hero_preferred_action
 from .inventory import (BUY_PRICE, GEAR, MAX_DURABILITY, OUTFIT_ARMOR, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
                         SELL_PRICE, SHIELD_ARMOR, SLOTS, UNARMED_DAMAGE, WEAPON_DAMAGE, Stack, add, can_add,
@@ -1373,6 +1374,8 @@ class Campaign:
         if self._handle_ambush(now):
             return
         if world.night_ticks_left:
+            if self.pastime and self.pastime["action"] == CARDS_ACTION and self._run_pastime(now):
+                return
             if not self._night_turn_in():
                 self._spend_night(now)
             return
@@ -1494,6 +1497,8 @@ class Campaign:
             return
         leisure = self._night_leisure()
         next_action = self.pastime["action"] if self.pastime else None
+        if self.location == "guild_board" and start_card_game(self):
+            return
         if next_action == "tavern_sleep":
             if self._book_tavern_room():
                 return

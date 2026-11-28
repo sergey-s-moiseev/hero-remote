@@ -1,0 +1,117 @@
+"""Ночная карточная партия с передачей ставки между участниками."""
+from dataclasses import asdict
+from random import Random
+
+from .inventory import GEAR, add, can_add, count, gear_price, remove, take_equipment
+from .world import TICK_SECONDS
+
+
+ACTION = "guild_cards"
+BOARD = "guild_board"
+DURATION = int(10 / TICK_SECONDS)
+GOLD_STAKE = 2
+DECK = tuple((rank, suit) for suit in range(4) for rank in range(2, 15))
+
+
+def _wagers(first, second):
+    bets = {}
+    if all(c.world.hero.gold >= c.world.balance.tavern_rest_cost + GOLD_STAKE for c in (first, second)):
+        bets["cards_gold"] = GOLD_STAKE
+    if all(count(c.backpack, "junk") and can_add(c.backpack, "junk") for c in (first, second)):
+        bets["cards_trophy"] = "junk"
+    spare_first = [stack for stack in first.backpack if stack.item in GEAR and stack.durability != 0]
+    spare_second = [stack for stack in second.backpack if stack.item in GEAR and stack.durability != 0]
+    pairs = [(a, b) for a in spare_first for b in spare_second
+             if abs(gear_price(a) - gear_price(b)) <= 2
+             and can_add(first.backpack, b.item) and can_add(second.backpack, a.item)]
+    if pairs:
+        bets["cards_gear"] = min(pairs, key=lambda pair: (abs(gear_price(pair[0]) - gear_price(pair[1])),
+                                                         gear_price(pair[0]) + gear_price(pair[1])))
+    return bets
+
+
+def _active_game(campaign):
+    activity = campaign.pastime
+    return activity and activity["action"] == ACTION and campaign.world.tick < activity["until"]
+
+
+def _ready(campaign):
+    world = campaign.world
+    return (campaign.location == BOARD and not campaign.travel and not world.combat
+            and not world.recovery_end_tick and not campaign.rest_until and not campaign.retreating
+            and not campaign._needs_town_treatment() and not campaign._night_leisure().get("played_cards")
+            and (not campaign.pastime or campaign.pastime["action"] == "guild_chat"
+                 or campaign.pastime["until"] <= world.tick))
+
+
+def start_game(campaign):
+    host = campaign._surface_host
+    if campaign.world.night_ticks_left < DURATION or not _ready(campaign):
+        return False
+    occupied = {actor.pastime["table"] for actor in (host, *host.solo_worlds.values()) if _active_game(actor)}
+    host_chat = (host is not campaign and host.location == BOARD and host.pastime
+                 and host.pastime["action"] == "guild_chat" and host.pastime["until"] > host.world.tick)
+    if host_chat:
+        occupied.add(int(host.pastime.get("speaker_id") == "party_vara"))
+    table = next((index for index in range(3) if index not in occupied), None)
+    if table is None:
+        return False
+    offers = {}
+    for member, solo in host.solo_worlds.items():
+        stock = host.adventurer_stock[member]
+        if (solo is campaign or member in host.party or not any(stock.get(key) for key in ("outing", "night_social"))
+                or (host_chat and host.pastime.get("speaker_id") == member) or not _ready(solo)):
+            continue
+        for action, bet in _wagers(campaign, solo).items():
+            offers.setdefault(action, (solo, bet))
+    if not offers:
+        return False
+
+    cycle = campaign._night_leisure()["cycle"]
+    actions = tuple(offers)
+    preferred = actions[(campaign.seed + cycle) % len(actions)]
+    choice = campaign._select("hero", ACTION, "night_leisure", {"preferred_stake": preferred}, actions, (BOARD,))
+    if not choice:
+        return False
+    action = choice.action_id
+    opponent, bet = offers[action]
+    _play(host, campaign, opponent, action, bet, table)
+    return True
+
+
+def _play(host, first, second, action, bet, table):
+    players = (first, second)
+    actors = [player._surface_actor for player in players]
+    rng = Random(f"guild-cards:{host.seed}:{host.world.tick}:{':'.join(actors)}")
+    cards = rng.sample(DECK, 2)
+    first_rank, second_rank = cards[0][0], cards[1][0]
+    winner = None if first_rank == second_rank else int(second_rank > first_rank)
+    stakes = {"gold": bet} if action == "cards_gold" else (
+        {"item": bet} if action == "cards_trophy" else {"gear": [asdict(stack) for stack in bet]})
+    if winner is not None:
+        victor, loser = players[winner], players[1 - winner]
+        if action == "cards_gold":
+            loser.world.hero.gold -= bet
+            victor.world.hero.gold += bet
+        elif action == "cards_trophy":
+            remove(loser.backpack, bet)
+            add(victor.backpack, bet)
+        else:
+            stack = bet[1 - winner]
+            take_equipment(loser.backpack, stack)
+            add(victor.backpack, stack.item, stack.durability, stack.rarity)
+    event = host.world.record(ACTION, actors[0], location=BOARD, actors=actors, cards=cards,
+                              winner=actors[winner] if winner is not None else None, **stakes)
+    for index, player in enumerate(players):
+        actor = actors[index]
+        if actor != "hero":
+            host.adventurer_stock[actor]["gold"] = player.world.hero.gold
+        leisure = player._night_leisure()
+        leisure["played_cards"] = True
+        leisure["last"] = ACTION
+        player.pastime = {"action": ACTION, "target": BOARD, "night": True, "game": event.seq,
+                          "started": player.world.tick, "until": player.world.tick + DURATION,
+                          "host_started": host.world.tick,
+                          "table": table, "seat": index, "cards": cards, "speaker_id": actors[1 - index]}
+        outcome = "cards_draw" if winner is None else "cards_won" if index == winner else "cards_lost"
+        player.minds["hero"].remember(f"cards:{event.seq}:{actor}", outcome, (BOARD, actors[1 - index]))
