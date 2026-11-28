@@ -1,4 +1,5 @@
 """Доступ к ключам провайдеров локального стенда."""
+from os import environ
 from pathlib import Path
 
 
@@ -7,9 +8,13 @@ _FILES = {"jev": "jev.ai", "deepseek": "deepseek.api"}
 
 
 def load_credential(name: str) -> str | None:
+    secret_path = environ.get(f"HERO_REMOTE_{name.upper()}_API_KEY_FILE")
+    path = Path(secret_path) if secret_path else _KEY_DIR / _FILES[name]
     try:
-        token = (_KEY_DIR / _FILES[name]).read_text(encoding="utf-8").strip()
+        token = path.read_text(encoding="utf-8").strip()
     except FileNotFoundError:
+        if secret_path:
+            raise ValueError(f"Файл ключа {name} не найден") from None
         return None
     except (OSError, UnicodeError):
         raise ValueError(f"Не удалось прочитать ключ {name}") from None

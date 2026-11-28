@@ -4,16 +4,17 @@ from .policy import Context
 from .world import TICK_SECONDS, World
 
 
-def simulate_combat(seed, *, hero_mind=None, hero_policy=None, episode_id="training"):
+def simulate_combat(seed, *, hero_mind=None, hero_policy=None, episode_id="training", kind="training"):
     world = World(seed)
-    enemy_id = world.start_combat()
+    enemy_id = world.start_combat(kind)
     minds = {
         actor_id: Mind.from_seed(actor_id, seed)
         for actor_id in ("hero", enemy_id)
+        if world.combat_options(actor_id)
     }
     if hero_mind is not None:
         minds["hero"] = hero_mind
-    context = Context(episode_id, "training", enemy_id, "low", threats=("training",))
+    context = Context(episode_id, kind, enemy_id, "low", threats=(kind,))
     hero_selections = {}
     journal = []
     blocked_until = {actor_id: {} for actor_id in minds}

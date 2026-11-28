@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from hero_remote.campaign import Campaign
+from hero_remote.campaign import Campaign, Travel
 from hero_remote.campaign_map import POSITIONS, travel_path
 from hero_remote.local_quests import CIVIC_QUESTS, LOCAL_QUESTS
 from hero_remote.store import dump_campaign, load_campaign
@@ -9,6 +9,80 @@ from hero_remote.world import TICK_SECONDS
 
 
 class LocalQuestsTest(unittest.TestCase):
+    def test_board_quest_visits_two_locations_and_keeps_its_id_and_evidence(self):
+        campaign = Campaign(42)
+        campaign.world.hero.level = 3
+        campaign.location = "town_hall"
+        key = "ferry_manifest"
+        campaign._record_local_clue(key)
+        campaign.local_goal = key
+        quest_id = campaign._quest_log()[0]["quest_id"]
+
+        self.assertTrue(campaign._local_work(0))
+        self.assertEqual(campaign._local_destination(), "market")
+        campaign.location = "market"
+        self.assertTrue(campaign._local_work(1))
+        self.assertEqual(campaign.local_quests[key], "accepted")
+        self.assertEqual(campaign._local_destination(), "ferry")
+
+        campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        quest, = campaign._quest_log()
+        self.assertEqual(quest["quest_id"], quest_id)
+        self.assertEqual(quest["source"], "board")
+        self.assertEqual(len(quest["evidence"]), 1)
+        self.assertEqual(campaign._local_destination(), "ferry")
+        campaign.location = "ferry"
+        self.assertTrue(campaign._local_work(2))
+        self.assertEqual(campaign.local_quests[key], "objective_complete")
+        campaign.location = "town_hall"
+        self.assertTrue(campaign._local_work(3))
+        self.assertEqual(campaign.local_quests[key], "rewarded")
+        self.assertEqual(campaign.quest_history[-1].quest_id, quest_id)
+        events = [event for event in campaign.world.events if event.details.get("target") == key]
+        self.assertTrue(all(event.details["quest_id"] == quest_id for event in events))
+
+    def test_quarry_discovery_before_acceptance_can_be_reported_once(self):
+        campaign = Campaign(42)
+        campaign.world.hero.level = 3
+        campaign.completed_quests = 1
+        campaign._record_local_clue("quarry_log")
+        self.assertEqual(campaign._quest_log()[0]["source"], "encounter")
+        campaign.travel = Travel("quarry", "quarry_upper", 0, 0)
+        campaign._arrive()
+        self.assertEqual(campaign.local_quests["quarry_log"], "objective_complete")
+        self.assertEqual(campaign._local_destination(), "quarry_office")
+
+        campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        campaign._discover_local_evidence()
+        quest, = campaign._quest_log()
+        self.assertEqual(quest["source"], "discovery")
+        self.assertEqual(len(quest["evidence"]), 1)
+        campaign.location = "quarry_office"
+        self.assertTrue(campaign._local_work(1))
+        events = [event.kind for event in campaign.world.events if event.details.get("target") == "quarry_log"]
+        self.assertEqual(events, ["local_quest_clue", "local_quest_evidence",
+                                  "local_quest_objective", "local_quest_reward"])
+
+    def test_ford_encounter_requires_survey_and_report_before_the_shortcut(self):
+        campaign = Campaign(42)
+        campaign.world.hero.level = 3
+        key = "ford_sign"
+        campaign.location = "ferry"
+        campaign._record_local_clue(key)
+        campaign.local_goal = key
+        self.assertTrue(campaign._local_work(0))
+        self.assertEqual(campaign.local_quests[key], "accepted")
+        self.assertEqual(campaign._quest_log()[0]["source"], "encounter")
+        self.assertFalse(campaign.snapshot()["known_map"]["opened_routes"])
+
+        campaign.location = "ford"
+        self.assertTrue(campaign._local_work(1))
+        self.assertEqual(campaign.local_quests[key], "objective_complete")
+        self.assertFalse(campaign.snapshot()["known_map"]["opened_routes"])
+        campaign.location = "ferry"
+        self.assertTrue(campaign._local_work(2))
+        self.assertTrue(campaign.snapshot()["known_map"]["opened_routes"])
+
     def test_autonomous_hero_completes_both_local_quests_after_restoring_a_plan(self):
         campaign = Campaign(42)
         restored = False
@@ -47,9 +121,11 @@ class LocalQuestsTest(unittest.TestCase):
             if campaign.civic_cursor == 4:
                 break
         self.assertTrue(restored)
-        rewards = [event.details["target"] for event in campaign.world.events
+        rewards = [event.details for event in campaign.world.events
                    if event.kind == "local_quest_reward" and event.details["target"] in CIVIC_QUESTS]
-        self.assertEqual(rewards, ["market_weights", "ferry_manifest", "quarry_markers", "market_weights"])
+        self.assertEqual([event["target"] for event in rewards],
+                         ["market_weights", "ferry_manifest", "quarry_markers", "market_weights"])
+        self.assertEqual(len({event["quest_id"] for event in rewards}), len(rewards))
 
     def test_shortcut_opens_after_turn_in_and_survives_loading_during_crossing(self):
         campaign = Campaign()

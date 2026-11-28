@@ -54,12 +54,11 @@ class ProgressionTest(unittest.TestCase):
         campaign.advance(2 * TICK_SECONDS)
         self.assertEqual(hero.specialization, "class_healer")
         hero.hp = 65
-        enemy = world.start_combat("training", now=1)
+        world.start_combat("training", now=1)
         self.assertIn("first_aid", world.combat_options("hero"))
         for incompatible in ("strike", "magic", "distract"):
             self.assertNotIn(incompatible, world.combat_options("hero"))
         self.assertTrue(world.submit("hero", world.combat_token("hero"), "first_aid", 1))
-        self.assertTrue(world.submit(enemy, world.combat_token(enemy), "defend", 1))
         for tick in range(1, ROUND_TICKS + 1):
             world.advance(1 + tick * TICK_SECONDS)
         self.assertEqual(hero.hp, 73)

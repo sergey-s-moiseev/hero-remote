@@ -12,6 +12,7 @@ from .equipment import AMMUNITION
 from .flavor import DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES
 from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
 from .inventory import GEAR, ITEM_NAMES, describe_item, item_rarity
+from .ledger import LedgerError
 from .local_quests import FORTRESS_QUESTS, SURFACE_QUESTS
 from .providers import ProviderError, _encode, _post
 from .status_effects import EFFECTS
@@ -63,7 +64,11 @@ def scene_for(event) -> Scene | None:
             if kind == "local_quest_clue":
                 return Scene(quest.clue)
             if kind == "local_quest_accepted":
+                if quest.source == "board":
+                    return Scene(f'Герой берёт с доски поручение «{quest.title}». {quest.objective}.')
                 return Scene(f'{giver} поручает герою дело «{quest.title}». {quest.objective}.')
+            if kind == "local_quest_evidence":
+                return Scene(details["finding"])
             if kind == "local_quest_objective":
                 return Scene(f'Условие поручения «{quest.title}» выполнено. Пора вернуться к квестодателю.')
             if kind == "local_quest_reward":
@@ -238,8 +243,9 @@ def scene_for(event) -> Scene | None:
         return Scene(f"{label}. {action}")
     if kind == "loot_roll":
         winner = event["actor_id"] if isinstance(event, dict) else event.actor_id
+        bonus = details.get("bonus", 0)
         results = ", ".join(f'{_actor_label(member)} {roll}'
-                            + (f'+{details["bonus"]}={roll + details["bonus"]}' if member != "hero" else "")
+                            + (f'+{bonus}={roll + bonus}' if bonus and member != "hero" else "")
                             for member, roll in details["rolls"].items())
         return Scene(f'Бросок за «{ITEM_NAMES[details["item"]]}». {results}. '
                      f'Предмет получает {_actor_label(winner)}.')
@@ -255,6 +261,8 @@ def scene_for(event) -> Scene | None:
             facts.append(f"{_actor_label(actor)} теряет {damage} здоровья.")
         if healed := details.get("first_aid"):
             facts.append(f"Здоровье героя +{healed}.")
+        if details.get("opening_exploited"):
+            facts.append("Отвлечение помогло пробить защиту.")
         skill = details.get("elite_skill")
         if skill:
             facts.append({
@@ -268,6 +276,11 @@ def scene_for(event) -> Scene | None:
         elif escaped:
             facts.append(f"{_actor_label(escaped[0])} сбежал.")
         return Scene(" ".join(facts)) if facts else None
+    if kind == "combat_lesson":
+        lesson = {"guard": "как противник держит защиту", "heavy_hit": "насколько опасны удары противника",
+                  "quake": "как противник готовит ударную волну", "mend": "как прервать самолечение"}[details["lesson"]]
+        enemy = ENEMY_NAMES.get(details["enemy"], details["enemy"])
+        return Scene(f"{_actor_label(event.actor_id)} запоминает, {lesson}. Противник — {enemy}.")
     if kind == "room_discovered":
         place = PLACES.get(details.get("room"))
         if place and place.id != "dungeon_landing":
@@ -548,16 +561,20 @@ class DeepSeekNarrator:
             return options.get(fields["line_id"])
         return None
 
-    def speak(self, scene, speaker, npc, tone, recent, world_id, deadline):
-        instructions = ('Напиши одну короткую устную реплику на русском для NPC из фэнтези-RPG. '
-                        'Вырази реакцию NPC на уже случившийся факт через его собственную привычку, '
-                        'настроение или бытовое наблюдение. Можно обойтись без шутки, если естественнее. '
+    def speak(self, scene, speaker, npc, tone, recent, world_id, deadline, *, personality=None):
+        instructions = ('Напиши одну короткую устную реплику на русском от лица персонажа фэнтези-RPG. '
+                        'Реагируй на уже случившийся факт в соответствии с ценностями, характером и состоянием '
+                        'персонажа. Учитывай его отношение к собеседнику. При уместном воспоминании можно '
+                        'намекнуть на него. Не выдумывай событий, отношений или деталей, которых нет в контексте. '
+                        'Служебные идентификаторы и значения шкал не произноси. '
+                        'Можно обойтись без шутки, если естественнее. '
                         'Никаких указаний герою, вопросов о его действиях, новых условий, обещаний, '
                         'чисел или ремарок. Не описывай будущих действий и не пересказывай условия задания. '
                         'Избегай недавних реплик, мемов и современных реалий. '
                         'Не подписывай говорящего. Верни только JSON вида {"line":"Сюда, у окна теплее."}.')
-        state = {"fact": scene.fact, "speaker": speaker, "voice": NPC_VOICES[npc],
-                 "tone": tone, "recent_lines": recent}
+        state = {"fact": scene.fact, "speaker": speaker,
+                 "voice": NPC_VOICES.get(npc, "Герой говорит от первого лица."),
+                 "tone": tone, "recent_lines": recent, "personality": personality or {}}
         fields = self._complete(instructions, state, world_id, deadline)
         if fields and set(fields) == {"line"} and isinstance(fields["line"], str):
             line = fields["line"].strip()
@@ -597,7 +614,7 @@ class DeepSeekNarrator:
             fields = json.loads(choice["message"]["content"])
             if choice["finish_reason"] == "stop" and isinstance(fields, dict):
                 return fields
-        except (ProviderError, SQLiteError, IndexError, KeyError, TypeError, ValueError, RecursionError):
+        except (ProviderError, LedgerError, SQLiteError, IndexError, KeyError, TypeError, ValueError, RecursionError):
             return None
         return None
 
@@ -620,7 +637,7 @@ class NarrativeJournal:
         """Возвращает уточнённую реплику, если она уже готова."""
         npc, seq, speaker = (conversation[key] for key in ("npc", "seq", "speaker"))
         kind = event.get("kind") if isinstance(event, dict) else event.kind if event else None
-        if (self._provider is None or npc not in NPC_VOICES or not conversation["line"]
+        if (self._provider is None or (npc not in NPC_VOICES and npc != "hero") or not conversation["line"]
                 or kind in ("adventurer_trade", "room_ready")):
             return None
         scene = scene_for(event) if event else None
@@ -629,16 +646,17 @@ class NarrativeJournal:
         with self._lock:
             spoken = self._spoken.get(world_id, {}).get(seq)
             if spoken:
-                return spoken[1]
+                return spoken[2]
             old = self._dialogue.get(world_id, {})
             if seq in old:
-                return old[seq][1]
+                return old[seq][2]
             if not self._pending and seq > self._last_dialogue.get(world_id, 0):
                 tone = Random(f"tone-v1:{world_id}:{npc}:{seq}").choice(DIALOGUE_TONES)
                 spoken_lines = {**old, **self._spoken.get(world_id, {})}
-                recent = tuple(line for _, (name, line) in sorted(spoken_lines.items(), reverse=True)
-                               if name == speaker)[:4]
-                args = (world_id, seq, scene, speaker, npc, tone, recent, monotonic() + 5)
+                recent = tuple(line for _, (actor, _, line) in sorted(spoken_lines.items(), reverse=True)
+                               if actor == npc)[:4]
+                args = (world_id, seq, scene, speaker, npc, tone, recent, monotonic() + 5,
+                        conversation.get("_voice"))
                 self._last_dialogue[world_id] = seq
                 self._pending = True
                 Thread(target=self._run_dialogue, args=args, daemon=True).start()
@@ -649,21 +667,36 @@ class NarrativeJournal:
         with self._lock:
             spoken = self._spoken.get(world_id, {}).get(seq)
             if spoken:
-                return spoken[1] == line
+                return spoken[2] == line
             generated = self._dialogue.get(world_id, {}).get(seq)
-            if line != conversation["line"] and (not generated or line != generated[1]):
+            if line != conversation["line"] and (not generated or line != generated[2]):
                 return False
-            self._remember(self._spoken, world_id, seq, (conversation["speaker"], line))
+            self._remember(self._spoken, world_id, seq, (conversation["npc"], conversation["speaker"], line))
             return True
 
-    def _run_dialogue(self, world_id, seq, scene, speaker, npc, tone, recent, deadline):
+    def reaction(self, event, world_id, hero_name):
+        if reaction := event["details"].get("_reaction"):
+            actor = reaction["actor"]
+            self.dialogue({"npc": actor, "seq": event["seq"], "speaker": self._speaker(actor, hero_name),
+                           "line": reaction["line"], "_voice": reaction["context"]}, event, world_id)
+
+    @staticmethod
+    def _speaker(actor, hero_name):
+        if actor == "hero":
+            return hero_name
+        if actor in NPCS:
+            return NPCS[actor][0]
+        return _actor_label(actor)
+
+    def _run_dialogue(self, world_id, seq, scene, speaker, npc, tone, recent, deadline, personality):
         line = None
         try:
-            line = self._provider.speak(scene, speaker, npc, tone, recent, world_id, deadline)
+            line = self._provider.speak(scene, speaker, npc, tone, recent, world_id, deadline,
+                                        personality=personality)
         finally:
             with self._lock:
                 if line and monotonic() < deadline and all(line.casefold() != old.casefold() for old in recent):
-                    self._remember(self._dialogue, world_id, seq, (speaker, line))
+                    self._remember(self._dialogue, world_id, seq, (npc, speaker, line))
                 self._pending = False
 
     def offer(self, event, world_id, voice="сухой отчёт"):
@@ -714,7 +747,7 @@ class NarrativeJournal:
             return ' '.join(filter(None, (entry["text"], f'{speech["speaker"]}. «{speech["line"]}»')))
         return entry["text"]
 
-    def entry(self, event, world_id):
+    def entry(self, event, world_id, *, hero_name="Герой"):
         fact = template(event)
         seq = event["seq"] if isinstance(event, dict) else event.seq
         details = event["details"] if isinstance(event, dict) else event.details
@@ -722,10 +755,12 @@ class NarrativeJournal:
             line = self._published.get(world_id, {}).get(seq)
             speech = self._spoken.get(world_id, {}).get(seq) or self._dialogue.get(world_id, {}).get(seq)
         if speech:
-            speaker, quote = speech
+            _, speaker, quote = speech
             dialogue = {"speaker": speaker, "line": quote}
         elif authored := details.get("speech"):
             dialogue = {"speaker": authored["speaker"], "line": authored["line"]}
+        elif reaction := details.get("_reaction"):
+            dialogue = {"speaker": self._speaker(reaction["actor"], hero_name), "line": reaction["line"]}
         else:
             dialogue = None
         text = f"{fact} {line}" if line and not dialogue else fact

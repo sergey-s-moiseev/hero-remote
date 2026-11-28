@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .balance import Balance
 from .credentials import load_credential
-from .ledger import campaign_usage, daily_campaign_usage
+from .ledger import LedgerError, PostgresLedger, SQLiteBudget, campaign_usage, daily_campaign_usage
 from .narrative import NarrativeJournal
 from .postgres import configured_dsn
 from .session import CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
@@ -95,6 +95,9 @@ def create_app(path=None, *, postgres_dsn=None):
 
     @asynccontextmanager
     async def lifespan(app):
+        ledger = PostgresLedger(postgres_dsn) if postgres_dsn else None
+        app.state.ai_ledger = ledger
+        make_budget = ledger.budget if ledger else SQLiteBudget
         app.state.speech = None
         if SILERO_MODEL.is_file():
             from .speech import SileroSpeech
@@ -109,17 +112,16 @@ def create_app(path=None, *, postgres_dsn=None):
         narrator = None
         narrative_limit = os.environ.get("HERO_REMOTE_NARRATIVE_BUDGET_USD")
         if narrative_limit is not None:
-            from .ledger import SQLiteBudget
             from .narrative import DeepSeekNarrator
             from .probe import RATES
 
-            budget = SQLiteBudget(narrative_limit, run_id="campaign-narrative")
             try:
                 deepseek_key = load_credential("deepseek")
             except ValueError as error:
                 LOG.warning("%s", error)
                 deepseek_key = None
             if deepseek_key:
+                budget = make_budget(narrative_limit, run_id="campaign-narrative")
                 narrator = DeepSeekNarrator(deepseek_key, rate=RATES["deepseek"], budget=budget)
             else:
                 LOG.warning("DeepSeek недоступен, используются авторские реплики")
@@ -135,13 +137,18 @@ def create_app(path=None, *, postgres_dsn=None):
                     LOG.warning("%s", error)
                     jev_key = None
                 if jev_key:
-                    behavior = configured_behavior(behavior_limit, jev_key)
+                    budget = make_budget(behavior_limit, run_id="campaign-behavior")
+                    behavior = configured_behavior(behavior_limit, jev_key, budget=budget)
                 else:
                     LOG.warning("Jev недоступен, используется локальная политика поведения")
             if limit is not None:
                 from .live_combat import configured_provider
 
-                provider = configured_provider(limit)
+                budget = make_budget(limit, run_id="live-combat")
+                try:
+                    provider = configured_provider(limit, budget=budget)
+                except ValueError as error:
+                    LOG.warning("%s", error)
             app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, combat_provider=provider,
                                            behavior_provider=behavior)
         except BaseException:
@@ -245,8 +252,10 @@ def create_app(path=None, *, postgres_dsn=None):
         return asdict(balance)
 
     @app.get("/api/admin/usage", dependencies=[Depends(require_admin)])
-    def admin_usage():
-        return {"days": daily_campaign_usage(), "timezone": "UTC"}
+    def admin_usage(request: Request):
+        ledger = request.app.state.ai_ledger
+        report = ledger.daily_campaign_usage if ledger else daily_campaign_usage
+        return {"days": invoke(report), "timezone": "UTC"}
 
     @app.get("/api/admin/heroes", dependencies=[Depends(require_admin)])
     def admin_heroes(request: Request):
@@ -260,7 +269,7 @@ def create_app(path=None, *, postgres_dsn=None):
     def invoke(call, *args, **kwargs):
         try:
             return call(*args, **kwargs)
-        except SessionBusy as error:
+        except (LedgerError, SessionBusy) as error:
             raise HTTPException(503, str(error)) from None
         except KeyError:
             raise HTTPException(404, "Мир не найден") from None
@@ -278,12 +287,18 @@ def create_app(path=None, *, postgres_dsn=None):
             line = journal.dialogue(conversation, event, world_id)
             if line:
                 conversation["line"] = line
+            conversation.pop("_voice", None)
             if event and not event["details"].get("speech"):
                 event["details"]["speech"] = conversation
+        elif event := next((event for event in reversed(snapshot["events"])
+                            if "_reaction" in event["details"]), None):
+            journal.reaction(event, world_id, snapshot["name"])
         for event in snapshot["events"]:
-            if not event["details"].get("speech"):
+            if not (event["details"].get("speech") or event["details"].get("_reaction")):
                 journal.offer(event, world_id)
-            event.update(journal.entry(event, world_id))
+            event.update(journal.entry(event, world_id, hero_name=snapshot["name"]))
+            event["details"].pop("_voice", None)
+            event["details"].pop("_reaction", None)
         return snapshot
 
     @app.get("/")
@@ -360,14 +375,19 @@ def create_app(path=None, *, postgres_dsn=None):
         page = invoke(request.app.state.store.journal_page, hero_owner, before)
         world_id = _owner_key(hero_owner)
         for event in page["events"]:
-            event.update(request.app.state.journal.entry(event, world_id))
+            event.update(request.app.state.journal.entry(event, world_id, hero_name=page["name"]))
+            event["details"].pop("_voice", None)
+            event["details"].pop("_reaction", None)
+        del page["name"]
         return page
 
     @app.get("/api/usage")
-    def usage(hero_owner: str | None = Cookie(default=None)):
+    def usage(request: Request, hero_owner: str | None = Cookie(default=None)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
-        return campaign_usage(invoke(_owner_key, hero_owner))
+        ledger = request.app.state.ai_ledger
+        report = ledger.campaign_usage if ledger else campaign_usage
+        return invoke(report, invoke(_owner_key, hero_owner))
 
     @app.post("/api/heartbeat")
     async def heartbeat(command: Heartbeat, request: Request, hero_owner: str | None = Cookie(default=None)):

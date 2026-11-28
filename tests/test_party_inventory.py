@@ -1,8 +1,10 @@
 import json
 import unittest
+from unittest.mock import call, patch
 
-from hero_remote.campaign import ADVENTURERS, COMPANION_LOOT_BONUS, Campaign, Quest
+from hero_remote.campaign import ADVENTURERS, Campaign, Quest
 from hero_remote.inventory import Stack
+from hero_remote.narrative import scene_for
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
 
@@ -24,7 +26,7 @@ class PartyInventoryTest(unittest.TestCase):
         self.assertFalse(campaign._check_party())
         self.assertEqual(hero.gold, 120)
 
-    def test_party_reward_shares_and_biased_loot_rolls_are_conserved(self):
+    def test_party_reward_shares_and_loot_rolls_are_conserved(self):
         campaign = Campaign()
         campaign.party = ["party_miron", "party_taya"]
         xp, gold = campaign.world.hero.xp, campaign.world.hero.gold
@@ -39,12 +41,31 @@ class PartyInventoryTest(unittest.TestCase):
         self.assertEqual(len(rolls), 25)
         for event in rolls:
             results = event.details["rolls"]
-            expected = max(results, key=lambda member: results[member] + (COMPANION_LOOT_BONUS if member != "hero" else 0))
-            self.assertEqual(event.actor_id, expected)
+            self.assertEqual(results[event.actor_id], max(results.values()))
+            self.assertNotIn("bonus", event.details)
         stock = campaign.adventurer_stock
         units = len(campaign.loot.get(campaign.location, [])) + sum(
             sum(stock[member]["loot"].get("junk", {}).values()) for member in campaign.party)
         self.assertEqual(units, 25)
+
+    def test_tied_loot_roll_chooses_randomly_among_the_highest_rollers(self):
+        campaign = Campaign()
+        campaign.party = ["party_miron", "party_taya"]
+        with patch("hero_remote.campaign.Random") as random:
+            rng = random.return_value
+            rng.randint.side_effect = [96, 90, 96]
+            rng.choice.return_value = "hero"
+            campaign._drop_loot(("junk",), 1, source=None)
+
+        self.assertEqual(rng.randint.call_args_list, [call(1, 100)] * 3)
+        rng.choice.assert_called_once_with(["party_miron", "hero"])
+        event = campaign.world.events[-1]
+        self.assertEqual(event.actor_id, "hero")
+        self.assertEqual(campaign.loot[campaign.location], ["junk"])
+        self.assertIn("Мирон 96, Тая 90, Герой 96", scene_for(event).fact)
+        legacy_event = {"kind": "loot_roll", "actor_id": "party_miron",
+                        "details": {**event.details, "bonus": 20}}
+        self.assertIn("Мирон 96+20=116, Тая 90+20=110, Герой 96", scene_for(legacy_event).fact)
 
     def test_solo_adventurer_claim_survives_save_and_denies_duplicate_combat(self):
         campaign = Campaign()
@@ -114,7 +135,7 @@ class PartyInventoryTest(unittest.TestCase):
         def round_damage(pet=None, guarded=False):
             campaign = Campaign()
             world = campaign.world
-            enemy = world.start_combat("training")
+            enemy = world.start_combat("forest")
             fight = world.combat
             fight.choices.update({"hero": "attack", enemy: "defend" if guarded else "attack"})
             fight.assistance["party_lada"] = "assist_hunt"

@@ -27,7 +27,7 @@ class WorldTests(unittest.TestCase):
 
     def test_barrier_waits_then_uses_one_defense(self):
         world = self.world
-        enemy = world.start_combat()
+        enemy = world.start_combat("forest", stats=(30, 5))
         self.assertTrue(self.submit("hero", "attack"))
         self.assertFalse(self.submit("hero", "flee"))
         self.ticks(11)
@@ -37,6 +37,20 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(26, world.actors[enemy].hp)
         self.assertEqual(100, world.hero.hp)
         self.assertEqual([enemy], [e.actor_id for e in world.events if e.kind == "decision_timeout"])
+
+    def test_training_dummy_cannot_act_and_round_resolves_after_the_hero_hits(self):
+        world = self.world
+        enemy = world.start_combat()
+        for action in ("attack", "defend", "flee"):
+            self.assertFalse(self.submit(enemy, action))
+        self.assertFalse(self.submit("hero", "flee"))
+        self.assertTrue(self.submit("hero", "attack"))
+        self.ticks(ROUND_TICKS)
+        result = world.events[-1]
+        self.assertEqual(result.kind, "round_resolved")
+        self.assertEqual(result.details["choices"], {"hero": "attack", enemy: "idle"})
+        self.assertEqual(result.details["damage"], {enemy: 8})
+        self.assertFalse(result.details["escaped"])
 
     def test_pause_freezes_world_and_rejects_pre_pause_tokens(self):
         world = self.world
@@ -142,7 +156,7 @@ class WorldTests(unittest.TestCase):
 
     def test_sign_reopens_combat_decisions_with_original_deadline(self):
         world = self.world
-        enemy = world.start_combat()
+        enemy = world.start_combat("forest", stats=(30, 5))
         token = world.combat_token("hero")
         self.assertTrue(self.submit("hero", "attack"))
         self.ticks(10)

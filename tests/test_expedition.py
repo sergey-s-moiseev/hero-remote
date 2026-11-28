@@ -4,11 +4,12 @@ import unittest
 from collections import Counter
 
 from hero_remote.campaign import CORPSE_TICKS, Campaign, Quest, Travel
+from hero_remote.campaign_map import DUNGEON
 from hero_remote.decisions import Traits
 from hero_remote.equipment import CATALOG
 from hero_remote.inventory import MAX_DURABILITY, RARITY_ROLLS, Stack, count, roll_rarity
 from hero_remote.store import dump_campaign, load_campaign
-from hero_remote.world import ROUND_TICKS, TICK_SECONDS
+from hero_remote.world import DAYLIGHT_TICKS, ROUND_TICKS, TICK_SECONDS
 
 
 def reload_campaign(campaign):
@@ -16,6 +17,75 @@ def reload_campaign(campaign):
 
 
 class ExpeditionTest(unittest.TestCase):
+    def test_group_finishes_other_contract_and_clears_archives_in_same_delve(self):
+        campaign = Campaign(42)
+        campaign.party = ["party_klim"]
+        campaign.quest = Quest(1, "cistern", "objective_complete", 9, companions=tuple(campaign.party))
+        campaign.side_quest = Quest("dungeon_seal", "reliquary", "accepted", 9)
+        campaign.delve_level, campaign.delve_id, campaign.layout_id = 5, 1, 1
+        campaign.location = "cistern"
+        campaign.occupancies["cistern"] = "cleared"
+        world = campaign.world
+        world.hero.level = 9
+        world.hero.hp, world.hero.max_hp = 85, 140
+        world.hero.specialization = "class_knight"
+        campaign._equip_upgrade("long_sword.5.4", rarity="gold")
+        campaign._equip_upgrade("full_plate.5.1", rarity="gold")
+        world.hero.guild_training = 3
+        world.hero.aptitudes["brawn"] = 9
+        world.hero.potions = 0
+        campaign.backpack.clear()
+        campaign = reload_campaign(campaign)
+        campaign.world.set_paused(False, 0)
+        for tick in range(1, DAYLIGHT_TICKS):
+            campaign.advance(tick * TICK_SECONDS)
+            if campaign.travel and campaign.travel.destination == "dungeon_entry":
+                break
+
+        self.assertEqual(campaign.location, "dungeon_landing")
+        self.assertIsNotNone(campaign.travel)
+        self.assertEqual(campaign.travel.destination, "dungeon_entry")
+        self.assertEqual(campaign.delve_id, 1)
+        self.assertEqual(campaign.party, ["party_klim"])
+        self.assertEqual(campaign.quest.status, "objective_complete")
+        self.assertEqual(campaign.side_quest.status, "objective_complete")
+        self.assertFalse(any(campaign._room_remaining(room) for room in DUNGEON))
+
+    def test_group_retreats_when_next_archive_fight_is_too_costly(self):
+        campaign = Campaign()
+        campaign.party = ["party_klim"]
+        campaign.quest = Quest(1, "cistern", "objective_complete")
+        campaign.delve_level = 5
+        campaign.location = "reliquary"
+        hero = campaign.world.hero
+        hero.hp = campaign._retreat_hp() + 1
+        hero.potions = 0
+        campaign.backpack.clear()
+
+        campaign._outside(0)
+
+        self.assertTrue(campaign.retreating)
+        self.assertIsNone(campaign.world.combat)
+        self.assertEqual(campaign.quest.status, "objective_complete")
+        campaign._outside(0)
+        self.assertIsNotNone(campaign.travel)
+
+    def test_group_retreats_from_archives_at_night_even_with_full_health(self):
+        campaign = Campaign()
+        campaign.party = ["party_klim"]
+        campaign.quest = Quest(1, "cistern", "objective_complete")
+        campaign.side_quest = Quest("dungeon_seal", "reliquary", "accepted")
+        campaign.delve_level = 5
+        campaign.location = "reliquary"
+        campaign.world.tick = DAYLIGHT_TICKS
+
+        campaign.advance(TICK_SECONDS)
+
+        self.assertTrue(campaign.retreating)
+        self.assertIsNone(campaign.world.combat)
+        self.assertIsNotNone(campaign.travel)
+        self.assertEqual(campaign.side_quest.status, "accepted")
+
     def test_curious_hero_collects_supplies_and_rare_gear_with_room_in_pack(self):
         campaign = Campaign(42)
         campaign.minds["hero"].traits = Traits(curiosity=100, greed=0)
@@ -194,8 +264,7 @@ class ExpeditionTest(unittest.TestCase):
         self.assertEqual(restored.snapshot()["equipment_rarity"]["main_hand"], "gold")
         world = restored.world
         target = world.start_combat("training")
-        for actor in ("hero", target):
-            self.assertTrue(world.submit(actor, world.combat_token(actor), "attack", 0))
+        self.assertTrue(world.submit("hero", world.combat_token("hero"), "attack", 0))
         for tick in range(1, ROUND_TICKS + 1):
             world.advance(tick * TICK_SECONDS)
         self.assertEqual(world.events[-1].details["damage"][target], 13)

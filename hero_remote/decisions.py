@@ -48,6 +48,46 @@ class Belief:
     established: bool = False
 
 
+PRIORITIES = {
+    "duty": "Ставит обязательства на первое место.",
+    "solidarity": "Ценит взаимовыручку и людей, с которыми уже прошёл трудности.",
+    "preparation": "Ценит подготовку и предпочитает заранее оставлять себе выход.",
+    "discovery": "Ценит новые находки и возможность чему-то научиться.",
+    "craft": "Ценит мастерство и бережное обращение с вещами.",
+    "hospitality": "Ценит гостеприимство и замечает, когда кому-то нужна передышка.",
+    "independence": "Ценит самостоятельность и возможность выбирать свой путь.",
+}
+CAST_PRIORITIES = {
+    "clerk": "duty", "innkeeper": "hospitality", "caretaker": "solidarity", "physician": "preparation",
+    "guard": "duty", "guild_registrar": "duty", "guild_instructor": "craft", "guild_ranker": "duty",
+    "guild_pet_trainer": "craft", "blacksmith": "craft", "tavern_server": "hospitality",
+    "guild_server": "hospitality", "ferryman": "preparation", "quarry_master": "craft",
+    "west_ranger": "preparation", "charcoal_burner": "craft", "forest_keeper": "discovery",
+    "east_lookout": "duty", "party_taya": "discovery", "party_klim": "hospitality",
+    "party_vara": "solidarity", "party_miron": "preparation", "party_lada": "independence",
+}
+
+
+@dataclass(frozen=True)
+class Outlook:
+    priority: str = "duty"
+    sociability: int = 50
+    prudence: int = 50
+
+    def __post_init__(self):
+        if self.priority not in PRIORITIES:
+            raise ValueError("Неизвестный жизненный приоритет")
+        for value in (self.sociability, self.prudence):
+            if type(value) is not int or value != _bounded(value):
+                raise ValueError("Недопустимое значение темперамента")
+
+    @classmethod
+    def from_seed(cls, actor_id, seed):
+        rng = Random(f"outlook:{seed}:{actor_id}")
+        priority = CAST_PRIORITIES.get(actor_id) or rng.choice(tuple(PRIORITIES))
+        return cls(priority, rng.randrange(25, 76), rng.randrange(25, 76))
+
+
 @dataclass(frozen=True)
 class Observation:
     actor_id: str
@@ -64,6 +104,8 @@ class Observation:
     memories: tuple[Episode, ...]
     beliefs: tuple[Belief, ...]
     tags: tuple[str, ...]
+    outlook: Outlook = field(default_factory=Outlook)
+    relationships: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -78,16 +120,20 @@ class Mind:
     recent: deque = field(default_factory=lambda: deque(maxlen=12))
     important: deque = field(default_factory=lambda: deque(maxlen=20))
     beliefs: dict = field(default_factory=dict)
+    outlook: Outlook = field(default_factory=Outlook)
+    relationships: dict[str, int] = field(default_factory=dict)
     _seen: dict = field(default_factory=dict, repr=False)
+    combat_lessons: dict[str, set[str]] = field(default_factory=dict)
 
     @classmethod
     def from_seed(cls, actor_id: str, seed: int) -> Mind:
         rng = Random(f"{seed}:{actor_id}")
         traits = Traits(*(rng.randint(0, 100) for _ in fields(Traits)))
-        return cls(actor_id, traits, rng.choice(("spoon_collector", "map_collector")))
+        return cls(actor_id, traits, rng.choice(("spoon_collector", "map_collector")),
+                   outlook=Outlook.from_seed(actor_id, seed))
 
     def remember(self, event_id, outcome, tags=(), *, important=False,
-                 direction=None, success=None, interpretation_id=None, trust_change=None):
+                 direction=None, success=None, interpretation_id=None, trust_change=None, relations=None):
         """Принимает только события, наблюдавшиеся этим персонажем."""
         if event_id in self._seen:
             return
@@ -98,9 +144,13 @@ class Mind:
         self.recent.append(episode)
         if important:
             self.important.append(episode)
+        for actor_id, change in (relations or {}).items():
+            self.relationships[actor_id] = _bounded(self.relationships.get(actor_id, 50) + change)
         if outcome == "defeat":
             self.fear = _bounded(self.fear + 15)
             self.confidence = _bounded(self.confidence - 10)
+        elif outcome == "ambushed":
+            self.fear = _bounded(self.fear + 10)
         elif outcome == "victory":
             self.fear = _bounded(self.fear - 5)
             self.confidence = _bounded(self.confidence + 5)
@@ -146,19 +196,27 @@ class Mind:
             delta = max(-intervals, min(intervals, 50 - value))
             setattr(self, field_name, value + delta)
 
+    def recollections(self, tags, *, limit=5, related_only=False):
+        context = set(tags)
+        episodes = {e.event_id: e for e in (*self.recent, *self.important)}
+        return tuple(sorted(
+            (e for e in episodes.values() if not related_only or context.intersection(e.tags)),
+            key=lambda e: (len(context.intersection(e.tags)), e.important, e.order),
+            reverse=True,
+        )[:limit])
+
     def observe(self, situation, goal, facts, actions, tags=()) -> Observation:
         actions = tuple(actions)
         if not actions or len(set(actions)) != len(actions) or any(a not in CATALOG for a in actions):
             raise ValueError("Требуется непустой набор различных допустимых действий каталога")
         context = set(tags) | {goal, situation}
-        episodes = {e.event_id: e for e in (*self.recent, *self.important)}
-        memories = sorted(episodes.values(), key=lambda e: (
-            len(context.intersection(e.tags)), e.important, e.order
-        ), reverse=True)[:5]
+        memories = self.recollections(context)
         beliefs = tuple(b for b in self.beliefs.values() if b.subject_tag in context)
         return Observation(self.actor_id, situation, goal, MappingProxyType(dict(facts)), actions,
                            self.traits, self.quirk, self.fear, self.confidence, self.trust,
-                           MappingProxyType(self.preferences.copy()), tuple(memories), beliefs, tuple(tags))
+                           MappingProxyType(self.preferences.copy()), memories, beliefs, tuple(tags), self.outlook,
+                           MappingProxyType({actor: score for actor, score in self.relationships.items()
+                                             if actor in context}))
 
 
 @dataclass(frozen=True)
@@ -239,13 +297,18 @@ def choose(observation: Observation) -> Decision:
     warning = sum(m.outcome == "negative_sign" for m in related)
     reward = t.greed + (10 if o.quirk == "spoon_collector" and "spoon" in context else 0)
     curiosity = t.curiosity + (10 if o.quirk == "map_collector" and "map" in context else 0)
+    outlook = o.outlook
+    prudence = (outlook.prudence - 50) / 5
+    sociability = (outlook.sociability - 50) / 5
+    regard = o.relationships.get(facts.get("visitor", "hero"), 50) - 50
     scores = {
         "attack": courage + (30 if hp > .25 else 0),
         "strike": courage + o.preferences.get("melee", 50) - 52,
         "magic": curiosity + o.preferences.get("magic", 50) - 54,
         "distract": (100 - courage) / 2,
-        "defend": 20 + (o.fear - 50) / 4,
-        "potion": (1 - hp) * 65, "first_aid": (1 - hp) * 105, "flee": (1 - hp) * (100 - courage),
+        "defend": 20 + (o.fear - 50) / 4 + prudence,
+        "potion": (1 - hp) * 65, "first_aid": (1 - hp) * 105,
+        "flee": (1 - hp) * (100 - courage + 2 * prudence),
         "open_chest": reward, "bypass": 55 + 5 * losses, "return_town": 65,
         "leave_loot": curiosity, "explore": curiosity, "familiar_route": 55 + 5 * losses,
         "sell": 35 + reward / 2, "sell_potion": 93, "sell_gear": 94, "keep_gold": 20 + reward / 3,
@@ -265,7 +328,7 @@ def choose(observation: Observation) -> Decision:
         "hunt_creek": 30 + curiosity / 3,
         "hunt_quarry": 30 + courage / 3,
         "tavern_drink": 45 + (o.fear - t.greed) / 5,
-        "guild_chat": 35 + t.vanity / 4 + o.trust / 8,
+        "guild_chat": 35 + t.vanity / 4 + o.trust / 8 + sociability,
         "pursue_quest": 40 + t.stubbornness / 5,
         "assist_attack": 52 + t.bravery / 3 + (10 if facts.get("role") == "damage" else 0),
         "assist_guard": 52 + (1 - hp) * 40 + (15 if facts.get("role") == "tank" else 0),
@@ -282,12 +345,43 @@ def choose(observation: Observation) -> Decision:
         "persist": t.stubbornness + (30 if o.situation == "positive_sign" else -10),
         "reconsider": 50 + 10 * warning,
     }
+    if outlook.priority == "solidarity":
+        scores["assist_guard"] += 6 + regard / 8
+        scores["join_party"] += regard / 4
+    elif outlook.priority == "preparation":
+        scores["assist_guard"] += max(0, prudence)
+        scores["decline_party"] += 8 * (1 - hp)
+    elif outlook.priority == "independence":
+        scores["go_solo"] += 6
+    elif outlook.priority == "hospitality":
+        scores["assist_heal"] += 6
+        scores["guild_chat"] += 5
+    elif outlook.priority == "craft":
+        scores["repair_gear"] += 6
+    if o.situation == "routine":
+        if facts.get("visitor_present"):
+            scores["work"] += max(0, regard) / 5
+        scores["take_break"] += (o.fear - 50) / 5
+    if o.situation == "party_combat" and outlook.priority == "preparation":
+        own_hp = facts.get("own_health", 100) / max(1, facts.get("own_max_health", 100))
+        scores["assist_guard"] += (1 - own_hp) * 12
+    if o.situation == "party_combat" and outlook.priority == "discovery":
+        enemy = facts.get("enemy_kind")
+        remembered = next((m for m in related if enemy in m.tags and m.outcome in ("victory", "defeat")), None)
+        if remembered:
+            action = "assist_attack" if remembered.outcome == "victory" else "assist_guard"
+            scores[action] += 8
     if o.situation == "pastime":
         for action, variation in facts["variation"].items():
             scores[action] += variation
     if o.situation == "route":
         for action, interest in facts.get("route_interest", {}).items():
             scores[action] += interest
+        for action, destination in facts.get("route_destinations", {}).items():
+            danger = any(destination in memory.tags and memory.outcome in ("defeat", "escaped", "ambushed")
+                         for memory in related)
+            if danger:
+                scores[action] -= 8 + max(0, prudence)
     if o.situation in SIGN_OPTIONS and "reaction_roll" in facts:
         scores["persist"] += (o.confidence - o.fear + o.trust - 50) / 5 + facts["reaction_roll"]
         scores["reconsider"] += (1 - hp) * 18
@@ -299,6 +393,15 @@ def choose(observation: Observation) -> Decision:
                               + t.greed * target["gold"] / 100 - target["distance"] / 6
                               + (8 if target.get("new_lead") else 0)
                               + {"available": 0, "accepted": 8, "objective_complete": 25}[target["status"]])
+            if target["combat_detour"]:
+                scores[action] -= prudence * (2 - hp)
+            if outlook.priority == "discovery" and target.get("new_lead"):
+                scores[action] += 5
+            if outlook.priority == "duty" and target["status"] != "available":
+                scores[action] += 5
+            giver = target.get("giver")
+            if giver and any(giver in episode.tags and episode.outcome == "local_quest_reward" for episode in related):
+                scores[action] += min(2, max(0, o.relationships.get(giver, 50) - 50) / 5)
     if o.situation == "training":
         scores["strike"] = t.bravery
         scores["magic"] = curiosity
@@ -321,7 +424,22 @@ def choose(observation: Observation) -> Decision:
         reward = min(20, 50 * facts["hire_fee"] / (facts["gold"] + 1))
         # A large level gap still matters, but cannot make paid parties impossible to recruit.
         risk = min(12, max(0, facts["hero_level"] - facts["level"]))
-        scores["join_party"] += reward - 2 * risk - 48 * (1 - hp)
+        scores["join_party"] += reward - 2 * risk - 48 * (1 - hp) + sociability + regard / 2
+        scores["decline_party"] += prudence + 4 * losses
+        target = facts.get("target")
+        experience = next((m for m in related if target in m.tags and m.outcome in ("victory", "defeat", "escaped")), None)
+        if outlook.priority == "discovery" and target and experience is None:
+            scores["join_party"] += 7
+        elif outlook.priority == "hospitality" and facts.get("hero_hp", 100) * 4 < facts.get("hero_max_hp", 100) * 3:
+            score = "join_party" if facts.get("own_supplies") and hp >= .75 else "decline_party"
+            scores[score] += 8
+        elif outlook.priority == "preparation" and experience and "hard_won" in experience.tags:
+            if not facts.get("hero_supplies"):
+                scores["decline_party"] += 22
+        elif outlook.priority == "independence" and facts.get("has_own_plan"):
+            scores["decline_party"] += 20
+    if o.situation == "guild_trade":
+        scores["accept_trade"] += regard / 3
     if facts.get("enemy_kind") == "boss":
         if facts.get("max_hp", 0) - facts.get("hp", 0) >= 25:
             scores["potion"] += 55

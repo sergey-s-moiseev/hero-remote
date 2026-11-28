@@ -17,8 +17,8 @@ class AmmunitionTest(unittest.TestCase):
         return weapon
 
     def encounter(self, campaign):
-        campaign.location = "field"
-        campaign._start_combat("training", 0)
+        campaign.location = "forest"
+        campaign._start_combat("forest", 0)
         return campaign.world.combat.enemy_id
 
     def resolve_round(self, campaign, action="attack", enemy_action="defend"):

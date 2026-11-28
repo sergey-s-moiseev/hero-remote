@@ -1,6 +1,6 @@
 import unittest
 
-from hero_remote.decisions import Mind, Traits, choose, validate_response
+from hero_remote.decisions import Mind, Outlook, Traits, choose, validate_response
 
 
 class DecisionTests(unittest.TestCase):
@@ -45,3 +45,17 @@ class DecisionTests(unittest.TestCase):
                 validate_response(obs, {**vars(expected), **invalid})
         with self.assertRaises(ValueError):
             validate_response(obs, "{")
+
+    def test_shared_history_can_change_an_adventurers_hire_reply(self):
+        mind = Mind("party_vara", outlook=Outlook("solidarity"))
+        facts = {"hp": 50, "max_hp": 100, "hire_fee": 3, "gold": 100, "hero_level": 6, "level": 1}
+
+        def reply():
+            return choose(mind.observe("join_party", "decide_whether_to_join", facts,
+                                       ("join_party", "decline_party"), ("hero", "boss_room"))).action_id
+
+        self.assertEqual(reply(), "decline_party")
+        for event_id in (1, 2, 2):
+            mind.remember(event_id, "victory", ("hero", "boss_room"), relations={"hero": 10})
+        self.assertEqual(mind.relationships["hero"], 70)
+        self.assertEqual(reply(), "join_party")

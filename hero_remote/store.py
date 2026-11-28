@@ -3,7 +3,7 @@
 from collections import deque
 from dataclasses import asdict, astuple
 
-from .decisions import Belief, Decision, Episode, Mind, Traits
+from .decisions import Belief, Decision, Episode, Mind, Outlook, Traits
 from .policy import Context, DecisionPolicy, Habit, HabitKey, Selection
 from .progression import CLASSES, allocate_aptitudes
 from .status_effects import ActiveEffect, FORTRESS_KEY_EFFECT
@@ -59,6 +59,9 @@ def load_world(data):
     world.healing_ready_tick = data.get("healing_ready_tick", 0)
     world.actors = {key: Actor(**actor) for key, actor in data["actors"].items()}
     world.hero = world.actors["hero"]
+    for actor in world.actors.values():
+        if actor.kind == "training":
+            actor.damage = 0
     world.events = [Event(**event) for event in data["events"]]
     world.event_offset = data.get("event_offset", 0)
     if data["combat"]:
@@ -81,10 +84,13 @@ def dump_mind(mind):
     return {
         **{name: getattr(mind, name) for name in _MIND_FIELDS},
         "traits": asdict(mind.traits),
+        "outlook": asdict(mind.outlook),
+        "relationships": mind.relationships.copy(),
         "recent": [asdict(episode) for episode in mind.recent],
         "important": [asdict(episode) for episode in mind.important],
         "beliefs": [asdict(belief) for belief in mind.beliefs.values()],
         "seen": list(mind._seen.items()),
+        "combat_lessons": {kind: sorted(lessons) for kind, lessons in mind.combat_lessons.items()},
     }
 
 
@@ -92,8 +98,11 @@ def _episode(row):
     return Episode(**{**row, "tags": tuple(row["tags"])})
 
 
-def load_mind(data):
-    mind = Mind(**{name: data[name] for name in _MIND_FIELDS}, traits=Traits(**data["traits"]))
+def load_mind(data, *, seed=0, personality_id=None):
+    outlook = (Outlook(**data["outlook"]) if "outlook" in data else
+               Outlook.from_seed(personality_id or data["actor_id"], seed))
+    mind = Mind(**{name: data[name] for name in _MIND_FIELDS}, traits=Traits(**data["traits"]),
+                outlook=outlook, relationships=dict(data.get("relationships", {})))
     for name in ("recent", "important"):
         setattr(mind, name, deque(map(_episode, data[name]), maxlen=getattr(mind, name).maxlen))
     for row in data["beliefs"]:
@@ -101,6 +110,7 @@ def load_mind(data):
                            "contradictions": tuple(row["contradictions"])})
         mind.beliefs[(belief.subject_tag, belief.interpretation_id)] = belief
     mind._seen = dict(data["seen"])
+    mind.combat_lessons = {kind: set(lessons) for kind, lessons in data.get("combat_lessons", {}).items()}
     return mind
 
 
@@ -161,7 +171,6 @@ def dump_campaign(campaign):
         "appearance": campaign.appearance.copy(),
         "guild_rotation": campaign.guild_rotation,
         "sign_wait_until": campaign.sign_wait_until,
-        "model_combat": campaign.model_combat,
         "guild_rank": campaign.guild_rank, "completed_quests": campaign.completed_quests,
         "auction": campaign.auction, "prayer_until": campaign.prayer_until,
         "watched_ticks": campaign.watched_ticks, "reflected_sign": campaign.reflected_sign,
@@ -170,6 +179,8 @@ def dump_campaign(campaign):
         "night_leisure": campaign.night_leisure,
         "next_pastime_trip": campaign.next_pastime_trip,
         "local_quests": campaign.local_quests.copy(),
+        "local_evidence": {key: list(evidence) for key, evidence in campaign.local_evidence.items()},
+        "local_quest_sources": campaign.local_quest_sources.copy(),
         "local_goal": campaign.local_goal,
         "local_detour": campaign.local_detour,
         "next_local_trip": campaign.next_local_trip,
@@ -200,13 +211,15 @@ def dump_campaign(campaign):
         "known_corridors": sorted(campaign.known_corridors),
         "layout_id": campaign.layout_id,
         "policies": {key: dump_policy(policy) for key, policy in campaign.policies.items()},
+        "combat_patterns": campaign.combat_patterns,
+        "behavior_patterns": campaign.behavior_patterns,
         "combat_selections": {key: [asdict(selection) for selection in selections]
                               for key, selections in campaign.combat_selections.items()},
         "route_selection": asdict(campaign.route_selection) if campaign.route_selection else None,
     }
 
 
-def load_campaign(data):
+def load_campaign(data, *, personality_id=None, personality_seed=None):
     from .campaign import ADVENTURERS, NPCS, Campaign, Quest, Travel
     from .campaign_map import FORTRESS_PORTALS, NEIGHBORS, UNDERGROUND, unlocked_surface_edges
     from .local_quests import FORTRESS_QUESTS, HUNT_PACK_SIZE
@@ -228,6 +241,8 @@ def load_campaign(data):
     campaign.night_leisure = data.get("night_leisure", {}).copy()
     campaign.next_pastime_trip = data.get("next_pastime_trip", campaign.next_pastime_trip)
     campaign.local_quests = data.get("local_quests", {}).copy()
+    campaign.local_evidence = {key: list(evidence) for key, evidence in data.get("local_evidence", {}).items()}
+    campaign.local_quest_sources = data.get("local_quest_sources", {}).copy()
     campaign.fortress_progress = data.get("fortress_progress", 0)
     campaign.fortress_hunt_kills = data.get("fortress_hunt_kills", {}).copy()
     campaign.fortress_room_kills = data.get("fortress_room_kills", {}).copy()
@@ -251,8 +266,9 @@ def load_campaign(data):
         campaign.rest_until = 0
     campaign.guild_rotation = data.get("guild_rotation", campaign.quest_cursor)
     campaign.sign_wait_until = data.get("sign_wait_until", 0)
-    campaign.model_combat = data.get("model_combat", False)
     campaign.world = load_world(data["world"])
+    campaign.combat_patterns = data.get("combat_patterns", {}).copy()
+    campaign.behavior_patterns = data.get("behavior_patterns", {}).copy()
     if campaign._fortress_parts() == len(FORTRESS_QUESTS):
         campaign.world.apply_status(FORTRESS_KEY_EFFECT, FORTRESS_KEY_EFFECT, "hero")
     if campaign.world.combat:
@@ -268,7 +284,12 @@ def load_campaign(data):
             lines = PEER_TRADE_LINES[event.details["action"]]
             if speech["line"] not in lines:
                 event.details["speech"] = {**speech, "line": lines[0]}
-    campaign.minds.update({key: load_mind(mind) for key, mind in data["minds"].items()})
+    campaign.minds.update({
+        key: load_mind(mind, seed=personality_seed if key == "hero" and personality_seed is not None else campaign.seed,
+                       personality_id=personality_id if key == "hero" else None)
+        for key, mind in data["minds"].items()
+        if not key.startswith("training-")
+    })
     hero = campaign.world.hero
     campaign.world.award_xp(0)
     if not hero.aptitudes:
@@ -365,10 +386,18 @@ def load_campaign(data):
     campaign.combat_selections = {
         key: [load_selection(selection) for selection in selections]
         for key, selections in data.get("combat_selections", {}).items()
+        if not key.startswith("training-")
     }
-    if data.get("route_selection") and (campaign.travel or not data["travel"]):
+    if data.get("model_combat"):
+        for policy in campaign.policies.values():
+            policy.reset_provider()
+        campaign.combat_selections.clear()
+    if data.get("route_selection") and not data.get("model_combat") and (campaign.travel or not data["travel"]):
         campaign.route_selection = load_selection(data["route_selection"])
-    campaign.solo_worlds = {member: load_campaign(solo) for member, solo in data.get("solo_worlds", {}).items()}
+    campaign.solo_worlds = {
+        member: load_campaign(solo, personality_id=member, personality_seed=campaign.seed)
+        for member, solo in data.get("solo_worlds", {}).items()
+    }
     campaign.surface_claims = data.get("surface_claims", {}).copy()
     if campaign.world.combat and "surface_claims" not in data:
         from .terrain import ENCOUNTERS
@@ -379,4 +408,13 @@ def load_campaign(data):
     for member, solo in campaign.solo_worlds.items():
         solo._surface_host, solo._surface_actor = campaign, member
         solo.world.phase_clock = campaign.world
+        campaign.minds[member].combat_lessons = solo.minds["hero"].combat_lessons
+        if "outlook" not in data["minds"]["hero"]:
+            for actor_id in NPCS:
+                old_mind = solo.minds[actor_id]
+                episodes = {episode.event_id: episode for episode in (*old_mind.recent, *old_mind.important)}
+                for episode in sorted(episodes.values(), key=lambda item: item.order):
+                    tags = tuple(member if tag == "hero" else tag for tag in episode.tags)
+                    campaign.minds[actor_id].remember(f"{member}:{episode.event_id}", episode.outcome,
+                                                      tags, important=episode.important)
     return campaign

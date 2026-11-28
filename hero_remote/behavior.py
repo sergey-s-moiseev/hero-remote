@@ -1,9 +1,11 @@
 """Фоновые решения Jev для городских смен и развилок маршрута."""
 from concurrent.futures import Future
 from dataclasses import dataclass
+import json
 
 from .decisions import Decision, decision_options
 from .live_combat import CombatProvider
+from .patterns import confirm, is_familiar
 
 
 @dataclass
@@ -17,10 +19,33 @@ class BehaviorRequest:
 
 
 class BehaviorChoices:
-    def __init__(self, provider, world_id):
+    def __init__(self, provider, world_id, patterns):
         self.provider = provider
         self.world_id = world_id
+        self.patterns = patterns
         self._requests = {}
+
+    @staticmethod
+    def _pattern(observation, local):
+        facts = dict(observation.facts)
+        if "shift" in facts:
+            facts["shift"] %= 3
+        if "hp" in facts and "max_hp" in facts:
+            health = 100 * facts.pop("hp") // facts.pop("max_hp")
+            facts["health_band"] = (health > 30) + (health > 65)
+        beliefs = [(belief.subject_tag, belief.interpretation_id, belief.established) for belief in observation.beliefs]
+        signals = sorted({(memory.outcome, memory.tags[:1]) for memory in observation.memories
+                          if memory.outcome in ("ambushed", "negative_sign", "positive_sign")
+                          and set(observation.tags).intersection(memory.tags)})
+        return json.dumps((observation.actor_id, observation.situation, observation.goal, observation.tags,
+                           observation.actions, observation.outlook.priority, facts, beliefs, signals, local.action_id),
+                          sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+    def _learn(self, pattern, episode, decision, local):
+        if decision == local:
+            confirm(self.patterns, pattern, episode)
+        elif decision:
+            self.patterns.pop(pattern, None)
 
     def discard(self, actor_id):
         for key in tuple(self._requests):
@@ -49,16 +74,25 @@ class BehaviorChoices:
             return None
         return result if result in decision_options(observation) else None
 
-    def prefetch_routine(self, token, observation, deadline):
-        self._request((observation.actor_id, observation.situation), token, observation, deadline)
+    def prefetch_routine(self, token, observation, deadline, local):
+        pattern = self._pattern(observation, local)
+        if not is_familiar(self.patterns, pattern):
+            self._request((observation.actor_id, observation.situation), (token, pattern), observation, deadline)
 
-    def routine(self, token, observation, now):
+    def routine(self, token, observation, now, local):
         request = self._requests.pop((observation.actor_id, observation.situation), None)
-        if request and request.token == token:
-            return self._result(request, observation, now)
+        pattern = self._pattern(observation, local)
+        if request and request.token == (token, pattern):
+            decision = self._result(request, observation, now)
+            self._learn(pattern, observation.facts["shift"], decision, local)
+            return decision
         return None
 
-    def select(self, token, observation, now, fallback):
+    def select(self, token, observation, now, local, episode):
+        pattern = self._pattern(observation, local)
+        if is_familiar(self.patterns, pattern):
+            return local, "local"
+        token = (token, pattern)
         key = (observation.actor_id, observation.situation)
         request = self._requests.get(key)
         if request is None or request.token != token:
@@ -67,19 +101,21 @@ class BehaviorChoices:
             if request.future and now < request.deadline and not request.future.done():
                 return None, None
             result = self._result(request, observation, now)
-            request.choice = result if result else fallback()
+            self._learn(pattern, episode, result, local)
+            request.choice = result or local
             request.live = result is not None
         source = None if request.reported else ("jev" if request.live else "local")
         request.reported = True
         return request.choice, source
 
 
-def configured_behavior(limit, key):
+def configured_behavior(limit, key, *, budget=None):
     from .ledger import SQLiteBudget
     from .probe import RATES
     from .providers import JevProvider
     from .routing import DecisionRouter
 
-    budget = SQLiteBudget(limit, run_id="campaign-behavior")
+    if budget is None:
+        budget = SQLiteBudget(limit, run_id="campaign-behavior")
     router = DecisionRouter(JevProvider(key), None, budget=budget, rates=RATES)
     return CombatProvider(router, workers=2)

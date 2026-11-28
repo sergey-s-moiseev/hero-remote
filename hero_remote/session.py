@@ -18,7 +18,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 52
+CLIENT_VERSION = 53
 LEASE_SECONDS = 5.0
 SAVE_INTERVAL = 5.0
 TRUST_DECAY_SECONDS = 24 * 60 * 60
@@ -245,7 +245,7 @@ class SessionStore:
             campaign = self._restore(envelope["state"])
             campaign.world.balance = self.balance
             campaign.world.event_clock = self.wall_clock
-            if self._combat_provider or getattr(campaign, "model_combat", False):
+            if self._combat_provider:
                 campaign.attach_combat_provider(self._combat_provider, key)
             if self._behavior_provider:
                 campaign.attach_behavior_provider(self._behavior_provider, key)
@@ -322,10 +322,11 @@ class SessionStore:
 
     def journal_page(self, owner, before=None):
         with self._lock:
-            events = self._get(_owner_key(owner)).campaign.world.events
+            session = self._get(_owner_key(owner))
+            events = session.campaign.world.events
             end = len(events) if before is None else min(len(events), before - 1)
             start = max(0, end - 60)
-            return {"events": [asdict(event) for event in reversed(events[start:end])],
+            return {"name": session.name, "events": [asdict(event) for event in reversed(events[start:end])],
                     "before": events[start].seq if start else None}
 
     def heartbeat(self, owner, tab_id, seq, visible_ready, *, client_version=CLIENT_VERSION,

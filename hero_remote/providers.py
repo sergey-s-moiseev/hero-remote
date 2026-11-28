@@ -10,10 +10,10 @@ from pathlib import Path
 from dataclasses import asdict, dataclass
 from urllib.parse import urlsplit
 
-from .decisions import Decision, decision_options, validate_response
+from .decisions import PRIORITIES, Decision, decision_options, validate_response
 
 
-PROMPT_VERSION = "decision-v1"
+PROMPT_VERSION = "decision-v2"
 INSTRUCTIONS = {
     "ru": "Выбери действие этого персонажа с учётом его цели, характера, наблюдаемых фактов и личных воспоминаний.",
     "en": "Select this character's action using their goal, personality, observations and personal memories.",
@@ -92,6 +92,8 @@ def _context(obs, decision_id):
         "situation": obs.situation, "goal": obs.goal, "facts": dict(obs.facts),
         "traits": asdict(obs.traits), "quirk": obs.quirk, "fear": obs.fear,
         "confidence": obs.confidence, "trust": obs.trust, "preferences": dict(obs.preferences),
+        "outlook": {**asdict(obs.outlook), "value": PRIORITIES[obs.outlook.priority]},
+        "relationships": dict(obs.relationships),
         "memories": [asdict(memory) for memory in obs.memories],
         "beliefs": [asdict(belief) for belief in obs.beliefs], "tags": obs.tags,
     }

@@ -7,10 +7,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from hero_remote.balance import DEFAULT_BALANCE
+from hero_remote.campaign import ADVENTURERS, Campaign
 from hero_remote.decisions import Mind, choose
 from hero_remote.policy import Context, DecisionPolicy
 from hero_remote.session import IncompatibleClient, IncompatibleSave, SessionNotFound, SessionStore
-from hero_remote.store import dump_mind, dump_policy, dump_world, load_mind, load_policy, load_world
+from hero_remote.solo_adventures import independent_campaign
+from hero_remote.store import (dump_campaign, dump_mind, dump_policy, dump_world,
+                               load_campaign, load_mind, load_policy, load_world)
 from hero_remote.world import World
 
 
@@ -178,10 +181,28 @@ class SaveCodecTests(unittest.TestCase):
     def test_mind_preserves_typed_episode_ids_and_beliefs(self):
         mind = Mind.from_seed("hero", 42)
         mind.remember(1, "negative_sign", ("chest",), interpretation_id="trial")
-        mind.remember("1", "defeat", ("forest",), important=True)
+        mind.remember("1", "defeat", ("forest", "party_vara"), important=True, relations={"party_vara": -3})
         loaded = load_mind(json.loads(json.dumps(dump_mind(mind))))
         loaded.remember("1", "defeat")
         self.assertEqual(loaded, mind)
+
+    def test_legacy_solo_mind_gets_the_named_companions_outlook(self):
+        campaign = Campaign(42)
+        member = "party_vara"
+        solo = independent_campaign(campaign, member, ADVENTURERS[member])
+        solo.minds["hero"].remember(1, "victory", ("forest",))
+        solo.minds["ferryman"].remember(2, "gave_local_quest", ("hero", "ford_sign"), important=True)
+        state = json.loads(json.dumps(dump_campaign(campaign)))
+        del state["minds"]["hero"]["outlook"]
+        legacy_mind = state["solo_worlds"][member]["minds"]["hero"]
+        del legacy_mind["outlook"]
+        del legacy_mind["relationships"]
+        restored = load_campaign(state)
+        loaded = restored._mind(member)
+        self.assertEqual(loaded.outlook, campaign.minds[member].outlook)
+        self.assertEqual(loaded.recent, solo.minds["hero"].recent)
+        episode, = restored.minds["ferryman"].important
+        self.assertEqual((episode.event_id, episode.tags), ("party_vara:2", (member, "ford_sign")))
 
     def test_policy_preserves_confirmed_habits_and_reuses_saved_plan(self):
         observable = Mind.from_seed("hero", 42).observe(

@@ -29,8 +29,8 @@ def observations(seed):
 
 def measure(seed, live=False, cap="0.02"):
     if live:
-        from .ledger import SQLiteBudget
-        budget = SQLiteBudget(cap)
+        from .ledger import configured_probe_budget
+        budget = configured_probe_budget(cap)
         credentials = load_credentials()
         if set(PROVIDERS) - set(credentials):
             raise ValueError("Для сравнения нужны ключи Jev и DeepSeek")

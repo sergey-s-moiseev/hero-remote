@@ -105,6 +105,15 @@ class RoutingTest(unittest.TestCase):
 
 
 class BudgetTest(unittest.TestCase):
+    def test_each_provider_stops_at_its_own_cumulative_threshold(self):
+        budget = Budget(20)
+        for provider, whole_tenths, first_day in (("jev", 47, 0), ("deepseek", 95, 102)):
+            for day in range(whole_tenths):
+                self.assertIsNotNone(budget.offer(provider, day, Decimal(".10"), (first_day + day) * 86400))
+            if provider == "jev":
+                self.assertIsNotNone(budget.offer(provider, "last", Decimal(".05"), 100 * 86400))
+            self.assertIsNone(budget.offer(provider, "again", Decimal(".001"), (first_day + 101) * 86400))
+
     def test_rolling_hour_crosses_utc_midnight(self):
         budget = Budget(10)
         self.assertIsNotNone(budget.offer("jev", "world", Decimal(".08"), 86399))

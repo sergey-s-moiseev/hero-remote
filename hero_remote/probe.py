@@ -44,14 +44,14 @@ def run_probe(*, seed=42, provider="auto", live=False):
         "combat", "survive", facts, world.combat_options("hero"), (facts["enemy_kind"],)
     )
     if live:
-        from .ledger import SQLiteBudget
+        from .ledger import configured_probe_budget
 
         credentials = load_credentials()
         missing = [name for name in selected if name not in credentials]
         if missing:
             raise ValueError("Отсутствует ключ для " + ", ".join(missing))
         adapters = {name: PROVIDERS[name](credentials[name]) for name in selected}
-        budget = SQLiteBudget(run_limit_usd=RUN_LIMIT)
+        budget = configured_probe_budget(RUN_LIMIT)
     else:
         choice = choose(observation)
         adapters = {name: PROVIDERS[name]("offline", transport=rehearsal_transport(name, choice))

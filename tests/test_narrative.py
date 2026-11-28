@@ -48,8 +48,15 @@ class NarrativeTest(unittest.TestCase):
                  "details": {"target": "archive", "location": "guild_reception"}}
         speaker = "Регистратор подвигов"
         conversation = {"npc": "guild_registrar", "seq": 4, "speaker": speaker, "line": "Вот печать."}
+        personality = {"outlook": {"priority": "duty"}, "toward_other": 62,
+                       "memories": [{"outcome": "quest_reward", "tags": ["hero", "archive"]}]}
+        conversation["_voice"] = personality
+        contexts = []
 
         def provider_response(url, key, body, timeout):
+            import json
+
+            contexts.append(json.loads(body["messages"][1]["content"])["personality"])
             return {
                 "usage": {"prompt_tokens": 100, "completion_tokens": 15},
                 "choices": [{"finish_reason": "stop", "message": {"content": content}}],
@@ -68,6 +75,7 @@ class NarrativeTest(unittest.TestCase):
             self.assertTrue(journal.text(event, "one").startswith(scene_for(event).fact))
             self.assertIn(speaker, journal.text(event, "one"))
             worker.assert_called_once()
+        self.assertEqual(contexts, [personality])
         content = '{"line":"К награде прибавят 50 золотых."}'
         self.assertIsNone(provider.speak(scene_for(event), speaker, conversation["npc"], "сухой тон",
                                          (), "one", monotonic() + 5))

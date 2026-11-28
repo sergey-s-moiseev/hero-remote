@@ -41,14 +41,20 @@ class Charge:
     role: str = "decision"
 
 
+PROVIDER_TOTAL_LIMITS = {"jev": Decimal("5"), "deepseek": Decimal("10")}
+PROVIDER_STOP_FRACTION = Decimal("0.95")
+
+
 def allowed(entries: Iterable[Charge], provider, world_id, amount, now, exploratory,
-            run_spent, run_limit_usd, role="decision"):
-    provider_limits = {"jev": Decimal(2), "deepseek": Decimal(3)}
-    if (provider not in provider_limits or role not in ("decision", "narrative")
+            run_spent, run_limit_usd, role="decision", *, provider_spent=None):
+    daily_provider_limits = {"jev": Decimal(2), "deepseek": Decimal(3)}
+    if (provider not in PROVIDER_TOTAL_LIMITS or role not in ("decision", "narrative")
             or amount + run_spent > run_limit_usd):
         return False
-    decision = narrative = daily = account = Decimal(0)
+    decision = narrative = daily = account = total = Decimal(0)
     for entry in entries:
+        if provider_spent is None and entry.provider == provider:
+            total += entry.amount
         if entry.world_id == world_id and entry.at > now - 3600:
             if entry.role == "decision":
                 decision += entry.amount
@@ -62,7 +68,10 @@ def allowed(entries: Iterable[Charge], provider, world_id, amount, now, explorat
         return False
     within_hour = (narrative + amount <= Decimal("0.02") if role == "narrative"
                    else decision + amount <= Decimal("0.10"))
-    return within_hour and daily + amount <= 5 and account + amount <= provider_limits[provider]
+    total = total if provider_spent is None else provider_spent
+    stop_at = PROVIDER_TOTAL_LIMITS[provider] * PROVIDER_STOP_FRACTION
+    return (within_hour and daily + amount <= 5 and account + amount <= daily_provider_limits[provider]
+            and total < stop_at and total + amount <= stop_at)
 
 
 class Budget:

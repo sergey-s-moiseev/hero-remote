@@ -178,7 +178,7 @@ def _repeat_boss(seed):
 
 
 def run_suite(seed=1):
-    world, choices = simulate_combat(seed)
+    world, choices = simulate_combat(seed, kind="forest")
     actors = {step["actor_id"] for step in choices}
     resolved = [event for event in world.events if event.kind == "round_resolved"]
     battle = _result("ordinary_combat", "Обычный бой", bool(resolved) and world.combat is None

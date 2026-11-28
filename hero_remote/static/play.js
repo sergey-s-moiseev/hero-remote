@@ -267,7 +267,7 @@ const eventCues = {
   encounter_started: "encounter", victory: "victory", defeat: "defeat", recovered: "potion",
   hospital_treatment: "potion",
   quest_available: "scroll", quest_accepted: "quest", quest_objective: "quest", quest_reward: "reward",
-  local_quest_clue: "scroll", local_quest_accepted: "quest", local_quest_objective: "quest",
+  local_quest_clue: "scroll", local_quest_accepted: "quest", local_quest_evidence: "scroll", local_quest_objective: "quest",
   local_quest_reward: "reward", local_cache_found: "chest",
   guild_training: "quest", guild_rank: "reward", class_decision: "quest", party_formed: "quest",
   delve_started: "portal", mimic_revealed: "break", gear_broken: "break", auction_sold: "coins", loot: "loot",
@@ -577,7 +577,14 @@ function selectQuest(quest) {
     ? `Требуется группа. Побеждено противников ${quest.defeated}/${quest.targets}.`
     : "Для выполнения нужна группа.";
 
-  const locations = [["Квестодатель", quest.giver], ["Куда идти", quest.destination], ["Куда сдавать", quest.turn_in]];
+  const source = {board: "Доска ратуши", encounter: "Личная просьба", discovery: "Находка в пути"};
+  const locations = [
+    ["Источник", source[quest.source]],
+    ["Квестодатель", quest.giver],
+    ["Куда идти", quest.status !== "objective_complete" && quest.destination],
+    ["Куда сдавать", quest.turn_in],
+    ["Что выяснилось", quest.evidence?.join(" ")],
+  ];
   el("quest-page-locations").replaceChildren(...locations.flatMap(([label, value]) => {
     if (!value) return [];
     const term = document.createElement("dt");
@@ -953,6 +960,7 @@ function journalItems(events) {
 const importantEvents = new Set([
   "surface_ambush", "surface_escape", "encounter_started", "victory", "defeat", "flee", "enemy_flee",
   "loot", "loot_roll", "quest_accepted", "quest_objective",
+  "local_quest_accepted", "local_quest_evidence", "local_quest_objective", "local_quest_reward",
   "quest_reward", "sign", "gear_broken", "party_formed", "hospital_treatment", "divine_attitude", "status_applied",
 ]);
 const battleEvents = new Set(["encounter_started", "victory", "defeat", "round_resolved", "mimic_revealed", "loot_roll"]);
