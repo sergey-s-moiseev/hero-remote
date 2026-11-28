@@ -1548,7 +1548,7 @@ func _process(delta: float) -> void:
 		combat_actor.rotation.y = lerp_angle(combat_actor.rotation.y, enemy_yaw, 1.0 - exp(-delta * 8.0))
 	idle_clock += delta
 	background_opponents.clear()
-	street_life.advance(delta)
+	street_life.advance(delta, ground_position, not dungeon_open)
 	var pursuing: Array[Node3D] = []
 	var pursuer := _update_pursuit(pursuit, delta, pursuing)
 	if pursuer != null:

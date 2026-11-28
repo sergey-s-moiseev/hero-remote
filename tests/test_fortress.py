@@ -28,6 +28,8 @@ class FortressTest(unittest.TestCase):
         campaign.guild_rank = 2
         hero = campaign.world.hero
         campaign.location = "dungeon_entry"
+        campaign._equip_upgrade("long_sword.5.4", rarity="gold")
+        campaign._equip_upgrade("full_plate.5.1", rarity="gold")
         for level, allowed in ((4, False), (5, True), (25, True), (26, False), (29, False), (30, False)):
             with self.subTest(level=level):
                 hero.level = level

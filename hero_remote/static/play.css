@@ -844,8 +844,8 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 }
 .navigation-map .settings-panel > summary { top: calc(var(--radar-size) * .78 + 3px); }
 .navigation-map #smith-stock > summary {
-  top: calc(var(--radar-size) * .57);
-  right: calc(var(--radar-size) * .15 + 6px);
+  top: calc(var(--radar-size) / 2);
+  right: calc(var(--radar-size) + 12px);
 }
 .map-detail { width: var(--expanded-map-width); }
 #minimap { display: block; width: 100%; height: auto; border: 1px solid #a98c64; border-radius: 3px; }

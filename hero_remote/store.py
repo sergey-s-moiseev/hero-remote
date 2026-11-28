@@ -179,6 +179,8 @@ def dump_campaign(campaign):
         "pastime": campaign.pastime, "pastime_history": campaign.pastime_history,
         "night_leisure": campaign.night_leisure,
         "hunts_since_cellar": campaign.hunts_since_cellar,
+        "cellar_visit_id": campaign.cellar_visit_id,
+        "cellar_level": campaign.cellar_level,
         "hunts_since_delve": campaign.hunts_since_delve,
         "next_pastime_trip": campaign.next_pastime_trip,
         "local_quests": campaign.local_quests.copy(),
@@ -224,7 +226,7 @@ def dump_campaign(campaign):
 
 def load_campaign(data, *, personality_id=None, personality_seed=None):
     from .campaign import ADVENTURERS, NPCS, Campaign, Quest, Travel
-    from .campaign_map import FORTRESS_PORTALS, NEIGHBORS, UNDERGROUND, unlocked_surface_edges
+    from .campaign_map import CELLAR_ROOMS, FORTRESS_PORTALS, NEIGHBORS, UNDERGROUND, unlocked_surface_edges
     from .local_quests import FORTRESS_QUESTS, HUNT_PACK_SIZE
     from .flavor import PEER_TRADE_LINES
     from .inventory import Stack, item_rarity
@@ -319,6 +321,8 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.npc_injuries = data.get("npc_injuries", {}).copy()
     campaign.travel = Travel(**data["travel"]) if data["travel"] else None
     campaign.layout_id = data.get("layout_id", 0)
+    campaign.cellar_visit_id = data.get("cellar_visit_id", 0)
+    campaign.cellar_level = data.get("cellar_level", 1 if campaign.location in CELLAR_ROOMS else 0)
     if campaign.travel:
         origin = campaign.travel.origin
         neighbors = campaign._dungeon_plan().neighbors.get(origin, NEIGHBORS[origin])
@@ -423,4 +427,12 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
                     tags = tuple(member if tag == "hero" else tag for tag in episode.tags)
                     campaign.minds[actor_id].remember(f"{member}:{episode.event_id}", episode.outcome,
                                                       tags, important=episode.important)
+    for site, claim in campaign.surface_claims.items():
+        actor_id = claim.get("actor")
+        if not actor_id or "stats" in claim:
+            continue
+        holder = campaign if actor_id == "hero" else campaign.solo_worlds.get(actor_id)
+        if holder and holder.location == site and holder.world.combat:
+            enemy = holder.world.actors[holder.world.combat.enemy_id]
+            claim["stats"] = [enemy.level, enemy.max_hp, enemy.damage]
     return campaign

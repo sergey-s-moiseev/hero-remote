@@ -76,6 +76,25 @@ class GuildCardsTest(unittest.TestCase):
             self.assertTrue(start_game(self.opponent))
         self.assertEqual([count(player.backpack, "junk") for player in (self.opponent, third)], [0, 2])
 
+    def test_mercenaries_leave_one_opponent_for_a_planned_hero_visit(self):
+        self.host.seed = 43
+        self.host.location = "square"
+        third = self.adventurer("party_klim")
+        for player in (self.host, self.opponent, third):
+            player.world.hero.gold = 30
+        self.assertFalse(start_game(self.opponent))
+        self.assertFalse(start_game(third))
+
+        self.host._spend_night(0)
+        self.assertEqual(self.host.pastime["target"], BOARD)
+        self.assertIsNotNone(self.host.travel)
+        self.host.world.tick = DAY_CYCLE_TICKS - DURATION * 2
+        self.assertFalse(start_game(third))
+        self.host.location = BOARD
+        self.host.travel = None
+        self.assertTrue(start_game(self.host))
+        self.assertEqual(self.event().details["actors"], ["hero", "party_miron"])
+
     def test_reserves_time_and_presence_at_same_table(self):
         reserve = self.host.world.balance.tavern_rest_cost
         self.host.backpack.clear()

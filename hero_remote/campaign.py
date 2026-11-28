@@ -17,7 +17,7 @@ from .enemy_behavior import preferred_action as enemy_preferred_action, temperam
 from .equipment import AMMUNITION, CATALOG, FAMILIES_BY_SLOT, ammunition_for, item_id, random_equipment
 from .flavor import (ADVENTURER_REACTIONS, ENEMY_NAMES, NPC_ENCOUNTERS, NPC_LINES, REPEAT_QUEST_LINES,
                      TAVERN_QUEST_LINES, match_hero_gender)
-from .guild_cards import ACTION as CARDS_ACTION, start_game as start_card_game
+from .guild_cards import ACTION as CARDS_ACTION, plan_card_visit, start_game as start_card_game
 from .hero_tactics import observed_lessons, preferred_action as hero_preferred_action
 from .inventory import (BUY_PRICE, GEAR, MAX_DURABILITY, OUTFIT_ARMOR, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
                         SELL_PRICE, SHIELD_ARMOR, SLOTS, UNARMED_DAMAGE, WEAPON_DAMAGE, Stack, add, can_add,
@@ -151,14 +151,13 @@ ENEMY_NOTICE_RADIUS = 3.35
 NIGHT_NOTICE_RADIUS = 5.6
 NIGHT_ESCAPE_SPEED = 7.7
 CIVILIAN_NOTICE_RADIUS = 4.3
-BOSS_DAMAGE = 9
-ARCHIVE_COMBAT_TIER = 5
 FORTRESS_TRACKING_SPEED = 2.6
 FORTRESS_DEPARTURE_HP_PERCENT = 80
 DUNGEON_DEPARTURE_HP_PERCENT = 50
 SURFACE_COMBAT = {"creek": (2, 18, 3), "quarry": (3, 23, 4), "forest": (2, 27, 5),
                   **{key: (ground.level, ground.hp, ground.damage) for key, ground in HUNTING_GROUNDS.items()}}
-CELLAR_COMBAT = {"cellar_store": (1, 12, 2), "cellar_vault": SURFACE_COMBAT["old_cellar"]}
+CELLAR_COMBAT = {"cellar_store": (12, 2), "cellar_vault": SURFACE_COMBAT["old_cellar"][1:],
+                 "cellar_cistern": (18, 3), "cellar_hollows": (20, 4)}
 SURFACE_HUNTS_BEFORE_CELLAR = 3
 SURFACE_HUNTS_BEFORE_DELVE = 6
 HUNT_LOCATIONS = {"hunt_forest": "forest", "hunt_creek": "creek", "hunt_quarry": "quarry",
@@ -203,7 +202,7 @@ LATE_NIGHT_STAFF = frozenset({"tavern_server"})
 NIGHT_OWLS = ("caretaker", "guard", "guild_instructor", "guild_ranker", "guild_pet_trainer",
               "ferryman", "quarry_master", "west_ranger", "charcoal_burner", "forest_keeper", "east_lookout")
 DANGERS = {"field": "training", "forest": "forest", "creek": "rat", "quarry": "fungus",
-           "cellar_store": "rat", "cellar_vault": "bat",
+           "cellar_store": "rat", "cellar_vault": "bat", "cellar_cistern": "crawler", "cellar_hollows": "sporeling",
            "antechamber": "dungeon", "boss_room": "boss",
            "cistern": "bat", "pump_room": "rat", "reliquary": "seal_guard", "warden_room": "warden", "overseer_room": "overseer",
            "archive": "sporeling", "pantry": "rat", "records_vault": "crawler", "maintenance": "crawler",
@@ -339,6 +338,8 @@ class Campaign:
         self.corpses = {}
         self.delve_id = 0
         self.delve_level = 0
+        self.cellar_visit_id = 0
+        self.cellar_level = 0
         self.room_kills = {}
         self.rest_until = 0
         self.rest_paid = 0
@@ -385,7 +386,8 @@ class Campaign:
             night_empowered = bool(night_remaining and enemy.kind != "training")
             combat = {"enemy_id": fight.enemy_id, "enemy_hp": enemy.hp,
                       "enemy_max_hp": enemy.max_hp, "round_id": fight.round_id,
-                      "level": enemy.level, "attack": enemy.damage, "elite_skill": world.elite_skill(), "slot": fight.room_slot,
+                      "level": enemy.level, "attack": enemy.damage, "elite": self._elite_dungeon(self.location),
+                      "elite_skill": world.elite_skill(), "slot": fight.room_slot,
                       "night_empowered": night_empowered}
             if night_empowered:
                 effects.append({"id": "night_enemy_strength", "name": "Ночное усиление врага",
@@ -478,7 +480,7 @@ class Campaign:
                 "rest_until": self.rest_until,
                 "recovery_end_tick": world.recovery_end_tick, "healing_ready_tick": world.healing_ready_tick,
                 "delve_id": self.delve_id,
-                "delve_level": (1 if self.location in CELLAR_ROOMS else self.delve_level
+                "delve_level": (self._cellar_enemy_level() if self.location in CELLAR_ROOMS else self.delve_level
                                 if self.location in UNDERGROUND else None)}
 
     def _status_snapshot(self, slot, active):
@@ -608,7 +610,7 @@ class Campaign:
         level = ceil((sum(levels) / len(levels) * 3 + max(levels)) / 4)
         if fortress:
             return min(FORTRESS_MAX_LEVEL, max(FORTRESS_MIN_LEVEL, level))
-        return min(ARCHIVE_COMBAT_TIER, level)
+        return level
 
     def _archive_level_eligible(self):
         return ARCHIVE_MIN_LEVEL <= self.world.hero.level <= ARCHIVE_MAX_LEVEL
@@ -641,16 +643,35 @@ class Campaign:
                     return location, kind, post
         return None
 
+    def _surface_level(self):
+        host = self._surface_host
+        levels = [host.world.hero.level, *(host._adventurer_level(member) for member in ADVENTURERS)]
+        count = len(levels)
+        return (2 * sum(levels) + count) // (2 * count)
+
+    def _surface_stats(self, location):
+        claim = self._surface_claim(location)
+        if claim and "stats" in claim:
+            return tuple(claim["stats"])
+        baseline, hp, damage = SURFACE_COMBAT[location]
+        level = self._surface_level()
+        growth = max(0, level - baseline)
+        return level, hp + growth * 2, damage + growth // 4
+
+    @staticmethod
+    def _elite_dungeon(room):
+        return room in DUNGEON or room in FORTRESS_ROOMS
+
     def _enemy_visual_stats(self, location, kind):
         if location in UNDERGROUND:
             level = self._enemy_level(kind, location=location)
             hp, damage = self._underground_stats(location, kind, level)
         elif location in SURFACE_COMBAT:
-            level, hp, damage = SURFACE_COMBAT[location]
+            level, hp, damage = self._surface_stats(location)
         else:
             level = ENEMY_LEVELS[kind]
             hp, damage = ENEMIES[kind]
-        return {"level": level, "hp": hp, "attack": damage}
+        return {"level": level, "hp": hp, "attack": damage, "elite": self._elite_dungeon(location)}
 
     def _surface_encounters(self):
         hunt = self._key_hunt()
@@ -1540,6 +1561,10 @@ class Campaign:
                 return
         elif next_action in NIGHT_SOCIAL_LOCATIONS and self._run_pastime(now):
             return
+        if self.location != "guild_board" and plan_card_visit(self):
+            self.pastime = {"action": "guild_chat", "target": "guild_board", "until": 0, "night": True}
+            self._run_pastime(now)
+            return
         hero = world.hero
         if (not self.solo_adventurer and self.location in {"tavern", "tavern_upper"}
                 and leisure.get("last") and not leisure.get("booked")
@@ -1968,6 +1993,7 @@ class Campaign:
             if self.location in SURFACE_COMBAT:
                 self.hunts_since_cellar = min(self.hunts_since_cellar + 1, SURFACE_HUNTS_BEFORE_CELLAR)
                 self.hunts_since_delve = min(self.hunts_since_delve + 1, SURFACE_HUNTS_BEFORE_DELVE)
+            enemy_stats = self._enemy_visual_stats(self.location, kind)
             self._release_surface(defeated=True)
             self._remember_combat_outcome(event, "victory", tags, important=kind == "boss")
             if kind != "training":
@@ -1995,7 +2021,7 @@ class Campaign:
             if not tamed:
                 self.corpses[enemy_id] = {"location": self.location, "kind": kind,
                                           "expires_tick": event.tick + CORPSE_TICKS,
-                                          **self._enemy_visual_stats(self.location, kind)}
+                                          **enemy_stats}
                 if self.location in UNDERGROUND:
                     slot = -1 if kind == "mimic" else self.room_kills.get(self.location, 1) - 1
                     self.corpses[enemy_id]["slot"] = slot
@@ -2057,10 +2083,17 @@ class Campaign:
 
     def _dungeon_plan(self):
         if self.location in CELLAR_ROOMS:
-            return cellar_plan()
+            return self._cellar_plan()
         if self.location in FORTRESS_ROOMS or "fortress_gate" in self.occupancies:
             return fortress_plan(self.seed, self.layout_id)
         return dungeon_plan(self.seed, self.layout_id)
+
+    def _cellar_plan(self):
+        visit = self.cellar_visit_id + int(self.location not in CELLAR_ROOMS)
+        return cellar_plan(self.seed, visit)
+
+    def _cellar_enemy_level(self):
+        return self.cellar_level if self.location in CELLAR_ROOMS and self.cellar_level else self.world.hero.level
 
     def _travel_snapshot(self, travel):
         trip = asdict(travel) if travel else None
@@ -2172,6 +2205,10 @@ class Campaign:
         if self.location in UNDERGROUND:
             if trip.origin == "old_cellar":
                 self.hunts_since_cellar = 0
+                self.cellar_visit_id += 1
+                self.cellar_level = self.world.hero.level
+                self.known_rooms.clear()
+                self.known_corridors.clear()
             if self.location not in CELLAR_ROOMS and not self.delve_level:
                 self.hunts_since_delve = 0
                 fortress = self.location in FORTRESS_ROOMS
@@ -2245,6 +2282,7 @@ class Campaign:
         self.ambush = None
         self.room_kills.clear()
         self.delve_level = 0
+        self.cellar_level = 0
         self.layout_id = 0
         self.known_rooms.clear()
         self.known_corridors.clear()
@@ -2546,7 +2584,7 @@ class Campaign:
             if self.location in CELLAR_ROOMS:
                 self._outside(now)
             else:
-                self._move(CELLAR_ROOMS[-1])
+                self._move(CELLAR_ROOMS[0])
             return True
         if self.location != target:
             self._move(target)
@@ -2727,9 +2765,13 @@ class Campaign:
 
     def _surface_fight_cost(self, target, kind):
         if target == "old_cellar":
-            return sum(self._surface_fight_cost(room, DANGERS[room]) for room in CELLAR_COMBAT
-                       if self._room_remaining(room))
-        level, hp, damage = CELLAR_COMBAT[target] if target in CELLAR_COMBAT else SURFACE_COMBAT[target]
+            return sum(self._surface_fight_cost(room, DANGERS[room]) for room in self._cellar_plan().rooms
+                       if room in CELLAR_COMBAT and self._room_remaining(room))
+        if target in CELLAR_COMBAT:
+            level = self._cellar_enemy_level()
+            hp, damage = self._underground_stats(target, kind, level)
+        else:
+            level, hp, damage = self._surface_stats(target)
         return self._fight_cost(Actor("estimate", kind, hp, hp, damage, level=level))
 
     def _redirect_unready_delve(self, *, fortress=False):
@@ -4004,9 +4046,10 @@ class Campaign:
             self._start_combat(kind, now)
             return
         if cellar:
-            index = CELLAR_ROOMS.index(self.location)
-            if index + 1 < len(CELLAR_ROOMS):
-                self._move(CELLAR_ROOMS[index + 1])
+            rooms = tuple(self._cellar_plan().rooms)
+            index = rooms.index(self.location)
+            if index + 1 < len(rooms):
+                self._move(rooms[index + 1])
             else:
                 self.retreating = True
                 self._move("square")
@@ -4170,7 +4213,7 @@ class Campaign:
     def _room_remaining(self, location):
         if location == "old_cellar":
             return (0 if location in self.occupancies or self._surface_claim(location) else
-                    sum(self._room_remaining(room) for room in CELLAR_COMBAT))
+                    sum(self._room_remaining(room) for room in self._cellar_plan().rooms if room in CELLAR_COMBAT))
         if location in FORTRESS_ROOMS and FORTRESS_ROOMS[location] <= self.fortress_progress:
             return 0
         if location in ENCOUNTERS and (claim := self._surface_claim(location)):
@@ -4190,16 +4233,23 @@ class Campaign:
     def _enemy_level(self, kind, *, location=None):
         location = location or self.location
         if location in CELLAR_COMBAT:
-            return CELLAR_COMBAT[location][0]
+            return self._cellar_enemy_level()
+        if location in SURFACE_COMBAT:
+            return self._surface_stats(location)[0]
         if floor := FORTRESS_ROOMS.get(location):
             return min(FORTRESS_MAX_LEVEL, (self.delve_level or self._expedition_level(fortress=True)) + floor - 1)
         level = self.delve_level or self._expedition_level()
         return max(ENEMY_LEVELS[kind], level) if kind in ELITE_SKILLS else level
 
     def _patrol_stats(self, kind):
-        level = min(FORTRESS_MAX_LEVEL, self.world.hero.level)
+        if (fight := self.world.combat) and fight.bounty:
+            enemy = self.world.actors[fight.enemy_id]
+            if enemy.kind == kind:
+                return enemy.level, enemy.max_hp, enemy.damage
+        level = self._surface_level()
         hp, damage = ENEMIES[kind]
-        return level, max(32, hp * 3 // 5 + level - FORTRESS_MIN_LEVEL), min(8, 3 + damage // 5)
+        growth = max(0, level - FORTRESS_MIN_LEVEL)
+        return level, max(32, hp * 3 // 5 + growth), min(8, 3 + damage // 5)
 
     def _start_combat(self, kind, now, *, hunt=False):
         if self.location in ENCOUNTERS and not hunt:
@@ -4223,12 +4273,15 @@ class Campaign:
                 guard.hp = max(1, guard.max_hp - damage_taken)
         else:
             if self.location in SURFACE_COMBAT:
-                level, hp, damage = SURFACE_COMBAT[self.location]
+                level, hp, damage = self._surface_stats(self.location)
                 enemy_id = self.world.start_combat(kind, now, level=level, stats=(hp, damage), companions=self.party)
             else:
                 enemy_id = self.world.start_combat(kind, now, companions=self.party)
             if self.location in ENCOUNTERS:
-                self._surface_host.surface_claims[self.location] = {"actor": self._surface_actor, "kind": kind}
+                claim = {"actor": self._surface_actor, "kind": kind}
+                if self.location in SURFACE_COMBAT:
+                    claim["stats"] = [level, hp, damage]
+                self._surface_host.surface_claims[self.location] = claim
         if kind != "training" and enemy_id not in self.minds:
             self.minds[enemy_id] = Mind.from_seed(enemy_id, self.seed)
             self.policies[enemy_id] = DecisionPolicy(enemy_id, seed=self.seed)
@@ -4237,23 +4290,30 @@ class Campaign:
     @staticmethod
     def _underground_stats(room, kind, level):
         if room in CELLAR_COMBAT:
-            return CELLAR_COMBAT[room][1:]
+            hp, damage = CELLAR_COMBAT[room]
+            growth = level - 1
+            return hp + 3 * growth, damage + growth // 3
         hp, damage = ENEMIES[kind]
         fortress = room in FORTRESS_ROOMS
-        if fortress and kind != "mimic" and room not in FORTRESS_GUARD_ROOMS:
-            hp = 46 + min(10, hp // 8)
+        if fortress and kind not in ELITE_SKILLS and kind != "mimic":
+            hp = 54 + min(12, hp // 8)
             damage = 8 + int(FORTRESS_ROOMS[room] > 1)
-        if kind == "boss":
-            damage = BOSS_DAMAGE
-        if not fortress and kind not in ELITE_SKILLS and kind != "mimic":
-            # Packs fight in sequence, so individual enemies have less health.
-            hp = hp * 3 // 5
-            damage = max(4, damage - 3)
-        baseline = FORTRESS_MIN_LEVEL + FORTRESS_ROOMS[room] - 1 if fortress else ENEMY_LEVELS[kind]
-        growth = max(0, level - baseline) if fortress else level - baseline
-        scaled_hp = hp + (2 if fortress else 4) * growth
-        scaled_damage = damage + (growth // 3 if fortress else growth)
-        return max(12, scaled_hp), max(3, scaled_damage)
+        elif not fortress and kind not in ELITE_SKILLS and kind != "mimic":
+            # Elite packs still fight one at a time, with shorter health bars than bosses.
+            hp = hp * 3 // 4
+            damage = max(5, damage - 2)
+        base_level = FORTRESS_MIN_LEVEL + FORTRESS_ROOMS[room] - 1 if fortress else ENEMY_LEVELS[kind]
+        growth = max(0, level - base_level) if fortress else level - base_level
+        elite_boss = kind in ELITE_SKILLS
+        hp += (2 if fortress else 4 if elite_boss else 3) * growth
+        damage += growth // (2 if elite_boss and not fortress else 3)
+        if kind in ("boss", "fortress_castellan"):
+            hp = (hp * 145 + 99) // 100
+            damage += 1 if kind == "boss" else 3
+        elif kind in ("warden", "overseer", "bastion_captain", "furnace_keeper"):
+            hp = (hp * 124 + 99) // 100
+            damage += 1
+        return max(12, hp), max(3, damage)
 
 
     def _chest_visit(self):

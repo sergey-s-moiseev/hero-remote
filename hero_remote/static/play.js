@@ -1586,7 +1586,7 @@ function render(snapshot) {
     const mark = rarities[fight.rarity]?.mark;
     target.dataset.rarity = fight.rarity || "";
     el("target-name").textContent = mark ? `${mark} ${enemyName}` : enemyName;
-    el("target-level").textContent = fight.level ? `Уровень ${fight.level}` : "";
+    el("target-level").textContent = fight.level ? `${fight.elite ? "Элита · " : ""}Уровень ${fight.level}` : "";
     const health = el("target-health");
     health.max = fight.enemy_max_hp;
     health.value = fight.enemy_hp;

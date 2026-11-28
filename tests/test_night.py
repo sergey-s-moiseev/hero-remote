@@ -211,6 +211,7 @@ class NightTest(unittest.TestCase):
         campaign = Campaign()
         campaign.location = "tavern"
         campaign.world.tick = DAYLIGHT_TICKS - 1
+        campaign._night_leisure()["played_cards"] = True
         for stock in campaign.adventurer_stock.values():
             stock["next_outing_tick"] = DAYLIGHT_TICKS
         gold = campaign.world.hero.gold

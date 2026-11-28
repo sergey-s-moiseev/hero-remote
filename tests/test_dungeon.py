@@ -24,18 +24,36 @@ class DungeonTest(unittest.TestCase):
         self.assertFalse(surface["known_map"]["dungeon"]["tiles"])
 
         campaign._arrive()
-        self.assertEqual(campaign.delve_level, 5)
-        self.assertEqual(campaign._pack_size("antechamber"), 3)
+        self.assertEqual(campaign.delve_level, 6)
+        self.assertEqual(campaign._pack_size("antechamber"), 4)
         campaign.location = "antechamber"
         campaign._remove_room_enemy()
         campaign.world.hero.level = 7
         resumed = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
 
-        self.assertEqual(resumed.delve_level, 5)
-        self.assertEqual(resumed._room_members("antechamber"), ["crawler", "dungeon"])
-        self.assertEqual(resumed._enemy_level("crawler"), 5)
+        self.assertEqual(resumed.delve_level, 6)
+        self.assertEqual(resumed._room_members("antechamber"), ["crawler", "dungeon", "crawler"])
+        self.assertEqual(resumed._enemy_level("crawler"), 6)
         resumed._finish_trip()
         self.assertEqual(resumed._room_remaining("antechamber"), 4)
+
+    def test_archives_scale_elites_and_bosses_to_the_solo_level(self):
+        campaign = Campaign()
+        campaign.world.hero.level = 18
+        campaign.location = "archive"
+        common = campaign._enemy_visual_stats("archive", "crawler")
+        boss = campaign._enemy_visual_stats("boss_room", "boss")
+        self.assertEqual(common["level"], 18)
+        self.assertEqual(boss["level"], 18)
+        self.assertTrue(common["elite"])
+        self.assertTrue(boss["elite"])
+        self.assertGreater(boss["hp"], common["hp"] * 2)
+        self.assertGreater(boss["attack"], common["attack"])
+        self.assertFalse(campaign._enemy_visual_stats("cellar_store", "rat")["elite"])
+        campaign._start_combat("crawler", 0)
+        snapshot = campaign.snapshot()
+        self.assertTrue(snapshot["combat"]["elite"])
+        self.assertFalse(campaign.world.combat.group_required)
 
     def test_legendary_ward_blocks_solo_damage_and_guard_softens_quake(self):
         campaign = Campaign()

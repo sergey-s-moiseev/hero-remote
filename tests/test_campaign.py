@@ -4,7 +4,7 @@ import unittest
 from hero_remote.campaign import (ADVENTURERS, SURFACE_COMBAT, SURFACE_HUNTS_BEFORE_CELLAR,
                                   SURFACE_HUNTS_BEFORE_DELVE, Campaign, Quest, Travel)
 from hero_remote.campaign_map import (CELLAR_ROOMS, EDGES, FORTRESS_PORTALS, SURFACE, UNDERGROUND,
-                                      dungeon_plan, fortress_plan, travel_path, unlocked_surface_edges)
+                                      cellar_plan, dungeon_plan, fortress_plan, travel_path, unlocked_surface_edges)
 from hero_remote.decisions import Traits
 from hero_remote.inventory import Stack, add, count
 from hero_remote.local_quests import LOCAL_QUESTS
@@ -45,6 +45,7 @@ class CampaignTest(unittest.TestCase):
         campaign.location = "dungeon_entry"
         campaign.quest = Quest(7, "antechamber", "accepted", 5)
         campaign.world.hero.level = 7
+        campaign._equip_upgrade("wood_axe.5.0")
         campaign._set_durability("outfit", 4)
         campaign._move("dungeon_landing")
         self.assertNotEqual(campaign.travel.destination, "dungeon_landing")
@@ -172,13 +173,18 @@ class CampaignTest(unittest.TestCase):
                 actor._arrive()
                 self.assertFalse(actor._major_delve_due())
 
-    def test_cellar_hunt_descends_fights_two_level_one_enemies_and_returns(self):
+    def test_cellar_hunt_descends_fights_scaled_enemies_and_returns(self):
         campaign = Campaign(42)
         campaign.location = "west_post"
-        campaign.pastime = {"action": "hunt_supplies", "target": "old_cellar", "until": 0}
+        campaign.world.hero.level = 8
+        campaign.world.hero.hp = campaign.world.hero.max_hp = 180
+        campaign._equip_upgrade("wood_axe.5.0")
+        campaign._equip_upgrade("gambeson.5.0")
+        campaign.pastime = {"action": "hunt_old_cellar", "target": "old_cellar", "until": 0}
+        expected = campaign._cellar_plan()
         seen = set()
         levels = {}
-        for tick in range(1, 400):
+        for tick in range(1, 900):
             campaign.advance(tick * TICK_SECONDS)
             if campaign.location in CELLAR_ROOMS:
                 snapshot = campaign.snapshot()
@@ -188,11 +194,46 @@ class CampaignTest(unittest.TestCase):
                     levels[combat["enemy_id"].split("-")[0]] = combat["level"]
             if campaign.location == "square" and campaign.travel is None:
                 break
-        self.assertEqual(seen, set(CELLAR_ROOMS))
-        self.assertEqual(levels, {"rat": 1, "bat": 1})
+        self.assertEqual(seen, set(expected.rooms))
+        self.assertEqual(levels, {"rat": 8, "bat": 8, "crawler": 8, "sporeling": 8})
         self.assertEqual(campaign.location, "square")
-        self.assertEqual(sum(event.kind == "victory" for event in campaign.world.events), 2)
+        self.assertEqual(sum(event.kind == "victory" for event in campaign.world.events), len(expected.rooms) - 1)
         self.assertFalse(any(event.kind == "delve_started" for event in campaign.world.events))
+
+    def test_cellar_layout_varies_and_survives_mid_corridor_reload(self):
+        plans = [cellar_plan(42, visit) for visit in range(1, 11)]
+        self.assertEqual({len(plan.rooms) - 1 for plan in plans}, {2, 3, 4})
+        self.assertGreater(len({tuple(plan.centers.values()) for plan in plans}), 3)
+        campaign = Campaign(42)
+        campaign.location = "old_cellar"
+        campaign.world.hero.level = 12
+        campaign._move(CELLAR_ROOMS[0])
+        campaign._arrive()
+        campaign._move("cellar_store")
+        march = campaign._travel_snapshot(campaign.travel)
+        restored = load_campaign(dump_campaign(campaign))
+        self.assertEqual(restored._dungeon_plan(), plans[0])
+        self.assertEqual(restored._travel_snapshot(restored.travel), march)
+        restored.world.hero.level += 1
+        self.assertEqual(restored.snapshot()["delve_level"], 12)
+
+    def test_surface_level_is_shared_by_hero_and_adventurers(self):
+        host = Campaign(42)
+        host.world.hero.level = 9
+        for member, level in zip(ADVENTURERS, (1, 3, 4, 6, 10)):
+            host.adventurer_stock[member]["level"] = level
+        solo = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"])
+        solo.location = "creek"
+        self.assertEqual(host._surface_level(), 6)
+        self.assertEqual(solo._surface_level(), 6)
+        self.assertEqual(host._enemy_visual_stats("field", "training")["level"], 1)
+        preview = host._enemy_visual_stats("creek", "rat")
+        solo._start_combat("rat", 0)
+        enemy = solo.world.actors[solo.world.combat.enemy_id]
+        self.assertEqual((enemy.level, enemy.max_hp, enemy.damage), (preview["level"], preview["hp"], preview["attack"]))
+        host.world.hero.level += 6
+        self.assertEqual(host._enemy_visual_stats("creek", "rat"), preview)
+        self.assertEqual(host._enemy_visual_stats("quarry", "fungus")["level"], 7)
 
     def test_supply_hunt_prefers_surface_and_rotates_to_a_safe_cellar(self):
         campaign = Campaign(17)
@@ -275,6 +316,8 @@ class CampaignTest(unittest.TestCase):
         surface_edges = {frozenset(edge) for edge in (*EDGES, *FORTRESS_PORTALS)}
         surface_edges.update(frozenset(quest.unlock) for quest in LOCAL_QUESTS.values() if quest.unlock)
         plan = dungeon_plan()
+        cellar = cellar_plan()
+        cellar_visits = 0
         for event in events:
             if event.kind == "delve_started":
                 generator = fortress_plan if event.details.get("site") == "fortress" else dungeon_plan
@@ -285,8 +328,13 @@ class CampaignTest(unittest.TestCase):
                 if approach := event.details.get("approach"):
                     self.assertTrue(all(SURFACE.clear(a, b) for a, b in zip(approach, approach[1:])))
                     continue
-                edge = frozenset((event.details["origin"], event.details["destination"]))
-                valid = surface_edges | ({frozenset(path) for path in plan.paths} if edge <= UNDERGROUND else set())
+                origin, destination = event.details["origin"], event.details["destination"]
+                if (origin, destination) == ("old_cellar", "cellar_steps"):
+                    cellar_visits += 1
+                    cellar = cellar_plan(campaign.seed, cellar_visits)
+                edge = frozenset((origin, destination))
+                layout = cellar if edge <= set(CELLAR_ROOMS) else plan
+                valid = surface_edges | ({frozenset(path) for path in layout.paths} if edge <= UNDERGROUND else set())
                 self.assertIn(edge, valid)
 
     def test_snapshot_keeps_unknown_dungeon_rooms_and_entities_hidden(self):
@@ -298,8 +346,8 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(dungeon, ["dungeon_entry"])
 
     def test_autonomous_routes_can_take_or_bypass_the_guard_room(self):
-        for seed, branch in ((42, ("maintenance", "boss_room")),
-                             (3, ("antechamber", "boss_room"))):
+        for seed, branch in ((1, ("maintenance", "boss_room")),
+                             (42, ("antechamber", "boss_room"))):
             with self.subTest(seed=seed):
                 campaign = Campaign(seed)
                 for tick in range(1, 45001):

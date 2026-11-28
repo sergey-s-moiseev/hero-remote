@@ -8,11 +8,21 @@ const FIGURES := {
 	"dog": [preload("res://assets/encounters/dog.glb"), 1.32, 0.61, 0.57],
 	"chicken": [preload("res://assets/encounters/chicken.glb"), 0.59, 0.47, 0.36],
 }
+const HABITS := {
+	"villager_basket": [9.0, 0.8, 0.8],
+	"villager_herbs": [6.0, 1.2, 1.0],
+	"cat": [7.0, 1.6, 0.5],
+	"dog": [5.0, 0.5, 1.25],
+	"chicken": [3.0, 0.7, 1.5],
+}
 
 class Walker:
 	var model: Node3D
 	var speed: float
 	var stride: float
+	var stop_interval: float
+	var stop_duration: float
+	var nearby_pace: float
 	var route := PackedVector3Array()
 	var distances := PackedFloat32Array()
 	var distance := 0.0
@@ -32,9 +42,12 @@ class Walker:
 			rest.append(joint.rotation.x)
 			amplitudes.append(amplitude)
 
-	func advance(delta: float) -> void:
+	func advance(delta: float, nearby: bool = false) -> void:
 		age += delta
-		distance = fposmod(distance + speed * delta, length)
+		var stopped := fposmod(age, stop_interval) < stop_duration
+		var pace := speed * (nearby_pace if nearby else 1.0)
+		var step := 0.0 if stopped else pace * delta
+		distance = fposmod(distance + step, length)
 		var segment := 1
 		while segment < distances.size() - 1 and distance >= distances[segment]:
 			segment += 1
@@ -47,17 +60,20 @@ class Walker:
 		var heading := atan2(direction.x, direction.z)
 		model.rotation.y = lerp_angle(model.rotation.y, heading, 1.0 - exp(-delta * 9.0)) if delta > 0 else heading
 		if model is HeroAvatar:
-			model.animate(delta, speed * delta, speed, "idle", 1.0)
+			model.animate(delta, step, 0.0 if stopped else pace, "idle", 1.0)
 			return
-		gait = fposmod(gait + speed * delta * TAU / stride, TAU)
+		gait = fposmod(gait + step * TAU / stride, TAU)
 		var phase := gait
 		for index in range(joints.size()):
-			joints[index].rotation.x = rest[index] + sin(phase) * amplitudes[index]
-		model.position.y += 0.018 * (1.0 - cos(phase * 2.0))
+			var tilt := 0.0 if stopped else sin(phase) * amplitudes[index]
+			joints[index].rotation.x = lerpf(joints[index].rotation.x, rest[index] + tilt,
+				1.0 - exp(-delta * 22.0))
+		if not stopped:
+			model.position.y += 0.018 * (1.0 - cos(phase * 2.0))
 		if tail != null:
 			tail.rotation.y = sin(age * 8.0) * 0.33
 		if head != null:
-			head.rotation.x = sin(phase * 2.0) * 0.09
+			head.rotation.x = sin(age * 5.0) * 0.18 if stopped else sin(phase * 2.0) * 0.09
 
 var walkers: Array[Walker] = []
 
@@ -68,11 +84,16 @@ func build(loops: Dictionary, looks: Dictionary = {}) -> void:
 		if path.size() < 2:
 			continue
 		var spec: Array = FIGURES[kind]
+		var habit: Array = HABITS[kind]
 		var walker := Walker.new()
 		var look: Dictionary = looks.get(kind, {})
 		walker.model = spec[0].instantiate() if look.is_empty() else HeroAvatar.new()
 		walker.speed = spec[1]
 		walker.stride = spec[3]
+		walker.stop_interval = habit[0]
+		walker.stop_duration = habit[1]
+		walker.nearby_pace = habit[2]
+		walker.age = walker.stop_interval * float(spec[2])
 		for point in path:
 			var world := Vector3(point[0], 0, point[1])
 			if not walker.route.is_empty():
@@ -104,6 +125,7 @@ func build(loops: Dictionary, looks: Dictionary = {}) -> void:
 		walkers.append(walker)
 
 
-func advance(delta: float) -> void:
+func advance(delta: float, hero_position: Vector3, on_surface: bool) -> void:
 	for walker in walkers:
-		walker.advance(delta)
+		var nearby := on_surface and walker.model.position.distance_squared_to(hero_position) < 4.0
+		walker.advance(delta, nearby)

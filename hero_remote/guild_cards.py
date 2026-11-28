@@ -36,13 +36,45 @@ def _active_game(campaign):
     return activity and activity["action"] == ACTION and campaign.world.tick < activity["until"]
 
 
-def _ready(campaign):
+def _available(campaign):
     world = campaign.world
-    return (campaign.location == BOARD and not campaign.travel and not world.combat
-            and not world.recovery_end_tick and not campaign.rest_until and not campaign.retreating
-            and not campaign._needs_town_treatment() and not campaign._night_leisure().get("played_cards")
+    return (not world.combat and not world.recovery_end_tick and not campaign.rest_until
+            and not campaign.retreating and world.hero.hp * 5 >= world.hero.max_hp * 3
+            and not campaign._night_leisure().get("played_cards"))
+
+
+def _ready(campaign):
+    return (campaign.location == BOARD and not campaign.travel and _available(campaign)
             and (not campaign.pastime or campaign.pastime["action"] == "guild_chat"
-                 or campaign.pastime["until"] <= world.tick))
+                 or campaign.pastime["until"] <= campaign.world.tick))
+
+
+def _card_night(campaign):
+    leisure = campaign._night_leisure()
+    return bool((campaign.seed + leisure["cycle"]) % 2) and not leisure.get("played_cards")
+
+
+def plan_card_visit(campaign):
+    return (not campaign.solo_adventurer and campaign.world.night_ticks_left >= DURATION + int(35 / TICK_SECONDS)
+            and _card_night(campaign) and _available(campaign))
+
+
+def _opponents(host):
+    for member, solo in host.solo_worlds.items():
+        stock = host.adventurer_stock[member]
+        if member not in host.party and (stock.get("outing") or stock.get("night_social")) and _ready(solo):
+            yield member, solo
+
+
+def _reserved_opponent(host):
+    left = host.world.night_ticks_left
+    going_to_guild = host.pastime and host.pastime["action"] == "guild_chat"
+    visitor_expected = (left >= DURATION and host.world.hero.hp > 0 and not host.world.recovery_end_tick
+                        and not host._night_leisure().get("played_cards")
+                        and (going_to_guild or left >= DURATION + int(20 / TICK_SECONDS)))
+    if _ready(host) or visitor_expected:
+        return next((solo for _, solo in _opponents(host) if _wagers(host, solo)), None)
+    return None
 
 
 def start_game(campaign):
@@ -57,11 +89,12 @@ def start_game(campaign):
     table = next((index for index in range(3) if index not in occupied), None)
     if table is None:
         return False
+    reserved = _reserved_opponent(host) if campaign is not host else None
+    if reserved is campaign:
+        return False
     offers = {}
-    for member, solo in host.solo_worlds.items():
-        stock = host.adventurer_stock[member]
-        if (solo is campaign or member in host.party or not any(stock.get(key) for key in ("outing", "night_social"))
-                or (host_chat and host.pastime.get("speaker_id") == member) or not _ready(solo)):
+    for member, solo in _opponents(host):
+        if solo in (campaign, reserved) or (host_chat and host.pastime.get("speaker_id") == member):
             continue
         for action, bet in _wagers(campaign, solo).items():
             offers.setdefault(action, (solo, bet))

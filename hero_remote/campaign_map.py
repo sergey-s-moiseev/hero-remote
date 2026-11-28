@@ -62,6 +62,8 @@ PLACES = {place.id: place for place in (
     Place("cellar_steps", "Каменный спуск", -66, 9, "dungeon"),
     Place("cellar_store", "Бочарная кладовая", -66, 0, "dungeon"),
     Place("cellar_vault", "Сырой свод", -57, 0, "dungeon"),
+    Place("cellar_cistern", "Подпольная цистерна", -76, -12, "dungeon"),
+    Place("cellar_hollows", "Заросший лаз", -56, -22, "dungeon"),
     Place("dungeon_entry", "Архивная сторожка", 79.7, 16, "dungeon"),
     Place("dungeon_landing", "Подземный спуск", 212, -10, "dungeon"),
     Place("archive", "Подземный архив", 212, 0, "dungeon"),
@@ -158,7 +160,7 @@ FORTRESS_PORTALS = (("fortress_gate", "fortress_entry"), ("fortress_watch", "for
                     ("fortress_foundry", "fortress_vault_entry"))
 UNDERGROUND = frozenset(place.id for place in PLACES.values()
                         if place.zone == "dungeon" and place.id != "dungeon_entry")
-CELLAR_ROOMS = ("cellar_steps", "cellar_store", "cellar_vault")
+CELLAR_ROOMS = ("cellar_steps", "cellar_store", "cellar_vault", "cellar_cistern", "cellar_hollows")
 CELLAR_PORTAL = frozenset(("old_cellar", CELLAR_ROOMS[0]))
 DUNGEON = UNDERGROUND - FORTRESS_ROOMS.keys() - set(CELLAR_ROOMS)
 GUILD_PLACES = frozenset(place.id for place in PLACES.values() if place.zone == "guild")
@@ -264,12 +266,30 @@ def _axis_positions(values, rng):
     return positions
 
 
-@cache
-def cellar_plan():
-    centers = {room: POSITIONS[room] for room in CELLAR_ROOMS}
-    paths = {edge: _dungeon_path(*edge) for edge in CELLAR_EDGES}
-    sizes = dict(zip(CELLAR_ROOMS, ((3, 2), (3, 3), (3, 3))))
-    return _build_plan(centers, paths, sizes, Random("old-cellar"))
+@lru_cache(maxsize=96)
+def cellar_plan(seed=None, visit_id=0):
+    entry, store, vault, *extra = CELLAR_ROOMS
+    if not visit_id:
+        # Keep the layout of expeditions that were already in progress when the save was made.
+        centers = {room: POSITIONS[room] for room in (entry, store, vault)}
+        paths = {edge: _dungeon_path(*edge) for edge in CELLAR_EDGES}
+        sizes = {entry: (3, 2), store: (3, 3), vault: (3, 3)}
+        return _build_plan(centers, paths, sizes, Random("old-cellar"))
+    rng = Random(f"old-cellar-v1:{seed}:{visit_id}")
+    order = (entry, store, *rng.sample(extra, rng.randint(0, 2)), vault)
+    centers = {entry: POSITIONS[entry]}
+    sizes = {entry: (3, 2)}
+    paths = {}
+    side = rng.choice((-1, 1))
+    for index, (origin, room) in enumerate(zip(order, order[1:])):
+        x, z = centers[origin]
+        next_z = z - rng.randint(8, 11)
+        next_x = x + side * rng.randint(8, 11) if index else x
+        centers[room] = (next_x, next_z)
+        sizes[room] = (rng.randint(3, 4), rng.randint(2, 3))
+        paths[origin, room] = ((x, z), (x, next_z), (next_x, next_z)) if next_x != x else ((x, z), (x, next_z))
+        side *= -1
+    return _build_plan(centers, paths, sizes, rng)
 
 
 @lru_cache(maxsize=48)
@@ -464,7 +484,7 @@ def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=(), floor
             node["locked"] = fortress_locked
         nodes.append(node)
     layout = plan.visible_layout(known_rooms, corridors, lead)
-    if plan is cellar_plan():
+    if CELLAR_ROOMS[0] in plan.rooms:
         layout.update(biome="cellar", biome_name="Старый погреб")
     if floor:
         xs, ys = zip(*(tile for room in FORTRESS_FLOORS[floor - 1] for tile in plan.rooms[room]))

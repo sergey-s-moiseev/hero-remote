@@ -27,7 +27,7 @@ class ExpeditionTest(unittest.TestCase):
         campaign.occupancies["cistern"] = "cleared"
         world = campaign.world
         world.hero.level = 9
-        world.hero.hp, world.hero.max_hp = 85, 140
+        world.hero.hp, world.hero.max_hp = 140, 140
         world.hero.specialization = "class_knight"
         campaign._equip_upgrade("long_sword.5.4", rarity="gold")
         campaign._equip_upgrade("full_plate.5.1", rarity="gold")
