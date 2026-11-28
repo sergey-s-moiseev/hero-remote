@@ -112,6 +112,7 @@ var guild_tablemate := ""
 var dungeon_floor: Node3D
 var floor_signature := ""
 var dungeon_open := false
+var night := false
 var surface_floor: MeshInstance3D
 var praying := false
 var prayer_weight := 0.0
@@ -962,6 +963,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	chest_visit = next_visit if next_visit is Dictionary else {}
 	var was_paused := paused
 	paused = snapshot.get("paused", false)
+	night = snapshot.get("is_night", false)
 	praying = snapshot.get("praying", false)
 	snapshot_tick = float(snapshot.get("tick", 0))
 	snapshot_age = 0.0
@@ -1188,11 +1190,13 @@ func _update_camera(delta: float, snap: bool) -> void:
 		if dining:
 			focus = _hero_table_seat() + Vector3(0, 0.40, -0.55)
 			distance_scale = minf(distance_scale, 0.68)
-	if environment.background_color != (Color("#1c232b") if dungeon_open else Color("#263d36")):
-		environment.background_color = Color("#1c232b") if dungeon_open else Color("#263d36")
-		environment.ambient_light_color = Color("#bdc9d1") if dungeon_open else Color("#fff3ee")
-		environment.ambient_light_energy = 0.43 if dungeon_open else 0.32
-		sun.light_energy = 0.42 if dungeon_open else 0.68
+	var background := Color("#1c232b") if dungeon_open else Color("#151c34") if night else Color("#263d36")
+	if environment.background_color != background:
+		environment.background_color = background
+		environment.ambient_light_color = Color("#bdc9d1") if dungeon_open else Color("#b5bfed") if night else Color("#fff3ee")
+		environment.ambient_light_energy = 0.43 if dungeon_open else 0.38 if night else 0.32
+		sun.light_color = Color("#b9c9ff") if night and not dungeon_open else Color("#fff0de")
+		sun.light_energy = 0.42 if dungeon_open else 0.31 if night else 0.68
 	_update_corpses()
 	dungeon_actors.visible = dungeon_open
 	if combat_actor != null and combat_actor.position.distance_squared_to(ground_position) < 32.0:

@@ -3,13 +3,14 @@ import unittest
 
 from hero_remote.campaign import Campaign, Quest
 from hero_remote.store import dump_campaign, load_campaign
-from hero_remote.world import HEALING_COOLDOWN_TICKS, TICK_SECONDS
+from hero_remote.world import DAY_CYCLE_TICKS, DAYLIGHT_TICKS, HEALING_COOLDOWN_TICKS, TICK_SECONDS
 
 
 class TavernTest(unittest.TestCase):
     def test_paid_rest_starts_upstairs_and_recovers_health(self):
         campaign = Campaign()
         campaign.location = "tavern"
+        campaign.world.tick = DAYLIGHT_TICKS
         hero = campaign.world.hero
         hero.hp = 40
         campaign.advance(TICK_SECONDS)
@@ -28,7 +29,7 @@ class TavernTest(unittest.TestCase):
         self.assertEqual(travel["heights"][0], 0)
         self.assertGreater(travel["heights"][-1], 2)
         self.assertEqual(hero.gold, 20)
-        for tick in range(3, travel["end_tick"] + 2):
+        for tick in range(3, travel["end_tick"] - DAYLIGHT_TICKS + 2):
             campaign.advance(tick * TICK_SECONDS)
         self.assertEqual(campaign.location, "tavern_upper")
         self.assertEqual(hero.gold, 15)
@@ -40,6 +41,77 @@ class TavernTest(unittest.TestCase):
             campaign.advance(tick * TICK_SECONDS)
         self.assertEqual(hero.hp, 55)
         self.assertEqual(campaign.world.events[-1].details["healed"], 15)
+
+    def test_daytime_recovery_uses_potion_hospital_and_prayer(self):
+        campaign = Campaign()
+        campaign.location = "tavern"
+        hero = campaign.world.hero
+        hero.hp = 40
+        self.assertFalse(campaign.snapshot()["is_night"])
+        self.assertTrue(campaign._rest())
+        self.assertEqual(hero.potions, 0)
+        self.assertEqual(campaign.world.events[-1].kind, "potion_used")
+        self.assertEqual(campaign.rest_until, 0)
+
+        hero.hp = 55
+        campaign.world.tick = campaign.world.healing_ready_tick
+        self.assertTrue(campaign._rest())
+        self.assertEqual(campaign.travel.destination, "square")
+        self.assertEqual(hero.gold, 20)
+        campaign.travel = None
+        campaign.location = "hospital"
+        self.assertTrue(campaign._rest())
+        self.assertEqual(campaign.world.events[-1].kind, "hospital_treatment")
+
+        hero.gold = 0
+        campaign.world.tick = campaign.world.healing_ready_tick
+        self.assertTrue(campaign._rest())
+        self.assertIsNotNone(campaign.travel)
+        campaign.travel = None
+        campaign.location = "temple"
+        health = hero.hp
+        campaign.advance(TICK_SECONDS)
+        self.assertEqual(hero.hp, health + 10)
+
+    def test_late_night_rejects_a_rest_that_would_cross_dawn(self):
+        campaign = Campaign()
+        campaign.location = "tavern_upper"
+        world = campaign.world
+        world.hero.hp = 65
+        world.tick = DAY_CYCLE_TICKS - 1
+        self.assertTrue(campaign.snapshot()["is_night"])
+        self.assertTrue(campaign._rest())
+        self.assertEqual(campaign.rest_until, 0)
+        self.assertEqual(world.hero.gold, 20)
+        self.assertEqual(campaign.travel.destination, "tavern")
+        world.tick += 1
+        self.assertFalse(campaign.snapshot()["is_night"])
+
+    def test_broke_hero_hunts_and_sells_the_trophy(self):
+        campaign = Campaign(2)
+        campaign.world.hero.hp = 70
+        campaign.world.hero.gold = 0
+        for tick in range(1, 400):
+            campaign.advance(tick * TICK_SECONDS)
+            if campaign.world.hero.gold:
+                break
+        relevant = [event for event in campaign.world.events if event.kind in ("hunt_started", "auction_sold")]
+        self.assertEqual([event.kind for event in relevant], ["hunt_started", "auction_sold"])
+        self.assertEqual(relevant[0].details["reason"], "empty_purse")
+        self.assertGreater(campaign.world.hero.gold, 0)
+
+    def test_daytime_hero_can_restock_during_healing_cooldown(self):
+        campaign = Campaign()
+        campaign.location = "tavern"
+        campaign.backpack.clear()
+        world = campaign.world
+        world.hero.potions = 0
+        world.hero.hp = 15
+        world.start_healing_cooldown()
+        campaign.advance(TICK_SECONDS)
+        self.assertEqual(world.hero.potions, 1)
+        self.assertEqual(world.events[-1].details["action"], "buy_potion")
+        self.assertEqual(campaign.rest_until, 0)
 
     def test_paid_rest_at_almost_full_health_only_restores_missing_hp(self):
         campaign = Campaign()
@@ -71,14 +143,15 @@ class TavernTest(unittest.TestCase):
         campaign = Campaign()
         campaign.location = "temple"
         world = campaign.world
+        world.tick = DAYLIGHT_TICKS
         world.hero.hp = 40
         campaign._pray()
         self.assertEqual(world.hero.hp, 50)
         restored = load_campaign(dump_campaign(campaign))
         world = restored.world
         world.advance(600)
-        self.assertEqual(world.tick, 0)
-        self.assertEqual(world.healing_ready_tick, HEALING_COOLDOWN_TICKS)
+        self.assertEqual(world.tick, DAYLIGHT_TICKS)
+        self.assertEqual(world.healing_ready_tick, DAYLIGHT_TICKS + HEALING_COOLDOWN_TICKS)
         restored.location = "tavern_upper"
         self.assertFalse(restored._rest())
         self.assertFalse(world.drink_potion(world.hero))

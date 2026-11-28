@@ -376,6 +376,7 @@ class Campaign:
                               for key, name in APTITUDES.items()],
                 "class_rules": self._class_rules(),
                 "enemy_names": ENEMY_NAMES, "prana": world.prana, "divine_trust": self.minds["hero"].trust,
+                "is_night": bool(world.night_ticks_left),
                 "quest": self._quest_snapshot(self.quest) if self.quest else None,
                 "quests": self._quest_log(),
                 "goal_destination": self._local_destination() if self.local_goal else None,
@@ -973,12 +974,28 @@ class Campaign:
                 self._move("guild_reception")
             return
         self._equip_spare()
-        if PLACES[self.location].zone in SAFE_ZONES and self._too_wounded_for_expedition():
-            if not world.can_restore_health(world.hero) or self._rest():
+        safe = PLACES[self.location].zone in SAFE_ZONES
+        too_wounded = self._too_wounded_for_expedition()
+        if safe and too_wounded:
+            if not world.can_restore_health(world.hero):
+                if not self._surface_host.world.night_ticks_left and self._can_buy_tavern_potion():
+                    self._trade()
                 return
+            if self._rest():
+                return
+        if (safe and not too_wounded and not self.solo_adventurer
+                and not self.pastime and not world.hero.gold
+                and world.hero.hp * 2 >= world.hero.max_hp):
+            if count(self.backpack, "junk"):
+                self._trade()
+            elif not self._unload_pack():
+                self.pastime = {"action": "hunt_creek", "target": "creek", "until": 0, "recovery_fund": True}
+                world.record("hunt_started", "hero", target="creek", reason="empty_purse")
+                self._move("creek")
+            return
         recovering_for_key = (not self.party and self._fortress_level_eligible() and not self._fortress_can_enter()
                               and world.hero.hp * 2 < world.hero.max_hp)
-        if (PLACES[self.location].zone in SAFE_ZONES
+        if (safe
                 and (recovering_for_key or (self._fortress_pending() and self._fortress_needs_recovery()))):
             if not self._rest() and not world.hero.gold and self.location != "temple":
                 self._move("temple")
@@ -1637,10 +1654,7 @@ class Campaign:
                 self._move("square")
                 return True
             if self.location == hunt[0] and self.party:
-                if hero.hp * 5 <= hero.max_hp * 3 and hero.potions and world.drink_potion(hero):
-                    remove(self.backpack, "potion")
-                    world.record("potion_used", "hero", hp=hero.hp)
-                else:
+                if not self._use_potion_when_wounded():
                     self._start_combat(hunt[1], now, hunt=True)
                 return True
         destination = self._local_destination()
@@ -1866,6 +1880,11 @@ class Campaign:
         hero = self.world.hero
         return hero.hp * 100 < hero.max_hp * FORTRESS_DEPARTURE_HP_PERCENT
 
+    def _needs_town_treatment(self):
+        hero = self.world.hero
+        threshold = 75 if self.solo_adventurer or self._surface_host.world.night_ticks_left else 60
+        return hero.hp * 100 < hero.max_hp * threshold
+
     def _town(self):
         hero = self.world.hero
         if self._seek_prayer():
@@ -1878,7 +1897,7 @@ class Campaign:
             else:
                 self._run_auction()
             return
-        if hero.hp * 4 < hero.max_hp * 3 and self._rest():
+        if self._needs_town_treatment() and self._rest():
             return
         if self._unload_pack():
             return
@@ -1920,7 +1939,7 @@ class Campaign:
     def _guild(self):
         world = self.world
         hero = world.hero
-        if self._seek_prayer() or (hero.hp * 4 < hero.max_hp * 3 and self._rest()):
+        if self._seek_prayer() or (self._needs_town_treatment() and self._rest()):
             return
         if self._unload_pack():
             return
@@ -2453,10 +2472,15 @@ class Campaign:
         hero = world.hero
         if not world.can_restore_health(hero) or not 0 < hero.hp < hero.max_hp or world.recovery_end_tick:
             return False
+        night_left = self._surface_host.world.night_ticks_left
+        duration = int(world.balance.tavern_rest_seconds / TICK_SECONDS)
+        if (not night_left and not self.solo_adventurer and hero.gold
+                and self.location not in (RECOVERY_DESTINATION, "temple") and self._use_potion_when_wounded()):
+            return True
         cost = world.balance.tavern_rest_cost
-        tavern_affordable = (not self.solo_adventurer and hero.gold >= cost
-                             and (hero.potions or hero.gold >= cost + BUY_PRICE["potion"]))
-        if hero.gold >= HOSPITAL_TREATMENT_COST and (self.location == RECOVERY_DESTINATION or not tavern_affordable):
+        tavern_available = (not self.solo_adventurer and night_left >= duration and hero.gold >= cost
+                            and (hero.potions or hero.gold >= cost + BUY_PRICE["potion"]))
+        if hero.gold >= HOSPITAL_TREATMENT_COST and (self.location == RECOVERY_DESTINATION or not tavern_available):
             if self.location != RECOVERY_DESTINATION:
                 self._move(RECOVERY_DESTINATION)
                 return True
@@ -2466,7 +2490,7 @@ class Campaign:
                 world.record("hospital_treatment", "physician", healed=healed, cost=HOSPITAL_TREATMENT_COST,
                              location=RECOVERY_DESTINATION)
             return bool(healed)
-        if not tavern_affordable:
+        if not tavern_available:
             if self.location != "temple" and ("prayer_skipped" not in self.occupancies or hero.hp * 5 <= hero.max_hp * 2):
                 self._move("temple")
                 return True
@@ -2481,7 +2505,7 @@ class Campaign:
         self.room_ready = False
         self.rest_paid = cost
         hero.gold -= self.rest_paid
-        self.rest_until = world.tick + int(world.balance.tavern_rest_seconds / TICK_SECONDS)
+        self.rest_until = world.tick + duration
         self.world.record("rest_started", "hero", location=self.location, cost=self.rest_paid)
         return True
 
@@ -2491,6 +2515,14 @@ class Campaign:
             if self.location == "tavern_upper":
                 healed = self.world.restore_health(self.world.hero, percent=15)
                 self.world.record("rested", "hero", location=self.location, healed=healed)
+
+    def _use_potion_when_wounded(self):
+        hero = self.world.hero
+        if hero.hp * 5 > hero.max_hp * 3 or not self.world.drink_potion(hero):
+            return False
+        remove(self.backpack, "potion")
+        self.world.record("potion_used", "hero", hp=hero.hp)
+        return True
 
     def _unload_pack(self):
         if len(self.backpack) < SLOTS - 2:
@@ -2841,14 +2873,12 @@ class Campaign:
                 if choice.action_id == "return_town":
                     self.retreating = True
                     return
-            if hero.hp * 5 <= hero.max_hp * 3 and hero.potions and world.drink_potion(hero):
-                remove(self.backpack, "potion")
-                world.record("potion_used", "hero", hp=hero.hp)
+            if self._use_potion_when_wounded():
                 return
             self._start_combat(kind, now)
             return
         if (self.location in ENCOUNTERS and self.location not in self.occupancies and self._surface_claim(self.location)
-                and ((self.pastime and self.pastime.get("hire_fund") and hunting)
+                and ((hunting and (self.pastime.get("hire_fund") or self.pastime.get("recovery_fund")))
                      or (self.quest and self.quest.status == "accepted" and self.quest.template == self.location))):
             marker = f"waiting_for_mob:{self.location}"
             if marker not in self.occupancies:

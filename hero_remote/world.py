@@ -12,6 +12,8 @@ from .progression import CLASSES, class_candidates, next_level_xp
 from .status_effects import ActiveEffect, BOSS_CURSES, EFFECTS, PARTY_BLESSINGS
 
 TICK_SECONDS = 0.25
+DAYLIGHT_TICKS = int(360 / TICK_SECONDS)
+DAY_CYCLE_TICKS = DAYLIGHT_TICKS + int(240 / TICK_SECONDS)
 RECOVERY_DESTINATION = "hospital"
 RECOVERY_TICKS = int(60 / TICK_SECONDS)
 HEALING_COOLDOWN_TICKS = int(DEFAULT_BALANCE.healing_cooldown_seconds / TICK_SECONDS)
@@ -122,6 +124,11 @@ class World:
         self.recovery_end_tick = 0
         self.healing_ready_tick = 0
         self._class_offer_trip = 0
+
+    @property
+    def night_ticks_left(self):
+        phase = self.tick % DAY_CYCLE_TICKS
+        return DAY_CYCLE_TICKS - phase if phase >= DAYLIGHT_TICKS else 0
 
     def record(self, kind, actor_id, **details):
         occurred_at_ms = int(self.event_clock() * 1000) if self.event_clock is not None else None

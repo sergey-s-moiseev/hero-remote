@@ -6,7 +6,7 @@ from hero_remote.campaign_map import DUNGEON, GUILD_PLACES
 from hero_remote.inventory import SLOTS, Stack, count, gear_price
 from hero_remote.narrative import journal_items, template
 from hero_remote.store import dump_campaign, load_campaign
-from hero_remote.world import HEALING_COOLDOWN_TICKS, TICK_SECONDS
+from hero_remote.world import DAYLIGHT_TICKS, HEALING_COOLDOWN_TICKS, TICK_SECONDS
 
 
 class GuildEconomyTest(unittest.TestCase):
@@ -15,6 +15,7 @@ class GuildEconomyTest(unittest.TestCase):
             with self.subTest(location=location):
                 campaign = Campaign(42)
                 campaign.location = location
+                campaign.world.tick = DAYLIGHT_TICKS
                 campaign.backpack.clear()
                 hero = campaign.world.hero
                 hero.potions = 0
@@ -171,6 +172,7 @@ class GuildEconomyTest(unittest.TestCase):
         campaign = Campaign(42)
         campaign.location = "tavern_upper"
         world = campaign.world
+        world.tick = DAYLIGHT_TICKS
         world.hero.hp = 15
         gold = world.hero.gold
         world.start_healing_cooldown()

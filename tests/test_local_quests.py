@@ -34,7 +34,7 @@ class LocalQuestsTest(unittest.TestCase):
     def test_civic_board_rotates_after_a_saved_outing_and_keeps_offering_work(self):
         campaign = Campaign(42)
         restored = False
-        for tick in range(1, 18000):
+        for tick in range(1, 45000):
             campaign.advance(tick * TICK_SECONDS)
             if (not restored and campaign.local_goal == "ferry_manifest" and campaign.travel
                     and campaign.local_quests["ferry_manifest"] == "objective_complete"):

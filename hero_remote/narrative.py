@@ -273,6 +273,8 @@ def scene_for(event) -> Scene | None:
         return Scene(f'Устная претензия в таверне приняла рукопашную форму. Здоровье −{details["damage"]}.')
     if kind == "hunt_started":
         target = {"forest": "в лес", "creek": "к ручью", "quarry": "в каменоломню"}[details["target"]]
+        if details.get("reason") == "empty_purse":
+            return Scene(f"Кошелёк опустел. Герой идёт {target} за трофеями на продажу.")
         return Scene(f"Герой вышел на охоту {target}.", (
             "Сегодня идти можно куда угодно. Впервые за неделю это не формулировка из поручения.",
             "Герой взял пустой мешок и постарался не строить на него планов.",

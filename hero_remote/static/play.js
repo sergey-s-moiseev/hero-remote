@@ -1474,8 +1474,9 @@ function render(snapshot) {
     (state.travel?.portal_direction === "stairs" ? "Лестница" : state.travel?.portal ? "Подземный спуск"
       : underground && state.travel ? "Неисследованный проход" : "");
   const position = destination ? `→ ${destination}` : location;
-  el("location-label").textContent = position;
-  el("location").title = position;
+  const phase = state.is_night ? "Ночь" : "День";
+  el("location-label").textContent = `${state.is_night ? "☾" : "☀"} ${position}`;
+  el("location").title = `${position} · ${phase}`;
   const fight = state.combat;
   const target = el("target-panel");
   target.hidden = !fight;

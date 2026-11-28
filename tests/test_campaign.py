@@ -5,7 +5,7 @@ from hero_remote.campaign import Campaign, Quest
 from hero_remote.campaign_map import EDGES, FORTRESS_PORTALS, UNDERGROUND, dungeon_plan, fortress_plan
 from hero_remote.decisions import Traits
 from hero_remote.inventory import Stack, add, count
-from hero_remote.world import TICK_SECONDS
+from hero_remote.world import DAYLIGHT_TICKS, TICK_SECONDS
 
 
 class CampaignTest(unittest.TestCase):
@@ -29,7 +29,7 @@ class CampaignTest(unittest.TestCase):
 
     def test_autonomous_first_quest_and_boss(self):
         campaign = Campaign(42)
-        for tick in range(1, 36001):
+        for tick in range(1, 52001):
             campaign.advance(tick * TICK_SECONDS)
         world = campaign.world
         events = world.events
@@ -89,6 +89,7 @@ class CampaignTest(unittest.TestCase):
         campaign = Campaign(1)
         campaign.location = "tavern_upper"
         world = campaign.world
+        world.tick = DAYLIGHT_TICKS
         world.hero.hp = 40
         # A paid rest can leave the hero with no gold. Lightning is then the only effect.
         world.hero.gold = 5

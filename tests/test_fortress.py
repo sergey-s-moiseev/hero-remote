@@ -95,7 +95,7 @@ class FortressTest(unittest.TestCase):
         hero.level, hero.hp, hero.max_hp = 11, 100, 100
         resumed = False
         hunt_saved = False
-        for tick in range(1, 44000):
+        for tick in range(1, 55000):
             campaign.advance(tick * TICK_SECONDS)
             if not hunt_saved and sum(campaign.fortress_hunt_kills.values()) == 1:
                 campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
