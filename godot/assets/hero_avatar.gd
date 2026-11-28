@@ -2,6 +2,7 @@ extends Node3D
 
 const EquipmentVisual = preload("res://equipment_visuals.gd")
 const AvatarParts = preload("res://assets/avatar_parts.gd")
+const MeshyHero = preload("res://assets/meshy_hero.gd")
 const BODIES := {
 	"male": preload("res://assets/avatar_male.glb"),
 	"female": preload("res://assets/avatar_female.glb"),
@@ -34,6 +35,8 @@ var fit_profile := ""
 var fitted_parts := {}
 var body: Node3D
 var outfit: Node3D
+var meshy: MeshyHero
+var prototype_outfit: Array[Node] = []
 var joints := {}
 var props := {}
 var armor_pieces: Array[MeshInstance3D] = []
@@ -63,6 +66,10 @@ func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: D
 
 
 func _fit_body(requested: String, appearance: Dictionary) -> void:
+	if is_instance_valid(meshy):
+		remove_child(meshy)
+		meshy.queue_free()
+		meshy = null
 	if is_instance_valid(body):
 		remove_child(body)
 		body.queue_free()
@@ -75,6 +82,14 @@ func _fit_body(requested: String, appearance: Dictionary) -> void:
 	AvatarParts.apply(body, outfit, fitted_parts, fit_profile == "female")
 	add_child(body)
 	add_child(outfit)
+	prototype_outfit.clear()
+	if fit_profile == "male" and fitted_parts.get("model") == "meshy":
+		meshy = MeshyHero.new()
+		add_child(meshy)
+		meshy.configure(fitted_parts)
+		for part in body.find_children("*", "MeshInstance3D", true, false):
+			part.hide()
+		prototype_outfit = outfit.find_children("*", "MeshInstance3D", true, false)
 	for limb in LIMBS:
 		joints[limb] = [
 			body.find_child(limb, true, false) as Node3D,
@@ -176,6 +191,24 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 	_update_generated("accessory", accessory, details.get("accessory", {}).get("visual", {}))
 	worn = {"main_hand": weapon, "off_hand": shield, "outfit": clothing, "accessory": accessory}
 	_update_hand_visibility()
+	if is_instance_valid(meshy):
+		var palette: Dictionary = BASE_LAYER if clothing == null else OUTFIT_FINISHES.get(clothing, {})
+		if not outfit_visual.is_empty():
+			var cloth := Color(outfit_visual.color)
+			palette = {"cloth": cloth, "hem": Color(outfit_visual.accent), "pants": cloth.darkened(0.30)}
+		meshy.color_outfit(palette)
+		for part in prototype_outfit:
+			part.hide()
+		for piece in armor_pieces:
+			piece.hide()
+		for robes in robe_panels:
+			for panel in robe_panels[robes]:
+				panel.hide()
+
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(meshy):
+		meshy.pose(body, joints, gait_phase, gait_weight, idle_time)
 
 
 func _update_hand_visibility() -> void:
@@ -326,6 +359,8 @@ func pose_for_preview() -> void:
 	for joint in joints["ArmR"]:
 		joint.rotation.z = -0.24
 	_position_pin(Vector3(43, 0, 27))
+	if is_instance_valid(meshy):
+		meshy.pose(body, joints, 0, 0, idle_time)
 
 
 func sit_at_table(clock: float, offset: Vector3 = Vector3.ZERO) -> void:

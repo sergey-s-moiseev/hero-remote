@@ -2,6 +2,7 @@ extends Node3D
 
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const HeroPreview = preload("res://hero_preview.gd")
+const HeroCreator = preload("res://hero_creator.gd")
 const EncounterModel = preload("res://encounter_model.gd")
 const PlaceDetails = preload("res://place_details.gd")
 const Town = preload("res://town.gd")
@@ -151,6 +152,10 @@ var camera_scale := 1.0
 
 
 func _ready() -> void:
+	if OS.has_feature("web") and JavaScriptBridge.eval("location.search === '?creator'"):
+		set_process(false)
+		add_child(HeroCreator.new())
+		return
 	add_child(stage)
 	add_child(places)
 	add_child(dungeon_actors)

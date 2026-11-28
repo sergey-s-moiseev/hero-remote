@@ -17,7 +17,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 15
+CLIENT_VERSION = 25
 LEASE_SECONDS = 5.0
 MAX_ACTIVE_WORLDS = 5
 _WORLD_TABLE = """CREATE TABLE IF NOT EXISTS worlds (
@@ -168,7 +168,7 @@ class SessionStore:
             for session in self._sessions.values():
                 session.campaign.world.balance = balance
 
-    def create(self, name, gender, seed=None, *, owner=None):
+    def create(self, name, gender, seed=None, *, owner=None, appearance=None):
         with self._lock:
             if owner:
                 try:
@@ -183,6 +183,8 @@ class SessionStore:
             token = secrets.token_urlsafe(32)
             key = _owner_key(token)
             campaign = self._create(secrets.randbits(63) if seed is None else seed)
+            if appearance is not None:
+                campaign.appearance = appearance.copy()
             campaign.world.balance = self.balance
             campaign.world.hero.gold += self.balance.starting_gold - DEFAULT_BALANCE.starting_gold
             campaign.world.event_clock = self.wall_clock

@@ -37,6 +37,8 @@ const HAIR_PALETTES := [
 	[Color("#945131"), Color("#64402d"), Color("#974328"), Color("#5c3430"), Color("#26202a"),
 		Color("#b88d53"), Color("#703634"), Color("#635548"), Color("#3b2926"), Color("#ae633b")],
 ]
+const SKIN_TONES := [Color.TRANSPARENT, Color("#e8ad86"), Color("#a56643"), Color("#764831")]
+const HAIR_COLORS := [Color("#332318"), Color("#7c482d"), Color("#9c452b"), Color("#c89451")]
 
 static var lock_mesh: SphereMesh
 
@@ -71,9 +73,29 @@ static func apply(body: Node3D, outfit: Node3D, appearance: Dictionary, female: 
 	head.scale = HEADS[_part(appearance, "head")]
 	head.position = Vector3.UP * 1.41 * (1.0 - head.scale.y)
 	var hair_id := _part(appearance, "hair")
+	var face := body.find_child("FaceFeatures", true, false) as Node3D
+	var hair := body.find_child("HairStyle", true, false) as Node3D
 	var tint: Color = HAIR_PALETTES[1 if female else 0][hair_id]
-	_shape_face(body.find_child("FaceFeatures", true, false), _part(appearance, "face"), tint, female)
-	_style_hair(body.find_child("HairStyle", true, false), hair_id, tint)
+	if appearance.has("hair_color"):
+		tint = HAIR_COLORS[_part(appearance, "hair_color", HAIR_COLORS.size() - 1)]
+		var hair_material := _mat(tint)
+		for mesh in face.find_children("Brow*", "MeshInstance3D", false, false):
+			mesh.material_override = hair_material
+		if hair_id == 0:
+			for mesh in hair.find_children("*", "MeshInstance3D", false, false):
+				mesh.material_override = hair_material
+	var skin_id := _part(appearance, "skin", SKIN_TONES.size() - 1)
+	if skin_id != 0:
+		var skin_material := _mat(SKIN_TONES[skin_id])
+		var nose_material := _mat(SKIN_TONES[skin_id].lerp(Color("#b94f38"), 0.17))
+		for mesh in body.find_children("*", "MeshInstance3D", true, false):
+			var material: Material = mesh.mesh.surface_get_material(0)
+			if material != null and material.resource_name == "skin":
+				mesh.material_override = skin_material
+			elif material != null and material.resource_name == "nose":
+				mesh.material_override = nose_material
+	_shape_face(face, _part(appearance, "face"), tint, female)
+	_style_hair(hair, hair_id, tint)
 
 
 static func _shape_face(face: Node3D, id: int, tint: Color, female: bool) -> void:
@@ -175,8 +197,8 @@ static func _volume(parent: Node3D, material: Material, offset: Vector3, size: V
 	return mesh
 
 
-static func _part(appearance: Dictionary, category: String) -> int:
-	return clampi(int(appearance.get(category, 0)), 0, 9)
+static func _part(appearance: Dictionary, category: String, maximum: int = 9) -> int:
+	return clampi(int(appearance.get(category, 0)), 0, maximum)
 
 
 static func _fit_meshes(model: Node3D, names: Array, dimensions: Vector2) -> void:

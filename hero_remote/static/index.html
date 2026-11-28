@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=field-hud-4">
-<script src="/play.js?v=field-hud-4" defer></script>
+<link rel="stylesheet" href="/play.css?v=timed-effects">
+<script src="/play.js?v=timed-effects" defer></script>
 </head>
 <body>
 <main>
@@ -15,21 +15,61 @@
   </header>
   <p id="error" role="alert"></p>
 
-  <section id="welcome" class="paper welcome" hidden>
-    <h2>Создать героя</h2>
-    <p>Герой сам выбирает, куда идти и что делать. Наблюдай и вмешивайся, когда хватает праны.</p>
-    <form id="create">
-      <div class="name-field">
-        <label for="hero-name">Имя</label>
-        <div class="name-input">
-          <input id="hero-name" name="name" required minlength="2" maxlength="24" autocomplete="off">
-          <button id="random-name" class="icon-button" type="button" aria-label="Придумать имя" title="Придумать имя">
-            <span class="dice-icon" aria-hidden="true"></span>
-          </button>
+  <section id="welcome" aria-labelledby="creator-title" hidden>
+    <div class="creator-preview">
+      <div class="creator-intro">
+        <img id="creator-portrait" alt="" width="55" height="55">
+        <h2 id="creator-title">Создать героя</h2>
+      </div>
+      <iframe id="creator-scene" tabindex="-1" title="Трёхмерный облик героя" hidden></iframe>
+      <p id="creator-loading" class="creator-loading" role="status"></p>
+      <div id="creator-drag" class="creator-drag" tabindex="0" role="region"
+           aria-label="Поворот героя стрелками влево и вправо" hidden></div>
+    </div>
+    <form id="create" class="creator-editor">
+      <div class="creator-editor-heading">
+        <div class="creator-sections" role="group" aria-label="Настройки внешности">
+          <button type="button" data-creator-section="body" aria-pressed="true" aria-controls="creator-body">Тело</button>
+          <button type="button" data-creator-section="face" aria-pressed="false" aria-controls="creator-face">Лицо</button>
+          <button type="button" data-creator-section="hair" aria-pressed="false" aria-controls="creator-hair">Волосы</button>
+        </div>
+        <button id="creator-random" type="button" aria-label="Случайная внешность" title="Случайная внешность">
+          <span class="dice-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="creator-options">
+        <div id="creator-body">
+          <div id="creator-build"></div>
+          <div id="creator-skin"></div>
+          <details class="creator-details">
+            <summary>Детали тела</summary>
+            <div id="creator-torso"></div>
+            <div id="creator-arms"></div>
+            <div id="creator-legs"></div>
+          </details>
+        </div>
+        <div id="creator-face" hidden>
+          <div id="creator-traits"></div>
+          <div id="creator-head"></div>
+        </div>
+        <div id="creator-hair" hidden>
+          <div id="creator-style"></div>
+          <div id="creator-hair-color"></div>
         </div>
       </div>
-      <label>Пол <select name="gender"><option value="male">Мужской</option><option value="female">Женский</option></select></label>
-      <button type="submit">Начать</button>
+      <div class="creator-footer">
+        <div class="name-field">
+          <label for="hero-name">Имя героя</label>
+          <div class="name-input">
+            <input id="hero-name" name="name" required minlength="2" maxlength="24" autocomplete="off" placeholder="Как тебя зовут?">
+            <button id="random-name" class="icon-button" type="button" aria-label="Придумать имя" title="Придумать имя">
+              <span class="dice-icon" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+        <p id="creator-error" role="alert"></p>
+        <button class="creator-submit" type="submit">Войти в город <span aria-hidden="true">→</span></button>
+      </div>
     </form>
   </section>
 

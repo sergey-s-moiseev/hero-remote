@@ -31,9 +31,25 @@ class Command(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+AppearanceIndex = Annotated[int, Field(ge=0, le=9)]
+
+
+class HeroAppearance(Command):
+    torso: AppearanceIndex
+    arms: AppearanceIndex
+    legs: AppearanceIndex
+    head: AppearanceIndex
+    face: AppearanceIndex
+    hair: AppearanceIndex
+    skin: Annotated[int, Field(ge=0, le=3)] = 0
+    hair_color: Annotated[int, Field(ge=0, le=3)] | None = None
+    model: Literal["meshy"] | None = None
+
+
 class CreateWorld(Command):
     name: str
     gender: Literal["male", "female"]
+    appearance: HeroAppearance | None = None
 
 
 class ResetWorld(Command):
@@ -311,7 +327,8 @@ def create_app(path=None, *, postgres_dsn=None):
     async def create(command: CreateWorld, request: Request, response: Response,
                      hero_owner: str | None = Cookie(default=None)):
         store = request.app.state.store
-        owner = invoke(store.create, command.name, command.gender, owner=hero_owner)
+        appearance = command.appearance.model_dump(exclude_none=True) if command.appearance else None
+        owner = invoke(store.create, command.name, command.gender, owner=hero_owner, appearance=appearance)
         response.set_cookie(COOKIE, owner, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https", max_age=31536000)
         return with_journal(request, owner, invoke(store.read, owner))

@@ -192,7 +192,7 @@ def load_campaign(data):
 
     campaign = Campaign(data["seed"])
     saved_appearance = data.get("appearance", {})
-    if any(saved_appearance.values()):
+    if saved_appearance:
         campaign.appearance = saved_appearance.copy()
     campaign.practice_ability = data.get("practice_ability")
     campaign.pastime = data.get("pastime")

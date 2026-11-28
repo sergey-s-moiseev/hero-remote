@@ -1551,28 +1551,221 @@ async function heartbeat(visible = !document.hidden) {
   }
 }
 
-const heroNames = {
-  male: ["Бестолк", "Тихомир", "Прокоп", "Еремей", "Гордей", "Кузьма", "Фома", "Гаврила", "Пончик", "Храбрец"],
-  female: ["Рыжуля", "Матрёна", "Василиса", "Забава", "Глафира", "Аксинья", "Фрося", "Пелагея", "Искра", "Кнопка"],
-};
-
 const createForm = el("create");
-el("random-name").addEventListener("click", () => {
-  const {name, gender} = createForm.elements;
-  const choices = heroNames[gender.value].filter(candidate => candidate !== name.value.trim());
-  name.value = choices[Math.floor(Math.random() * choices.length)];
-  name.focus();
+const creatorSections = [...createForm.querySelectorAll("[data-creator-section]")];
+const creatorScene = el("creator-scene");
+const creatorLoading = el("creator-loading");
+const creatorDrag = el("creator-drag");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const bodyPresets = {
+  0: {torso: 0, arms: 0, legs: 0},
+  1: {torso: 2, arms: 2, legs: 2},
+  2: {torso: 1, arms: 1, legs: 1},
+};
+const creatorGroups = [
+  ["build", "Телосложение", [[0, "Среднее"], [1, "Крепкое"], [2, "Стройное"]]],
+  ["skin", "Тон кожи", [[0, "Тёплый", "#d58a60"], [1, "Светлый", "#e8ad86"],
+    [2, "Медный", "#a56643"], [3, "Тёмный", "#764831"]]],
+  ["torso", "Торс", [[0, "Средний"], [1, "Узкий"], [2, "Широкий"]]],
+  ["arms", "Руки", [[0, "Средние"], [1, "Тонкие"], [2, "Крепкие"]]],
+  ["legs", "Ноги", [[0, "Средние"], [1, "Тонкие"], [2, "Мощные"]]],
+  ["traits", "Черты лица", [[0, "Спокойные"], [3, "Суровые"], [5, "Мягкие"]], "face"],
+  ["head", "Форма головы", [[0, "Округлая"], [2, "Широкая"]]],
+  ["style", "Причёска", [[0, "Короткая"], [1, "Без волос"], [2, "Длинные"], [8, "Кудри"]], "hair"],
+  ["hair-color", "Цвет волос", [[0, "Тёмный каштан", "#332318"], [1, "Каштан", "#7c482d"],
+    [2, "Рыжий", "#9c452b"], [3, "Медовый", "#c89451"]], "hair_color"],
+];
+const preview = {appearance: {model: "meshy", ...bodyPresets[0], skin: 0, head: 0, face: 0, hair: 2, hair_color: 1},
+  angle: -0.32, close: false, still: reducedMotion.matches};
+const choicesByPart = new Map();
+const picturedOptions = new Set(["build", "face", "hair"]);
+let creatorTimer;
+let creatorViewUrl = "";
+let creatorPreviewReady = false;
+
+function sendPreview() {
+  window.heroRemoteCreator = JSON.stringify(preview);
+}
+
+function portraitUrl({face, hair}) {
+  return `/art/creator/portrait-face-${face}-hair-${hair}.webp`;
+}
+
+function syncCreatorOptions() {
+  const build = Number(Object.keys(bodyPresets).find(id =>
+    Object.entries(bodyPresets[id]).every(([part, value]) => preview.appearance[part] === value)));
+  for (const [part, choices] of choicesByPart) {
+    for (const [value, button] of choices) {
+      button.setAttribute("aria-pressed", String(value === (part === "build" ? build : preview.appearance[part])));
+      if (picturedOptions.has(part)) {
+        const selected = {...preview.appearance, [part]: value};
+        const image = button.querySelector("img");
+        const source = part === "build" ? `/art/creator/build-${value}.webp` : portraitUrl(selected);
+        if (image.getAttribute("src") !== source) image.src = source;
+      }
+    }
+  }
+  const portrait = el("creator-portrait");
+  const source = portraitUrl(preview.appearance);
+  if (portrait.getAttribute("src") !== source) portrait.src = source;
+  sendPreview();
+}
+
+function setAppearance(appearance) {
+  if (Object.keys(appearance).every(part => appearance[part] === preview.appearance[part])) return;
+  preview.appearance = appearance;
+  syncCreatorOptions();
+}
+
+for (const [group, label, values, part = group] of creatorGroups) {
+  const field = document.createElement("fieldset");
+  field.className = "creator-option";
+  const legend = document.createElement("legend");
+  legend.textContent = label;
+  const buttons = document.createElement("div");
+  buttons.className = "creator-values";
+  buttons.classList.toggle("colors", Boolean(values[0][2]));
+  buttons.classList.toggle("creator-cards", picturedOptions.has(part));
+  buttons.classList.toggle("creator-builds", part === "build");
+  const choices = new Map();
+  for (const [value, name, color] of values) {
+    const button = document.createElement("button");
+    button.type = "button";
+    if (color) {
+      const swatch = document.createElement("span");
+      swatch.style.setProperty("--swatch", color);
+      button.append(swatch);
+      button.title = name;
+      button.setAttribute("aria-label", name);
+    } else if (picturedOptions.has(part)) {
+      const image = document.createElement("img");
+      image.alt = "";
+      image.loading = "lazy";
+      image.decoding = "async";
+      const caption = document.createElement("span");
+      caption.textContent = name;
+      button.append(image, caption);
+    } else {
+      button.textContent = name;
+    }
+    button.addEventListener("click", () => {
+      const selection = part === "build" ? bodyPresets[value] : {[part]: value};
+      setAppearance({...preview.appearance, ...selection});
+    });
+    buttons.append(button);
+    choices.set(value, button);
+  }
+  choicesByPart.set(part, choices);
+  field.append(legend, buttons);
+  el(`creator-${group}`).append(field);
+}
+syncCreatorOptions();
+
+for (const button of creatorSections) {
+  button.addEventListener("click", () => {
+    for (const option of creatorSections) {
+      option.setAttribute("aria-pressed", String(option === button));
+      el(`creator-${option.dataset.creatorSection}`).hidden = option !== button;
+    }
+    preview.close = button.dataset.creatorSection !== "body";
+    sendPreview();
+  });
+}
+
+const pick = values => values[Math.floor(Math.random() * values.length)];
+el("creator-random").addEventListener("click", () => {
+  const appearance = {model: preview.appearance.model, ...pick(Object.values(bodyPresets))};
+  for (const part of ["skin", "head", "face", "hair", "hair_color"]) {
+    appearance[part] = pick([...choicesByPart.get(part).keys()]);
+  }
+  if (Object.keys(appearance).every(part => appearance[part] === preview.appearance[part])) {
+    appearance.face = pick([...choicesByPart.get("face").keys()].filter(value => value !== appearance.face));
+  }
+  setAppearance(appearance);
+});
+function rotatePreview(amount) {
+  preview.angle += amount;
+  sendPreview();
+}
+
+creatorDrag.addEventListener("keydown", event => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  rotatePreview(event.key === "ArrowRight" ? 0.35 : -0.35);
+});
+let dragX = null;
+creatorDrag.addEventListener("pointerdown", event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  creatorDrag.setPointerCapture(event.pointerId);
+  dragX = event.clientX;
+});
+creatorDrag.addEventListener("pointermove", event => {
+  if (!creatorDrag.hasPointerCapture(event.pointerId) || dragX === null) return;
+  rotatePreview((event.clientX - dragX) * 0.012);
+  dragX = event.clientX;
+});
+creatorDrag.addEventListener("lostpointercapture", () => { dragX = null; });
+
+reducedMotion.addEventListener("change", event => {
+  preview.still = event.matches;
+  sendPreview();
 });
 
-createForm.addEventListener("submit", async (event) => {
+window.addEventListener("message", event => {
+  if (event.origin !== location.origin || event.source !== creatorScene.contentWindow ||
+      event.data !== "hero-remote-creator-ready" || el("welcome").hidden) return;
+  clearTimeout(creatorTimer);
+  creatorPreviewReady = true;
+  creatorLoading.hidden = false;
+  creatorLoading.textContent = "";
+  creatorDrag.hidden = false;
+});
+
+function showCreator(view) {
+  document.body.classList.add("creator-active");
+  el("welcome").hidden = false;
+  if (view.godot) {
+    creatorLoading.textContent = "Загружаем трёхмерную модель…";
+    creatorScene.hidden = false;
+    creatorScene.src = `${view.scene_url}?creator`;
+    creatorTimer = setTimeout(() => {
+      if (!creatorPreviewReady) creatorLoading.textContent = "Не удалось загрузить трёхмерную модель.";
+    }, 20000);
+  } else {
+    creatorLoading.textContent = "Трёхмерная модель недоступна.";
+  }
+}
+
+function showWorld(snapshot) {
+  document.body.classList.remove("creator-active");
+  clearTimeout(creatorTimer);
+  if (creatorScene.hasAttribute("src")) {
+    creatorScene.hidden = true;
+    creatorScene.removeAttribute("src");
+  }
+  render(snapshot);
+  if (creatorViewUrl) el("scene").src = creatorViewUrl;
+}
+
+const heroNames = ["Бестолк", "Тихомир", "Прокоп", "Еремей", "Гордей", "Кузьма", "Фома", "Гаврила", "Пончик", "Храбрец"];
+el("random-name").addEventListener("click", () => {
+  const input = el("hero-name");
+  input.value = pick(heroNames.filter(candidate => candidate !== input.value.trim()));
+  input.focus();
+});
+
+createForm.addEventListener("submit", async event => {
   event.preventDefault();
   const button = createForm.querySelector('button[type="submit"]');
   if (button.disabled) return;
   button.disabled = true;
+  const feedback = el("creator-error");
+  feedback.textContent = "";
   try {
-    render(await api("/api/world", Object.fromEntries(new FormData(createForm))));
+    const name = el("hero-name").value;
+    showWorld(await api("/api/world", {name, gender: "male", appearance: preview.appearance}));
     await heartbeat();
-  } catch (err) { error(err.message); }
+  } catch (err) { feedback.textContent = err.message; }
   finally { button.disabled = false; }
 });
 
@@ -1631,12 +1824,12 @@ async function start() {
           playSound("hit");
         }
       });
-      scene.src = view.scene_url;
+      creatorViewUrl = view.scene_url;
     }
-    try { render(await api("/api/world")); await heartbeat(); }
+    try { showWorld(await api("/api/world")); await heartbeat(); }
     catch (err) {
       if (err.status !== 404) throw err;
-      el("welcome").hidden = false;
+      showCreator(view);
       status("Готово");
     }
     setInterval(() => { if (!document.hidden) heartbeat(); }, 1000);

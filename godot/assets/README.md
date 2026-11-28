@@ -70,3 +70,14 @@ blender --background --python-exit-code 2 --python tools/prepare_avatar_rig.py -
 Проверено на исходных Blender-мешах обоих профилей. Ветка импорта и нормализации проверена на локальном GLB. Рабочие GLB и сцена Godot остаются отдельной сборкой.
 
 Заголовки браузерного интерфейса и вывески в сцене Godot используют [PT Serif Bold от ParaType](https://github.com/google/fonts/tree/main/ofl/ptserif). Godot импортирует копию из `sign-serif-bold.ttf`. Лицензия SIL OFL хранится в [OFL-PTSerif.txt](../../hero_remote/static/fonts/OFL-PTSerif.txt).
+
+## Пилот редактора персонажа
+
+`avatar_meshy.glb` использует цельную сетку Meshy по фронтальному мужскому референсу. В Blender подготовлены материалы стартовой одежды, веса, варианты пропорций и лица, отдельные меши причёсок и три текстуры мимики. Godot использует эту модель в редакторе и в мире для сохранений с `appearance.model = "meshy"`. Рендеры телосложения создаются из Blender-сцены. Для лица и волос используются [рисованные портреты](../../openspec/changes/hero-remote-mvp/references/visual/creator-portraits.md).
+
+```sh
+blender --background --python-exit-code 3 --python tools/build_meshy_hero.py -- \
+  openspec/changes/hero-remote-mvp/references/visual/base-bodies/male-meshy-source-v1.glb --cards
+```
+
+Для ног при ходьбе используется клип Walking из Mixamo, скачанный в режиме In Place и Without Skin. `tools/bake_mixamo_walk.py` запекает повороты для игрового рига. Остальные позы передаются из игры на весовой скелет.

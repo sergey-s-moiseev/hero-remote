@@ -193,6 +193,20 @@ class SaveCodecTests(unittest.TestCase):
 
 
 class CampaignSaveTest(unittest.TestCase):
+    def test_created_appearance_survives_restart(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "worlds.sqlite"
+            appearance = dict.fromkeys(("torso", "arms", "legs", "head", "hair", "face", "skin"), 0)
+            with_model = {**appearance, "model": "meshy", "hair": 8, "hair_color": 2}
+            store = SessionStore(path)
+            owners = [store.create("Прокоп", "male", 42, appearance=parts)
+                      for parts in (appearance, with_model)]
+            store.close()
+            restarted = SessionStore(path)
+            self.addCleanup(restarted.close)
+            self.assertEqual([restarted.read(owner)["appearance"] for owner in owners],
+                             [appearance, with_model])
+
     def test_live_campaign_restarts_at_saved_world_revision(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "worlds.sqlite"
