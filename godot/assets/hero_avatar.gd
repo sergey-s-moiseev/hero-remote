@@ -341,6 +341,10 @@ func _mount_gripped_item(model: Node3D, side: String, shape: String) -> void:
 		var face := Vector3.BACK if is_instance_valid(meshy) else Vector3.RIGHT
 		var other := blade.cross(face).normalized()
 		basis = Basis(other, blade, other.cross(blade))
+	if shape == "sling":
+		# The fitted pouch is on -Y, while the procedural sling opens toward +Y.
+		var turn := PI / 2 if model.has_meta("textured") else -PI / 2
+		basis *= Basis(Vector3.BACK, turn if is_instance_valid(meshy) else -turn)
 	if shape == "axe":
 		model.set_meta("axe_grip", true)
 		if model.has_meta("textured"):

@@ -177,6 +177,8 @@ def dump_campaign(campaign):
         "practice_ability": campaign.practice_ability,
         "pastime": campaign.pastime, "pastime_history": campaign.pastime_history,
         "night_leisure": campaign.night_leisure,
+        "hunts_since_cellar": campaign.hunts_since_cellar,
+        "hunts_since_delve": campaign.hunts_since_delve,
         "next_pastime_trip": campaign.next_pastime_trip,
         "local_quests": campaign.local_quests.copy(),
         "local_evidence": {key: list(evidence) for key, evidence in campaign.local_evidence.items()},
@@ -239,6 +241,8 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
         campaign.pastime = {**campaign.pastime, "target": "guild_board"}
     campaign.pastime_history = data.get("pastime_history", [])
     campaign.night_leisure = data.get("night_leisure", {}).copy()
+    campaign.hunts_since_cellar = data.get("hunts_since_cellar", 0)
+    campaign.hunts_since_delve = data.get("hunts_since_delve", 0)
     campaign.next_pastime_trip = data.get("next_pastime_trip", campaign.next_pastime_trip)
     campaign.local_quests = data.get("local_quests", {}).copy()
     campaign.local_evidence = {key: list(evidence) for key, evidence in data.get("local_evidence", {}).items()}

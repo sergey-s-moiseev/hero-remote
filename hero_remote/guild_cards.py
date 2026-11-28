@@ -17,7 +17,8 @@ def _wagers(first, second):
     bets = {}
     if all(c.world.hero.gold >= c.world.balance.tavern_rest_cost + GOLD_STAKE for c in (first, second)):
         bets["cards_gold"] = GOLD_STAKE
-    if all(count(c.backpack, "junk") and can_add(c.backpack, "junk") for c in (first, second)):
+    if all(count(c.backpack, "junk") > (c.auction["quantity"] if c.auction else 0)
+           and can_add(c.backpack, "junk") for c in (first, second)):
         bets["cards_trophy"] = "junk"
     spare_first = [stack for stack in first.backpack if stack.item in GEAR and stack.durability != 0]
     spare_second = [stack for stack in second.backpack if stack.item in GEAR and stack.durability != 0]

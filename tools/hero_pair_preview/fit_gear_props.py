@@ -18,7 +18,7 @@ LONG_ITEMS = {
     "rolling_pin": (.66, .10),
     "fine_rolling_pin": (.66, .10),
     "ironbound_rolling_pin": (.68, .12),
-    "sword": (.98, .13), "sabre": (.92, .16), "rapier": (.99, .13), "dagger": (.56, .18),
+    "sword": (.98, .145), "sabre": (.92, .185), "rapier": (.99, .34), "dagger": (.56, .43),
     "axe": (.98, .20), "double_axe": (1.07, .19), "hammer": (.88, .20), "mace": (.86, .18),
     "spear": (1.40, .34), "halberd": (1.42, .33), "staff": (1.36, .35), "wand": (.55, .18),
     "bow": (1.08, .50), "sling": (.48, .88),
@@ -98,7 +98,8 @@ def upright(points, shape):
         return max(sample) - min(sample) if sample else 0.0
 
     if shape in {"sword", "sabre", "rapier", "dagger"}:
-        reverse = width_between(.69, .86) > width_between(.14, .31)
+        # The sword scan has the pommel at the top. The other blade scans have the tip at the top.
+        reverse = shape == "sword"
     else:
         reverse = width_between(.03, .27) > width_between(.73, .97)
     if reverse:

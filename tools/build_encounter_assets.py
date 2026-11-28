@@ -498,20 +498,26 @@ def equipment(kind, coat, trim):
         ellipsoid("Shield boss", (.082,-.227,-.255), (.095,.064,.091),trim,left)
         left.rotation_euler.x = -.24
     if kind in ("boss", "forge_sentinel", "dwarf_guard", "overseer"):
-        tall = .50 if kind == "forge_sentinel" else .34
-        cylinder("Handle", (-.05,-.058,-.48),(-.05,-.058,tall-.035), .038,.036,"plank",right)
-        box("Stamp head" if kind=="boss" else "Hammer head", (-.05,-.058,tall),
-            (.28,.23,.19),trim,right,.039)
-        box("Hammer iron", (-.05,-.058,tall+.055), (.212,.205,.123),coat,right,.030)
+        grip = part("HammerGrip", right, (-.057, -.038, -.345))
+        grip.rotation_euler = (pi * .45, 0, -.22)
+        reach = .70 if kind == "forge_sentinel" else .57
+        cylinder("Handle", (0, 0, -.135), (0, 0, reach-.035), .038, .036, "plank", grip)
+        box("Stamp head" if kind == "boss" else "Hammer head", (0, 0, reach),
+            (.28,.23,.19), trim, grip, .039)
+        box("Hammer iron", (0, 0, reach+.055), (.212,.205,.123), coat, grip, .030)
     elif kind in ("warden", "furnace_keeper"):
-        cylinder("Staff", (-.069,-.059,-.82),(-.069,-.059,.69), .041,.037,"brown",right)
-        ring("Lantern cage", (-.069,-.059,.66),.148,.023,trim,right,True)
-        ellipsoid("Lantern stone", (-.069,-.055,.66), (.097,.084,.139),trim,right)
+        grip = part("StaffGrip", right, (-.057, -.040, -.345))
+        grip.rotation_euler = (pi * .15, -.18, 0)
+        cylinder("Staff", (0, 0, -.475), (0, 0, 1.035), .041, .037, "brown", grip)
+        ring("Lantern cage", (0, 0, 1.005), .148, .023, trim, grip, True)
+        ellipsoid("Lantern stone", (0, .004, 1.005), (.097,.084,.139), trim, grip)
     elif kind in ("bastion_captain", "fortress_castellan", "dungeon"):
-        cylinder("Hilt", (-.051,-.062,-.496),(-.051,-.062,-.209), .049,.045,"brown",right)
-        box("Cross guard", (-.051,-.062,-.198), (.292,.098,.079),trim,right,.025)
-        box("Broad blade", (-.051,-.063,.089), (.146,.080,.55),"steel",right,.026)
-        cylinder("Blade tip", (-.051,-.063,.337),(-.051,-.063,.486),.083,.004,"steel",right)
+        grip = part("SwordGrip", right, (-.057, -.038, -.345))
+        grip.rotation_euler = (pi / 2, 0, -.22)
+        cylinder("Hilt", (0, 0, -.151), (0, 0, .136), .049, .045, "brown", grip)
+        box("Cross guard", (0, 0, .147), (.292,.098,.079), trim, grip, .025)
+        box("Broad blade", (0, -.001, .434), (.146,.080,.55), "steel", grip, .026)
+        cylinder("Blade tip", (0, -.001, .682), (0, -.001, .831), .083,.004, "steel", grip)
     if kind != "seal_guard":
         right.rotation_euler.x = -.11
 

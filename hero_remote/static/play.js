@@ -1630,7 +1630,8 @@ function render(snapshot) {
     : state.chest_visit?.phase === "approach" ? "Осматривает сундук"
     : state.praying ? "Молится в храме"
     : pastime ? pastime
-    : state.auction ? `Аукцион · лот из ${state.auction.quantity} · ставка ${state.auction.price} золота`
+    : state.is_night && state.location === "market" ? "Аукцион закрыт до утра"
+    : state.auction && !state.is_night ? `Аукцион · лот из ${state.auction.quantity} · ставка ${state.auction.price} золота`
     : state.recovery_end_tick ? "Приходит в себя в госпитале"
     : healingWait > 0 && hero.hp * 4 <= hero.max_hp ? `Ждёт восстановления · ${healingWait} с`
     : state.location === "guild_board" && waiting.some(member => member.looking_for_group)

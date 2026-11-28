@@ -564,6 +564,11 @@ func position_npcs(entries: Array) -> void:
 		var look: Dictionary = npc.get("look", {})
 		if look.is_empty():
 			continue
+		if npc.location == null:
+			npc_locations.erase(npc.id)
+			if npcs.has(npc.id):
+				npcs[npc.id].hide()
+			continue
 		if TABLE_SERVICE.has(npc.id):
 			if not npcs.has(npc.id):
 				var server := HeroAvatar.new()
@@ -579,7 +584,7 @@ func position_npcs(entries: Array) -> void:
 				nameplate.position.y = ACTOR_NAME_HEIGHT
 				server.add_child(nameplate)
 				npcs[npc.id] = server
-				npc_locations[npc.id] = npc.location
+			npc_locations[npc.id] = npc.location
 			continue
 		if not points.has(npc.location):
 			continue

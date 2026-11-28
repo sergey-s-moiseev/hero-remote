@@ -1,6 +1,7 @@
 import unittest
 
-from hero_remote.campaign import ADVENTURERS, Campaign, Quest
+from hero_remote.campaign import ADVENTURERS, HALF_NIGHT_TICKS, NPCS, Campaign, Quest
+from hero_remote.inventory import MAX_DURABILITY, add, count
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import DAY_CYCLE_TICKS, DAYLIGHT_TICKS, TICK_SECONDS, World
@@ -109,6 +110,82 @@ class NightTest(unittest.TestCase):
                     expected = "rewarded" if job == "work" else "objective_complete"
                     self.assertEqual(actor.local_quests["market_weights"], expected)
                     self.assertEqual(sum(e.kind == "local_quest_reward" for e in actor.world.events), int(job == "work"))
+
+    def test_night_services_require_staff_for_hero_and_mercenary(self):
+        for independent in (False, True):
+            with self.subTest(independent=independent):
+                host = Campaign(42)
+                host.world.tick = DAYLIGHT_TICKS + 1
+                actor = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"]) if independent else host
+                actor.location = "smithy"
+                actor.world.hero.gold = 15
+                add(actor.backpack, "fine_rolling_pin")
+                actor._spend_night(0)
+                self.assertEqual(count(actor.backpack, "fine_rolling_pin"), 0)
+                actor._set_durability("outfit", MAX_DURABILITY["outfit"] // 2)
+                actor._spend_night(0)
+                self.assertEqual(actor.world.events[-1].kind, "gear_repaired")
+                self.assertGreater(actor.durability["outfit"], MAX_DURABILITY["outfit"] // 2)
+                gold = actor.world.hero.gold
+                actor._set_durability("outfit", 1)
+                host.world.tick = DAY_CYCLE_TICKS - HALF_NIGHT_TICKS
+                self.assertFalse(actor._smith())
+                self.assertEqual(actor.world.hero.gold, gold)
+                self.assertEqual(actor.durability["outfit"], 1)
+
+                actor.location = "hospital"
+                actor.world.hero.gold = 20
+                actor.world.hero.hp = 39
+                actor._rest()
+                self.assertEqual(actor.world.hero.gold, 20)
+                self.assertEqual(actor.world.hero.hp, 39)
+                actor.travel = None
+                host.world.tick = DAYLIGHT_TICKS + 1
+                self.assertTrue(actor._rest())
+                self.assertEqual(actor.world.events[-1].kind, "hospital_treatment")
+                self.assertGreater(actor.world.hero.hp, 39)
+
+    def test_most_staff_sleep_and_the_temple_remains_open(self):
+        host = Campaign(42)
+        late = DAY_CYCLE_TICKS - HALF_NIGHT_TICKS
+        asleep = []
+        for tick in (DAYLIGHT_TICKS, late):
+            host.world.tick = tick
+            off_duty = {actor for actor in NPCS if host._npc_job(actor) == "take_break"}
+            self.assertGreater(len(off_duty), len(NPCS) // 2)
+            asleep.append(off_duty)
+        self.assertIn("blacksmith", asleep[1])
+        self.assertNotIn("innkeeper", asleep[0] | asleep[1])
+        self.assertGreater(len(asleep[0] & asleep[1]), len(NPCS) // 2)
+        host.location = "temple"
+        host.world.hero.hp = 40
+        self.assertIn("caretaker", asleep[1])
+        host._pray()
+        self.assertEqual(host.world.hero.hp, 50)
+        self.assertIsNone(host.snapshot()["conversation"])
+
+    def test_auction_waits_for_dawn_across_a_save(self):
+        campaign = Campaign(42)
+        campaign.location = "market"
+        add(campaign.backpack, "junk")
+        campaign.world.tick = DAYLIGHT_TICKS + 1
+        campaign._run_auction()
+        self.assertIsNone(campaign.auction)
+        campaign.world.tick = DAYLIGHT_TICKS - 3
+        campaign._run_auction()
+        self.assertEqual(campaign.auction["end_tick"], DAY_CYCLE_TICKS + 5)
+        restored = load_campaign(dump_campaign(campaign))
+        restored.world.tick = DAY_CYCLE_TICKS - 1
+        gold = restored.world.hero.gold
+        restored._run_auction()
+        self.assertEqual(restored.world.hero.gold, gold)
+        self.assertEqual(count(restored.backpack, "junk"), 1)
+        self.assertIsNotNone(restored.auction)
+        restored.world.tick = DAY_CYCLE_TICKS + 5
+        restored._run_auction()
+        self.assertGreater(restored.world.hero.gold, gold)
+        self.assertFalse(count(restored.backpack, "junk"))
+        self.assertIsNone(restored.auction)
 
     def test_healthy_hero_drinks_rents_once_and_returns_to_conversation(self):
         campaign = Campaign()

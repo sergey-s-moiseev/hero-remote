@@ -1,13 +1,15 @@
 """Регрессии сквозного прохождения на уровне симуляции."""
 import unittest
 
-from hero_remote.campaign import ADVENTURERS, SURFACE_COMBAT, Campaign, Quest
+from hero_remote.campaign import (ADVENTURERS, SURFACE_COMBAT, SURFACE_HUNTS_BEFORE_CELLAR,
+                                  SURFACE_HUNTS_BEFORE_DELVE, Campaign, Quest, Travel)
 from hero_remote.campaign_map import (CELLAR_ROOMS, EDGES, FORTRESS_PORTALS, SURFACE, UNDERGROUND,
                                       dungeon_plan, fortress_plan, travel_path, unlocked_surface_edges)
 from hero_remote.decisions import Traits
 from hero_remote.inventory import Stack, add, count
 from hero_remote.local_quests import LOCAL_QUESTS
 from hero_remote.solo_adventures import independent_campaign
+from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.terrain import HUNTING_GROUNDS
 from hero_remote.world import DAYLIGHT_TICKS, TICK_SECONDS
 
@@ -123,6 +125,52 @@ class CampaignTest(unittest.TestCase):
                 if target != "old_cellar":
                     self.assertTrue(SURFACE.clear(ground.arrival, ground.encounter))
                 self.assertLess(ground.hp, campaign._underground_stats("antechamber", "dungeon", 3)[0])
+
+    def test_surface_then_cellar_and_rare_delve_for_hero_and_mercenary(self):
+        for independent in (False, True):
+            with self.subTest(independent=independent):
+                host = Campaign(42)
+                member = "party_lada"
+                actor = independent_campaign(host, member, ADVENTURERS[member]) if independent else host
+                actor.location = "square"
+                actor.world.hero.level = 7
+                actor.world.hero.hp = actor.world.hero.max_hp = 180
+                actor.world.hero.specialization = None
+                actor._equip_upgrade("wood_axe.5.0")
+                actor._equip_upgrade("gambeson.5.0")
+                actor.quest = Quest(7, "antechamber", "accepted", 5)
+                if not count(actor.backpack, "potion"):
+                    add(actor.backpack, "potion")
+                actor.world.hero.potions = 1
+                self.assertEqual(actor._delve_readiness(), [])
+                actor._depart()
+                self.assertIn(actor.pastime["target"], SURFACE_COMBAT)
+                self.assertNotEqual(actor.pastime["target"], "old_cellar")
+                actor.travel = actor.pastime = None
+
+                actor.hunts_since_cellar = SURFACE_HUNTS_BEFORE_CELLAR
+                actor.hunts_since_delve = SURFACE_HUNTS_BEFORE_DELVE - 1
+                actor._depart()
+                self.assertEqual(actor.pastime["target"], "old_cellar")
+                actor.location = "old_cellar"
+                actor.travel = Travel("old_cellar", CELLAR_ROOMS[0], 0, 8)
+                actor._arrive()
+                self.assertEqual(actor.hunts_since_cellar, 0)
+                self.assertFalse(actor._major_delve_due())
+
+                actor.location = "square"
+                actor.travel = actor.pastime = None
+                actor.hunts_since_delve += 1
+                restored = load_campaign(dump_campaign(host))
+                actor = restored.solo_worlds[member] if independent else restored
+                self.assertTrue(actor._major_delve_due())
+                actor._depart()
+                self.assertIsNone(actor.pastime)
+                self.assertEqual(actor.travel.destination, "crossroads")
+                actor.location = "dungeon_entry"
+                actor.travel = Travel("dungeon_entry", "dungeon_landing", 0, 8)
+                actor._arrive()
+                self.assertFalse(actor._major_delve_due())
 
     def test_cellar_hunt_descends_fights_two_level_one_enemies_and_returns(self):
         campaign = Campaign(42)
@@ -250,8 +298,8 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(dungeon, ["dungeon_entry"])
 
     def test_autonomous_routes_can_take_or_bypass_the_guard_room(self):
-        for seed, branch in ((5, ("maintenance", "boss_room")),
-                             (42, ("antechamber", "boss_room"))):
+        for seed, branch in ((42, ("maintenance", "boss_room")),
+                             (2, ("antechamber", "boss_room"))):
             with self.subTest(seed=seed):
                 campaign = Campaign(seed)
                 for tick in range(1, 45001):
