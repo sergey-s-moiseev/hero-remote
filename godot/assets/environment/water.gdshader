@@ -9,6 +9,7 @@ uniform vec4 wet_shore : source_color = vec4(0.31, 0.34, 0.22, 1.0);
 uniform float flow_velocity = 0.18;
 uniform bool river = true;
 uniform bool vessel = false;
+uniform bool sea = false;
 
 varying vec2 map_position;
 
@@ -31,6 +32,19 @@ void fragment() {
 	water *= 0.88 + 0.24 * wash;
 	float reflection = vessel ? smoothstep(0.45, 0.63, wash - 0.13 * detail) * 0.36 : highlight * 0.26;
 	water = mix(water, shore_foam.rgb, clamp(reflection + foam * 0.76, 0.0, 0.85));
+	if (sea) {
+		float depth = UV.y;
+		vec2 at = map_position;
+		float swell = sin(at.x * 1.34 - at.y * 0.21 + time * 9.5 + 0.60 * sin(at.y * 0.61));
+		float cap = smoothstep(0.72, 1.0, swell) * smoothstep(0.36, 0.70, wash);
+		float surf = 1.0 - smoothstep(0.10, 0.83, abs(depth - 0.54 - sin(at.y * 0.73 + time * 8.0) * 0.32));
+		surf *= smoothstep(0.27, 0.68, texture(grain, vec2(at.y * 0.19 - time, depth * 0.32)).r);
+		vec3 sea_color = mix(shallow_water.rgb, deep_water.rgb, smoothstep(0.15, 13.0, depth));
+		water = mix(sea_color * (0.91 + 0.16 * detail + 0.07 * swell), shore_foam.rgb,
+			clamp(0.15 * cap + 0.84 * surf, 0.0, 0.79));
+		edge = 0.0;
+		reflection = cap * 0.19;
+	}
 	ALBEDO = vessel ? water : mix(water, wet_shore.rgb, smoothstep(0.87, 1.0, edge + (texture(grain, map_position * 1.12).r - 0.5) * 0.11));
 	ROUGHNESS = vessel ? 0.27 : 0.32 + 0.40 * edge;
 	SPECULAR = 0.30;

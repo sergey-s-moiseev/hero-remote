@@ -23,7 +23,7 @@ from .inventory import (BUY_PRICE, GEAR, MAX_DURABILITY, OUTFIT_ARMOR, RARITY_RA
                         SELL_PRICE, SHIELD_ARMOR, SLOTS, UNARMED_DAMAGE, WEAPON_DAMAGE, Stack, add, can_add,
                         count, describe_item, equipment_rating, gear_allowed, gear_price, item_bonuses, item_rarity,
                         occupies_both_hands, remove, roll_rarity, shop_price, take_equipment)
-from .local_quests import (ARCHIVE_MAX_LEVEL, ARCHIVE_MIN_LEVEL, CIVIC_QUESTS, FORTRESS_HUNT_ENEMIES,
+from .local_quests import (ARCHIVE_MAX_LEVEL, ARCHIVE_MIN_LEVEL, CIVIC_QUESTS, COAST_QUESTS, FORTRESS_HUNT_ENEMIES,
                           FORTRESS_MAX_LEVEL, FORTRESS_MIN_LEVEL, FORTRESS_QUESTS, HUNT_PACK_SIZE,
                           LOCAL_QUESTS, SURFACE_QUESTS)
 from .policy import Context, DecisionPolicy
@@ -54,6 +54,8 @@ NPCS = {
     "guild_server": ("Тимон · официант гильдии", "guild_board", "guild_board"),
     "ferryman": ("Рада · смотрительница переправы", "ferry", "ferry"),
     "quarry_master": ("Глеб · мастер каменоломни", "quarry_office", "quarry_office"),
+    "harbor_master": ("Марфа · смотрительница порта", "trade_port", "trade_port"),
+    "dockworker": ("Степан · мастер причала", "sea_pier", "sea_pier"),
 }
 FORTRESS_NPCS = {
     "west_ranger": ("Ефим · дозорный", "west_post", "west_post"),
@@ -180,6 +182,7 @@ DIALOGUE_EVENTS = {
     "gear_replaced": "blacksmith", "prayer": "caretaker", "hospital_treatment": "physician",
     "tavern_drink": "tavern_server",
     "tavern_chat": "tavern_server",
+    "dock_manifest": "dockworker",
 }
 DIALOGUE_MAX_TICKS = ceil(30 / TICK_SECONDS)
 SMITH_DIALOGUE_MAX_TICKS = ceil(8 / TICK_SECONDS)
@@ -2390,6 +2393,8 @@ class Campaign:
             event = world.record("local_quest_evidence", "hero", target=key, quest_id=self._local_quest_id(key),
                                  location=step.place, finding=step.finding)
             self.minds["hero"].remember(event.seq, "found_local_evidence", (key, step.place), important=True)
+            if key == "salt_manifest" and step.place == "sea_pier":
+                world.record("dock_manifest", "dockworker", location=step.place)
             if self._next_local_evidence(key):
                 return
         self.local_quests[key] = "objective_complete"
@@ -2454,8 +2459,8 @@ class Campaign:
             else:
                 if not safe_only and self._fortress_pending():
                     return False
-                for key in LOCAL_QUESTS:
-                    if key not in self.local_quests and self._matches_quest_level(LOCAL_QUESTS[key].level):
+                for key, quest in (LOCAL_QUESTS | COAST_QUESTS).items():
+                    if key not in self.local_quests and self._matches_quest_level(quest.level):
                         self._record_local_clue(key)
                 if not safe_only and hero.trips < self.next_local_trip:
                     civic_cooldown = bool(not self.local_deferrals and self.quest_history
@@ -2466,7 +2471,7 @@ class Campaign:
                     if not self._post_civic_quest():
                         return True
             candidates = {}
-            pool = FORTRESS_QUESTS if key_hunt else LOCAL_QUESTS | CIVIC_QUESTS
+            pool = FORTRESS_QUESTS if key_hunt else LOCAL_QUESTS | COAST_QUESTS | CIVIC_QUESTS
             for key, quest in pool.items():
                 if civic_cooldown and key in CIVIC_QUESTS:
                     continue

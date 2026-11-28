@@ -53,6 +53,21 @@ LOCAL_QUESTS = {
     ),
 }
 
+COAST_QUESTS = {
+    "salt_manifest": LocalQuest(
+        "Соль по описи", "Сверить пломбы на грузе с ведомостью торгового порта",
+        "harbor_master", "trade_port", "sea_pier",
+        "С пристани передали, что с номером одной пломбы опять не сходится ведомость.",
+        "Степан покажет, где сложили мешки. Сверь их пломбы с описью, потом занеси отметки на склад.",
+        "Теперь и соль на месте, и ведомость сходится. Для нашего порта это два разных достижения.",
+        12, 58, 20,
+        evidence=(Evidence("sea_pier", "Сверить пломбы на пристани",
+                           "Степан показывает мешки с солью. Один номер переписали вверх ногами."),
+                  Evidence("trade_port", "Отметить исправление в складской ведомости",
+                           "У склада исправляют номер пломбы. Груз снова числится целиком.")),
+    ),
+}
+
 
 ARCHIVE_MIN_LEVEL = 5
 ARCHIVE_MAX_LEVEL = 25
@@ -191,4 +206,4 @@ FORTRESS_QUESTS = {
     ),
 }
 
-SURFACE_QUESTS = LOCAL_QUESTS | CIVIC_QUESTS | FORTRESS_QUESTS
+SURFACE_QUESTS = LOCAL_QUESTS | COAST_QUESTS | CIVIC_QUESTS | FORTRESS_QUESTS

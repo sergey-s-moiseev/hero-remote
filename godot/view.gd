@@ -63,7 +63,9 @@ const TABLE_SERVICE := {
 	"guild_server": [Vector3(56.47, 0, 17.87), Vector3(57.16, 0, 18.93), Vector3(57.01, 0, 17.89),
 		Vector3(60.22, 0, 17.92), Vector3(60.71, 0, 20.09), Vector3(60.22, 0, 17.92)],
 }
-const SURFACE_POSTS := ["ferry", "quarry_office", "west_post", "charcoal_camp", "forest_camp", "east_post"]
+const SURFACE_POSTS := ["ferry", "quarry_office", "west_post", "charcoal_camp", "forest_camp", "east_post",
+	"sea_pier", "trade_port"]
+const PORT_STATIONS := {"harbor_master": Vector3(0.8, 0, 0.6), "dockworker": Vector3(-1.05, 0.016, 0.75)}
 const TICKS_PER_SECOND := 4.0
 const LIGHT_TRANSITION_TICKS := 20.0 * TICKS_PER_SECOND
 const CAMERA_OFFSET := Vector3(0.8, 14.8, 12.4)
@@ -319,6 +321,10 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}) -> void:
 		if node.id == "old_cellar":
 			label.position = center + Vector3(0, 1.26, -2.86)
 			label.pixel_size = 0.009
+		elif node.id == "sea_pier":
+			label.position = center + Vector3(3.4, 1.25, 0.35)
+		elif node.id == "trade_port":
+			label.position = center + Vector3(-0.25, 4.35, 3.35)
 	InteriorLighting.include(guild_details)
 	if not surface_built and map_data.has("terrain"):
 		var terrain := Terrain.new()
@@ -594,6 +600,14 @@ func position_npcs(entries: Array) -> void:
 			actor.configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
 			InteriorLighting.include(actor)
 			actor.rotation.y = 0.36 if npc.id == "guard" else -0.16
+			if PORT_STATIONS.has(npc.id):
+				var nameplate := Label3D.new()
+				nameplate.text = npc.label
+				_style_actor_name(nameplate)
+				nameplate.font_size = 40
+				nameplate.pixel_size = 0.0055
+				nameplate.position.y = ACTOR_NAME_HEIGHT
+				actor.add_child(nameplate)
 			npcs[npc.id] = actor
 		npc_locations[npc.id] = npc.location
 		var injury: Dictionary = npc.get("injury", {})
@@ -606,7 +620,7 @@ func position_npcs(entries: Array) -> void:
 			npcs[npc.id].position = town.npc_position(npc.location, npc.id)
 			npcs[npc.id].visible = town.room_is_open(npc.location)
 		elif npc.location in SURFACE_POSTS:
-			npcs[npc.id].position = points[npc.location] + Vector3(0.95, 0, 0.52)
+			npcs[npc.id].position = points[npc.location] + PORT_STATIONS.get(npc.id, Vector3(0.95, 0, 0.52))
 			npcs[npc.id].visible = not dungeon_open
 		else:
 			npcs[npc.id].hide()

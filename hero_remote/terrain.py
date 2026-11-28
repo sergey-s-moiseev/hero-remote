@@ -7,7 +7,8 @@ from math import ceil, cos, dist, hypot, sin, sqrt
 from random import Random
 
 
-BOUNDS = (-17, -34, 108, 36)
+BOUNDS = (-34, -34, 108, 36)
+INLAND_SCATTER_WEST = -17
 HERO_RADIUS = 0.34
 ROAD_SAFE_RADIUS = 1.20
 HOSTILE_POST_BUFFER = 2.15
@@ -15,6 +16,30 @@ CELLAR_FOOTPRINT = (1.35, -2.95, -0.52)
 CELLAR_OPENING = (-13, 8, -11, 10)
 DUNGEON_LODGE = (2.79, -5.80, -0.85)
 FORTRESS_WALLS = (5.6, -6.0, -0.95)
+COAST = ((-25, -34), (-23.4, -29), (-24.1, -22), (-26.4, -15), (-25.6, -11),
+         (-24.1, -7), (-23.2, -3), (-23.8, 2), (-25.5, 8), (-25, 13),
+         (-23.0, 19), (-22.2, 24), (-24.6, 30), (-25.8, 36))
+COAST_DECK = (-33.3, -4.7, -20.7, -1.3)
+COAST_INLAND_EDGE = max(x for x, _ in COAST) + HERO_RADIUS
+COAST_MODELS = (
+    ("salt-pier", -27.0, -3.0, 0.0),
+    ("salt-harbor-office", -19.5, -6.5, 0.0),
+    ("salt-warehouse", -21.2, 10.5, 0.0),
+    ("salt-beacon", -23.2, -14.8, 0.0),
+    ("salt-cog", -31.0, 2.0, 0.0),
+    ("salt-skiff", -28.3, -6.7, 1.1),
+)
+COAST_ROADS = (
+    ((-9.9, 5.0), (-11.0, 5.0), (-12.5, 3.0), (-16.8, -3.0), (-21.0, -3.0)),
+    ((-16.8, -3.0), (-20.9, 5.9)),
+)
+COAST_SCENERY = (
+    (-20.3, -20.8, .31, "pine"), (-21.0, -17.5, .30, "pine"), (-17.9, -16.0, .28, "tree"),
+    (-18.7, -12.4, .28, "pine"), (-22.1, -8.9, .39, "rock"),
+    (-24.0, 11.8, .43, "rock"), (-23.1, 15.6, .48, "rock"), (-20.7, 15.3, .34, "pine"),
+    (-19.1, 18.8, .31, "pine"), (-17.7, 21.1, .27, "tree"), (-20.4, 24.4, .33, "pine"),
+    (-18.2, 28.9, .27, "tree"), (-23.4, 32.9, .49, "rock"),
+)
 TOWN_BUILDINGS = {
     "tavern": (7.3, 5.2, 0.0), "town_hall": (5.0, 3.75, 0.0),
     "temple": (4.28, 3.63, 0.70), "house_1": (3.78, 3.38, -0.08),
@@ -186,7 +211,7 @@ def _scatter(positions, landmarks):
             if dx * dx + dy * dy > 1:
                 continue
             spot = (round(x + dx * rx, 2), round(y + dy * ry, 2))
-            if (not (BOUNDS[0] < spot[0] < BOUNDS[2] and BOUNDS[1] < spot[1] < BOUNDS[3])
+            if (not (INLAND_SCATTER_WEST < spot[0] < BOUNDS[2] and BOUNDS[1] < spot[1] < BOUNDS[3])
                     or _in_town(spot)
                     or any(dist(spot, feature[:2]) < feature[2] + 0.85 for feature in (LAKE, GUILD, *MOUNTAINS, *IDOLS))
                     or any(dist(spot, center) < (3.75 if center[0] > 11 else 2.2) for center in protected)
@@ -283,6 +308,9 @@ def _obstacles(positions, scenery, landmarks):
         yield Circle(x, y, 0.33)
     yield Box(*OUTPOST_PROPS["ferry_shelter"], 0.94, -0.19, 0.25, 0)
     yield Box(*OUTPOST_PROPS["quarry_cart"], 0.59, -0.51, 0.51, 0)
+    yield Box(-19.5, -6.5, 1.76, -1.22, 1.22, 0)
+    yield Box(-21.2, 10.5, 2.85, -2.75, 2.02, 0)
+    yield Circle(-23.2, -14.8, 1.23)
     for _, x, z, _, radius in landmarks:
         yield Circle(x, z, radius)
     for x, y, radius, kind in scenery:
@@ -301,12 +329,40 @@ def _obstacles(positions, scenery, landmarks):
             yield Circle(x, y, RIVER_RADIUS)
 
 
+def coast_x(z):
+    for (west, low), (east, high) in pairwise(COAST):
+        if z <= high:
+            return west + (east - west) * max(0, z - low) / (high - low)
+    return COAST[-1][0]
+
+
+def _coast_clear(a, b):
+    if min(a[0], b[0]) >= COAST_INLAND_EDGE:
+        return True
+    left, top, right, bottom = COAST_DECK
+    left, right = left + HERO_RADIUS, right - HERO_RADIUS
+    top, bottom = top + HERO_RADIUS, bottom - HERO_RADIUS
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    cuts = {0.0, 1.0}
+    if dx:
+        cuts.update(t for x in (left, right) if 0 < (t := (x - a[0]) / dx) < 1)
+    if dz:
+        cuts.update(t for z in (top, bottom, *(z for _, z in COAST)) if 0 < (t := (z - a[1]) / dz) < 1)
+    # Between successive cuts the coastline is linear and the deck rectangular.
+    for fraction in (*cuts, *((x + y) / 2 for x, y in pairwise(sorted(cuts)))):
+        x, z = a[0] + dx * fraction, a[1] + dz * fraction
+        if x < coast_x(z) + HERO_RADIUS and not (left <= x <= right and top <= z <= bottom):
+            return False
+    return True
+
+
 class Surface:
     def __init__(self, positions):
         landmarks = tuple((kind, x, z, yaw, radius) for site, kind, x, z, yaw, radius in LANDMARKS
                           if site in positions)
-        scenery = _scatter(positions, landmarks)
-        self.layout = {"bounds": BOUNDS, "roads": ROADS, "river": RIVER, "river_radius": RIVER_RADIUS,
+        scenery = (*_scatter(positions, landmarks), *COAST_SCENERY)
+        self.layout = {"bounds": BOUNDS, "roads": (*ROADS, *COAST_ROADS), "river": RIVER, "river_radius": RIVER_RADIUS,
+                       "coast": {"label": "Великое море", "line": COAST, "deck": COAST_DECK, "models": COAST_MODELS},
                        "bridges": BRIDGES, "guild": GUILD, "guild_furnishings": GUILD_FURNISHINGS,
                        "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES, "scenery": scenery,
                        "town_buildings": TOWN_BUILDINGS, "town_props": TOWN_PROPS, "town_clearing": TOWN_CLEARING,
@@ -454,8 +510,8 @@ class Surface:
         return tuple(reversed(route))
 
     def clear(self, a, b):
-        return all(BOUNDS[0] <= x <= BOUNDS[2] and BOUNDS[1] <= y <= BOUNDS[3] for x, y in (a, b)) and not any(
-            obstacle.hits(a, b) for obstacle in self.obstacles)
+        return (all(BOUNDS[0] <= x <= BOUNDS[2] and BOUNDS[1] <= y <= BOUNDS[3] for x, y in (a, b))
+                and _coast_clear(a, b) and not any(obstacle.hits(a, b) for obstacle in self.obstacles))
 
     @cache
     def _steps(self, point):

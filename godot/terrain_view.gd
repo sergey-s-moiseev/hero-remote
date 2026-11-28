@@ -8,6 +8,14 @@ const BRIDGE := preload("res://assets/environment/bridge.glb")
 const MEADOW := preload("res://assets/environment/meadow.png")
 const WATER := preload("res://assets/environment/water.gdshader")
 const WATER_GRAIN := preload("res://assets/environment/water-grain.png")
+const COAST_MODELS := {
+	"salt-pier": preload("res://assets/environment/salt-pier.glb"),
+	"salt-harbor-office": preload("res://assets/environment/salt-harbor-office.glb"),
+	"salt-warehouse": preload("res://assets/environment/salt-warehouse.glb"),
+	"salt-beacon": preload("res://assets/environment/salt-beacon.glb"),
+	"salt-cog": preload("res://assets/environment/salt-cog.glb"),
+	"salt-skiff": preload("res://assets/environment/salt-skiff.glb"),
+}
 const LANDMARKS := {
 	"watch-post": preload("res://assets/environment/watch-post.glb"),
 	"watch-oak": preload("res://assets/village/tree.glb"),
@@ -41,6 +49,9 @@ static var vessel_material: ShaderMaterial
 
 func build(layout: Dictionary) -> void:
 	_ground(layout)
+	if layout.has("coast"):
+		_sea(layout.coast.line)
+		_coast_models(layout.coast.models)
 	if layout.has("lake"):
 		_lake(layout.lake)
 	for peak in layout.get("mountains", []):
@@ -55,6 +66,62 @@ func build(layout: Dictionary) -> void:
 	_scenery(layout.scenery)
 	_landmarks(layout.get("landmarks", []))
 	_ground_cover(layout)
+
+
+static func _coast_x(z: float, shore: Array) -> float:
+	if shore.is_empty():
+		return -1000.0
+	for index in range(shore.size() - 1):
+		var a: Array = shore[index]
+		var b: Array = shore[index + 1]
+		if z <= float(b[1]):
+			return lerpf(a[0], b[0], maxf(0.0, z - float(a[1])) / (float(b[1]) - float(a[1])))
+	return shore[-1][0]
+
+
+func _sea(shore: Array) -> void:
+	var coastline := [[shore[0][0], -205.0]] + shore + [[shore[-1][0], 205.0]]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var depths := [0.0, 0.55, 2.25, 6.0, 16.0, 45.0, 220.0]
+	for row in range(coastline.size() - 1):
+		for band in range(depths.size() - 1):
+			var start := Vector2i(row, band)
+			for offset: Vector2i in [Vector2i.ZERO, Vector2i.DOWN, Vector2i.RIGHT,
+					Vector2i.DOWN, Vector2i.ONE, Vector2i.RIGHT]:
+				var cell := start + offset
+				var edge: Array = coastline[cell.x]
+				var depth: float = depths[cell.y]
+				surface.set_normal(Vector3.UP)
+				surface.set_uv(Vector2(edge[1], depth))
+				surface.add_vertex(Vector3(float(edge[0]) - depth, -0.046, edge[1]))
+	var material := ShaderMaterial.new()
+	material.shader = WATER
+	material.set_shader_parameter("grain", WATER_GRAIN)
+	material.set_shader_parameter("sea", true)
+	material.set_shader_parameter("river", false)
+	material.set_shader_parameter("flow_velocity", 0.18)
+	material.set_shader_parameter("deep_water", Color("#245267"))
+	material.set_shader_parameter("shallow_water", Color("#559891"))
+	material.set_shader_parameter("shore_foam", Color("#bfd8c7"))
+	var instance := _add_mesh(surface.commit(), Color.WHITE)
+	instance.name = "GreatSea"
+	instance.material_override = material
+
+
+func _coast_models(models: Array) -> void:
+	for item: Array in models:
+		var model: Node3D = COAST_MODELS[item[0]].instantiate()
+		add_child(model)
+		model.position = Vector3(item[1], 0.0, item[2])
+		model.rotation.y = item[3]
+		if item[0] == "salt-beacon":
+			var beacon := OmniLight3D.new()
+			model.add_child(beacon)
+			beacon.position.y = 3.70
+			beacon.light_color = Color("#ffd28e")
+			beacon.light_energy = 1.35
+			beacon.omni_range = 8.0
 
 
 static func _lake_radius(radius: float, angle: float) -> float:
@@ -195,6 +262,7 @@ func _ground(layout: Dictionary) -> void:
 	var bounds: Array = layout.bounds
 	var groves: Array = layout.groves
 	var cellar_opening: Array = layout.get("cellar_opening", [])
+	var shore: Array = layout.get("coast", {}).get("line", [])
 	var meadow_color := Color("#949457")
 	var forest_color := Color("#485e3d")
 	var foothill_color := Color("#8c8268")
@@ -208,8 +276,10 @@ func _ground(layout: Dictionary) -> void:
 	var right: int = int(bounds[2])
 	var bottom: int = int(bounds[3])
 	var row_width := right - left + 1
+	var shores := PackedFloat32Array()
 	var shades := PackedColorArray()
 	for y in range(top, bottom + 1):
+		shores.append(_coast_x(y, shore))
 		for x in range(left, right + 1):
 			var shade := GRASS.lerp(meadow_color, (noise.get_noise_2d(x, y) + 1.0) * 0.32)
 			var canopy := 0.0
@@ -232,15 +302,16 @@ func _ground(layout: Dictionary) -> void:
 			cellar_opening[2] - cellar_opening[0], cellar_opening[3] - cellar_opening[1])
 	for y in range(top, bottom):
 		for x in range(left, right):
-			if cut.has_point(Vector2i(x, y)):
+			if cut.has_point(Vector2i(x, y)) or x + 1 <= minf(shores[y - top], shores[y + 1 - top]):
 				continue
 			for offset: Vector2i in offsets:
 				var row := y + offset.y - top
 				var column := x + offset.x - left
 				surface.set_normal(Vector3.UP)
 				surface.set_color(shades[row * row_width + column])
-				surface.set_uv(Vector2(x + offset.x, y + offset.y) * 0.43)
-				surface.add_vertex(Vector3(x + offset.x, -0.025, y + offset.y))
+				var world_x := maxf(x + offset.x, shores[row])
+				surface.set_uv(Vector2(world_x, y + offset.y) * 0.43)
+				surface.add_vertex(Vector3(world_x, -0.025, y + offset.y))
 	var mesh := _add_mesh(surface.commit(), Color.WHITE)
 	var material := ShaderMaterial.new()
 	material.shader = GROUND
@@ -260,6 +331,9 @@ func _transition_texture(layout: Dictionary, area: Rect2i) -> ImageTexture:
 	for road: Array in layout.roads:
 		_paint_line(image, area, SAMPLES, road, 1.68, true, noise)
 	_paint_line(image, area, SAMPLES, layout.river, layout.river_radius + 1.45, false, noise)
+	var shore: Array = layout.get("coast", {}).get("line", [])
+	if not shore.is_empty():
+		_paint_line(image, area, SAMPLES, shore, 2.9, false, noise)
 	var lake: Array = layout.get("lake", [])
 	if not lake.is_empty():
 		var center := Vector2(lake[0], lake[1])
@@ -315,10 +389,12 @@ func _ground_cover(layout: Dictionary) -> void:
 	var flowers: Array[Transform3D] = []
 	var bounds: Array = layout.get("town_clearing", [-14, -14, 15, 11])
 	var town := Rect2(bounds[0], bounds[1], bounds[2] - bounds[0], bounds[3] - bounds[1])
+	var shore: Array = layout.get("coast", {}).get("line", [])
 	for sample in range(3200):
 		var spot := Vector2(rng.randf_range(layout.bounds[0], layout.bounds[2]),
 			rng.randf_range(layout.bounds[1], layout.bounds[3]))
-		if town.has_point(spot) or _on_path(spot, layout):
+		if (town.has_point(spot) or spot.x < _coast_x(spot.y, shore) + 2.0
+				or _on_path(spot, layout)):
 			continue
 		var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled_local(Vector3.ONE * rng.randf_range(0.72, 1.39))
 		var at := Transform3D(basis, Vector3(spot.x, -0.024, spot.y))
@@ -331,6 +407,9 @@ func _ground_cover(layout: Dictionary) -> void:
 
 
 func _on_path(point: Vector2, layout: Dictionary) -> bool:
+	for item: Array in layout.get("coast", {}).get("models", []):
+		if point.distance_to(Vector2(item[1], item[2])) < (3.6 if item[0] == "salt-warehouse" else 2.1):
+			return true
 	for footprint: Array in [layout.get("dungeon_lodge", []), layout.get("cellar_entrance", []),
 			layout.get("fortress_walls", [])]:
 		if footprint.is_empty() or absf(point.x - float(footprint[0])) > float(footprint[2]):

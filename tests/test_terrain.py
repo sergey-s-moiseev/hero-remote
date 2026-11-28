@@ -67,7 +67,7 @@ class TerrainTest(unittest.TestCase):
                         for y in range(min(ay, by), max(ay, by) + 1):
                             self.assertIn((x, y), tiles)
 
-    def test_neutral_routes_stay_outside_and_named_npcs_have_indoor_posts(self):
+    def test_neutral_routes_stay_outside_and_named_npcs_have_posts(self):
         paths = SURFACE.layout["street_loops"]
         self.assertEqual(paths.keys(), STREET_LOOPS.keys())
         for path in paths.values():
@@ -77,7 +77,23 @@ class TerrainTest(unittest.TestCase):
         for job in ("work", "take_break"):
             for npc in campaign.npc_jobs:
                 campaign.npc_jobs[npc] = job
-            self.assertTrue(all(npc["location"] in VISITS or npc["location"] in GUILD_PLACES for npc in campaign.snapshot()["npcs"]))
+            port_posts = {"sea_pier", "trade_port"}
+            self.assertTrue(all(npc["location"] in VISITS or npc["location"] in GUILD_PLACES
+                                or npc["location"] in port_posts for npc in campaign.snapshot()["npcs"]))
+
+    def test_great_sea_blocks_shortcuts_but_the_pier_is_walkable(self):
+        campaign = Campaign(42)
+        surface = campaign.snapshot()["known_map"]["terrain"]
+        self.assertEqual(surface["coast"]["label"], "Великое море")
+        shore = surface["coast"]["line"]
+        self.assertEqual((shore[0][1], shore[-1][1]), (surface["bounds"][1], surface["bounds"][3]))
+        pier = POSITIONS["sea_pier"]
+        self.assertTrue(SURFACE.clear(POSITIONS["coast_road"], pier))
+        self.assertFalse(SURFACE.clear(pier, (-30.0, 0.5)))
+        self.assertFalse(SURFACE.clear(pier, POSITIONS["trade_port"]))
+        path = SURFACE.route(pier, POSITIONS["trade_port"])
+        self.assertGreater(len(path), 2)
+        self.assertTrue(all(SURFACE.clear(a, b) for a, b in zip(path, path[1:])))
 
     def test_forest_trip_detours_to_a_crossing_and_meets_the_offroad_mob(self):
         campaign = Campaign(42)

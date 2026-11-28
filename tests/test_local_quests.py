@@ -9,6 +9,28 @@ from hero_remote.world import TICK_SECONDS
 
 
 class LocalQuestsTest(unittest.TestCase):
+    def test_harbor_manifest_goes_from_the_office_to_the_pier_and_back(self):
+        campaign = Campaign(42)
+        campaign.world.hero.level = 12
+        campaign.location = "trade_port"
+        key = "salt_manifest"
+        campaign._record_local_clue(key)
+        campaign.local_goal = key
+        self.assertTrue(campaign._local_work(0))
+        self.assertEqual(campaign._local_destination(), "sea_pier")
+        campaign.location = "sea_pier"
+        self.assertTrue(campaign._local_work(1))
+        spoken = campaign.world.events[-1]
+        self.assertEqual(spoken.kind, "dock_manifest")
+        self.assertEqual(campaign._dialogue_line(spoken)["npc"], "dockworker")
+        campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        self.assertEqual(campaign._local_destination(), "trade_port")
+        campaign.location = "trade_port"
+        self.assertTrue(campaign._local_work(2))
+        self.assertTrue(campaign._local_work(3))
+        self.assertEqual(campaign.local_quests[key], "rewarded")
+        self.assertEqual(campaign.world.events[-1].actor_id, "harbor_master")
+
     def test_high_level_civic_offer_replaces_old_board_job_and_survives_leveling(self):
         campaign = Campaign(42)
         campaign.completed_quests = 1

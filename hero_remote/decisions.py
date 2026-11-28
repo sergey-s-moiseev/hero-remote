@@ -62,6 +62,7 @@ CAST_PRIORITIES = {
     "guard": "duty", "guild_registrar": "duty", "guild_instructor": "craft", "guild_ranker": "duty",
     "guild_pet_trainer": "craft", "blacksmith": "craft", "tavern_server": "hospitality",
     "guild_server": "hospitality", "ferryman": "preparation", "quarry_master": "craft",
+    "harbor_master": "duty", "dockworker": "craft",
     "west_ranger": "preparation", "charcoal_burner": "craft", "forest_keeper": "discovery",
     "east_lookout": "duty", "party_taya": "discovery", "party_klim": "hospitality",
     "party_vara": "solidarity", "party_miron": "preparation", "party_lada": "independence",

@@ -75,6 +75,8 @@ const npcVoices = {
   guild_server: ["Yuri", 5, 0.94, 0.96],
   ferryman: ["Milena", 6, .86, 1.00],
   quarry_master: ["Yuri", 5, .99, .96],
+  harbor_master: ["Milena", 4, .96, .94],
+  dockworker: ["Yuri", 8, .88, 1.01],
   west_ranger: ["Yuri", 6, 1.06, 1.01],
   charcoal_burner: ["Milena", 7, 1.00, .95],
   forest_keeper: ["Yuri", 7, 1.10, .90],
@@ -696,7 +698,6 @@ function renderQuests(quests) {
   const tracked = [
     ...active.filter(quest => quest.status === "objective_complete"),
     ...active.filter(quest => quest.status === "accepted"),
-    ...available,
   ].slice(0, 9);
   el("quest-tracker").hidden = tracked.length === 0;
   el("tracked-quests").replaceChildren(...tracked.map(quest => {
@@ -717,7 +718,7 @@ function renderQuests(quests) {
     const objective = document.createElement("p");
     objective.textContent = quest.status === "objective_complete"
       ? (quest.turn_in ? `✓ Сдать · ${quest.turn_in}` : "✓ Сдать отчёт в приёмной гильдии")
-      : quest.status === "available" ? `Доступно · ${quest.objective}` : quest.objective;
+      : quest.objective;
     row.append(mark, title, objective);
     return row;
   }));
@@ -1734,6 +1735,41 @@ function atlas(layer, graph, detailed) {
     }
   }
   if (terrain) {
+    if (terrain.coast) {
+      const shore = terrain.coast.line;
+      const top = project(shore[0]), bottom = project(shore.at(-1));
+      const blue = art.createLinearGradient(0, 0, top[0] + 9, 0);
+      blue.addColorStop(0, "#356777");
+      blue.addColorStop(1, "#7ab4a9");
+      art.fillStyle = blue;
+      art.beginPath();
+      art.moveTo(0, 0);
+      art.lineTo(top[0], 0);
+      for (const point of shore) art.lineTo(...project(point));
+      art.lineTo(bottom[0], height);
+      art.lineTo(0, height);
+      art.closePath();
+      art.fill();
+      line([[shore[0][0], minY - 10], ...shore, [shore.at(-1)[0], minY + dy + 10]],
+        "#aad3bb88", Math.max(1, scale * .55));
+      const [left, z0, right, z1] = terrain.coast.deck;
+      const [x0, y0] = project([left, z0]), [x1, y1] = project([right, z1]);
+      art.fillStyle = "#835a3c";
+      art.fillRect(x0, y0 - 1, x1 - x0, y1 - y0 + 2);
+      art.fillStyle = "#c6a471";
+      art.fillRect(x0 + 1, y0, x1 - x0 - 1, y1 - y0);
+      if (detailed) {
+        const [edgeX, edgeY] = project(shore[3]);
+        art.save();
+        art.translate(edgeX * .48, edgeY + 38);
+        art.rotate(-Math.PI / 2);
+        art.font = "italic 700 16px Georgia";
+        art.textAlign = "center";
+        art.fillStyle = "#eff3d5";
+        art.fillText(terrain.coast.label, 0, 0);
+        art.restore();
+      }
+    }
     for (const [x, y, rx, ry] of terrain.groves) {
       const [px, py] = project([x, y]);
       const shade = art.createRadialGradient(px, py, rx * scale * .15, px, py, rx * scale);
@@ -1783,7 +1819,7 @@ function atlas(layer, graph, detailed) {
         spot([x, y], scale * .56, scale * .70, "#695746");
       } else if (kind === "bush") {
         spot([x, y], scale * .58, scale * .48, "#657942");
-      } else if (kind === "tree") {
+      } else if (kind === "tree" || kind === "pine") {
         const r = scale * (.65 + radius);
         spot([x + .16, y + .23], r, r, "#384f3d");
         spot([x, y], r * .87, r * .88, x % 2 > .8 ? "#718846" : "#537140");
@@ -1808,7 +1844,7 @@ function atlas(layer, graph, detailed) {
   const places = new Map(nodes.map(node => [node.id, node]));
   const landmarks = ["square", "field", "forest", "ferry", "ford", "quarry_office", "quarry_upper",
     "guild_gate", "dungeon_entry", "west_post", "charcoal_camp", "forest_camp", "east_post",
-    "mountain_pass", "fortress_gate", "old_cellar"];
+    "mountain_pass", "fortress_gate", "old_cellar", "sea_pier", "trade_port"];
   for (const node of nodes) {
     const [px, py] = project([node.x, node.y]);
     const walls = node.entrance ? terrain?.fortress_walls : node.id === "dungeon_entry" ? terrain?.dungeon_lodge :
