@@ -13,6 +13,7 @@ class DungeonTest(unittest.TestCase):
         campaign = Campaign()
         campaign.world.hero.level = 3
         campaign.party = ["party_vara"]
+        campaign.adventurer_stock["party_vara"]["level"] = 4
         campaign.location = "dungeon_entry"
         self.assertEqual(campaign._pack_size("antechamber"), 1)
         campaign._move("dungeon_landing")

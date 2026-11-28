@@ -211,6 +211,7 @@ class GuildEconomyTest(unittest.TestCase):
 
         campaign.travel = None
         campaign.location = "temple"
+        campaign.minds["hero"].trust = 100
         campaign.world.prana = 10
         campaign.advance(21 * TICK_SECONDS)
         self.assertEqual(42, campaign.world.prana)

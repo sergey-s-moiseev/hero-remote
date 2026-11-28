@@ -1,0 +1,182 @@
+extends Node3D
+
+const MODELS := "res://hero_catalog/"
+const WARDROBE := "res://assets/wardrobe/"
+const BODY_SUFFIX := {0: "", 1: "-slim", 2: "-fuller"}
+const SKIN_SCALES := [Vector3.ONE, Vector3(1.035, 1.15, 1.24),
+	Vector3(0.78, 0.66, 0.58), Vector3(0.55, 0.41, 0.34)]
+const DROWNED_SKIN := Vector3(0.46, 0.87, 0.98)
+const HAIR_SCALES := [Color(0.46, 0.36, 0.30), Color.WHITE,
+	Color(1.22, 0.69, 0.47), Color(1.04, 1.16, 1.23)]
+const SKIN_SHADER := preload("res://assets/catalog_skin.gdshader")
+const OUTFIT := {"Shirt": "cloth", "Tunic hem": "cloth", "Trousers": "pants",
+	"Tunic stitches": "hem", "Hem stitches": "hem"}
+const CLOTH_SHADER := preload("res://assets/catalog_cloth.gdshader")
+
+var rig: Skeleton3D
+var face: MeshInstance3D
+var hair: Node3D
+var animation: AnimationPlayer
+var actor: Node3D
+var fitted_profile := ""
+var fitted_build := -1
+var worn_style := ""
+var garment: MeshInstance3D
+static var wardrobe_scenes := {}
+
+
+static func available(profile: String) -> bool:
+	for suffix in ["", "-slim", "-fuller", "-hair"]:
+		if not ResourceLoader.exists(MODELS + profile + suffix + ".glb"):
+			return false
+	return true
+
+
+func configure(profile: String, appearance: Dictionary) -> void:
+	var build := clampi(int(appearance.get("torso", 0)), 0, 2)
+	if fitted_profile != profile or fitted_build != build:
+		_mount_model(profile, build)
+	var shape := face.mesh as ArrayMesh
+	for index in shape.get_blend_shape_count():
+		var face_id := int(String(shape.get_blend_shape_name(index)).trim_prefix("Face"))
+		face.set_blend_shape_value(index, float(face_id == int(appearance.get("face", 0))))
+	var head := rig.find_bone("head")
+	rig.set_bone_pose_scale(head, Vector3(1.08, 1, 1) if appearance.get("head") == 2 else Vector3.ONE)
+	var tone := clampi(int(appearance.get("skin", 0)), 0, 3)
+	_recolor_skin(DROWNED_SKIN if appearance.get("skin_variant") == "drowned" else SKIN_SCALES[tone])
+	_recolor_hair(int(appearance.get("hair", 2)), clampi(int(appearance.get("hair_color", 1)), 0, 3))
+
+
+func _mount_model(profile: String, build: int) -> void:
+	if actor:
+		remove_child(actor)
+		actor.queue_free()
+	garment = null
+	worn_style = ""
+	var model := load(MODELS + profile + BODY_SUFFIX[build] + ".glb") as PackedScene
+	actor = model.instantiate() as Node3D
+	add_child(actor)
+	actor.scale = Vector3.ONE * 1.82
+	rig = actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	face = actor.find_child("Body", true, false) as MeshInstance3D
+	animation = actor.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	for part in _take_garments(profile, build, ["trousers", "boot_l", "boot_r"]):
+		var original_names := {"trousers": "Trousers", "boot_l": "Boot L", "boot_r": "Boot R"}
+		var original := actor.find_child(original_names[String(part.name)], true, false) as MeshInstance3D
+		if original:
+			original.hide()
+		actor.add_child(part)
+		part.skeleton = part.get_path_to(rig)
+	var attachment := BoneAttachment3D.new()
+	attachment.bone_name = "head"
+	rig.add_child(attachment)
+	var hair_scene := load(MODELS + profile + "-hair.glb") as PackedScene
+	hair = hair_scene.instantiate() as Node3D
+	attachment.add_child(hair)
+	hair.transform = rig.get_bone_global_rest(rig.find_bone("head")).affine_inverse() \
+		* (rig.global_transform.affine_inverse() * actor.global_transform)
+	fitted_profile = profile
+	fitted_build = build
+
+
+func play_idle(still: bool) -> void:
+	if animation.current_animation != "Idle":
+		animation.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
+		animation.play("Idle")
+	animation.speed_scale = 0.0 if still else 1.0
+
+
+func _recolor_skin(skin_scale: Vector3) -> void:
+	for index in face.mesh.get_surface_count():
+		var original := face.mesh.surface_get_material(index) as StandardMaterial3D
+		if skin_scale == Vector3.ONE or not original or not original.albedo_texture:
+			face.set_surface_override_material(index, null)
+			continue
+		var finish := ShaderMaterial.new()
+		finish.shader = SKIN_SHADER
+		finish.set_shader_parameter("skin_texture", original.albedo_texture)
+		finish.set_shader_parameter("skin_scale", skin_scale)
+		finish.set_shader_parameter("painted_face", "face" in original.resource_name.to_lower())
+		finish.set_shader_parameter("surface_roughness", original.roughness)
+		face.set_surface_override_material(index, finish)
+
+
+func _recolor_hair(style: int, color: int) -> void:
+	for child in hair.find_children("Hair*", "MeshInstance3D", true, false):
+		var part := child as MeshInstance3D
+		part.visible = String(part.name) == "Hair%d" % style
+		if part.visible:
+			_tint(part, 0, HAIR_SCALES[color])
+
+
+func wear(style: String) -> bool:
+	if style == worn_style:
+		return is_instance_valid(garment)
+	if is_instance_valid(garment):
+		actor.remove_child(garment)
+		garment.queue_free()
+		garment = null
+	worn_style = style
+	garment = make_garment(fitted_profile, fitted_build, style)
+	if garment:
+		actor.add_child(garment)
+		garment.skeleton = garment.get_path_to(rig)
+	return is_instance_valid(garment)
+
+
+static func make_garment(profile: String, build: int, style: String) -> MeshInstance3D:
+	var parts := _take_garments(profile, build, [style])
+	return parts[0] if not parts.is_empty() else null
+
+
+static func _take_garments(profile: String, build: int, names: Array) -> Array[MeshInstance3D]:
+	var parts: Array[MeshInstance3D] = []
+	if names == [""]:
+		return parts
+	var path: String = WARDROBE + profile + BODY_SUFFIX[build] + ".glb"
+	if not wardrobe_scenes.has(path):
+		wardrobe_scenes[path] = load(path) if ResourceLoader.exists(path) else null
+	var scene: PackedScene = wardrobe_scenes[path]
+	if not scene:
+		return parts
+	var layers := scene.instantiate()
+	for name in names:
+		var part := layers.find_child(name, true, false) as MeshInstance3D
+		if part:
+			part.owner = null
+			part.get_parent().remove_child(part)
+			parts.append(part)
+	layers.free()
+	return parts
+
+
+func color_outfit(palette: Dictionary) -> void:
+	for node in actor.find_children("*", "MeshInstance3D", true, false):
+		var part := node as MeshInstance3D
+		var slot: String = OUTFIT.get(String(part.name), "")
+		if slot.is_empty():
+			continue
+		for index in part.mesh.get_surface_count():
+			var original := part.mesh.surface_get_material(index) as StandardMaterial3D
+			var color: Color = palette.get("hem" if part.name == "Shirt" and index > 0 else slot, Color.WHITE)
+			if not original or color == Color.WHITE:
+				part.set_surface_override_material(index, null)
+			elif original.albedo_texture:
+				var finish := ShaderMaterial.new()
+				finish.shader = CLOTH_SHADER
+				finish.set_shader_parameter("cloth_texture", original.albedo_texture)
+				finish.set_shader_parameter("cloth_color", color)
+				part.set_surface_override_material(index, finish)
+			else:
+				var finish := original.duplicate() as StandardMaterial3D
+				finish.albedo_color = color
+				part.set_surface_override_material(index, finish)
+
+
+func _tint(part: MeshInstance3D, index: int, tint: Color) -> void:
+	if tint == Color.WHITE:
+		part.set_surface_override_material(index, null)
+		return
+	var finish := part.mesh.surface_get_material(index).duplicate() as StandardMaterial3D
+	finish.albedo_color *= tint
+	part.set_surface_override_material(index, finish)

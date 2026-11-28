@@ -177,6 +177,7 @@ CATALOG = {
     "form_party": "prepare", "go_solo": "travel",
     "recruit_one": "prepare", "join_party": "prepare", "decline_party": "decline",
     "assist_attack": "fight", "assist_guard": "safety", "assist_heal": "heal",
+    "assist_bless": "prepare", "assist_focus": "prepare",
     "barter_gear": "prepare", "sell_to_peer": "profit", "buy_from_peer": "prepare",
     "accept_trade": "profit", "decline_trade": "save",
     "keep_gold": "save", "pray": "faith", "persist": "continue", "reconsider": "reassess",
@@ -269,6 +270,7 @@ def choose(observation: Observation) -> Decision:
         "assist_attack": 52 + t.bravery / 3 + (10 if facts.get("role") == "damage" else 0),
         "assist_guard": 52 + (1 - hp) * 40 + (15 if facts.get("role") == "tank" else 0),
         "assist_heal": 68 + (1 - hp) * 50,
+        "assist_bless": 100, "assist_focus": 100,
         "barter_gear": 100, "sell_to_peer": 79, "buy_from_peer": 84,
         "accept_trade": 72 + reward / 8, "decline_trade": 45,
         "take_break": 25 + t.vanity / 5 + (20 if facts.get("shift", 0) % 3 == 2 else 0),
@@ -310,6 +312,13 @@ def choose(observation: Observation) -> Decision:
         scores["assist_attack"] += 35
     if o.situation == "boss_encounter":
         scores["attack"] += 13 * facts.get("companions", 0) + max(0, hp - 0.5) * 20
+    if o.situation == "form_party" and not facts.get("group_required"):
+        for action, cost in facts.get("cost_per_action", {}).items():
+            scores[action] -= 80 * cost / max(1, facts["gold"])
+    if o.situation == "join_party" and "hire_fee" in facts:
+        reward = min(20, 50 * facts["hire_fee"] / (facts["gold"] + 1))
+        risk = max(0, facts["hero_level"] - facts["level"])
+        scores["join_party"] += reward - 2 * risk - 48 * (1 - hp)
     if facts.get("enemy_kind") == "boss":
         if facts.get("max_hp", 0) - facts.get("hp", 0) >= 25:
             scores["potion"] += 55

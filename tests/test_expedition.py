@@ -114,6 +114,7 @@ class ExpeditionTest(unittest.TestCase):
     def test_companions_join_once_and_continue_after_save(self):
         campaign = Campaign(0)
         campaign.world.hero.trips = 3
+        campaign.world.hero.gold = 60
         campaign.location = "guild_board"
         campaign.quest = Quest(1, "boss_room", "accepted")
         self.assertTrue(campaign._check_party())
@@ -214,7 +215,8 @@ class ExpeditionTest(unittest.TestCase):
         restored = reload_campaign(campaign)
         self.assertEqual([quest["status"] for quest in restored.snapshot()["quests"]], ["accepted", "rewarded"])
         self.assertEqual(restored.completed_quests, 1)
-        self.assertEqual(restored.world.hero.xp, 38)
+        self.assertEqual(restored.world.hero.xp, 19)
+        self.assertEqual(restored.adventurer_stock["party_klim"]["xp"], 19)
 
     def test_quests_match_level_and_elites_require_a_balanced_group(self):
         campaign = Campaign()
@@ -226,6 +228,7 @@ class ExpeditionTest(unittest.TestCase):
         self.assertGreaterEqual(row["level"], 3)
         self.assertLessEqual(row["level"], 5)
         campaign.quest = Quest(2, "boss_room", "accepted")
+        campaign.world.hero.gold = 60
         campaign.world.hero.specialization = "class_knight"
         campaign.location = "boss_room"
         campaign._outside(0)

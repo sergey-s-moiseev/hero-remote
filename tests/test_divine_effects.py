@@ -5,6 +5,7 @@ from hero_remote.campaign import Campaign
 from hero_remote.inventory import count
 from hero_remote.narrative import scene_for
 from hero_remote.store import dump_campaign, load_campaign
+from hero_remote.world import World
 
 
 class DivineEffectsTest(unittest.TestCase):
@@ -47,9 +48,29 @@ class DivineEffectsTest(unittest.TestCase):
         fight.choices[fight.enemy_id] = "attack"
         world._resolve_round(0)
         damage = world.events[-1].details["damage"]
-        self.assertEqual(damage[fight.enemy_id], restored.world.hero.damage + 3)
-        self.assertEqual(damage["hero"], max(1, world.actors[fight.enemy_id].damage - world.hero.armor - 4))
+        self.assertEqual(damage[fight.enemy_id], restored.world.hero.damage + 2)
+        self.assertEqual(damage["hero"], max(1, world.actors[fight.enemy_id].damage - world.hero.armor - 2))
         self.assertEqual(restored.snapshot()["sign_effects"], {"ward": 1, "foe_exposed": 1})
+
+    def test_legacy_charges_keep_their_original_strength(self):
+        campaign = Campaign()
+        campaign._start_combat("dungeon", 0)
+        data = dump_campaign(campaign)
+        data["world"]["sign_effects"] = {"ward": 1}
+        data["world"]["combat"]["sign_effects"] = {"foe_exposed": 2}
+        snapshot = load_campaign(data).snapshot()
+        self.assertEqual(snapshot["sign_effects"], {"ward": 1, "foe_exposed": 2})
+        self.assertEqual(snapshot["sign_modifiers"], {"ward": -4, "foe_exposed": 3})
+
+    def test_low_trust_weakens_healing_and_lightning(self):
+        for trust, healed, damaged in ((100, 5, 10), (50, 3, 5), (10, 1, 1)):
+            with self.subTest(trust=trust):
+                good, bad = World(), World()
+                good.hero.hp = 70
+                bad.hero.gold = 0
+                good.intervene("positive", "heal", 0, trust=trust)
+                bad.intervene("negative", "lightning", 0, trust=trust)
+                self.assertEqual((good.hero.hp, bad.hero.hp), (70 + healed, 100 - damaged))
 
     def test_headwind_delays_a_route_and_then_releases_hero(self):
         campaign = Campaign()

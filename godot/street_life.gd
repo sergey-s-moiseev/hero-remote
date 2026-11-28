@@ -1,5 +1,6 @@
 extends Node3D
 
+const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const FIGURES := {
 	"villager_basket": [preload("res://assets/villager_basket.glb"), 1.18, 0.04, 1.16],
 	"villager_herbs": [preload("res://assets/villager_herbs.glb"), 1.05, 0.68, 1.13],
@@ -45,6 +46,9 @@ class Walker:
 		model.position = from.lerp(to, weight)
 		var heading := atan2(direction.x, direction.z)
 		model.rotation.y = lerp_angle(model.rotation.y, heading, 1.0 - exp(-delta * 9.0)) if delta > 0 else heading
+		if model is HeroAvatar:
+			model.animate(delta, speed * delta, speed, "idle", 1.0)
+			return
 		gait = fposmod(gait + speed * delta * TAU / stride, TAU)
 		var phase := gait
 		for index in range(joints.size()):
@@ -58,14 +62,15 @@ class Walker:
 var walkers: Array[Walker] = []
 
 
-func build(loops: Dictionary) -> void:
+func build(loops: Dictionary, looks: Dictionary = {}) -> void:
 	for kind in FIGURES:
 		var path: Array = loops.get(kind, [])
 		if path.size() < 2:
 			continue
 		var spec: Array = FIGURES[kind]
 		var walker := Walker.new()
-		walker.model = spec[0].instantiate()
+		var look: Dictionary = looks.get(kind, {})
+		walker.model = spec[0].instantiate() if look.is_empty() else HeroAvatar.new()
 		walker.speed = spec[1]
 		walker.stride = spec[3]
 		for point in path:
@@ -83,6 +88,8 @@ func build(loops: Dictionary) -> void:
 		walker.distance = walker.length * float(spec[2])
 		walker.gait = fposmod(walker.distance * TAU / walker.stride, TAU)
 		add_child(walker.model)
+		if walker.model is HeroAvatar:
+			walker.model.configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
 		walker.add_joint("LegL", 0.37)
 		walker.add_joint("LegR", -0.37)
 		walker.add_joint("ArmL", -0.17)

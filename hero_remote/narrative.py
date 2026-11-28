@@ -11,8 +11,9 @@ from .campaign_map import DUNGEON, PLACES
 from .flavor import DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES
 from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
 from .inventory import GEAR, ITEM_NAMES, describe_item, item_rarity
-from .local_quests import SURFACE_QUESTS
+from .local_quests import FORTRESS_QUESTS, SURFACE_QUESTS
 from .providers import ProviderError, _encode, _post
+from .status_effects import EFFECTS
 
 @dataclass(frozen=True)
 class Scene:
@@ -26,6 +27,7 @@ COMBAT_ACTIONS = {
     "potion": "зелье", "first_aid": "перевязка",
     "assist_attack": "удар", "assist_spell": "заклинание", "assist_shoot": "выстрел",
     "assist_hunt": "помощь питомца", "assist_guard": "прикрытие", "assist_heal": "лечение",
+    "assist_bless": "защитное благословение", "assist_focus": "усиление атак",
 }
 JOURNAL_NAMES = tuple(sorted(set(ENEMY_NAMES.values()) | {name for name, _, _ in NPCS.values()}
                              | {member.name for member in ADVENTURERS.values()}, key=lambda name: (-len(name), name)))
@@ -37,6 +39,15 @@ def _actor_label(actor):
     if actor in ADVENTURERS:
         return ADVENTURERS[actor].name
     return ENEMY_NAMES.get(actor.split("-", 1)[0], "Противник")
+
+
+def _party_share_text(details):
+    shares = details.get("shares")
+    if not shares or not any(share["gold"] or share["xp"] for share in shares.values()):
+        return ""
+    rows = ", ".join(f'{_actor_label(member)} +{share["gold"]} золота, +{share["xp"]} опыта'
+                     for member, share in shares.items())
+    return f" Доли спутников — {rows}."
 
 
 def scene_for(event) -> Scene | None:
@@ -58,7 +69,22 @@ def scene_for(event) -> Scene | None:
                 extra = " Мастер пополнил запас зелий." if details.get("supplies") else ""
                 if quest.unlock:
                     extra += f" Открыт путь: {PLACES[quest.unlock[1]].label}."
-                return Scene(f'Поручение «{quest.title}» сдано. Золото +{details["gold"]}. Опыт +{details["xp"]}.{extra}')
+                if details["target"] in FORTRESS_QUESTS:
+                    extra += " Получена деталь ключа Горного Затвора."
+                return Scene(f'Поручение «{quest.title}» сдано. Золото +{details["gold"]}. Опыт +{details["xp"]}.'
+                             + _party_share_text(details) + extra)
+    if kind == "fortress_key_assembled":
+        return Scene("Все пять деталей на месте. Герой собрал ключ от ворот Горного Затвора.")
+    if kind == "fortress_patrol_cleared":
+        label = PLACES[details["location"]].label
+        return Scene(f'{label}. Группа зачистила стоянку {details["cleared"]} из {details["total"]}.')
+    if kind == "fortress_field_aid":
+        return Scene(f'Группа перевязала раны у склада припасов. Здоровье +{details["healed"]}.')
+    if kind == "fortress_floor_cleared":
+        outcome = {1: "Воротная стража повержена. Открыта лестница в литейную.",
+                   2: "Страж горнов повержен. Открыт спуск в твердыню.",
+                   3: "Комендант повержен. Горный Затвор зачищен."}[details["floor"]]
+        return Scene(f'{outcome} Золото +{details["gold"]}. Опыт +{details["xp"]}.' + _party_share_text(details))
     if kind == "local_cache_found":
         return Scene("В нижней выработке нашёлся тайник с припасами.")
     if kind == "encounter_started":
@@ -74,11 +100,15 @@ def scene_for(event) -> Scene | None:
     if kind == "victory":
         enemy = details.get("enemy", "").split("-", 1)[0]
         name = ENEMY_NAMES.get(enemy)
+        if details.get("rewards_suppressed"):
+            return Scene(f'{name or "Противник"} побеждён. Герой перерос это подземелье.')
         fact = f'{name} побеждён. Опыт +{details["xp"]}.' if name else f'Победа. Опыт +{details["xp"]}.'
         if details["gold"]:
             fact += f' Золото +{details["gold"]}.'
+        fact += _party_share_text(details)
         if enemy == "boss":
-            lines = ("Начальство получило свой первый выходной. Герой — премию.",) if details["gold"] else (
+            paid = details["gold"] or any(share["gold"] for share in details.get("shares", {}).values())
+            lines = ("Начальство получило свой первый выходной. Группа — премию.",) if paid else (
                 "Начальник снова устранён. Премия за устранение этого начальника уже выплачена.",)
             return Scene(fact, lines)
         if enemy == "mimic":
@@ -97,7 +127,9 @@ def scene_for(event) -> Scene | None:
     if kind == "hospital_treatment":
         return Scene(f'Лекарь перевязала раны. Здоровье +{details["healed"]}. Золото −{details["cost"]}.')
     if kind == "divine_attitude":
-        if details["outcome"] == "sign":
+        if details["outcome"] == "absence":
+            fact = "Герой давно не ощущал присутствия божества."
+        elif details["outcome"] == "sign":
             fact = {
                 "timely_help": "Помощь пришла, когда герой особенно в ней нуждался.",
                 "too_many_signs": "Герою надоело, что небо вмешивается так часто.",
@@ -137,7 +169,8 @@ def scene_for(event) -> Scene | None:
                 "Последнее препятствие — человек, которому надо объяснить всё сначала.",
             ))
         issuer = "Гильдия" if details.get("location") == "guild_reception" else "Ратуша"
-        return Scene(f'{issuer} приняла отчёт{title}. Золото +{details["gold"]}. Опыт +{details["xp"]}.', (
+        return Scene(f'{issuer} приняла отчёт{title}. Золото +{details["gold"]}. Опыт +{details["xp"]}.'
+                     + _party_share_text(details), (
             "Присутствие самого подвига при сдаче отчёта не потребовалось.",
         ))
     if kind == "guild_training":
@@ -145,7 +178,58 @@ def scene_for(event) -> Scene | None:
     if kind == "guild_rank":
         return Scene(f'Комиссия признала повышение заслуженным. {details["rank"]}.')
     if kind == "party_formed":
+        if "fee" in details:
+            names = ", ".join(details["members"])
+            return Scene(f'Герой нанял спутников — {names}. По {details["fee"]} золота, всего {details["cost"]}.')
         return Scene(f'Согласованы соучастники подвига: {", ".join(details["members"])}.')
+    if kind == "hire_hunt_started":
+        return Scene(f'Герой копит на найм: нужно {details["hire_price"]} золота за спутника. '
+                     f'Берёт заказ на охоту — {PLACES[details["target"]].label}.')
+    if kind == "hire_hunt_paid":
+        return Scene(f'За охоту начислено {details["gold"]} золота. Герой откладывает его на найм.')
+    if kind == "party_waiting":
+        return Scene("Свободных спутников в гильдии пока нет. Герой ждёт, когда кто-нибудь вернётся.")
+    if kind in ("hire_declined", "companion_down"):
+        actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
+        return Scene(f"{actor} отказался вступать в группу." if kind == "hire_declined"
+                     else f"{actor} выбыл из боя из-за ранений.")
+    if kind == "companion_potion":
+        actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
+        return Scene(f'{actor} выпил своё зелье. Здоровье {details["hp"]}.')
+    if kind == "companion_treated":
+        actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
+        return Scene(f'{actor} оплатил перевязку. Здоровье +{details["healed"]}. Золото −{details["cost"]}.')
+    if kind in ("adventurer_solo_accepted", "adventurer_solo_reward", "adventurer_solo_retreat"):
+        actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
+        key = details["target"]
+        quest = (SURFACE_QUESTS.get(key) or QUESTS[key]).title
+        if kind == "adventurer_solo_accepted":
+            return Scene(f'{actor} взял одиночное поручение «{quest}».')
+        if kind == "adventurer_solo_retreat":
+            return Scene(f'{actor} отступает с поручения «{quest}» в гильдию.')
+        return Scene(f'{actor} сдал одиночное поручение «{quest}». '
+                     f'+{details["gold"]} золота, +{details["xp"]} опыта. Уровень {details["level"]}.')
+    if kind == "adventurer_solo_victory":
+        actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
+        return Scene(f'{actor} в одиночку побеждает в бою: {ENEMY_NAMES[details["enemy"]]}.')
+    if kind in ("adventurer_solo_prayer", "adventurer_solo_tavern_drink", "adventurer_solo_defeat"):
+        actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
+        action = {"adventurer_solo_prayer": f'молится {details.get("patron", "в храме")}.',
+                  "adventurer_solo_tavern_drink": "пьёт эль в таверне.",
+                  "adventurer_solo_defeat": "получает ранения в своём походе."}[kind]
+        return Scene(f"{actor} {action}")
+    if kind == "surface_contested":
+        label = PLACES[details["location"]].label
+        competitor = details.get("competitor")
+        action = f"{_actor_label(competitor)} уже сражается здесь." if competitor else "Герой ждёт нового противника."
+        return Scene(f"{label}. {action}")
+    if kind == "loot_roll":
+        winner = event["actor_id"] if isinstance(event, dict) else event.actor_id
+        results = ", ".join(f'{_actor_label(member)} {roll}'
+                            + (f'+{details["bonus"]}={roll + details["bonus"]}' if member != "hero" else "")
+                            for member, roll in details["rolls"].items())
+        return Scene(f'Бросок за «{ITEM_NAMES[details["item"]]}». {results}. '
+                     f'Предмет получает {_actor_label(winner)}.')
     if kind == "round_resolved":
         facts = [f'Раунд {details["round_id"]}.'] if "round_id" in details else []
         for field in ("choices", "assistance"):
@@ -153,6 +237,8 @@ def scene_for(event) -> Scene | None:
                 if action in COMBAT_ACTIONS:
                     facts.append(f"{_actor_label(actor)} — {COMBAT_ACTIONS[action]}.")
         for actor, damage in details.get("damage", {}).items():
+            facts.append(f"{_actor_label(actor)} теряет {damage} здоровья.")
+        for actor, damage in details.get("companion_damage", {}).items():
             facts.append(f"{_actor_label(actor)} теряет {damage} здоровья.")
         if healed := details.get("first_aid"):
             facts.append(f"Здоровье героя +{healed}.")
@@ -198,6 +284,8 @@ def scene_for(event) -> Scene | None:
         return Scene(f"Герой задержался за разговором в гильдии. Собеседник — {partner}." if partner
                      else "Герой задержался за разговором в гильдии.")
     if kind == "delve_started" and "level" in details:
+        if details.get("site") == "fortress":
+            return Scene(f'Ключ открыл ворота Горного Затвора. Уровень вылазки {details["level"]}.')
         return Scene(f'Герой спустился в подземелье по служебной необходимости. Уровень вылазки {details["level"]}.')
     if kind == "party_disbanded":
         return Scene("Группа разошлась. Ответственность осталась коллективной.")
@@ -210,6 +298,13 @@ def scene_for(event) -> Scene | None:
         if details.get("healed"):
             fact += f' Здоровье +{details["healed"]}.'
         return Scene(fact)
+    if kind == "status_applied":
+        effect = EFFECTS[details["effect_id"]]
+        if details["slot"] == "fortress_key":
+            return Scene(f'Герой получил постоянный эффект «{effect.name}». {effect.description}')
+        actor = event.get("actor_id", "") if isinstance(event, dict) else event.actor_id
+        source = "Храм" if details["slot"] == "temple" else _actor_label(actor)
+        return Scene(f'{source} накладывает эффект «{effect.name}». {effect.description}')
     if kind == "auction_opened":
         return Scene(f'Добыча выставлена на аукцион. Предметов {details["quantity"]}. Цена {details["price"]} золота.')
     if kind == "auction_bid":
@@ -221,6 +316,8 @@ def scene_for(event) -> Scene | None:
     if kind == "chest_examined":
         return Scene("Герой подошёл к сундуку и проверил, где у того замок, а где зубы.")
     if kind == "chest_opened":
+        if details.get("empty"):
+            return Scene("Герой открыл пустой сундук.")
         return Scene("Герой открыл сундук. На этот раз внутри была добыча и ни одного зуба.")
     if kind == "chest_bypassed":
         return Scene("Герой прошёл мимо сундука. У обоих на это были причины.")
@@ -269,7 +366,7 @@ def scene_for(event) -> Scene | None:
             "supply_potion": "Из небесной аптечки выдано зелье.",
             "lost_potion": "Флакон в рюкзаке лопнул. Срок хранения истёк со спецэффектами.",
             "gift_gear": f'В рюкзаке появился предмет «{item}».',
-            "boon_xp": "Божественное озарение принесло 8 опыта.",
+            "boon_xp": f'Божественное озарение принесло {details.get("amount", 8)} опыта.',
             "ward": "Защитный знак ослабит два следующих попадания по герою.",
             "frailty": "Проклятие усилит два следующих попадания по герою.",
             "foe_exposed": "Знак ослабил противника. Следующие два попадания нанесут ему больше урона.",
@@ -378,7 +475,7 @@ def journal_items(event):
               "rarity": row["rarity"]} for row in details.get("items", ())]
     for key, quality_key in (("item", "rarity"), ("replacement", "replacement_rarity")):
         item = details.get(key)
-        if kind == "loot" and key == "item" and item in ITEM_NAMES and item not in GEAR:
+        if kind in ("loot", "loot_roll") and key == "item" and item in ITEM_NAMES and item not in GEAR:
             items.append({"name": ITEM_NAMES[item], "quantity": details.get("quantity", 1)})
             continue
         if item not in GEAR:

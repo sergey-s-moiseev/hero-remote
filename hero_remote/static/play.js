@@ -8,6 +8,7 @@ const error = (message) => { el("error").textContent = message; };
 const randomId = () => crypto.randomUUID();
 const tab = randomId();
 const TICKS_PER_SECOND = 4;
+const SIGN_COOLDOWN_TICKS = 10 * TICKS_PER_SECOND;
 let version, state, seq = 0, requestBusy = false;
 let signFeedback = null;
 let frameTime = performance.now();
@@ -292,6 +293,8 @@ function playEventAudio(before, after) {
     if (event.kind === "sign") {
       divine = divineCues[event.details.effect] ??
         (event.details.kind_of_sign === "positive" ? "bless" : "curse");
+    } else if (event.kind === "status_applied") {
+      divine = event.details.slot === "boss" ? "curse" : "bless";
     } else if (event.kind === "loot" && ["blue", "purple", "gold"].includes(event.details.rarity)) {
       important = "rare_loot";
     } else if (eventCues[event.kind]) {
@@ -400,10 +403,6 @@ const gearIcons = {
   bow: "bow", crossbow: "bow", sling: "bow",
   staff: "staff", wand: "staff", focus: "spark", tome: "book", lantern: "lantern",
 };
-const signStatus = {
-  ward: "Оберег", frailty: "Уязвимость", foe_exposed: "Ослаблен противник", foe_barrier: "Оберег противника",
-};
-
 function itemStats(item) {
   if (!item?.level) return [];
   return [
@@ -416,20 +415,23 @@ function itemStats(item) {
 
 const equipmentPreview = el("equipment-preview");
 const equipmentModel = el("equipment-model");
+const equipmentDrag = el("equipment-drag");
+const equipmentLoading = el("equipment-loading");
 const equipmentSlots = {
   main_hand: ["Оружие", "sword"], off_hand: ["Вторая рука", "shield"],
   outfit: ["Одежда и броня", "armor"], accessory: ["Аксессуар", "gem"],
 };
-let wornItemsKey = "";
+let equipmentLook;
+let equipmentAngle = -0.30;
 let wornListKey = "";
-let displayedModelKey = "";
+let equipmentTimer;
 
 function sheetIcon(name) {
   const namespace = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(namespace, "svg");
   const use = document.createElementNS(namespace, "use");
   svg.setAttribute("aria-hidden", "true");
-  use.setAttribute("href", `/art/sheet-icons.svg?v=field-hud#${name}`);
+  use.setAttribute("href", `/art/sheet-icons.svg?v=fortress-key#${name}`);
   svg.append(use);
   return svg;
 }
@@ -496,9 +498,8 @@ function renderEquipment(snapshot) {
   const details = snapshot.equipment_details || {};
   const visuals = Object.fromEntries(Object.entries(details).filter(([, item]) => item.visual)
     .map(([slot, item]) => [slot, {visual: item.visual}]));
-  const key = JSON.stringify({gender: snapshot.gender, appearance: snapshot.appearance, equipment, details: visuals});
-  wornItemsKey = key;
-  const listKey = JSON.stringify([key, snapshot.durability, snapshot.equipment_rarity, details]);
+  equipmentLook = {gender: snapshot.gender, appearance: snapshot.appearance, equipment, details: visuals};
+  const listKey = JSON.stringify([equipmentLook, snapshot.durability, snapshot.equipment_rarity, details]);
   if (wornListKey !== listKey) {
     wornListKey = listKey;
     el("worn-items").replaceChildren(...Object.entries(equipmentSlots).map(([slot, [label, icon]]) => {
@@ -514,8 +515,21 @@ function renderEquipment(snapshot) {
       return sheetRow(itemIcon(item, description), description.name || itemNames[item] || item, {label, detail, rarity});
     }));
   }
-  equipmentPreview.hidden = displayedModelKey !== key;
-  window.heroRemoteEquipmentPreview = key;
+  syncEquipmentPreview();
+}
+
+function syncEquipmentPreview() {
+  const visible = equipmentLook && creatorViewUrl && !document.hidden && heroSheet.open && !el("sheet-gear").hidden;
+  window.heroRemoteEquipment = visible ?
+    JSON.stringify({...equipmentLook, angle: equipmentAngle, still: reducedMotion.matches}) : "";
+  if (!visible) return;
+  equipmentPreview.hidden = false;
+  if (equipmentModel.hasAttribute("src")) return;
+  equipmentModel.hidden = false;
+  equipmentModel.src = `${creatorViewUrl}?equipment`;
+  equipmentTimer = setTimeout(() => {
+    equipmentLoading.textContent = "Не удалось загрузить модель.";
+  }, 20000);
 }
 
 const rarities = {
@@ -523,56 +537,137 @@ const rarities = {
   legendary: {mark: "✹", label: "Легендарное", color: "#884708"},
 };
 
+const questBook = el("quest-book");
+const questIndex = el("quest-index");
+const questGroups = el("quest-groups");
+const questPage = el("quest-page");
+const questStatuses = {
+  available: "Доступно", accepted: "В работе", objective_complete: "Готово к сдаче", rewarded: "Сдано",
+};
 let questListKey;
+let selectedQuestId;
+
+function questTitle(quest) {
+  return quest.level ? `[${quest.level}] ${quest.title}` : quest.title;
+}
+
+function selectQuest(quest) {
+  selectedQuestId = quest.quest_id;
+  for (const button of questGroups.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.questId === String(selectedQuestId)));
+  }
+  el("quest-page-title").textContent = questTitle(quest);
+  el("quest-page-status").textContent = [questStatuses[quest.status], rarities[quest.rarity]?.label]
+    .filter(Boolean).join(" · ");
+  questPage.dataset.status = quest.status;
+  el("quest-page-brief").hidden = !quest.description;
+  el("quest-page-description").textContent = quest.description || "";
+  el("quest-page-objective").textContent = quest.objective || "";
+  const group = el("quest-page-group");
+  group.hidden = !quest.group_required;
+  group.textContent = quest.targets
+    ? `Требуется группа. Побеждено противников ${quest.defeated}/${quest.targets}.`
+    : "Для выполнения нужна группа.";
+
+  const locations = [["Квестодатель", quest.giver], ["Куда идти", quest.destination], ["Куда сдавать", quest.turn_in]];
+  el("quest-page-locations").replaceChildren(...locations.flatMap(([label, value]) => {
+    if (!value) return [];
+    const term = document.createElement("dt");
+    const detail = document.createElement("dd");
+    term.textContent = label;
+    detail.textContent = value;
+    return [term, detail];
+  }));
+
+  const rewards = [
+    quest.xp > 0 && ["spark", `+${quest.xp} опыта`],
+    quest.gold > 0 && ["coin", `+${quest.gold} золота`],
+    quest.reward_item && ["key", quest.reward_item],
+  ].filter(Boolean);
+  el("quest-page-rewards").hidden = quest.status === "rewarded" || !rewards.length;
+  el("quest-rewards").replaceChildren(...rewards.map(([icon, text]) => {
+    const item = document.createElement("li");
+    item.append(sheetIcon(icon), text);
+    return item;
+  }));
+  questPage.hidden = false;
+}
+
 function renderQuests(quests) {
   const key = JSON.stringify(quests);
   if (questListKey === key) return;
   questListKey = key;
-  const active = quests.filter(quest => quest.status !== "rewarded");
+  const active = quests.filter(quest => ["accepted", "objective_complete"].includes(quest.status));
+  const available = quests.filter(quest => quest.status === "available");
   const completed = quests.filter(quest => quest.status === "rewarded");
-  const questRow = (quest, showReward) => {
-    const row = document.createElement("li");
-    row.dataset.status = quest.status;
-    row.dataset.rarity = quest.rarity || "common";
-    const title = document.createElement("strong");
-    title.textContent = quest.level ? `[${quest.level}] ${quest.title}` : quest.title;
-    const rarity = rarities[quest.rarity];
-    if (rarity) {
-      const mark = document.createElement("span");
-      mark.className = "rarity-mark";
-      mark.textContent = rarity.mark;
-      mark.title = rarity.label;
-      mark.setAttribute("role", "img");
-      mark.setAttribute("aria-label", rarity.label);
-      title.append(" ", mark);
-    }
-    const objective = document.createElement("p");
-    objective.textContent = {
-      available: quest.giver ? `Узнать подробности · ${quest.giver}` : "Ждёт добровольца",
-      accepted: quest.objective,
-      objective_complete: quest.turn_in ? `✓ Сдать · ${quest.turn_in}` : "✓ Сдать отчёт в приёмной гильдии",
-    }[quest.status] || "";
-    row.append(title);
-    if (objective.textContent) row.append(objective);
-    if (showReward && quest.xp && quest.status !== "rewarded") {
-      const reward = document.createElement("p");
-      reward.textContent = [`+${quest.xp} опыта`, quest.group_required ? "Нужны соучастники" : ""].filter(Boolean).join(" · ");
-      row.append(reward);
-    }
-    return row;
-  };
-  el("active-quests").replaceChildren(...active.map(quest => questRow(quest, true)));
-  el("active-quests").hidden = active.length === 0;
-  el("no-quests").hidden = active.length + completed.length > 0;
-  el("quest-history").replaceChildren(...completed.map(quest => questRow(quest, false)));
-  el("completed-count").textContent = completed.length;
-  el("completed-quests").hidden = completed.length === 0;
+  const focusedId = questGroups.contains(document.activeElement) ? document.activeElement.dataset.questId : null;
+  const scroll = questIndex.scrollTop;
+  questGroups.replaceChildren(...[["Активные", active], ["Доступные", available], ["Сданные", completed]]
+    .flatMap(([label, entries]) => {
+      if (!entries.length) return [];
+      const group = document.createElement("section");
+      const heading = document.createElement("h3");
+      heading.textContent = label;
+      const list = document.createElement("ul");
+      for (const quest of entries) {
+        const row = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.questId = quest.quest_id;
+        button.dataset.status = quest.status;
+        button.append(questTitle(quest));
+        if (quest.status === "objective_complete") {
+          const mark = document.createElement("span");
+          mark.textContent = "✓";
+          mark.setAttribute("aria-label", questStatuses[quest.status]);
+          button.append(mark);
+        }
+        button.addEventListener("click", () => {
+          selectQuest(quest);
+          questPage.scrollTop = 0;
+        });
+        row.append(button);
+        list.append(row);
+      }
+      group.append(heading, list);
+      return [group];
+    }));
+  const current = quests.find(quest => quest.quest_id === selectedQuestId) || active[0] || available[0] || completed[0];
+  el("no-quests").hidden = Boolean(current);
+  questPage.hidden = !current;
+  if (current) selectQuest(current);
+  const buttons = [...questGroups.querySelectorAll("button")];
+  if (focusedId) (buttons.find(button => button.dataset.questId === focusedId) ||
+    buttons.find(button => button.getAttribute("aria-pressed") === "true"))?.focus({preventScroll: true});
+  questIndex.scrollTop = scroll;
+
   const tracked = [
     ...active.filter(quest => quest.status === "objective_complete"),
     ...active.filter(quest => quest.status === "accepted"),
   ].slice(0, 2);
   el("quest-tracker").hidden = tracked.length === 0;
-  el("tracked-quests").replaceChildren(...tracked.map(quest => questRow(quest, false)));
+  el("tracked-quests").replaceChildren(...tracked.map(quest => {
+    const row = document.createElement("li");
+    row.dataset.status = quest.status;
+    row.dataset.rarity = quest.rarity || "common";
+    row.dataset.group = String(Boolean(quest.group_required));
+    const rarity = rarities[quest.rarity];
+    const mark = document.createElement("span");
+    const markerLabel = [rarity?.label || "Обычное", quest.group_required ? "групповое поручение" : "поручение"].join(" ");
+    mark.className = "quest-difficulty-mark";
+    mark.textContent = rarity?.mark || "!";
+    mark.title = markerLabel;
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", markerLabel);
+    const title = document.createElement("strong");
+    title.textContent = questTitle(quest);
+    const objective = document.createElement("p");
+    objective.textContent = quest.status === "objective_complete"
+      ? (quest.turn_in ? `✓ Сдать · ${quest.turn_in}` : "✓ Сдать отчёт в приёмной гильдии")
+      : quest.objective;
+    row.append(mark, title, objective);
+    return row;
+  }));
 }
 
 let backpackKey;
@@ -663,14 +758,23 @@ function renderHeroParty(party, enemyNames) {
   partyKey = key;
   el("empty-party").hidden = party.length > 0;
   el("party").replaceChildren(...party.flatMap(member => {
-    const companion = sheetRow(companionIcons[member.class_icon] || "profile", member.name, {
-      label: member.role, detail: [`${member.level} ур.`, member.class].filter(Boolean).join(" · "),
-    });
-    if (!member.pet) return [companion];
-    const skill = member.pet_rank ? `«${member.pet_skill}» · ${member.pet_rank} ур. ${petEffects[member.pet] || ""}` : "";
-    return [companion, sheetRow("paw", enemyNames[member.pet] || member.pet, {
-      label: `Питомец · ${member.name}`, detail: skill,
+    const rows = [sheetRow(companionIcons[member.class_icon] || "profile", member.name, {
+      label: member.role, detail: [`${member.level} ур.`, member.class,
+        `${member.hp}/${member.max_hp} HP`, `${member.gold} золота`,
+        member.earned_xp ? `${member.earned_xp} заработанного опыта` : ""].filter(Boolean).join(" · "),
     })];
+    if (member.buff) {
+      rows.push(sheetRow(member.buff.icon, member.buff.name, {
+        label: `Навык · ${member.name}`, detail: member.buff.description,
+      }));
+    }
+    if (member.pet) {
+      const skill = member.pet_rank ? `«${member.pet_skill}» · ${member.pet_rank} ур. ${petEffects[member.pet] || ""}` : "";
+      rows.push(sheetRow("paw", enemyNames[member.pet] || member.pet, {
+        label: `Питомец · ${member.name}`, detail: skill,
+      }));
+    }
+    return rows;
   }));
 }
 
@@ -802,10 +906,10 @@ function journalItems(events) {
 }
 
 const importantEvents = new Set([
-  "encounter_started", "victory", "defeat", "flee", "enemy_flee", "loot", "quest_accepted", "quest_objective",
-  "quest_reward", "sign", "gear_broken", "party_formed", "hospital_treatment", "divine_attitude",
+  "encounter_started", "victory", "defeat", "flee", "enemy_flee", "loot", "loot_roll", "quest_accepted", "quest_objective",
+  "quest_reward", "sign", "gear_broken", "party_formed", "hospital_treatment", "divine_attitude", "status_applied",
 ]);
-const battleEvents = new Set(["encounter_started", "victory", "defeat", "round_resolved", "mimic_revealed"]);
+const battleEvents = new Set(["encounter_started", "victory", "defeat", "round_resolved", "mimic_revealed", "loot_roll"]);
 const eventList = el("event-list");
 const journal = el("journal");
 const openJournal = el("open-journal");
@@ -821,6 +925,14 @@ el("hero-heading").addEventListener("click", () => {
   closeJournal(false);
   closeStatusTooltip();
   heroSheet.showModal();
+  syncEquipmentPreview();
+});
+heroSheet.addEventListener("close", syncEquipmentPreview);
+
+el("quest-heading").addEventListener("click", () => {
+  for (const panel of hudPanels) panel.open = false;
+  closeJournal(false);
+  questBook.showModal();
 });
 
 function selectHeroSheetTab(tab) {
@@ -831,6 +943,7 @@ function selectHeroSheetTab(tab) {
     el(candidate.getAttribute("aria-controls")).hidden = !selected;
   }
   heroSheet.querySelector(".sheet-body").scrollTop = 0;
+  syncEquipmentPreview();
 }
 
 for (const [index, tab] of heroSheetTabs.entries()) {
@@ -872,7 +985,7 @@ function updateEventFeed(events, previousSeq) {
       if (next) existingFeed.set(event.seq, next);
     }
   }
-  const latest = [...existingFeed.values()].sort((a, b) => b.dataset.seq - a.dataset.seq).slice(0, 3);
+  const latest = [...existingFeed.values()].sort((a, b) => b.dataset.seq - a.dataset.seq).slice(0, 5);
   if (latest.length !== eventList.children.length || latest.some((entry, index) => entry !== eventList.children[index])) {
     eventList.replaceChildren(...latest);
   }
@@ -964,8 +1077,9 @@ for (const panel of hudPanels) {
   });
 }
 document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || event.defaultPrevented || heroSheet.open) return;
-  if (!journal.hidden) closeJournal(true);
+  if (event.key !== "Escape" || event.defaultPrevented || heroSheet.open || questBook.open) return;
+  if (!effectTooltip.hidden) closeEffectTooltip();
+  else if (!journal.hidden) closeJournal(true);
   else {
     const panel = hudPanels.find(details => details.open);
     if (!panel) return;
@@ -1011,6 +1125,9 @@ for (const [index, tab] of journalTabs.entries()) {
 
 const statusBadge = el("hero-status");
 const statusBadgeContainer = statusBadge.parentElement;
+const influence = el("positive").parentElement;
+const signStatus = el("sign-status");
+let drawnCooldown;
 function closeStatusTooltip() {
   statusBadge.setAttribute("aria-expanded", "false");
   statusBadgeContainer.setAttribute("data-dismissed", "");
@@ -1028,15 +1145,16 @@ for (const event of ["focus", "pointerenter"]) {
 }
 
 function renderSignStatus(snapshot) {
-  const {hero, prana, paused, travel, tick, sign_pending, recovery_end_tick} = snapshot;
+  const {hero, prana, paused, travel, tick, sign_pending, recovery_end_tick, divine_trust} = snapshot;
   const cooling = Math.max(0, Math.ceil((snapshot.sign_ready_tick - tick) / TICKS_PER_SECOND));
   const negativeUnavailable = hero.hp <= 1 && hero.gold === 0;
-  const blocked = requestBusy || paused || sign_pending || cooling > 0 || prana < 25;
+  const blocked = requestBusy || paused || sign_pending || cooling > 0 || prana < 25 || divine_trust === 0;
   el("positive").disabled = Boolean(blocked);
   el("negative").disabled = Boolean(blocked || negativeUnavailable);
   const [icon, text] = signFeedback ? ["!", signFeedback.text]
     : requestBusy ? ["…", "Отправляем знак"]
     : paused ? ["Ⅱ", "Мир на паузе"]
+    : divine_trust === 0 ? ["◇", "Наблюдайте за героем 30 секунд. Победа или сдача поручения вернёт доверие."]
     : sign_pending ? ["…", "Осмысливает знак"]
     : cooling ? ["◷", `Следующий знак через ${cooling} с`]
     : prana < 25 ? ["◇", "Прана восстанавливается молитвой в храме"]
@@ -1047,8 +1165,188 @@ function renderSignStatus(snapshot) {
   el("hero-status-icon").textContent = icon;
   el("hero-status-text").textContent = text;
   const signText = blocked || negativeUnavailable || signFeedback ? text : "";
-  if (el("sign-status").textContent !== signText) el("sign-status").textContent = signText;
+  if (signStatus.textContent !== signText) signStatus.textContent = signText;
+  signStatus.classList.toggle("visually-hidden", !signFeedback && divine_trust !== 0);
   statusBadgeContainer.toggleAttribute("data-alert", Boolean(signFeedback));
+}
+
+function drawSignCooldown(now) {
+  const remaining = Math.max(0, Math.min(1, (state.sign_ready_tick - displayTick(now)) / SIGN_COOLDOWN_TICKS));
+  if (remaining === drawnCooldown) return;
+  drawnCooldown = remaining;
+  influence.style.setProperty("--sign-cooldown", `${remaining}turn`);
+}
+
+const activeEffects = el("active-effects");
+const effectTooltip = el("effect-tooltip");
+const effectTooltipName = el("effect-tooltip-name");
+const effectTooltipDescription = el("effect-tooltip-description");
+const effectTooltipMeta = el("effect-tooltip-meta");
+let tooltipEffect;
+let effectTooltipPinned = false;
+let effectTooltipHideTimer;
+
+function closeEffectTooltip() {
+  clearTimeout(effectTooltipHideTimer);
+  tooltipEffect?.button.removeAttribute("aria-describedby");
+  tooltipEffect = undefined;
+  effectTooltipPinned = false;
+  effectTooltip.hidden = true;
+}
+
+function positionEffectTooltip() {
+  const {button, badge, details} = tooltipEffect;
+  if (badge.hidden || !badge.isConnected) {
+    closeEffectTooltip();
+    return;
+  }
+  const {name, description, source, remaining} = details;
+  effectTooltipName.textContent = name;
+  effectTooltipDescription.textContent = description;
+  effectTooltipMeta.textContent = [source && `Источник — ${source}`, remaining].filter(Boolean).join(" · ");
+  effectTooltip.dataset.kind = badge.dataset.kind;
+  effectTooltip.hidden = false;
+  const anchor = button.getBoundingClientRect();
+  const margin = 8;
+  const gap = 5;
+  const {offsetWidth: width, offsetHeight: height} = effectTooltip;
+  const {clientWidth: viewWidth, clientHeight: viewHeight} = document.documentElement;
+  const left = Math.max(margin, Math.min(anchor.left, viewWidth - width - margin));
+  const below = anchor.bottom + gap;
+  const above = anchor.top - gap - height;
+  const top = below + height <= viewHeight - margin ? below : Math.max(margin, above);
+  effectTooltip.style.left = `${left}px`;
+  effectTooltip.style.top = `${top}px`;
+}
+
+function showEffectTooltip(entry) {
+  clearTimeout(effectTooltipHideTimer);
+  if (tooltipEffect !== entry) {
+    tooltipEffect?.button.removeAttribute("aria-describedby");
+    tooltipEffect = entry;
+    effectTooltipPinned = false;
+  }
+  positionEffectTooltip();
+  entry.button.setAttribute("aria-describedby", effectTooltip.id);
+}
+
+function hideEffectTooltipAfterPointerLeaves() {
+  if (!tooltipEffect || effectTooltipPinned || tooltipEffect.button.matches(":focus-visible")) return;
+  clearTimeout(effectTooltipHideTimer);
+  effectTooltipHideTimer = setTimeout(closeEffectTooltip, 180);
+}
+
+effectTooltip.addEventListener("pointerenter", () => clearTimeout(effectTooltipHideTimer));
+effectTooltip.addEventListener("pointerleave", hideEffectTooltipAfterPointerLeaves);
+document.addEventListener("pointerdown", event => {
+  if (tooltipEffect && !tooltipEffect.button.contains(event.target) && !effectTooltip.contains(event.target)) {
+    closeEffectTooltip();
+  }
+});
+window.addEventListener("resize", () => {
+  if (tooltipEffect) positionEffectTooltip();
+});
+
+function effectBadge(icon, kind) {
+  const badge = document.createElement("li");
+  badge.className = "active-effect";
+  badge.dataset.kind = kind;
+  badge.hidden = true;
+  const button = document.createElement("button");
+  button.className = "effect-trigger";
+  button.type = "button";
+  const pictogram = document.createElement("span");
+  pictogram.className = "effect-icon";
+  pictogram.append(sheetIcon(icon));
+  const counter = document.createElement("span");
+  counter.className = "effect-remaining";
+  counter.setAttribute("aria-hidden", "true");
+  button.append(pictogram, counter);
+  badge.append(button);
+  activeEffects.append(badge);
+  const entry = {badge, button, counter};
+  button.addEventListener("pointerenter", event => {
+    if (event.pointerType !== "touch") showEffectTooltip(entry);
+  });
+  button.addEventListener("pointerleave", () => {
+    if (tooltipEffect === entry) hideEffectTooltipAfterPointerLeaves();
+  });
+  button.addEventListener("focus", () => {
+    if (button.matches(":focus-visible")) showEffectTooltip(entry);
+  });
+  button.addEventListener("blur", () => {
+    if (tooltipEffect === entry && !button.matches(":hover") && !effectTooltip.matches(":hover")) {
+      closeEffectTooltip();
+    }
+  });
+  button.addEventListener("click", () => {
+    if (tooltipEffect === entry && effectTooltipPinned) closeEffectTooltip();
+    else {
+      showEffectTooltip(entry);
+      effectTooltipPinned = true;
+    }
+  });
+  return entry;
+}
+
+const signBadges = [
+  ["ward", "Оберег героя", "по герою", "shield", "blessing"],
+  ["foe_exposed", "Противник уязвим", "по противнику", "sword", "blessing"],
+  ["frailty", "Уязвимость героя", "по герою", "frailty", "curse"],
+  ["foe_barrier", "Оберег противника", "по противнику", "shield", "curse"],
+  ["headwind", "Встречный ветер", "Задерживает героя на месте, пока действует знак.", "wind", "curse"],
+].map(([id, name, description, icon, kind]) => Object.assign(effectBadge(icon, kind), {id, name, description}));
+const timedBadges = new Map();
+
+function effectTime(seconds) {
+  if (seconds < 60) return `${seconds} с`;
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function updateEffectBadge(entry, count, details) {
+  entry.details = details;
+  entry.badge.hidden = false;
+  entry.counter.hidden = !count;
+  if (entry.counter.textContent !== count) entry.counter.textContent = count;
+  if (entry.button.getAttribute("aria-label") !== details.name) entry.button.setAttribute("aria-label", details.name);
+}
+
+function renderActiveEffects(snapshot) {
+  for (const entry of signBadges) {
+    const {id, name, description, badge} = entry;
+    const timed = id === "headwind";
+    const remaining = timed
+      ? Math.ceil((snapshot.sign_wait_until - snapshot.tick) / TICKS_PER_SECOND)
+      : snapshot.sign_effects?.[id];
+    badge.hidden = !(remaining > 0);
+    if (badge.hidden) continue;
+    const count = timed ? effectTime(remaining) : `×${remaining}`;
+    const modifier = snapshot.sign_modifiers?.[id] ?? 0;
+    const effectDescription = timed ? description
+      : `Урон следующих попаданий ${description} ${modifier > 0 ? "+" : "−"}${Math.abs(modifier)}.`;
+    updateEffectBadge(entry, count, {name, description: effectDescription, source: "Божественный знак",
+      remaining: timed ? `Осталось ${count}` : `Осталось попаданий — ${remaining}`});
+  }
+  const activeTimed = new Set();
+  for (const effect of snapshot.status_effects || []) {
+    const permanent = effect.expires_tick === null;
+    const remaining = permanent ? 0 : Math.ceil((effect.expires_tick - snapshot.tick) / TICKS_PER_SECOND);
+    if (!permanent && remaining <= 0) continue;
+    activeTimed.add(effect.id);
+    if (!timedBadges.has(effect.id)) timedBadges.set(effect.id, effectBadge(effect.icon, effect.kind));
+    const count = permanent ? "" : effectTime(remaining);
+    updateEffectBadge(timedBadges.get(effect.id), count, {
+      name: effect.name, description: effect.description, source: effect.source,
+      remaining: permanent ? "Постоянный эффект" : `Осталось ${count}`,
+    });
+  }
+  for (const [id, {badge}] of timedBadges) {
+    if (activeTimed.has(id)) continue;
+    badge.remove();
+    timedBadges.delete(id);
+  }
+  activeEffects.hidden = !activeTimed.size && signBadges.every(({badge}) => badge.hidden);
+  if (tooltipEffect) positionEffectTooltip();
 }
 
 const classMarks = ["⚔", "✦", "➶", "✚"];
@@ -1064,6 +1362,11 @@ function adventurerName(member) {
     label.title = member.class;
     label.dataset.classIcon = member.class_icon;
     label.append(mark, " ");
+  }
+  if (member.looking_for_group && member.hire_price) {
+    label.title = [label.title, `Найм — ${member.hire_price} золота за вылазку`].filter(Boolean).join(" · ");
+  } else if (member.outing) {
+    label.title = [label.title, "В одиночном походе"].filter(Boolean).join(" · ");
   }
   label.append(member.name);
   return label;
@@ -1084,7 +1387,7 @@ function render(snapshot) {
   updateEventFeed(state.events || [], previousEventSeq);
   status(state.paused ? "Пауза" : "Мир активен", state.paused ? "idle" : "live");
   const hero = state.hero;
-  el("portrait").dataset.gender = state.gender;
+  renderHeroPortrait(el("portrait"), state);
   el("hero").textContent = el("hero").title = state.name;
   const classIcon = el("hero-class-icon");
   classIcon.textContent = classMarks[state.hero_class_icon] ?? "◇";
@@ -1112,7 +1415,7 @@ function render(snapshot) {
   experience.setAttribute("aria-valuetext", experienceValue);
   el("sheet-experience").textContent = experience.title;
   el("gold").textContent = hero.gold;
-  el("sheet-portrait").dataset.gender = state.gender;
+  renderHeroPortrait(el("sheet-portrait"), state);
   el("sheet-name").textContent = state.name;
   el("sheet-level").textContent = `Уровень ${hero.level}`;
   el("sheet-class").textContent = state.hero_class || "Без класса";
@@ -1124,11 +1427,17 @@ function render(snapshot) {
   const enemyNames = state.enemy_names || {};
   renderHeroParty(party, enemyNames);
   const underground = state.delve_level != null;
-  el("map-heading").textContent = underground ? `Подземелье · ${state.delve_level} ур.` : "Карта";
+  const fortress = state.fortress;
+  el("map-heading").textContent = fortress?.floor
+    ? `${state.known_map.dungeon.biome_name || "Горный Затвор"} · этаж ${fortress.floor}/${fortress.floors} · ${state.delve_level} ур.`
+    : underground ? `Подземелье · ${state.delve_level} ур.`
+    : fortress?.eligible && fortress.parts < fortress.total_parts
+      ? `Карта · детали ключа ${fortress.parts}/${fortress.total_parts}` : "Карта";
   const mapAdventurers = el("map-adventurers");
   mapAdventurers.hidden = underground || waiting.length + party.length === 0;
   mapAdventurers.replaceChildren();
-  for (const [group, prefix] of [[waiting, "◆ Гильдия"], [party, "● Спутники"]]) {
+  for (const [group, prefix] of [[waiting.filter(member => !member.outing), "◆ Гильдия"],
+    [waiting.filter(member => member.outing), "◆ В походе"], [party, "● Спутники"]]) {
     if (!group.length) continue;
     if (mapAdventurers.hasChildNodes()) mapAdventurers.append(" · ");
     mapAdventurers.append(prefix + " · ");
@@ -1149,18 +1458,21 @@ function render(snapshot) {
   renderBackpack(state.inventory || [], state.inventory_capacity ?? 0);
   renderSmithStock(state.smith_stock || []);
   renderEquipment(state);
-  el("prana").textContent = `${state.prana} / 100`;
+  el("prana").textContent = state.prana;
   el("prana-meter").value = state.prana;
   const trust = state.divine_trust ?? 50;
-  el("divine-trust").textContent = `${trust} / 100`;
+  el("divine-trust").textContent = trust;
   el("divine-trust-meter").value = trust;
   renderSignStatus(state);
+  drawSignCooldown(frameTime);
+  renderActiveEffects(state);
   const nodes = new Map((state.known_map?.nodes || []).map(n => [n.id, n]));
   const place = nodes.get(state.location);
   updateMusic(place?.zone ?? "town", underground);
   const location = place?.label || state.location;
   const destination = nodes.get(state.goal_destination || state.travel?.destination)?.label ||
-    (state.travel?.portal ? "Подземный спуск" : underground && state.travel ? "Неисследованный проход" : "");
+    (state.travel?.portal_direction === "stairs" ? "Лестница" : state.travel?.portal ? "Подземный спуск"
+      : underground && state.travel ? "Неисследованный проход" : "");
   const position = destination ? `→ ${destination}` : location;
   el("location-label").textContent = position;
   el("location").title = position;
@@ -1199,17 +1511,16 @@ function render(snapshot) {
     tavern_drink: "Пьёт эль в таверне", guild_chat: "Болтает в гильдии",
     practice_ability: "Отрабатывает умение на чучеле",
   }[state.pastime?.action];
-  const effects = Object.entries(state.sign_effects || {}).map(([id, hits]) => `${signStatus[id]} (${hits})`);
-  const activeSigns = effects.length ? ` · ${effects.join(" · ")}` : "";
   const healingWait = Math.ceil((state.healing_ready_tick - state.tick) / TICKS_PER_SECOND);
   const subtitle = el("scene-dialogue");
   subtitle.textContent = conversation?.line ? `${conversation.speaker}. «${conversation.line}»` : "";
   subtitle.hidden = !subtitle.textContent;
   activity.textContent = state.sign_wait_until > state.tick ? "Ветер задержал героя. Возражения унесло."
     : state.travel?.portal
-    ? (underground ? "Выходит на поверхность" : "Спускается в подземелье")
+    ? ({stairs: "Переходит на другой этаж", exit: "Выходит на поверхность",
+        enter: "Входит в подземелье"}[state.travel.portal_direction] ?? "Идёт через переход")
     : fight
-    ? `Бой · раунд ${fight.round_id}${threat}${skill ? ` · ${skill}` : ""}${aid}${activeSigns}`
+    ? `Бой · раунд ${fight.round_id}${threat}${skill ? ` · ${skill}` : ""}${aid}`
     : destination ? "В пути"
     : state.chest_visit?.phase === "approach" ? "Осматривает сундук"
     : state.praying ? "Молится в храме"
@@ -1218,9 +1529,9 @@ function render(snapshot) {
     : state.recovery_end_tick ? "Приходит в себя в госпитале"
     : healingWait > 0 && hero.hp * 4 <= hero.max_hp ? `Ждёт восстановления · ${healingWait} с`
     : state.location === "guild_board" && waiting.some(member => member.looking_for_group)
-      ? `Ищут группу · ${waiting.filter(member => member.looking_for_group).map(member => member.name).join(", ")}`
+      ? `Наёмники · ${waiting.find(member => member.looking_for_group).hire_price} золота за спутника`
     : chest ? (chest.open ? "У открытого сундука" : "У закрытого сундука")
-    : state.rest_until > state.tick ? "Отдыхает" : effects.join(" · ");
+    : state.rest_until > state.tick ? "Отдыхает" : "";
   activity.hidden = !activity.textContent;
   drawMinimap();
 }
@@ -1267,11 +1578,15 @@ function atlas(layer, graph, detailed) {
   art.lineJoin = "round";
 
   if (dungeon) {
-    art.fillStyle = "#1c232a";
+    const [shadow, wall, ...stone] = ({
+      bastion: ["#23222b", "#8f8197", "#625e6b", "#55525e", "#68606c", "#5b565e"],
+      foundry: ["#2b2123", "#ab745b", "#76574d", "#5a4444", "#6c5050", "#845849"],
+      depths: ["#1b2134", "#8497bb", "#4c567c", "#505474", "#465d76", "#5c6387"],
+    })[dungeon.biome] || ["#1c232a", "#89908b", "#626e67", "#53615e", "#596463", "#64695d"];
+    art.fillStyle = shadow;
     art.fillRect(0, 0, width, height);
     const occupied = new Set(dungeon.tiles.map(tile => tile.join(",")));
     const fogEdges = new Set(dungeon.openings.map(edge => edge.join(",")));
-    const stone = ["#626e67", "#53615e", "#596463", "#64695d"];
     for (const [x, y] of dungeon.tiles) {
       const [px, py] = project([x - .5, y - .5]);
       art.fillStyle = stone[(x * 11 + y * 13 + 600) % stone.length];
@@ -1281,7 +1596,7 @@ function atlas(layer, graph, detailed) {
       for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
         if (occupied.has(`${x + dx},${y + dy}`)) continue;
         const [ex, ey] = project([x + dx * .5, y + dy * .5]);
-        art.fillStyle = fogEdges.has([x, y, dx, dy].join(",")) ? "#2a383f" : "#89908b";
+        art.fillStyle = fogEdges.has([x, y, dx, dy].join(",")) ? "#2a383f" : wall;
         art.fillRect(ex - (dx ? 1 : scale / 2), ey - (dy ? 1 : scale / 2),
                      dx ? 2 : scale, dy ? 2 : scale);
       }
@@ -1361,16 +1676,18 @@ function atlas(layer, graph, detailed) {
 
   const places = new Map(nodes.map(node => [node.id, node]));
   const landmarks = ["square", "field", "forest", "ferry", "ford", "quarry_office", "quarry_upper",
-    "guild_gate", "dungeon_entry"];
+    "guild_gate", "dungeon_entry", "west_post", "charcoal_camp", "forest_camp", "east_post",
+    "mountain_pass", "fortress_gate"];
   for (const node of nodes) {
     const [px, py] = project([node.x, node.y]);
-    const building = node.id === "dungeon_entry" && terrain?.dungeon_lodge
-      ? [terrain.dungeon_lodge[2] * 2] : terrain?.town_buildings[node.id];
+    const walls = node.entrance ? terrain?.fortress_walls : node.id === "dungeon_entry" ? terrain?.dungeon_lodge : null;
+    const building = walls ? [walls[2] * 2] : terrain?.town_buildings[node.id];
     if (building) {
       const size = Math.max(2.5, building[0] * scale * .52);
       art.fillStyle = "#ead2a6";
       art.fillRect(px - size / 2, py - size / 4, size, size * .78);
-      art.fillStyle = ({dungeon_entry: "#4d5650", temple: "#426e6c", town_hall: "#426e6c"})[node.id] || "#9f513a";
+      art.fillStyle = ({dungeon_entry: "#4d5650", fortress_gate: node.locked ? "#555367" : "#94724c",
+        temple: "#426e6c", town_hall: "#426e6c"})[node.id] || "#9f513a";
       art.beginPath();
       art.moveTo(px - size * .65, py);
       art.lineTo(px, py - size * .75);
@@ -1404,12 +1721,17 @@ function drawMinimap() {
   const graph = underground ? {nodes, dungeon: full.dungeon} : {nodes, terrain: full.terrain, routes};
   const rooms = nodes.map(node => node.id).join(",");
   const mapKey = underground ? `${state.delve_id}:${rooms}:${full.dungeon.tiles.length}`
-    : `${rooms}:${routes.map(route => route.id).join(",")}`;
+    : `${rooms}:${routes.map(route => route.id).join(",")}:${nodes.find(node => node.entrance)?.locked}`;
   if (!mapKey || mapKey === mappedPlaces) return;
   mappedPlaces = mapKey;
   minimapView = atlas(mapLayer, graph, false);
   fallbackView = atlas(fallbackLayer, graph, true);
   lastMiniMarker = undefined;
+}
+
+function displayTick(now) {
+  const elapsed = Math.max(0, now - frameTime);
+  return state.tick + (state.paused ? 0 : Math.min(TICKS_PER_SECOND, elapsed * TICKS_PER_SECOND / 1000));
 }
 
 function heroPosition(view, now) {
@@ -1419,7 +1741,7 @@ function heroPosition(view, now) {
   const target = view.places.get(travel?.destination);
   if (!travel || travel.portal || (!target && !travel.path?.length)) return origin.arrival || [origin.x, origin.y];
   const path = travel.path?.length > 1 ? travel.path : [[origin.x, origin.y], [target.x, target.y]];
-  const tick = state.tick + (state.paused ? 0 : Math.min(4, (now - frameTime) * TICKS_PER_SECOND / 1000));
+  const tick = displayTick(now);
   const progress = Math.max(0, Math.min(1, (tick - travel.start_tick) / (travel.end_tick - travel.start_tick)));
   const segments = path.slice(1).map(([x, y], i) => Math.hypot(x - path[i][0], y - path[i][1]));
   let remaining = progress * segments.reduce((sum, length) => sum + length, 0);
@@ -1439,8 +1761,9 @@ function paintMarker(art, layer, view, point, color, radius) {
   art.strokeStyle = "#fff4d5";
   art.lineWidth = 1.4;
   for (const member of state.guild_adventurers || []) {
-    if (!member.guild_position || state.delve_level != null) continue;
-    const [x, y] = view.project(member.guild_position);
+    const position = member.outing ? member.outing.position : member.guild_position;
+    if (!position || state.delve_level != null) continue;
+    const [x, y] = view.project(position);
     art.beginPath();
     art.moveTo(x, y - 3);
     art.lineTo(x + 3, y);
@@ -1494,13 +1817,16 @@ function paintMarker(art, layer, view, point, color, radius) {
 
 function draw(now) {
   requestAnimationFrame(draw);
-  if (!state || document.hidden || !minimapView) return;
+  if (!state || document.hidden) return;
+  drawSignCooldown(now);
+  if (!minimapView) return;
   const position = heroPosition(minimapView, now);
   if (!position) return;
   const [x, y] = minimapView.project(position);
   const color = state.combat ? "#c85238" : "#368646";
   const leg = state.travel?.start_tick;
-  const partyKey = (state.party || []).map(member => member.id).join(",");
+  const partyKey = (state.party || []).map(member => member.id).join(",") + "|" +
+    (state.guild_adventurers || []).map(member => member.outing?.position?.join(",") || member.id).join(";");
   const rareKey = (state.room_encounters || []).map(pack => `${pack.location}:${pack.count}`).join(",");
   if (!lastMiniMarker || x !== lastMiniMarker.x || y !== lastMiniMarker.y ||
       color !== lastMiniMarker.color || leg !== lastMiniMarker.leg ||
@@ -1553,6 +1879,7 @@ async function heartbeat(visible = !document.hidden) {
 
 const createForm = el("create");
 const creatorSections = [...createForm.querySelectorAll("[data-creator-section]")];
+const creatorProfiles = [...createForm.querySelectorAll("[data-creator-gender]")];
 const creatorScene = el("creator-scene");
 const creatorLoading = el("creator-loading");
 const creatorDrag = el("creator-drag");
@@ -1575,20 +1902,70 @@ const creatorGroups = [
   ["hair-color", "Цвет волос", [[0, "Тёмный каштан", "#332318"], [1, "Каштан", "#7c482d"],
     [2, "Рыжий", "#9c452b"], [3, "Медовый", "#c89451"]], "hair_color"],
 ];
-const preview = {appearance: {model: "meshy", ...bodyPresets[0], skin: 0, head: 0, face: 0, hair: 2, hair_color: 1},
-  angle: -0.32, close: false, still: reducedMotion.matches};
+const preview = {gender: "male",
+  appearance: {model: "meshy", ...bodyPresets[0], skin: 0, head: 0, face: 0, hair: 2, hair_color: 1},
+  angle: -0.32, close: false, still: reducedMotion.matches, portraitRevision: 0};
 const choicesByPart = new Map();
+let appearanceCatalog = null;
+let paintedPortraits = false;
 const picturedOptions = new Set(["build", "face", "hair"]);
 let creatorTimer;
 let creatorViewUrl = "";
 let creatorPreviewReady = false;
 
 function sendPreview() {
-  window.heroRemoteCreator = JSON.stringify(preview);
+  const usePaintedPortrait = paintedPortraits && appearanceCatalog;
+  window.heroRemoteCreator = JSON.stringify(usePaintedPortrait ? {...preview, portraitRevision: -1} : preview);
 }
 
-function portraitUrl({face, hair}) {
-  return `/art/creator/portrait-face-${face}-hair-${hair}.webp`;
+function creatorArt(gender) {
+  return gender === "female" ? "/art/creator/female" : "/art/creator";
+}
+
+function portraitUrl(gender, {face, hair, skin = 0, hair_color = 1}) {
+  const color = hair === 1 ? 1 : hair_color;
+  const palette = skin === 0 && color === 1 ? "" : `-skin-${skin}-color-${color}`;
+  return `${creatorArt(gender)}/portrait-face-${face}-hair-${hair}${palette}.webp`;
+}
+
+function renderHeroPortrait(element, {gender, appearance}) {
+  element.dataset.gender = gender;
+  const fromCatalog = paintedPortraits || appearance?.model === "catalog";
+  const illustrated = fromCatalog || (appearance?.model === "meshy" &&
+    [0, 3, 5].includes(appearance.face) && [0, 1, 2, 8].includes(appearance.hair));
+  element.classList.toggle("has-custom-portrait", illustrated);
+  if (illustrated) {
+    const image = fromCatalog ? cataloguePortrait(gender, appearance ?? {}) : portraitUrl(gender, appearance);
+    element.style.setProperty("--hero-portrait", `url("${image}")`);
+  } else {
+    element.style.removeProperty("--hero-portrait");
+  }
+}
+
+function catalogCard(gender, part, value) {
+  return `/art/creator/catalog/${gender}/${part}-${value}.webp`;
+}
+
+function cataloguePortrait(gender, {face = 0, hair = 2, skin = 0, hair_color = 1}, fallbackPart = "face") {
+  if (!paintedPortraits) return catalogCard(gender, fallbackPart, fallbackPart === "hair" ? hair : face);
+  const color = hair === 1 ? 1 : hair_color;
+  return `/art/creator/catalog/painted/${gender}/face-${face}-hair-${hair}-skin-${skin}-color-${color}.webp`;
+}
+
+async function loadCreatorCatalog(sceneUrl) {
+  try {
+    const catalog = await api(`${sceneUrl}creator-catalog.json`);
+    if (!["male", "female"].every(profile =>
+      catalog?.[profile]?.faces?.length === 10 && catalog?.[profile]?.hair?.length === 10)) return;
+    appearanceCatalog = catalog;
+    el("welcome").classList.add("catalog-creator");
+    preview.appearance.model = "catalog";
+    createForm.querySelector(".creator-details").hidden = true;
+    buildCreatorOptions();
+    syncCreatorOptions();
+  } catch {
+    // The legacy editor remains available in builds without the catalog.
+  }
 }
 
 function syncCreatorOptions() {
@@ -1597,17 +1974,22 @@ function syncCreatorOptions() {
   for (const [part, choices] of choicesByPart) {
     for (const [value, button] of choices) {
       button.setAttribute("aria-pressed", String(value === (part === "build" ? build : preview.appearance[part])));
+      if (part === "hair_color") button.disabled = preview.appearance.hair === 1;
       if (picturedOptions.has(part)) {
         const selected = {...preview.appearance, [part]: value};
         const image = button.querySelector("img");
-        const source = part === "build" ? `/art/creator/build-${value}.webp` : portraitUrl(selected);
+        const source = part === "build" ?
+          (appearanceCatalog ? catalogCard(preview.gender, part, value) : `${creatorArt(preview.gender)}/build-${value}.webp`) :
+          (appearanceCatalog ? cataloguePortrait(preview.gender, selected, part) : portraitUrl(preview.gender, selected));
         if (image.getAttribute("src") !== source) image.src = source;
       }
     }
   }
   const portrait = el("creator-portrait");
-  const source = portraitUrl(preview.appearance);
+  const source = appearanceCatalog ? cataloguePortrait(preview.gender, preview.appearance) :
+    portraitUrl(preview.gender, preview.appearance);
   if (portrait.getAttribute("src") !== source) portrait.src = source;
+  preview.portraitRevision += 1;
   sendPreview();
 }
 
@@ -1617,49 +1999,68 @@ function setAppearance(appearance) {
   syncCreatorOptions();
 }
 
-for (const [group, label, values, part = group] of creatorGroups) {
-  const field = document.createElement("fieldset");
-  field.className = "creator-option";
-  const legend = document.createElement("legend");
-  legend.textContent = label;
-  const buttons = document.createElement("div");
-  buttons.className = "creator-values";
-  buttons.classList.toggle("colors", Boolean(values[0][2]));
-  buttons.classList.toggle("creator-cards", picturedOptions.has(part));
-  buttons.classList.toggle("creator-builds", part === "build");
-  const choices = new Map();
-  for (const [value, name, color] of values) {
-    const button = document.createElement("button");
-    button.type = "button";
-    if (color) {
-      const swatch = document.createElement("span");
-      swatch.style.setProperty("--swatch", color);
-      button.append(swatch);
-      button.title = name;
-      button.setAttribute("aria-label", name);
-    } else if (picturedOptions.has(part)) {
-      const image = document.createElement("img");
-      image.alt = "";
-      image.loading = "lazy";
-      image.decoding = "async";
-      const caption = document.createElement("span");
-      caption.textContent = name;
-      button.append(image, caption);
-    } else {
-      button.textContent = name;
+function buildCreatorOptions() {
+  for (const [group, label, baseValues, part = group] of creatorGroups) {
+    const profile = appearanceCatalog?.[preview.gender];
+    const values = profile && ["face", "hair"].includes(part) ?
+      (part === "face" ? profile.faces : profile.hair).map((name, id) => [id, name]) : baseValues;
+    const field = document.createElement("fieldset");
+    field.className = "creator-option";
+    const legend = document.createElement("legend");
+    legend.textContent = label;
+    const buttons = document.createElement("div");
+    buttons.className = "creator-values";
+    buttons.classList.toggle("colors", Boolean(values[0][2]));
+    buttons.classList.toggle("creator-cards", picturedOptions.has(part));
+    buttons.classList.toggle("creator-builds", part === "build");
+    const choices = new Map();
+    for (const [value, name, color] of values) {
+      const button = document.createElement("button");
+      button.type = "button";
+      if (color) {
+        const swatch = document.createElement("span");
+        swatch.style.setProperty("--swatch", color);
+        button.append(swatch);
+        button.title = name;
+        button.setAttribute("aria-label", name);
+      } else if (picturedOptions.has(part)) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.decoding = "async";
+        const caption = document.createElement("span");
+        caption.textContent = name;
+        button.append(image, caption);
+      } else {
+        button.textContent = name;
+      }
+      button.addEventListener("click", () => {
+        const selection = part === "build" ? bodyPresets[value] : {[part]: value};
+        setAppearance({...preview.appearance, ...selection});
+      });
+      buttons.append(button);
+      choices.set(value, button);
     }
-    button.addEventListener("click", () => {
-      const selection = part === "build" ? bodyPresets[value] : {[part]: value};
-      setAppearance({...preview.appearance, ...selection});
-    });
-    buttons.append(button);
-    choices.set(value, button);
+    choicesByPart.set(part, choices);
+    field.append(legend, buttons);
+    el(`creator-${group}`).replaceChildren(field);
   }
-  choicesByPart.set(part, choices);
-  field.append(legend, buttons);
-  el(`creator-${group}`).append(field);
 }
+buildCreatorOptions();
 syncCreatorOptions();
+
+for (const button of creatorProfiles) {
+  button.addEventListener("click", () => {
+    if (preview.gender === button.dataset.creatorGender) return;
+    preview.gender = button.dataset.creatorGender;
+    for (const option of creatorProfiles) {
+      option.setAttribute("aria-pressed", String(option === button));
+    }
+    el("creator-title").textContent = preview.gender === "female" ? "Создать героиню" : "Создать героя";
+    if (appearanceCatalog) buildCreatorOptions();
+    syncCreatorOptions();
+  });
+}
 
 for (const button of creatorSections) {
   button.addEventListener("click", () => {
@@ -1688,32 +2089,56 @@ function rotatePreview(amount) {
   sendPreview();
 }
 
-creatorDrag.addEventListener("keydown", event => {
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-  event.preventDefault();
-  rotatePreview(event.key === "ArrowRight" ? 0.35 : -0.35);
+function enablePreviewRotation(region, rotate) {
+  region.addEventListener("keydown", event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    rotate(event.key === "ArrowRight" ? 0.35 : -0.35);
+  });
+  let dragX = null;
+  region.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    region.setPointerCapture(event.pointerId);
+    dragX = event.clientX;
+  });
+  region.addEventListener("pointermove", event => {
+    if (!region.hasPointerCapture(event.pointerId) || dragX === null) return;
+    rotate((event.clientX - dragX) * 0.012);
+    dragX = event.clientX;
+  });
+  region.addEventListener("lostpointercapture", () => { dragX = null; });
+}
+enablePreviewRotation(creatorDrag, rotatePreview);
+enablePreviewRotation(equipmentDrag, amount => {
+  equipmentAngle += amount;
+  syncEquipmentPreview();
 });
-let dragX = null;
-creatorDrag.addEventListener("pointerdown", event => {
-  if (!event.isPrimary || event.button !== 0) return;
-  creatorDrag.setPointerCapture(event.pointerId);
-  dragX = event.clientX;
-});
-creatorDrag.addEventListener("pointermove", event => {
-  if (!creatorDrag.hasPointerCapture(event.pointerId) || dragX === null) return;
-  rotatePreview((event.clientX - dragX) * 0.012);
-  dragX = event.clientX;
-});
-creatorDrag.addEventListener("lostpointercapture", () => { dragX = null; });
 
 reducedMotion.addEventListener("change", event => {
   preview.still = event.matches;
   sendPreview();
+  syncEquipmentPreview();
 });
 
 window.addEventListener("message", event => {
-  if (event.origin !== location.origin || event.source !== creatorScene.contentWindow ||
-      event.data !== "hero-remote-creator-ready" || el("welcome").hidden) return;
+  if (event.origin !== location.origin || event.source !== equipmentModel.contentWindow ||
+      event.data !== "hero-remote-equipment-ready") return;
+  clearTimeout(equipmentTimer);
+  equipmentLoading.hidden = true;
+  equipmentModel.hidden = false;
+  equipmentDrag.hidden = false;
+});
+
+window.addEventListener("message", event => {
+  if (event.origin !== location.origin || event.source !== creatorScene.contentWindow || el("welcome").hidden) return;
+  if (event.data?.type === "hero-remote-creator-portrait") {
+    if (!(paintedPortraits && appearanceCatalog) && event.data.revision === preview.portraitRevision &&
+        typeof event.data.image === "string" && event.data.image.startsWith("data:image/png;base64,")) {
+      el("creator-portrait").src = event.data.image;
+    }
+    return;
+  }
+  if (event.data !== "hero-remote-creator-ready") return;
   clearTimeout(creatorTimer);
   creatorPreviewReady = true;
   creatorLoading.hidden = false;
@@ -1747,10 +2172,13 @@ function showWorld(snapshot) {
   if (creatorViewUrl) el("scene").src = creatorViewUrl;
 }
 
-const heroNames = ["Бестолк", "Тихомир", "Прокоп", "Еремей", "Гордей", "Кузьма", "Фома", "Гаврила", "Пончик", "Храбрец"];
+const heroNames = {
+  male: ["Бестолк", "Тихомир", "Прокоп", "Еремей", "Гордей", "Кузьма", "Фома", "Гаврила", "Пончик", "Храбрец"],
+  female: ["Забава", "Лада", "Василиса", "Марфа", "Ульяна", "Фрося", "Аксинья", "Аграфена", "Дуня", "Любава"],
+};
 el("random-name").addEventListener("click", () => {
   const input = el("hero-name");
-  input.value = pick(heroNames.filter(candidate => candidate !== input.value.trim()));
+  input.value = pick(heroNames[preview.gender].filter(candidate => candidate !== input.value.trim()));
   input.focus();
 });
 
@@ -1763,7 +2191,7 @@ createForm.addEventListener("submit", async event => {
   feedback.textContent = "";
   try {
     const name = el("hero-name").value;
-    showWorld(await api("/api/world", {name, gender: "male", appearance: preview.appearance}));
+    showWorld(await api("/api/world", {name, gender: preview.gender, appearance: preview.appearance}));
     await heartbeat();
   } catch (err) { feedback.textContent = err.message; }
   finally { button.disabled = false; }
@@ -1799,7 +2227,10 @@ for (const kind of ["positive", "negative"]) {
 async function start() {
   try {
     version = (await api("/api/version")).client_version;
-    const view = await api("/api/view");
+    const [view, portraits] = await Promise.all([
+      api("/api/view"), api("/art/creator/catalog/painted/catalog.json").catch(() => null),
+    ]);
+    paintedPortraits = portraits?.version === 1 && portraits.portraits === 2960;
     neuralSpeech = view.neural_speech;
     gameEffects = view.sound_effects;
     if (view.godot) {
@@ -1809,12 +2240,6 @@ async function start() {
         if (event.data === "hero-remote-scene-ready") {
           scene.hidden = false;
           canvas.hidden = true;
-        } else if (event.data?.type === "hero-remote-equipment-preview" &&
-                   event.data.request === wornItemsKey &&
-                   typeof event.data.image === "string" && event.data.image.startsWith("data:image/png;base64,")) {
-          displayedModelKey = event.data.request;
-          equipmentModel.src = event.data.image;
-          equipmentPreview.hidden = false;
         } else if (event.data?.type === "hero-remote-target-preview" &&
                    typeof event.data.target === "string" && typeof event.data.image === "string" &&
                    event.data.image.startsWith("data:image/png;base64,")) {
@@ -1829,12 +2254,16 @@ async function start() {
     try { showWorld(await api("/api/world")); await heartbeat(); }
     catch (err) {
       if (err.status !== 404) throw err;
+      if (view.godot) await loadCreatorCatalog(view.scene_url);
       showCreator(view);
       status("Готово");
     }
     setInterval(() => { if (!document.hidden) heartbeat(); }, 1000);
     setInterval(refreshUsage, 5000);
-    document.addEventListener("visibilitychange", () => heartbeat());
+    document.addEventListener("visibilitychange", () => {
+      syncEquipmentPreview();
+      heartbeat();
+    });
   } catch (err) {
     status("Ошибка загрузки", "error");
     error(err.message);

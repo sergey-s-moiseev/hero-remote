@@ -1,5 +1,12 @@
 extends RefCounted
 
+const HERBALIST := preload("res://assets/villager_herbs.glb")
+const GEAR_MODELS := "res://assets/gear/"
+const PIN := preload("res://assets/rolling_pin.glb")
+const LID := preload("res://assets/pot_lid.glb")
+static var packed_gear := {}
+
+
 
 static func build(parent: Node3D, slot: String, visual: Dictionary, female: bool) -> Node3D:
 	var model := Node3D.new()
@@ -7,19 +14,69 @@ static func build(parent: Node3D, slot: String, visual: Dictionary, female: bool
 	var base := Color(visual.color).lightened((int(visual.level) - 1) * 0.035)
 	var trim := Color(visual.accent)
 	var shape: String = visual.shape
-	match slot:
-		"main_hand":
-			model.scale *= float(visual.scale)
+	if slot in ["main_hand", "off_hand", "accessory"]:
+		var model_name: String = visual.get("asset", shape)
+		var item := _mesh_item(model_name)
+		if not item and model_name != shape:
+			item = _mesh_item(shape)
+		model.scale *= float(visual.get("scale", 1))
+		if item:
+			model.add_child(item)
+			model.set_meta("textured", true)
+			_finish_item(item, base)
+			if model_name == "ironbound_rolling_pin" and not packed_gear[GEAR_MODELS + model_name + ".glb"]:
+				for y in [.135, .265, .409]:
+					_disk(model, Vector3(0, y, 0), .053, .035, trim, false, 14)
+		elif shape == "rolling_pin":
+			var pin := PIN.instantiate() as Node3D
+			model.add_child(pin)
+			pin.position.y = 0.24
+		elif shape == "pot_lid":
+			model.add_child(LID.instantiate())
+		elif slot == "main_hand":
 			_weapon(model, shape, base, trim)
-		"off_hand":
-			model.scale *= float(visual.scale)
+		elif slot == "off_hand":
 			_offhand(model, shape, base, trim)
-		"outfit":
-			_armour(model, shape, base, trim, 0.20 if female else 0.16)
-		"accessory":
-			model.position = Vector3(0.10, 1.19, 0.28 if female else 0.24)
+		else:
 			_accessory(model, shape, base, trim)
+		if slot == "accessory":
+			model.position = Vector3(0.10, 1.19, 0.28 if female else 0.24)
+	else:
+		_armour(model, shape, base, trim, 0.20 if female else 0.16)
 	return model
+
+
+static func _mesh_item(shape: String) -> Node3D:
+	var path := GEAR_MODELS + shape + ".glb"
+	if not packed_gear.has(path):
+		packed_gear[path] = load(path) if ResourceLoader.exists(path) else null
+	var scene: PackedScene = packed_gear[path]
+	return scene.instantiate() as Node3D if scene else null
+
+
+static func _finish_item(model: Node3D, tint: Color) -> void:
+	for child in model.find_children("*", "MeshInstance3D", true, false):
+		var part := child as MeshInstance3D
+		for surface in part.mesh.get_surface_count():
+			var original := part.mesh.surface_get_material(surface) as StandardMaterial3D
+			if original:
+				var finish := original.duplicate() as StandardMaterial3D
+				finish.albedo_color *= Color.WHITE.lerp(tint, .18)
+				part.set_surface_override_material(surface, finish)
+
+
+static func procedural_grip(shape: String) -> Vector3:
+	match shape:
+		"bow":
+			return Vector3(.31, 0, 0)
+		"crossbow":
+			return Vector3(0, -.15, 0)
+		"round_shield", "bone_shield", "kite_shield", "tower_shield":
+			return Vector3(0, .13, .065)
+		"tome", "focus":
+			return Vector3(0, .13, .06)
+		_:
+			return Vector3.ZERO
 
 
 static func _weapon(node: Node3D, shape: String, steel: Color, trim: Color) -> void:
@@ -130,6 +187,22 @@ static func _offhand(node: Node3D, shape: String, base: Color, trim: Color) -> v
 			for x in [-0.117, 0.117]:
 				for z in [0.046, 0.254]:
 					_box(node, Vector3(x, -0.17, z), Vector3(0.035, 0.31, 0.035), trim)
+		"basket":
+			_disk(node, Vector3(0, -0.29, 0.17), 0.22, 0.24, base, false, 12)
+			for y in [-0.40, -0.30, -0.21]:
+				_disk(node, Vector3(0, y, 0.17), 0.224, 0.035, trim, false, 12)
+			for side in [-1.0, 1.0]:
+				_box(node, Vector3(side * 0.12, -0.12, 0.13), Vector3(0.042, 0.19, 0.042), trim)
+			_box(node, Vector3(0, -0.025, 0.13), Vector3(0.28, 0.042, 0.042), trim)
+		"herbs":
+			var original := HERBALIST.instantiate()
+			for mesh in original.find_children("Herb *", "MeshInstance3D", true, false):
+				var part := mesh as MeshInstance3D
+				part.owner = null
+				part.get_parent().remove_child(part)
+				node.add_child(part)
+				part.position -= Vector3(0.067, -0.385, 0.143)
+			original.free()
 
 
 static func _armour(node: Node3D, shape: String, base: Color, trim: Color, front: float) -> void:

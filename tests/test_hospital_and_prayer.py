@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from hero_remote.campaign import ATTENTION_TICKS, Campaign
-from hero_remote.session import SessionStore
+from hero_remote.session import TRUST_DECAY_SECONDS, SessionStore
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import RECOVERY_TICKS, TICK_SECONDS
 
@@ -45,6 +45,67 @@ class HospitalAndPrayerTest(unittest.TestCase):
         self.assertFalse(campaign._seek_prayer())
         campaign.minds["hero"].trust = 60
         self.assertTrue(campaign._seek_prayer())
+
+    def test_prayer_prana_scales_with_trust_and_healing_remains_available_at_zero(self):
+        for trust, gain in ((100, 32), (50, 16), (10, 4), (0, 0)):
+            with self.subTest(trust=trust):
+                campaign = Campaign()
+                campaign.location = "temple"
+                campaign.minds["hero"].trust = trust
+                campaign.world.prana = 0
+                campaign.world.hero.hp = 50
+                campaign._pray()
+                self.assertEqual((campaign.world.prana, campaign.world.hero.hp), (gain, 60))
+
+    def test_absence_decays_trust_across_restart_and_resets_on_observation(self):
+        with TemporaryDirectory() as directory:
+            now = 100.0
+            wall = 1_800_000_000.0
+            path = Path(directory) / "worlds.sqlite"
+            store = SessionStore(path, clock=lambda: now, wall_clock=lambda: wall)
+            owner = store.create("Марта", "female", 42)
+            store.heartbeat(owner, "tab", 1, True)
+            now += 1
+            wall += 1
+            store.heartbeat(owner, "tab", 2, False)
+            now += 6
+            store.step_all()
+            paused_tick = store.read(owner)["tick"]
+            store.close()
+
+            store = SessionStore(path, clock=lambda: now, wall_clock=lambda: wall)
+            wall += TRUST_DECAY_SECONDS - 2
+            self.assertEqual(store.read(owner)["divine_trust"], 50)
+            wall += TRUST_DECAY_SECONDS + 2
+            snapshot = store.read(owner)
+            self.assertEqual((snapshot["divine_trust"], snapshot["tick"]), (40, paused_tick))
+            self.assertEqual(snapshot["events"][-1]["details"]["change"], -10)
+            self.assertEqual(store.read(owner)["divine_trust"], 40)
+            self.assertEqual(store.heartbeat(owner, "return", 1, True)["divine_trust"], 40)
+            wall += TRUST_DECAY_SECONDS - 1
+            now += TRUST_DECAY_SECONDS - 1
+            self.assertEqual(store.read(owner)["divine_trust"], 40)
+            wall += 1
+            now += 1
+            self.assertEqual(store.read(owner)["divine_trust"], 35)
+            store.close()
+
+    def test_zero_trust_blocks_both_signs_until_an_observed_success(self):
+        campaign = Campaign()
+        campaign.watched_ticks = ATTENTION_TICKS
+        campaign.neglect_player(10)
+        mind = campaign.minds["hero"]
+        self.assertEqual((mind.trust, campaign.watched_ticks), (0, 0))
+        for kind in ("positive", "negative"):
+            self.assertIsNone(campaign.intervene(kind, kind, 0))
+        self.assertEqual(campaign.world.prana, 100)
+        campaign._reflect_on_adventure(campaign.world.record("victory", "hero"))
+        self.assertEqual(mind.trust, 0)
+        for _ in range(ATTENTION_TICKS):
+            campaign.observe_player()
+        campaign._reflect_on_adventure(campaign.world.record("quest_reward", "hero"))
+        self.assertEqual(mind.trust, 1)
+        self.assertIsNotNone(campaign.intervene("positive", "after-return", 0))
 
     def test_visible_time_counts_once_across_tabs_and_is_spent_on_an_outcome(self):
         with TemporaryDirectory() as directory:

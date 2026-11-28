@@ -1,12 +1,82 @@
 import json
 import unittest
 
-from hero_remote.campaign import Campaign
+from hero_remote.campaign import ADVENTURERS, COMPANION_LOOT_BONUS, Campaign, Quest
 from hero_remote.inventory import Stack
+from hero_remote.solo_adventures import independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
 
 
 class PartyInventoryTest(unittest.TestCase):
+    def test_hire_price_rises_with_wallet_and_hiring_debits_once(self):
+        campaign = Campaign()
+        campaign.location = "guild_board"
+        campaign.quest = Quest(1, "boss_room", "accepted")
+        hero = campaign.world.hero
+        hero.gold = 100
+        self.assertEqual(campaign._hire_fee(), 20)
+        hero.gold = 200
+        self.assertEqual(campaign._hire_fee(), 40)
+        self.assertTrue(campaign._check_party())
+        self.assertEqual(len(campaign.party), 2)
+        self.assertEqual(hero.gold, 120)
+        self.assertTrue(all(campaign.adventurer_stock[member]["gold"] == 54 for member in campaign.party))
+        self.assertFalse(campaign._check_party())
+        self.assertEqual(hero.gold, 120)
+
+    def test_party_reward_shares_and_biased_loot_rolls_are_conserved(self):
+        campaign = Campaign()
+        campaign.party = ["party_miron", "party_taya"]
+        xp, gold = campaign.world.hero.xp, campaign.world.hero.gold
+        reward = campaign._party_reward(11, 50, campaign.party)
+        self.assertEqual((campaign.world.hero.xp - xp, campaign.world.hero.gold - gold), (3, 16))
+        self.assertEqual(sum(share["xp"] for share in reward["shares"].values()) + reward["xp"], 11)
+        self.assertEqual(sum(share["gold"] for share in reward["shares"].values()) + reward["gold"], 50)
+        for tick in range(1, 26):
+            campaign.world.tick = tick
+            campaign._drop_loot(("junk",), 1, source=None)
+        rolls = [event for event in campaign.world.events if event.kind == "loot_roll"]
+        self.assertEqual(len(rolls), 25)
+        for event in rolls:
+            results = event.details["rolls"]
+            expected = max(results, key=lambda member: results[member] + (COMPANION_LOOT_BONUS if member != "hero" else 0))
+            self.assertEqual(event.actor_id, expected)
+        stock = campaign.adventurer_stock
+        units = len(campaign.loot.get(campaign.location, [])) + sum(
+            sum(stock[member]["loot"].get("junk", {}).values()) for member in campaign.party)
+        self.assertEqual(units, 25)
+
+    def test_solo_adventurer_claim_survives_save_and_denies_duplicate_combat(self):
+        campaign = Campaign()
+        member = "party_taya"
+        solo = independent_campaign(campaign, member, ADVENTURERS[member])
+        solo.location = "forest"
+        solo._start_combat(solo._enemy_kind("forest"), 0)
+        campaign.adventurer_stock[member]["outing"] = True
+        campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        campaign.location = "forest"
+        campaign.quest = Quest(1, "forest", "accepted")
+        campaign._outside(0)
+        self.assertIsNone(campaign.world.combat)
+        self.assertEqual(campaign.world.events[-1].details["competitor"], member)
+        restored = campaign.solo_worlds[member]
+        self.assertIs(restored._surface_host, campaign)
+        self.assertIsNotNone(restored.world.combat)
+        self.assertIsNone(restored.intervene("positive", "not-player", 0))
+
+    def test_adventurers_have_independent_quests_and_progress(self):
+        campaign = Campaign(42)
+        for tick in range(1, 2601):
+            campaign.advance(tick / 4)
+        rewards = [event for event in campaign.world.events if event.kind == "adventurer_solo_reward"]
+        self.assertTrue(rewards)
+        self.assertGreater(len({event.actor_id for event in rewards}), 1)
+        for member, solo in campaign.solo_worlds.items():
+            self.assertIsNot(solo.world.hero, campaign.world.hero)
+            self.assertIsNot(solo.minds["hero"], campaign.minds["hero"])
+            self.assertEqual(solo.world.hero.level, campaign.adventurer_stock[member]["level"])
+            self.assertFalse(solo.solo_worlds)
+
     def test_companion_pays_once_per_own_expedition_without_rerouting_hero(self):
         campaign = Campaign()
         campaign.location = "field"

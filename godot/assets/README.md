@@ -73,11 +73,38 @@ blender --background --python-exit-code 2 --python tools/prepare_avatar_rig.py -
 
 ## Пилот редактора персонажа
 
-`avatar_meshy.glb` использует цельную сетку Meshy по фронтальному мужскому референсу. В Blender подготовлены материалы стартовой одежды, веса, варианты пропорций и лица, отдельные меши причёсок и три текстуры мимики. Godot использует эту модель в редакторе и в мире для сохранений с `appearance.model = "meshy"`. Рендеры телосложения создаются из Blender-сцены. Для лица и волос используются [рисованные портреты](../../openspec/changes/hero-remote-mvp/references/visual/creator-portraits.md).
+`avatar_meshy.glb` использует цельную сетку Meshy по фронтальному мужскому референсу. В Blender подготовлены материалы стартовой одежды, веса, варианты пропорций и лица, отдельные меши причёсок и три текстуры мимики. Godot использует эту модель как запасной вариант, если каталог отсутствует. Рендеры телосложения создаются из Blender-сцены. Для лица и волос используются [рисованные портреты](../../openspec/changes/hero-remote-mvp/references/visual/creator-portraits.md).
+
+`avatar_meshy_female.glb` собран из отдельной текстурированной сетки Meshy по [новому референсу](../../openspec/changes/hero-remote-mvp/references/visual/base-bodies/heroine-meshy-input.webp). Blender сглаживает швы исходной сетки и готовит игровые суставы, веса, варианты лица, пропорций и причёсок. Godot меняет тон кожи, цвет волос и палитру экипировки. Те же риги используются для горожан и спутников с ролевыми наборами одежды и реквизита.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_meshy_hero.py -- \
   openspec/changes/hero-remote-mvp/references/visual/base-bodies/male-meshy-source-v1.glb --cards
+
+blender --background --python-exit-code 3 --python tools/build_heroine.py -- \
+  openspec/changes/hero-remote-mvp/references/visual/base-bodies/female-meshy-source-v2.glb --cards
 ```
 
 Для ног при ходьбе используется клип Walking из Mixamo, скачанный в режиме In Place и Without Skin. `tools/bake_mixamo_walk.py` запекает повороты для игрового рига. Остальные позы передаются из игры на весовой скелет.
+
+
+## Каталог и одежда
+
+`./tools/export_web.sh` подготавливает каталог из исходных игровых скульптов, если готовой сборки ещё нет. Герой, гильдейские наёмники, горожане и гуманоидные противники используют каталог в основной сцене. Скелет и голем используют свою анатомию и детали из того же гардероба.
+
+В `wardrobe/` лежат шесть GLB по профилю и телосложению. В каждом есть рабочий жилет, стёганка следопыта, жилет учёного, жилет лекаря, бригантина и кираса. Исходные сетки и текстуры созданы через Meshy. Blender подгоняет верхнюю одежду к базовому комплекту и назначает веса костей. Подгонку можно повторить из исходных GLB:
+
+```sh
+blender --background --python-exit-code 3 --python tools/hero_pair_preview/fit_wardrobe.py --   .bench/meshy-outfits godot/assets/wardrobe
+```
+
+
+## Текстурированная экипировка
+
+Модели в `gear/` имеют начало координат в точке хвата и сохраняют карты цвета, нормалей и материала Meshy. Godot крепит предметы к костям кистей. Тот же игровой риг показывает снаряжение в интерактивной карточке героя. Штаны и пара сапог подогнаны к каждому телосложению и используют скелет героя.
+
+```sh
+blender --background --python-exit-code 3 --python tools/hero_pair_preview/fit_gear_props.py --   godot/assets/gear .bench/meshy-gear .bench/meshy-starter-equipment
+
+blender --background --python-exit-code 3 --python tools/hero_pair_preview/fit_wardrobe.py --   .bench/meshy-outfits godot/assets/wardrobe --starter .bench/meshy-starter-equipment --extra .bench/meshy-gear
+```

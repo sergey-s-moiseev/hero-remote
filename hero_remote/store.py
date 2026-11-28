@@ -6,7 +6,8 @@ from dataclasses import asdict, astuple
 from .decisions import Belief, Decision, Episode, Mind, Traits
 from .policy import Context, DecisionPolicy, Habit, HabitKey, Selection
 from .progression import CLASSES, allocate_aptitudes
-from .world import Actor, Combat, Event, RECOVERY_DESTINATION, World
+from .status_effects import ActiveEffect, FORTRESS_KEY_EFFECT
+from .world import Actor, Combat, Event, RECOVERY_DESTINATION, SIGN_DAMAGE, World
 
 
 SCHEMA_VERSION = 1
@@ -32,12 +33,19 @@ def dump_world(world):
         **{name: getattr(world, name) for name in _WORLD_FIELDS},
         "rng": world.rng.getstate(),
         "sign_effects": world.sign_effects,
+        "status_effects": {slot: asdict(effect) for slot, effect in world.status_effects.items()},
         "healing_ready_tick": world.healing_ready_tick,
         "actors": {key: asdict(actor) for key, actor in world.actors.items()},
         "events": [asdict(event) for event in world.events],
+        "event_offset": world.event_offset,
         "combat": combat,
         "pending_sign": world.pending_sign.seq if world.pending_sign else None,
     }
+
+
+def _load_sign_effects(effects):
+    return {name: dict(effect) if isinstance(effect, dict) else {"hits": effect, "modifier": SIGN_DAMAGE[name]}
+            for name, effect in effects.items()}
 
 
 def load_world(data):
@@ -45,13 +53,18 @@ def load_world(data):
     for name in _WORLD_FIELDS:
         setattr(world, name, data[name])
     _restore_rng(world.rng, data["rng"])
-    world.sign_effects = data.get("sign_effects", {})
+    world.sign_effects = _load_sign_effects(data.get("sign_effects", {}))
+    world.status_effects = {slot: ActiveEffect(**effect) for slot, effect in data.get("status_effects", {}).items()
+                            if effect["expires_tick"] is None or effect["expires_tick"] > world.tick}
     world.healing_ready_tick = data.get("healing_ready_tick", 0)
     world.actors = {key: Actor(**actor) for key, actor in data["actors"].items()}
     world.hero = world.actors["hero"]
     world.events = [Event(**event) for event in data["events"]]
+    world.event_offset = data.get("event_offset", 0)
     if data["combat"]:
         world.combat = Combat(**data["combat"], deadline=0)
+        world.combat.sign_effects = _load_sign_effects(world.combat.sign_effects)
+        world.combat.companions = tuple(world.combat.companions)
         world.combat.revision += 1
     by_seq = {event.seq: event for event in world.events}
     if data["pending_sign"] is not None:
@@ -140,6 +153,9 @@ def dump_campaign(campaign):
     return {
         **{name: getattr(campaign, name) for name in _CAMPAIGN_FIELDS},
         "seed": campaign.seed,
+        "solo_adventurer": campaign.solo_adventurer,
+        "solo_worlds": {member: dump_campaign(solo) for member, solo in campaign.solo_worlds.items()},
+        "surface_claims": campaign.surface_claims,
         "appearance": campaign.appearance.copy(),
         "guild_rotation": campaign.guild_rotation,
         "sign_wait_until": campaign.sign_wait_until,
@@ -155,7 +171,10 @@ def dump_campaign(campaign):
         "local_detour": campaign.local_detour,
         "next_local_trip": campaign.next_local_trip,
         "local_deferrals": campaign.local_deferrals,
-        "civic_cursor": campaign.civic_cursor,
+        "civic_cursor": campaign.civic_cursor, "fortress_progress": campaign.fortress_progress,
+        "fortress_hunt_kills": campaign.fortress_hunt_kills.copy(),
+        "fortress_room_kills": campaign.fortress_room_kills.copy(),
+        "fortress_guard_damage": campaign.fortress_guard_damage.copy(),
         "chests": campaign.chests,
         "delve_level": campaign.delve_level,
         "room_kills": campaign.room_kills,
@@ -184,13 +203,16 @@ def dump_campaign(campaign):
 
 
 def load_campaign(data):
-    from .campaign import NPCS, Campaign, Quest, Travel
-    from .campaign_map import DUNGEON, NEIGHBORS, unlocked_surface_edges
+    from .campaign import ADVENTURERS, NPCS, Campaign, Quest, Travel
+    from .campaign_map import FORTRESS_PORTALS, NEIGHBORS, UNDERGROUND, unlocked_surface_edges
+    from .local_quests import FORTRESS_QUESTS, HUNT_PACK_SIZE
     from .flavor import PEER_TRADE_LINES
     from .inventory import Stack, item_rarity
+    from .progression import MAX_HERO_LEVEL
+    from .solo_adventures import next_outing_tick
     from .world import ELITE_SKILLS, ENEMY_LEVELS
 
-    campaign = Campaign(data["seed"])
+    campaign = Campaign(data["seed"], solo_adventurer=data.get("solo_adventurer", False))
     saved_appearance = data.get("appearance", {})
     if saved_appearance:
         campaign.appearance = saved_appearance.copy()
@@ -201,6 +223,17 @@ def load_campaign(data):
     campaign.pastime_history = data.get("pastime_history", [])
     campaign.next_pastime_trip = data.get("next_pastime_trip", campaign.next_pastime_trip)
     campaign.local_quests = data.get("local_quests", {}).copy()
+    campaign.fortress_progress = data.get("fortress_progress", 0)
+    campaign.fortress_hunt_kills = data.get("fortress_hunt_kills", {}).copy()
+    campaign.fortress_room_kills = data.get("fortress_room_kills", {}).copy()
+    campaign.fortress_guard_damage = data.get("fortress_guard_damage", {}).copy()
+    for key, quest in FORTRESS_QUESTS.items():
+        target = len(quest.hunt_route) * HUNT_PACK_SIZE
+        if campaign.local_quests.get(key) == "rewarded":
+            campaign.fortress_hunt_kills[key] = target
+        elif (campaign.local_quests.get(key) == "objective_complete"
+              and campaign.fortress_hunt_kills.get(key, 0) < target):
+            campaign.local_quests[key] = "accepted"
     campaign.local_goal = data.get("local_goal")
     campaign.local_detour = data.get("local_detour")
     campaign.next_local_trip = data.get("next_local_trip", 0)
@@ -215,6 +248,10 @@ def load_campaign(data):
     campaign.sign_wait_until = data.get("sign_wait_until", 0)
     campaign.model_combat = data.get("model_combat", False)
     campaign.world = load_world(data["world"])
+    if campaign._fortress_parts() == len(FORTRESS_QUESTS):
+        campaign.world.apply_status(FORTRESS_KEY_EFFECT, FORTRESS_KEY_EFFECT, "hero")
+    if campaign.world.combat:
+        campaign.world.combat.reward_level_cap = campaign._dungeon_reward_cap(campaign.location)
     if campaign.location == "temple" and campaign.world.recovery_end_tick:
         campaign.location = RECOVERY_DESTINATION
     campaign.room_ready = data.get("room_ready", False)
@@ -250,9 +287,10 @@ def load_campaign(data):
     campaign.layout_id = data.get("layout_id", 0)
     if campaign.travel:
         origin = campaign.travel.origin
-        neighbors = campaign._dungeon_plan().neighbors[origin] if origin in DUNGEON else NEIGHBORS[origin]
+        neighbors = campaign._dungeon_plan().neighbors.get(origin, NEIGHBORS[origin])
         edge = {origin, campaign.travel.destination}
-        unlocked = any(set(route) == edge for route in unlocked_surface_edges(campaign.local_quests))
+        unlocked = any(set(route) == edge for route in (*unlocked_surface_edges(campaign.local_quests),
+                                                        FORTRESS_PORTALS[0]))
         if campaign.travel.destination not in neighbors and not unlocked:
             campaign.travel = None
     if "delve_level" not in data and campaign.world.combat:
@@ -264,7 +302,17 @@ def load_campaign(data):
     campaign.side_quest = Quest(**data["side_quest"]) if data.get("side_quest") else None
     campaign.tavern_quest = Quest(**data["tavern_quest"]) if data.get("tavern_quest") else None
     campaign.party = list(data.get("party", []))
-    campaign.adventurer_stock.update(data.get("adventurer_stock", {}))
+    if campaign.world.combat and "companions" not in data["world"]["combat"]:
+        campaign.world.combat.companions = tuple(campaign.party)
+    saved_stock = data.get("adventurer_stock", {})
+    for member, adventurer in ADVENTURERS.items():
+        previous = saved_stock.get(member, {})
+        stock = campaign.adventurer_stock[member]
+        stock.update(previous)
+        if "next_outing_tick" not in previous:
+            stock["next_outing_tick"] = next_outing_tick(campaign.seed, member, campaign.world.tick)
+            if "level" not in previous:
+                stock["level"] = min(MAX_HERO_LEVEL, max(1, hero.level + adventurer.level_offset))
     campaign.durability.update(data.get("durability", {}))
     for slot, durability in campaign.durability.items():
         if durability == 0:
@@ -282,7 +330,7 @@ def load_campaign(data):
         campaign.quest_history = [Quest(quest_id, targets[quest_id], "rewarded") for quest_id in rewards[-5:]]
     campaign.backpack = [Stack(**stack) for stack in data["backpack"] if stack.get("durability") != 0]
     campaign._stow_incompatible_gear()
-    campaign.known_rooms = set(data["known_rooms"]) & DUNGEON
+    campaign.known_rooms = set(data["known_rooms"]) & UNDERGROUND
     if "known_corridors" in data:
         campaign.known_corridors = {tuple(edge) for edge in data["known_corridors"]}
     elif campaign.delve_level:
@@ -291,12 +339,12 @@ def load_campaign(data):
         for event in reversed(campaign.world.events):
             if event.kind == "delve_started":
                 break
-            if event.kind == "arrived" and event.details["destination"] in DUNGEON:
+            if event.kind == "arrived" and event.details["destination"] in UNDERGROUND:
                 edge = event.details["origin"], event.details["destination"]
-                campaign.known_rooms.update(set(edge) & DUNGEON)
+                campaign.known_rooms.update(set(edge) & UNDERGROUND)
                 if edge in paths or edge[::-1] in paths:
                     campaign.known_corridors.add(edge if edge in paths else edge[::-1])
-        if campaign.location in DUNGEON:
+        if campaign.location in UNDERGROUND:
             campaign.known_rooms.add(campaign.location)
     else:
         campaign.known_rooms.clear()
@@ -309,4 +357,14 @@ def load_campaign(data):
     }
     if data.get("route_selection") and (campaign.travel or not data["travel"]):
         campaign.route_selection = load_selection(data["route_selection"])
+    campaign.solo_worlds = {member: load_campaign(solo) for member, solo in data.get("solo_worlds", {}).items()}
+    campaign.surface_claims = data.get("surface_claims", {}).copy()
+    if campaign.world.combat and "surface_claims" not in data:
+        from .terrain import ENCOUNTERS
+
+        if campaign.location in ENCOUNTERS:
+            enemy = campaign.world.actors[campaign.world.combat.enemy_id]
+            campaign.surface_claims[campaign.location] = {"actor": "hero", "kind": enemy.kind}
+    for member, solo in campaign.solo_worlds.items():
+        solo._surface_host, solo._surface_actor = campaign, member
     return campaign

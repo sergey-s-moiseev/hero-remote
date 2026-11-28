@@ -41,6 +41,16 @@ PLACES = {place.id: place for place in (
     Place("ford", "Северный брод", 34.9, -8.4, "outdoors"),
     Place("quarry_office", "Табельная каменоломни", 23.6, 16.1, "outdoors"),
     Place("quarry_upper", "Верхняя выработка", 28.9, 21.4, "outdoors"),
+    Place("west_post", "Западная застава", -11, 14, "outdoors"),
+    Place("watch_oak", "Дозорный дуб", -13, 24, "outdoors"),
+    Place("charcoal_camp", "Лагерь углежогов", 10, -17, "outdoors"),
+    Place("cold_kiln", "Холодная печь", 13, -24, "outdoors"),
+    Place("forest_camp", "Дальний лесной кордон", 49, -13, "outdoors"),
+    Place("forest_cairn", "Лесной курган", 55, -19, "outdoors"),
+    Place("east_post", "Восточный дозор", 92, 8, "outdoors"),
+    Place("signal_tower", "Сигнальная башня", 100, 16, "outdoors"),
+    Place("mountain_pass", "Каменный перевал", 62, -17, "outdoors"),
+    Place("fortress_gate", "Ворота Горного Затвора", 62, -25, "outdoors"),
     Place("guild_gate", "Гильдия искателей приключений", 50.7, 16, "guild"),
     Place("guild_reception", "Приёмная гильдии", 55.2, 16, "guild"),
     Place("guild_board", "Доска поручений", 58.4, 14.2, "guild"),
@@ -61,6 +71,36 @@ PLACES = {place.id: place for place in (
     Place("pump_room", "Насосная", 208, 24, "dungeon"),
     Place("overseer_room", "Ревизионный зал", 236, 12, "dungeon"),
     Place("reliquary", "Хранилище печатей", 224, 12, "dungeon"),
+    Place("fortress_entry", "Вход в Горный Затвор", 300, 0, "dungeon"),
+    Place("fortress_barracks", "Дворфские казармы", 288, 0, "dungeon"),
+    Place("fortress_armory", "Старая оружейная", 312, 0, "dungeon"),
+    Place("fortress_courtyard", "Внутренний двор", 300, 18, "dungeon"),
+    Place("fortress_gallery", "Стрелковая галерея", 286, 27, "dungeon"),
+    Place("fortress_rampart", "Обход стены", 314, 27, "dungeon"),
+    Place("fortress_mess", "Солдатская трапезная", 300, 36, "dungeon"),
+    Place("fortress_palisade", "Разбитые баррикады", 286, 45, "dungeon"),
+    Place("fortress_sallyport", "Тайная калитка", 314, 45, "dungeon"),
+    Place("fortress_watch", "Зал воротной стражи", 300, 12, "dungeon"),
+    Place("fortress_foundry_entry", "Лестница в литейную", 300, 36, "dungeon"),
+    Place("fortress_workshop", "Мастерские", 288, 36, "dungeon"),
+    Place("fortress_furnace", "Остывшие горны", 312, 36, "dungeon"),
+    Place("fortress_aqueduct", "Охладительный канал", 300, 118, "dungeon"),
+    Place("fortress_smelter", "Плавильные печи", 286, 127, "dungeon"),
+    Place("fortress_slag", "Отвод шлака", 314, 127, "dungeon"),
+    Place("fortress_depot", "Склад слитков", 300, 136, "dungeon"),
+    Place("fortress_crane", "Зал подъёмников", 286, 145, "dungeon"),
+    Place("fortress_casting", "Литейные формы", 314, 145, "dungeon"),
+    Place("fortress_foundry", "Литейный зал", 300, 48, "dungeon"),
+    Place("fortress_vault_entry", "Лестница в твердыню", 300, 72, "dungeon"),
+    Place("fortress_runeworks", "Рунная мастерская", 288, 72, "dungeon"),
+    Place("fortress_treasury", "Казна Затвора", 312, 72, "dungeon"),
+    Place("fortress_grotto", "Кристальный грот", 300, 218, "dungeon"),
+    Place("fortress_catacombs", "Рунные гробницы", 286, 227, "dungeon"),
+    Place("fortress_library", "Каменная летопись", 314, 227, "dungeon"),
+    Place("fortress_sanctum", "Чертог предков", 300, 236, "dungeon"),
+    Place("fortress_observatory", "Зал звёздных карт", 286, 245, "dungeon"),
+    Place("fortress_crypt", "Склеп каменных королей", 314, 245, "dungeon"),
+    Place("fortress_keep", "Тронный зал", 300, 84, "dungeon"),
 )}
 EDGES = (
     ("square", "tavern"), ("tavern", "tavern_upper"), ("square", "town_hall"), ("tavern", "temple"),
@@ -88,13 +128,35 @@ EDGES = (
     ("maintenance", "boss_room"),
     ("records_vault", "pump_room"), ("pump_room", "maintenance"),
     ("archive", "reliquary"), ("reliquary", "antechamber"), ("archive", "overseer_room"),
+    ("square", "west_post"), ("west_post", "watch_oak"),
+    ("crossroads", "charcoal_camp"), ("charcoal_camp", "cold_kiln"),
+    ("forest", "forest_camp"), ("forest_camp", "forest_cairn"), ("forest_camp", "mountain_pass"),
+    ("guild_gate", "east_post"), ("east_post", "signal_tower"),
+    ("guild_gate", "mountain_pass"), ("mountain_pass", "fortress_gate"),
 )
-DUNGEON = frozenset(place.id for place in PLACES.values() if place.zone == "dungeon" and place.id != "dungeon_entry")
+FORTRESS_FLOORS = (
+    ("fortress_entry", "fortress_barracks", "fortress_armory", "fortress_courtyard",
+     "fortress_gallery", "fortress_rampart", "fortress_mess", "fortress_palisade", "fortress_sallyport", "fortress_watch"),
+    ("fortress_foundry_entry", "fortress_workshop", "fortress_furnace", "fortress_aqueduct",
+     "fortress_smelter", "fortress_slag", "fortress_depot", "fortress_crane", "fortress_casting", "fortress_foundry"),
+    ("fortress_vault_entry", "fortress_runeworks", "fortress_treasury", "fortress_grotto",
+     "fortress_catacombs", "fortress_library", "fortress_sanctum", "fortress_observatory", "fortress_crypt", "fortress_keep"),
+)
+FORTRESS_BIOMES = (("bastion", "Казармы"), ("foundry", "Литейная"), ("depths", "Рунная твердыня"))
+FORTRESS_GUARD_ROOMS = frozenset(rooms[-1] for rooms in FORTRESS_FLOORS)
+FORTRESS_PACK_ROOMS = frozenset(room for rooms in FORTRESS_FLOORS for room in (rooms[4], rooms[5], rooms[7], rooms[8]))
+FORTRESS_SUPPLY_ROOMS = frozenset(room for rooms in FORTRESS_FLOORS for room in (rooms[3], rooms[6]))
+FORTRESS_ROOMS = {room: floor for floor, rooms in enumerate(FORTRESS_FLOORS, 1) for room in rooms}
+FORTRESS_PORTALS = (("fortress_gate", "fortress_entry"), ("fortress_watch", "fortress_foundry_entry"),
+                    ("fortress_foundry", "fortress_vault_entry"))
+UNDERGROUND = frozenset(place.id for place in PLACES.values()
+                        if place.zone == "dungeon" and place.id != "dungeon_entry")
+DUNGEON = UNDERGROUND - FORTRESS_ROOMS.keys()
 GUILD_PLACES = frozenset(place.id for place in PLACES.values() if place.zone == "guild")
 SAFE_ZONES = frozenset(("town", "guild"))
 NEIGHBORS = {node: tuple(b if a == node else a for a, b in EDGES if node in (a, b))
              for node in PLACES}
-PUBLIC_MAP = PLACES.keys() - DUNGEON | {"dungeon_entry"}
+PUBLIC_MAP = PLACES.keys() - UNDERGROUND
 POSITIONS = {name: (place.x, place.y) for name, place in PLACES.items()}
 VISITS = building_visits(POSITIONS)
 TAVERN_STAIRS = (
@@ -116,6 +178,7 @@ GUILD_INTERIOR = BuildingInterior(POSITIONS, GUILD, ("guild_reception", "guild_t
                                                (62.15, 21.14, 1.01, .17),
                                                *(fixture[1:] for fixture in GUILD_FURNISHINGS)))
 PORTAL = frozenset(("dungeon_entry", "dungeon_landing"))
+PORTALS = frozenset((PORTAL, *map(frozenset, FORTRESS_PORTALS)))
 ROOM_SIZES = {
     "dungeon_landing": (3, 2), "archive": (4, 3), "pantry": (4, 4),
     "antechamber": (3, 3), "boss_room": (5, 4), "exit_passage": (2, 3),
@@ -219,6 +282,37 @@ def dungeon_plan(seed=None, delve_id=0):
         paths = {(role(a), role(b)): tuple(map(relocate, path)) for (a, b), path in paths.items()}
         sizes = {role(room): (rx + rng.randrange(2), ry + rng.randrange(2))
                  for room, (rx, ry) in sizes.items()}
+    return _build_plan(centers, paths, sizes, rng)
+
+
+@lru_cache(maxsize=48)
+def fortress_plan(seed, delve_id):
+    rng = Random(f"fortress-v2:{seed}:{delve_id}")
+    centers, paths, sizes = {}, {}, {}
+    for floor, rooms in enumerate(FORTRESS_FLOORS):
+        entry, *wings = rooms
+        x, y = 300 + rng.randint(-3, 3), floor * 105
+        centers[entry] = (x, y)
+        for left, right, junction in zip(wings[::3], wings[1::3], wings[2::3]):
+            if rng.randrange(2):
+                left, right = right, left
+            next_y = y + rng.randint(20, 25)
+            centers.update({junction: (x, next_y), left: (x - rng.randint(14, 19), (y + next_y) // 2),
+                            right: (x + rng.randint(14, 19), (y + next_y) // 2)})
+            edges = [(entry, left), (entry, right), (left, junction), (right, junction)]
+            closed = rng.randrange(5)
+            if closed < len(edges):
+                edges.pop(closed)
+            for a, b in edges:
+                start, end = centers[a], centers[b]
+                corner = (end[0], start[1]) if a == entry else (start[0], end[1])
+                paths[a, b] = (start, corner, end)
+            entry, y = junction, next_y
+        sizes.update({room: (rng.randint(4, 6), rng.randint(3, 5)) for room in rooms})
+    return _build_plan(centers, paths, sizes, rng, FORTRESS_PORTALS)
+
+
+def _build_plan(centers, paths, sizes, rng, portals=()):
     rooms = {room: _room_tiles(center, sizes[room]) for room, center in centers.items()}
     corridor_tiles = set().union(*(_corridor_tiles(path) for path in paths.values()))
     fixtures = {}
@@ -236,8 +330,8 @@ def dungeon_plan(seed=None, delve_id=0):
     floor = frozenset(corridor_tiles.union(*rooms.values()))
     xs, ys = zip(*floor)
     bounds = min(xs) - 2, min(ys) - 2, max(xs) + 2, max(ys) + 2
-    neighbors = {room: tuple(other for other in NEIGHBORS[room] if other not in DUNGEON)
-                 + tuple(b if a == room else a for a, b in paths if room in (a, b))
+    neighbors = {room: tuple(other for other in NEIGHBORS[room] if other not in UNDERGROUND)
+                 + tuple(b if a == room else a for a, b in (*paths, *portals) if room in (a, b))
                  for room in centers}
     return DungeonPlan(centers, paths, rooms, fixtures, neighbors, floor, bounds)
 
@@ -270,7 +364,7 @@ def open_route(origin, destination, *, follow_roads=True):
     stops = {origin, destination}
     if stops == TAVERN_FLOORS:
         return tavern_stair_route(origin)[0]
-    if stops == PORTAL:
+    if stops in PORTALS:
         return (POSITIONS[origin], POSITIONS[destination])
     if stops <= DUNGEON:
         return _dungeon_path(origin, destination)
@@ -312,7 +406,7 @@ def next_hop(start, destination, plan=None, extra_edges=()):
         node, first = queue.popleft()
         if node == destination:
             return first
-        neighbors = plan.neighbors[node] if plan is not None and node in DUNGEON else NEIGHBORS[node]
+        neighbors = plan.neighbors.get(node, NEIGHBORS[node]) if plan is not None else NEIGHBORS[node]
         neighbors += tuple(b if a == node else a for a, b in extra_edges if node in (a, b))
         for neighbor in neighbors:
             if neighbor not in visited:
@@ -321,7 +415,11 @@ def next_hop(start, destination, plan=None, extra_edges=()):
     raise ValueError("Нет пути")
 
 
-def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=()):
+def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=(), floor=None, fortress_locked=True):
+    known_rooms = known_rooms & plan.rooms.keys()
+    if floor:
+        known_rooms &= set(FORTRESS_FLOORS[floor - 1])
+    corridors = {edge for edge in corridors if set(edge) <= known_rooms and edge in plan.paths}
     seen = PUBLIC_MAP | known_rooms
     edges = [edge for edge in EDGES if edge not in DUNGEON_EDGES] + sorted(corridors)
     edges.extend(open_routes)
@@ -333,11 +431,23 @@ def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=()):
         if place.id == "tavern_upper":
             node["x"], node["y"] = ARRIVALS[place.id]
             node["height"] = TAVERN_ROUTE[-1][2]
-        if place.id in DUNGEON:
+        if place.id in UNDERGROUND:
             node["x"], node["y"] = node["arrival"] = plan.centers[place.id]
             node["fixtures"] = plan.fixtures[place.id]
+            if place.id in FORTRESS_SUPPLY_ROOMS:
+                node["supply"] = True
+        if any(place.id in edge for edge in FORTRESS_PORTALS):
+            node["portal"] = True
+        if place.id == "fortress_gate":
+            node["entrance"] = True
+            node["locked"] = fortress_locked
         nodes.append(node)
+    layout = plan.visible_layout(known_rooms, corridors, lead)
+    if floor:
+        xs, ys = zip(*(tile for room in FORTRESS_FLOORS[floor - 1] for tile in plan.rooms[room]))
+        layout["bounds"] = min(xs) - 2, min(ys) - 2, max(xs) + 2, max(ys) + 2
+        layout["biome"], layout["biome_name"] = FORTRESS_BIOMES[floor - 1]
     return {"nodes": nodes, "edges": [edge for edge in edges if set(edge) <= seen],
             "opened_routes": [{"id": a + ":" + b, "path": travel_path(a, b)} for a, b in open_routes],
-            "dungeon": plan.visible_layout(known_rooms, corridors, lead),
+            "dungeon": layout,
             "terrain": SURFACE.layout}

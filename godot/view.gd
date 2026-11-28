@@ -1,17 +1,22 @@
 extends Node3D
 
+const CatalogHero = preload("res://assets/catalog_hero.gd")
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const HeroPreview = preload("res://hero_preview.gd")
 const HeroCreator = preload("res://hero_creator.gd")
+const HeroEquipment = preload("res://hero_equipment.gd")
 const EncounterModel = preload("res://encounter_model.gd")
 const PlaceDetails = preload("res://place_details.gd")
 const Town = preload("res://town.gd")
+const WalkRoute = preload("res://walk_route.gd")
 const StreetLife = preload("res://street_life.gd")
 const Terrain = preload("res://terrain_view.gd")
 const SignVisuals = preload("res://sign_visuals.gd")
 const ActorPerformance = preload("res://actor_performance.gd")
 const CLASS_ICONS = preload("res://assets/class_icons.png")
 const CLASS_ICON_SIZE := 32
+const ACTOR_NAME_PRIORITY := 10
+const ACTOR_NAME_HEIGHT := 2.43
 const FIGHT_PLACES := {
 	"field": ["training"], "forest": ["forest", "boar", "fungus"], "antechamber": ["dungeon", "crawler"],
 	"creek": ["rat"], "quarry": ["fungus"],
@@ -20,7 +25,8 @@ const FIGHT_PLACES := {
 	"archive": ["sporeling", "dungeon"], "maintenance": ["crawler"], "exit_passage": ["bat"],
 	"warden_room": ["warden"], "overseer_room": ["overseer"],
 }
-const NEW_MOBS := ["boar", "fungus", "mimic", "bat", "rat", "seal_guard", "sporeling", "crawler", "warden", "overseer"]
+const NEW_MOBS := ["boar", "fungus", "mimic", "bat", "rat", "seal_guard", "sporeling", "crawler", "warden", "overseer",
+	"dwarf_guard", "forge_sentinel", "bastion_captain", "furnace_keeper", "fortress_castellan"]
 const PACK_OFFSETS := [Vector3(1.48, 0, -0.62), Vector3(-1.63, 0, -1.54), Vector3(1.63, 0, 1.58), Vector3(-1.54, 0, 1.48)]
 const CHEST_OFFSET := Vector3(1.20, 0, 0.70)
 const RARE_ENEMIES := {
@@ -28,6 +34,9 @@ const RARE_ENEMIES := {
 	"warden": {"color": Color("#e5b2ff"), "scale": 1.38},
 	"overseer": {"color": Color("#ffd18a"), "scale": 1.44},
 	"seal_guard": {"color": Color("#e5b2ff"), "scale": 1.33},
+	"bastion_captain": {"color": Color("#e8c183"), "scale": 1.23},
+	"furnace_keeper": {"color": Color("#ff9976"), "scale": 1.31},
+	"fortress_castellan": {"color": Color("#d4b4ff"), "scale": 1.15},
 }
 const GUILD_SHELL = preload("res://assets/guild_shell.glb")
 const GUILD_ROOF = preload("res://assets/guild_roof.glb")
@@ -37,22 +46,19 @@ const GUILD_ROOMS := {
 	"guild_office": preload("res://assets/guild_office.glb"),
 }
 const ACTORS := {
-	"clerk": preload("res://assets/clerk.glb"),
-	"guild_registrar": preload("res://assets/guild_registrar.glb"),
-	"guild_instructor": preload("res://assets/guild_instructor.glb"),
-	"guild_pet_trainer": preload("res://assets/guild_instructor.glb"),
-	"guild_ranker": preload("res://assets/guild_ranker.glb"),
-	"innkeeper": preload("res://assets/innkeeper.glb"),
-	"caretaker": preload("res://assets/caretaker.glb"),
-	"guard": preload("res://assets/guard.glb"),
-	"blacksmith": preload("res://assets/caretaker.glb"),
-	"physician": preload("res://assets/guild_instructor.glb"),
-	"ferryman": preload("res://assets/innkeeper.glb"),
-	"quarry_master": preload("res://assets/clerk.glb"),
 	"training": preload("res://assets/training.glb"),
 	"forest": preload("res://assets/forest.glb"),
 	"dungeon": preload("res://assets/dungeon.glb"),
-	"boss": preload("res://assets/boss.glb"),
+}
+const HUMANOID_ENEMIES := {
+	"boss": ["male", 2, "scholar", "#57385c", "#c49656", "staff", ""],
+	"warden": ["male", 1, "healer", "#477d74", "#8bddbb", "staff", ""],
+	"overseer": ["male", 0, "scholar", "#3e3b57", "#bb668b", "mace", ""],
+	"dwarf_guard": ["male", 2, "guard", "#745147", "#bb8c4c", "axe", "round_shield"],
+	"forge_sentinel": ["male", 2, "plate", "#493c44", "#d27646", "hammer", ""],
+	"bastion_captain": ["female", 2, "guard", "#665054", "#e3a957", "sword", "kite_shield"],
+	"furnace_keeper": ["female", 0, "plate", "#513a3a", "#ff8344", "staff", ""],
+	"fortress_castellan": ["male", 2, "plate", "#414957", "#b99f69", "sword", "tower_shield"],
 }
 const GUILD_POSTS := {
 	"guild_reception": Vector3(0.37, 0, -2.22),
@@ -66,6 +72,7 @@ const TABLE_SERVICE := {
 	"guild_server": [Vector3(56.47, 0, 17.87), Vector3(57.16, 0, 18.93), Vector3(57.01, 0, 17.89),
 		Vector3(60.22, 0, 17.92), Vector3(60.71, 0, 20.09), Vector3(60.22, 0, 17.92)],
 }
+const SURFACE_POSTS := ["ferry", "quarry_office", "west_post", "charcoal_camp", "forest_camp", "east_post"]
 const TICKS_PER_SECOND := 4.0
 const CAMERA_OFFSET := Vector3(0.8, 14.8, 12.4)
 const TOWN_FOCUS := Vector3(0.0, 0.35, -2.45)
@@ -93,7 +100,11 @@ var guild_radius := 0.0
 var dungeon_details: Node3D
 var dungeon_rooms := {}
 var chest_posts := {}
-var tavern_waiting := {}
+var adventurer_walkers := {}
+var party_trail := WalkRoute.new()
+var party_downstairs := false
+var guild_open := false
+var solo_outings := {}
 var resting := false
 var dining := false
 var dining_since := 0.0
@@ -127,7 +138,6 @@ var room_encounters: Array = []
 var adventurers := {}
 var companion_pets := {}
 var party_members := {}
-var formation_forward := Vector3.BACK
 var guild_waiting := {}
 var deferred_defeat: Dictionary = {}
 var last_sign_event := 0
@@ -138,9 +148,7 @@ var has_position := false
 var location := ""
 var travel: Dictionary = {}
 var pending_travel: Dictionary = {}
-var route_points := PackedVector3Array()
-var route_distances := PackedFloat32Array()
-var route_length := 0.0
+var hero_route := WalkRoute.new()
 var visual_distance := 0.0
 var paused := false
 var snapshot_tick := 0.0
@@ -152,10 +160,16 @@ var camera_scale := 1.0
 
 
 func _ready() -> void:
-	if OS.has_feature("web") and JavaScriptBridge.eval("location.search === '?creator'"):
-		set_process(false)
-		add_child(HeroCreator.new())
-		return
+	if OS.has_feature("web"):
+		match JavaScriptBridge.eval("location.search"):
+			"?creator":
+				set_process(false)
+				add_child(HeroCreator.new())
+				return
+			"?equipment":
+				set_process(false)
+				add_child(HeroEquipment.new())
+				return
 	add_child(stage)
 	add_child(places)
 	add_child(dungeon_actors)
@@ -184,7 +198,7 @@ func _ready() -> void:
 
 	add_child(avatar)
 	add_child(combat_label)
-	combat_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_style_actor_name(combat_label)
 	combat_label.font_size = 32
 	combat_label.pixel_size = 0.008
 	combat_label.outline_size = 8
@@ -209,7 +223,7 @@ func _ready() -> void:
 	avatar.add_child(prayer_light)
 	prayer_light.position = Vector3(0, 1.05, 0)
 	if OS.has_feature("web"):
-		add_child(HeroPreview.new(_make_actor))
+		add_child(HeroPreview.new(_make_preview_actor))
 		JavaScriptBridge.eval("window.parent.postMessage('hero-remote-scene-ready', window.location.origin)")
 	else:
 		var args := OS.get_cmdline_user_args()
@@ -230,7 +244,7 @@ func mesh_instance(parent: Node, shape: Mesh, where: Vector3, color: Color) -> M
 	return node
 
 
-func rebuild_map(map_data: Dictionary) -> void:
+func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}) -> void:
 	for child in stage.get_children():
 		stage.remove_child(child)
 		child.queue_free()
@@ -247,6 +261,7 @@ func rebuild_map(map_data: Dictionary) -> void:
 	dungeon_details = Node3D.new()
 	stage.add_child(dungeon_details)
 	var buildings: Dictionary = map_data.get("terrain", {}).get("town_buildings", {})
+	var biome: String = map_data.get("dungeon", {}).get("biome", "")
 	var town_labels := {}
 	for node in map_data.get("nodes", []):
 		var center := Vector3(node.x, 0.0, node.y)
@@ -274,7 +289,7 @@ func rebuild_map(map_data: Dictionary) -> void:
 		if dungeon_room:
 			dungeon_rooms[node.id] = true
 			var fixtures: Array = node.get("fixtures", [])
-			places.build_dungeon_room(dungeon_details, node.id, fixtures)
+			places.build_dungeon_room(dungeon_details, node.id, fixtures, biome, node.get("supply", false))
 			if not fixtures.is_empty():
 				chest_posts[node.id] = Vector3(fixtures[0][0], 0, fixtures[0][1])
 		var label := Label3D.new()
@@ -285,12 +300,15 @@ func rebuild_map(map_data: Dictionary) -> void:
 			guild_label = label
 		elif node.id == "dungeon_entry":
 			places.build_dungeon_entrance(parent, center)
-		elif node.id == "dungeon_landing":
+		elif node.get("entrance", false):
+			places.build_fortress_gate(parent, center, node.get("locked", true))
+		elif node.id == "dungeon_landing" or node.get("portal", false):
 			places.build_portal(parent, center)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		parent.add_child(label)
 		place_labels[node.id] = label
-		label.position = center + Vector3(0, 3.04 if node.id == "dungeon_entry" else 1.98, 0)
+		label.position = center + Vector3(0, 4.5 if node.get("entrance", false) else
+			3.04 if node.id == "dungeon_entry" else 1.98, 0)
 	if not surface_built and map_data.has("terrain"):
 		var terrain := Terrain.new()
 		add_child(terrain)
@@ -298,7 +316,7 @@ func rebuild_map(map_data: Dictionary) -> void:
 		town = Town.new()
 		add_child(town)
 		town.build(town_points, map_data.terrain, town_labels)
-		street_life.build(map_data.terrain.get("street_loops", {}))
+		street_life.build(map_data.terrain.get("street_loops", {}), street_looks)
 		if map_data.terrain.has("guild") and points.has("guild_gate"):
 			_build_guild(map_data.terrain.guild)
 		surface_built = true
@@ -313,20 +331,76 @@ func _build_guild(spec: Array) -> void:
 	guild.add_child(guild_roof)
 
 
-func _new_actor(kind: String) -> Node3D:
+func _new_actor(kind: String, identity: String = "") -> Node3D:
 	var model := _make_actor(kind)
+	if model == null:
+		return null
 	add_child(model)
+	if model is HeroAvatar:
+		_configure_enemy(model, kind, identity)
 	return model
 
 
 func _make_actor(kind: String) -> Node3D:
-	if kind not in NEW_MOBS and not ACTORS.has(kind):
+	var model: Node3D
+	if HUMANOID_ENEMIES.has(kind):
+		model = HeroAvatar.new()
+		if kind == "dwarf_guard":
+			model.scale = Vector3(1.12, 0.83, 1.12)
+	elif kind in NEW_MOBS:
+		model = EncounterModel.new(kind)
+	elif ACTORS.has(kind):
+		model = ACTORS[kind].instantiate()
+	else:
 		return null
-	var model: Node3D = EncounterModel.new(kind) if kind in NEW_MOBS else ACTORS[kind].instantiate()
-	model.rotation.y = -0.16 if kind != "guard" else 0.36
+	if kind in ["dungeon", "seal_guard"]:
+		_dress_creature(model, kind)
+	model.rotation.y = -0.16
 	if RARE_ENEMIES.has(kind):
 		model.scale *= float(RARE_ENEMIES[kind].scale)
 	return model
+
+
+func _make_preview_actor(kind: String) -> Node3D:
+	var model := _make_actor(kind)
+	if model is HeroAvatar:
+		model.ready.connect(_configure_enemy.bind(model, kind, kind), CONNECT_ONE_SHOT)
+	return model
+
+
+func _dress_creature(model: Node3D, kind: String) -> void:
+	var layer := CatalogHero.make_garment("male", 0, "guard" if kind == "dungeon" else "plate")
+	if layer == null:
+		return
+	layer.skin = null
+	layer.skeleton = NodePath()
+	layer.scale = Vector3(1.52, 1.78, 1.52) if kind == "dungeon" else Vector3(2.26, 2.05, 2.12)
+	layer.position.y = -0.015 if kind == "dungeon" else -0.26
+	model.add_child(layer)
+	if kind == "dungeon":
+		var ragged := model.find_child("Ragged_vest", true, false) as MeshInstance3D
+		if ragged:
+			ragged.hide()
+
+
+func _configure_enemy(actor: HeroAvatar, kind: String, identity: String) -> void:
+	var kit: Array = HUMANOID_ENEMIES[kind]
+	var signature := identity.hash()
+	var gear := {"outfit": "starter_outfit", "main_hand": null, "off_hand": null}
+	var palette := {"color": kit[3], "accent": kit[4]}
+	var details := {"outfit": {"visual": {"style": kit[2], "color": kit[3], "accent": kit[4]}}}
+	for slot in ["main_hand", "off_hand"]:
+		var shape: String = kit[5] if slot == "main_hand" else kit[6]
+		if not shape.is_empty():
+			gear[slot] = shape
+			details[slot] = {"visual": {"shape": shape, "level": 1, "scale": 0.86,
+				"color": "#aab0b5" if slot == "main_hand" else palette.color, "accent": palette.accent}}
+	var look := {"model": "catalog", "torso": kit[1], "arms": kit[1], "legs": kit[1],
+		"face": signature % 10, "hair": (signature >> 4) % 10,
+		"skin": (signature >> 8) % 4, "hair_color": (signature >> 12) % 4}
+	if kind == "warden":
+		look["skin_variant"] = "drowned"
+	actor.configure(kit[0], gear, details, false, look)
 
 
 func position_mobs(entries: Array, combat: Variant) -> void:
@@ -366,13 +440,20 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 			combat_actor.show()
 			_set_combat_label(kind, combat)
 		return
-	if not ACTORS.has(kind) and not kind in NEW_MOBS:
+	if not ACTORS.has(kind) and not kind in NEW_MOBS and not HUMANOID_ENEMIES.has(kind):
 		return
 	var slot: Variant = combat.get("slot")
 	if kind == "mimic":
 		slot = -1
 	combat_actor = _place_room_mob(kind, location, 0 if slot == null else int(slot))
 	_set_combat_label(kind, combat)
+
+
+func _style_actor_name(label: Label3D) -> void:
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.render_priority = ACTOR_NAME_PRIORITY
+	label.outline_render_priority = ACTOR_NAME_PRIORITY - 1
 
 
 func _set_combat_label(kind: String, combat: Dictionary) -> void:
@@ -402,7 +483,7 @@ func _mob_key(kind: String, room: String, slot: int) -> String:
 func _place_room_mob(kind: String, room: String, slot := 0) -> Node3D:
 	var key := _mob_key(kind, room, slot)
 	if not underground_mobs.has(key):
-		var model := _new_actor(kind)
+		var model := _new_actor(kind, key)
 		model.reparent(dungeon_actors)
 		if RARE_ENEMIES.has(kind):
 			var rarity: Dictionary = RARE_ENEMIES[kind]
@@ -412,7 +493,7 @@ func _place_room_mob(kind: String, room: String, slot := 0) -> Node3D:
 			nameplate.text = "%s %s" % [mark, enemy_names.get(kind, "")]
 			nameplate.modulate = rarity.color
 			nameplate.outline_modulate = Color("#331e26")
-			nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			_style_actor_name(nameplate)
 			nameplate.pixel_size = 0.009
 			nameplate.font_size = 40
 			nameplate.position.y = 2.02
@@ -463,7 +544,7 @@ func _set_corpses(entries: Array) -> void:
 		if corpse_models.has(id) or not points.has(corpse.location):
 			continue
 		var kind: String = corpse.kind
-		var model := _new_actor(kind)
+		var model := _new_actor(kind, _mob_key(kind, corpse.location, int(corpse.get("slot", 0))))
 		var field_mob: Node3D = outdoor_mobs.get(_mob_key(kind, corpse.location, 0))
 		var outdoor_position: Variant = corpse.get("position")
 		model.position = Vector3(outdoor_position[0], 0, outdoor_position[1]) if outdoor_position is Array \
@@ -498,27 +579,33 @@ func _update_corpses() -> void:
 
 func position_npcs(entries: Array) -> void:
 	for npc in entries:
+		var look: Dictionary = npc.get("look", {})
+		if look.is_empty():
+			continue
 		if TABLE_SERVICE.has(npc.id):
 			if not npcs.has(npc.id):
 				var server := HeroAvatar.new()
 				add_child(server)
 				var in_tavern: bool = npc.id == "tavern_server"
-				server.prepare_table_service("female" if in_tavern else "male",
-					Color("#dfc6a1") if in_tavern else Color("#ad8c5d"))
+				server.prepare_table_service(look, Color("#dfc6a1") if in_tavern else Color("#ad8c5d"))
 				var nameplate := Label3D.new()
 				nameplate.text = npc.label
-				nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				_style_actor_name(nameplate)
 				nameplate.font_size = 40
 				nameplate.pixel_size = 0.0055
-				nameplate.position.y = 1.93
+				nameplate.position.y = ACTOR_NAME_HEIGHT
 				server.add_child(nameplate)
 				npcs[npc.id] = server
 				npc_locations[npc.id] = npc.location
 			continue
-		if not points.has(npc.location) or not ACTORS.has(npc.id):
+		if not points.has(npc.location):
 			continue
 		if not npcs.has(npc.id):
-			npcs[npc.id] = _new_actor(npc.id)
+			var actor := HeroAvatar.new()
+			add_child(actor)
+			actor.configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
+			actor.rotation.y = 0.36 if npc.id == "guard" else -0.16
+			npcs[npc.id] = actor
 		npc_locations[npc.id] = npc.location
 		if GUILD_POSTS.has(npc.location):
 			npcs[npc.id].position = points[npc.location] + GUILD_POSTS[npc.location]
@@ -526,6 +613,9 @@ func position_npcs(entries: Array) -> void:
 		elif town != null and town.rooms.has(npc.location):
 			npcs[npc.id].position = town.npc_position(npc.location, npc.id)
 			npcs[npc.id].visible = town.room_is_open(npc.location)
+		elif npc.location in SURFACE_POSTS:
+			npcs[npc.id].position = points[npc.location] + Vector3(0.95, 0, 0.52)
+			npcs[npc.id].visible = not dungeon_open
 		else:
 			npcs[npc.id].hide()
 
@@ -555,17 +645,18 @@ func _update_table_service(delta: float) -> void:
 		server.carry_tray()
 
 
-func _set_adventurers(members: Array, waiting: Array, guests: Array) -> void:
-	tavern_waiting.clear()
-	for guest in guests:
-		tavern_waiting[guest.id] = guest.seat
+func _set_adventurers(members: Array, waiting: Array) -> void:
 	var previous := party_members
 	party_members = {}
 	guild_waiting.clear()
+	solo_outings.clear()
 	for member in members:
 		party_members[member.id] = true
 	for member in waiting:
-		guild_waiting[member.id] = true
+		if member.get("outing") is Dictionary:
+			solo_outings[member.id] = member.outing
+		else:
+			guild_waiting[member.id] = true
 	for member in members + waiting:
 		var id: String = member.id
 		if not adventurers.has(id):
@@ -574,10 +665,10 @@ func _set_adventurers(members: Array, waiting: Array, guests: Array) -> void:
 			var nameplate := Label3D.new()
 			nameplate.text = member.name
 			nameplate.modulate = Color(member.get("class_color", "#ffffff"))
-			nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			_style_actor_name(nameplate)
 			nameplate.pixel_size = 0.009
 			nameplate.font_size = 32
-			nameplate.position.y = 2.43
+			nameplate.position.y = ACTOR_NAME_HEIGHT
 			model.add_child(nameplate)
 			if member.has("class_icon"):
 				var icon := Sprite3D.new()
@@ -586,6 +677,8 @@ func _set_adventurers(members: Array, waiting: Array, guests: Array) -> void:
 				icon.region_rect = Rect2(int(member.class_icon) * CLASS_ICON_SIZE, 0, CLASS_ICON_SIZE, CLASS_ICON_SIZE)
 				icon.modulate = nameplate.modulate
 				icon.billboard = nameplate.billboard
+				icon.no_depth_test = nameplate.no_depth_test
+				icon.render_priority = nameplate.render_priority
 				icon.pixel_size = nameplate.pixel_size
 				icon.position = nameplate.position
 				var font: Font = ThemeDB.get_default_theme().default_font
@@ -594,131 +687,209 @@ func _set_adventurers(members: Array, waiting: Array, guests: Array) -> void:
 				icon.offset.x = -text_width / 2.0
 				model.add_child(icon)
 			adventurers[id] = model
+			var guild_route := WalkRoute.new()
+			guild_route.set_path(member.get("guild_path", []))
+			adventurer_walkers[id] = {"guild": guild_route, "guild_distance": 0.0,
+				"trail_distance": 0.0, "solo_route": WalkRoute.new(), "solo_distance": 0.0,
+				"solo_leg": {}, "solo_tick": -1.0, "last_end": -1, "initialized": false,
+				"joining": false, "leaving": false}
+			model.hide()
 		var model: Node3D = adventurers[id]
-		model.configure(member.get("gender", "male"), member.get("equipment", {}), {}, false,
+		model.configure(member.get("gender", "male"), member.get("equipment", {}), member.get("equipment_details", {}), false,
 			member.get("appearance", {}))
 		if member.get("pet") is String and not companion_pets.has(id):
 			var pet := _new_actor(member.pet)
 			pet.scale *= 0.68
 			companion_pets[id] = pet
-		if not party_members.has(id):
-			var post: Array = member.guild_position
-			model.position = Vector3(post[0], 0, post[1])
-			model.set_meta("guild_post", model.position)
-			model.rotation.y = 0.48 if id == "party_taya" else PI
-		elif not previous.has(id):
-			model.position = avatar.position - formation_forward * 0.8 + formation_forward.cross(Vector3.UP) * 0.7
+		var walk: Dictionary = adventurer_walkers[id]
+		if party_members.has(id) and not previous.has(id):
+			walk.joining = walk.initialized and location == "guild_board"
+			walk.trail_distance = party_trail.length
+			if not walk.joining:
+				model.position = party_trail.at(party_trail.length)
+			walk.initialized = true
+			walk.solo_leg = {}
+			walk.solo_tick = -1.0
+		elif previous.has(id) and not party_members.has(id):
+			walk.leaving = not walk.joining and not party_trail.points.is_empty()
+			walk.leave_distance = party_trail.length
+			if travel.get("destination") == location and not travel.get("portal", false):
+				walk.leave_distance += maxf(0.0, hero_route.length - visual_distance)
+			walk.joining = false
+			walk.last_end = -1
+		elif not walk.initialized and guild_waiting.has(id):
+			model.position = walk.guild.at(0.0)
+			walk.initialized = true
 
 
-func _update_adventurers(delta: float, speed: float) -> void:
+func _update_adventurers(delta: float) -> void:
 	var index := 0
-	var use_tavern_tables: bool = town != null and (
-		location == "tavern_upper" or travel.get("destination") == "tavern_upper"
-		or (travel.get("origin") == "tavern_upper" and visual_distance < route_length - 0.02))
+	var first_trail_distance := party_trail.length
 	for id in adventurers:
-		var model: Node3D = adventurers[id]
+		var model: HeroAvatar = adventurers[id]
+		var walk: Dictionary = adventurer_walkers[id]
 		var pet: Node3D = companion_pets.get(id)
-		var table_clock := render_tick / TICKS_PER_SECOND + (absi(str(id).hash()) % 43) * 0.12
-		if not party_members.has(id):
-			if town != null and town.room_is_open("tavern") and tavern_waiting.has(id):
-				var seat: Array = tavern_waiting[id]
-				model.position = town.tavern_seat(seat)
-				model.rotation.y = PI if seat[1] > -1.77 else 0.0
-				model.show()
-				model.animate(delta, 0, 0, "idle", 1)
-				model.sit_at_table(table_clock)
-				continue
-			if pet != null:
-				pet.visible = location == "guild_kennel" and guild_details.visible
-				if pet.visible:
-					pet.position = points.guild_kennel + Vector3(-0.59, 0, -0.43)
-					pet.rotation.y = -0.72
-					pet.animate_pet(delta, 0.0, 0.0, 0.0)
-			model.visible = guild_waiting.has(id) and guild_roof != null and not guild_roof.visible
-			var at_guild_table: bool = model.visible and id in ["party_klim", "party_vara"]
-			model.set_seated(at_guild_table)
-			if model.visible:
-				var guild_post: Vector3 = model.get_meta("guild_post", model.position)
-				model.position = guild_post
-				model.rotation.y = 0.48 if id == "party_taya" else PI
-				model.animate(delta, 0, 0, "idle", 1)
-				if at_guild_table:
-					model.sit_at_table(table_clock)
-			continue
-		index += 1
-		if use_tavern_tables:
-			var seat: Array = Town.PARTY_TAVERN_SEATS[mini(index - 1, Town.PARTY_TAVERN_SEATS.size() - 1)]
-			model.position = town.tavern_seat(seat)
-			model.rotation.y = PI if seat[1] > -3.98 else 0.0
-			model.visible = town.room_is_open("tavern")
-			model.animate(delta, 0, 0, "idle", 1)
-			model.sit_at_table(table_clock)
-			if pet != null:
-				pet.position = town.tavern_seat([2.04, -4.68])
-				pet.visible = model.visible
-				if pet.visible:
-					pet.animate_pet(delta, 0.0, 0.0, 0.0)
-			continue
-		model.set_seated(false)
-		model.show()
-		var side := -1.0 if index == 1 else 1.0
-		var spacing := 0.88 + index * 0.77
-		var marching := route_length > 0.0 and (speed > 0.10 or visual_distance < route_length - 0.02)
-		var anchor: Vector3 = points[location]
-		var forward := formation_forward
-		if marching:
-			var distance := maxf(0.0, visual_distance - spacing)
-			anchor = _route_position(distance)
-			var tangent := _route_position(distance + 0.24) - _route_position(maxf(0.0, distance - 0.24))
-			tangent.y = 0
-			if tangent.length_squared() > 0.006:
-				forward = tangent.normalized()
-		else:
-			anchor -= forward * 1.12
-		var lateral := forward.cross(Vector3.UP) * side
-		var target := anchor + lateral * (0.27 if marching else 0.73)
 		var previous := model.position
-		model.position = target if previous.distance_to(target) > 5.0 else previous.lerp(target, 1.0 - exp(-delta * 7.0))
-		var motion := model.position - previous
-		var step := motion.length()
 		var support: String = performance.assistance.get(id, "") if performance.round_active() else ""
-		var facing := forward.rotated(Vector3.UP, sin(idle_clock * 0.95 + index * 2.1) * 0.39)
-		if step > delta * 0.13 and step < 4.0:
-			facing = motion
-		elif combat_actor != null:
-			facing = (avatar.position if support == "assist_heal" else combat_actor.position) - model.position
-		if Vector2(facing.x, facing.z).length_squared() > 0.0001:
-			model.rotation.y = lerp_angle(model.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-delta * 9.0))
 		var action := "idle"
-		match support:
-			"assist_shoot", "assist_hunt":
-				action = "shoot"
-			"assist_spell", "assist_heal":
-				action = "magic"
-			"assist_attack":
+		var elapsed := 1.0
+		var on_trail := false
+		if walk.leaving:
+			var next_distance := minf(walk.leave_distance, party_trail.length)
+			walk.trail_distance = move_toward(walk.trail_distance, next_distance, 4.6 * delta)
+			model.position = party_trail.at(walk.trail_distance)
+			walk.leaving = walk.trail_distance < walk.leave_distance
+			on_trail = true
+		elif party_members.has(id):
+			index += 1
+			if walk.joining:
+				first_trail_distance = minf(first_trail_distance, walk.trail_distance)
+				_walk_guild(model, walk, walk.guild.length, delta)
+				walk.joining = walk.guild_distance < walk.guild.length
+				model.visible = guild_open
+			else:
+				var waiting_at_transition: bool = party_downstairs or travel.get("portal", false)
+				var target := party_trail.length if waiting_at_transition and index == 1 else 					maxf(party_trail.distances[0], party_trail.length - (index - int(waiting_at_transition)) * 0.86)
+				walk.trail_distance = move_toward(walk.trail_distance, maxf(walk.trail_distance, target), 5.8 * delta)
+				model.position = party_trail.at(walk.trail_distance)
+				on_trail = true
+			match support:
+				"assist_shoot", "assist_hunt":
+					action = "shoot"
+				"assist_spell", "assist_heal":
+					action = "magic"
+				"assist_attack":
+					action = "attack"
+				"assist_guard":
+					action = "defend"
+			if not support.is_empty():
+				elapsed = performance.round_age
+		elif solo_outings.has(id):
+			_update_solo_walk(model, walk, solo_outings[id], delta)
+			var outing: Dictionary = solo_outings[id]
+			if outing.get("fighting", false):
 				action = "attack"
-			"assist_guard":
-				action = "defend"
+				elapsed = fposmod(idle_clock / 1.5, 1.0)
+		elif not walk.solo_leg.is_empty():
+			_finish_outing_walk(model, walk, delta)
+		else:
+			model.visible = guild_open
+			_walk_guild(model, walk, 0.0, delta)
+		if on_trail:
+			first_trail_distance = minf(first_trail_distance, walk.trail_distance)
+			model.visible = _adventurer_visible(model.position, false)
+		model.set_seated(false)
+		var motion := model.position - previous
+		var step := motion.length() if motion.length() < 1.0 else 0.0
+		if model.visible:
+			var facing := motion if step > 0.0001 else Vector3.ZERO
+			if combat_actor != null and party_members.has(id) and facing.is_zero_approx():
+				facing = (avatar.position if support == "assist_heal" else combat_actor.position) - model.position
+			if Vector2(facing.x, facing.z).length_squared() > 0.00001:
+				model.rotation.y = lerp_angle(model.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-delta * 12.0))
+			model.animate(delta, step, step / maxf(delta, 0.001), action, elapsed)
+			if solo_outings.get(id, {}).get("praying", false):
+				model.prayer_pose(1.0, idle_clock)
 		if pet != null:
-			pet.show()
-			var pet_target := model.position + lateral * 0.48 - forward * 0.66
-			if marching:
-				pet_target = _route_position(maxf(0.0, visual_distance - spacing - 0.85)) + lateral * 0.52
-			var lunge := 0.0
-			var nose := forward
-			if support == "assist_hunt" and combat_actor != null:
-				lunge = sin(clampf(performance.round_age / 0.64, 0, 1) * PI)
-				pet_target = pet_target.lerp(combat_actor.position, lunge * 0.87)
-				nose = combat_actor.position - pet.position
-			var pet_motion: Vector3 = pet_target - pet.position
-			var snap := pet_motion.length_squared() > 20.0
-			pet.position = pet_target if snap else pet.position.lerp(pet_target, 1.0 - exp(-delta * 11.0))
-			if lunge <= 0.0 and pet_motion.length_squared() > 0.035:
-				nose = pet_motion
-			pet.rotation.y = lerp_angle(pet.rotation.y, atan2(nose.x, nose.z), 1.0 - exp(-delta * 11.0))
-			var pet_step := 0.0 if snap else pet_motion.length() * (1.0 - exp(-delta * 11.0))
-			pet.animate_pet(delta, pet_step, pet_step / maxf(delta, 0.001), lunge)
-		model.animate(delta, step, step / maxf(delta, 0.001), action, performance.round_age if not support.is_empty() else 1.0)
+			pet.visible = model.visible and on_trail and party_members.has(id)
+			if pet.visible:
+				var pet_at := maxf(party_trail.distances[0], walk.trail_distance - 0.74)
+				pet.position = party_trail.at(pet_at)
+				pet.rotation.y = model.rotation.y
+				var lunge := 0.0
+				if support == "assist_hunt" and combat_actor != null:
+					lunge = sin(clampf(performance.round_age / 0.64, 0, 1) * PI)
+					var prey := combat_actor.position - pet.position
+					pet.rotation.y = atan2(prey.x, prey.z)
+				pet.animate_pet(delta, step, step / maxf(delta, 0.001), lunge)
+			elif guild_waiting.has(id) and location == "guild_kennel" and guild_open:
+				pet.show()
+				pet.position = points.guild_kennel + Vector3(-0.59, 0, -0.43)
+				pet.rotation.y = -0.72
+				pet.animate_pet(delta, 0.0, 0.0, 0.0)
+	party_trail.discard_before(first_trail_distance - 2.6)
+
+
+func _adventurer_visible(at: Vector3, independent: bool) -> bool:
+	if dungeon_open:
+		return not independent
+	if guild != null and at.distance_to(guild.position) < guild_radius:
+		return guild_open
+	if town != null:
+		var room: String = town.interior_at(at)
+		return room.is_empty() or town.room_is_open(room)
+	return true
+
+
+func _walk_guild(model: Node3D, walk: Dictionary, goal: float, delta: float) -> void:
+	walk.guild_distance = move_toward(walk.guild_distance, goal, 3.5 * delta)
+	model.position = walk.guild.at(walk.guild_distance)
+
+
+func _finish_outing_walk(model: Node3D, walk: Dictionary, delta: float) -> void:
+	var route: WalkRoute = walk.solo_route
+	walk.solo_distance = _advance_walk(walk.solo_distance, route.length, route.length, walk.solo_leg, delta)
+	model.position = route.at(walk.solo_distance)
+	model.visible = _adventurer_visible(model.position, true)
+	if walk.solo_distance >= route.length:
+		walk.guild_distance = walk.guild.length
+		walk.solo_leg = {}
+		walk.solo_tick = -1.0
+
+
+func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delta: float) -> void:
+	var point: Variant = outing.get("position")
+	if not point is Array:
+		model.hide()
+		walk.solo_tick = -1.0
+		walk.solo_leg = {}
+		return
+	var next: Dictionary = outing.travel if outing.get("travel") is Dictionary else {}
+	if outing.location == "tavern_upper":
+		model.hide()
+		return
+	if walk.solo_tick < 0.0:
+		var at := Vector3(point[0], 0, point[1])
+		if walk.initialized and outing.location == "guild_board" and walk.guild_distance < walk.guild.length:
+			_walk_guild(model, walk, walk.guild.length, delta)
+			model.visible = guild_open
+			return
+		model.position = at
+		walk.solo_tick = float(outing.tick)
+		walk.initialized = true
+		walk.last_end = int(outing.tick)
+		if not next.is_empty():
+			walk.last_end = int(next.start_tick)
+	else:
+		walk.solo_tick = minf(walk.solo_tick + delta * TICKS_PER_SECOND, float(outing.tick) + 1.0)
+	if walk.solo_leg.is_empty():
+		var available: Array = outing.get("completed", []).duplicate()
+		if not next.is_empty():
+			available.append(next)
+		for leg in available:
+			if int(leg.end_tick) > walk.last_end:
+				walk.solo_leg = leg
+				walk.solo_distance = 0.0
+				_load_walk_route(walk.solo_route, leg)
+				break
+	if not walk.solo_leg.is_empty():
+		var leg: Dictionary = walk.solo_leg
+		var route: WalkRoute = walk.solo_route
+		var goal := _leg_fraction(leg, walk.solo_tick) * route.length
+		walk.solo_distance = _advance_walk(walk.solo_distance, goal, route.length, leg, delta)
+		model.position = route.at(walk.solo_distance)
+		if walk.solo_distance >= route.length:
+			walk.last_end = int(leg.end_tick)
+			walk.solo_leg = {}
+	else:
+		var at := Vector3(point[0], 0, point[1])
+		# Recovery and portal exits are server-side scene transitions.
+		if not model.position.is_equal_approx(at) and (outing.location == "hospital" or outing.location == "dungeon_entry"
+				or outing.location == "fortress_gate"):
+			model.position = at
+	if outing.location == "guild_board" and next.is_empty() and walk.solo_leg.is_empty():
+		walk.guild_distance = walk.guild.length
+	model.visible = _adventurer_visible(model.position, true)
 
 
 func _announce_impact() -> void:
@@ -747,7 +918,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var graph: Dictionary = snapshot.get("known_map", {})
 	var signature := JSON.stringify(graph.get("nodes", []))
 	if signature != map_signature:
-		rebuild_map(graph)
+		rebuild_map(graph, snapshot.get("street_looks", {}))
 		map_signature = signature
 	var dungeon: Dictionary = graph.get("dungeon", {})
 	var next_floor := JSON.stringify(dungeon)
@@ -757,7 +928,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			dungeon_floor.queue_free()
 		dungeon_floor = Node3D.new()
 		dungeon_details.add_child(dungeon_floor)
-		places.build_dungeon_floor(dungeon_floor, dungeon.get("tiles", []), dungeon.get("openings", []))
+		places.build_dungeon_floor(dungeon_floor, dungeon.get("tiles", []), dungeon.get("openings", []),
+			dungeon.get("biome", ""))
 		floor_signature = next_floor
 	var next_location: String = snapshot.get("location", "")
 	if not points.has(next_location):
@@ -794,23 +966,31 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	snapshot_tick = float(snapshot.get("tick", 0))
 	snapshot_age = 0.0
 	var zone_changed: bool = dungeon_rooms.has(location) != dungeon_rooms.has(next_location)
-	var discontinuity: bool = zone_changed or (
+	var used_portal: bool = travel.get("portal", false) and travel.get("destination") == next_location
+	var discontinuity: bool = zone_changed or used_portal or (
 		location != next_location and (travel.is_empty() or travel.destination != next_location)
 		and (pending_travel.is_empty() or pending_travel.destination != next_location)
 	)
 	location = next_location
 	if not has_position or discontinuity or was_paused or paused:
+		var same_leg: bool = not travel.is_empty() and not next_travel.is_empty() and (
+			travel.start_tick == next_travel.start_tick and travel.origin == next_travel.origin)
+		var before := visual_distance
 		pending_travel = {}
 		_set_travel(next_travel)
 		render_tick = snapshot_tick
-		visual_distance = _route_fraction() * route_length
+		visual_distance = _route_fraction() * hero_route.length
 		avatar.position = _route_position(visual_distance) if chest_visit.is_empty() else _chest_position(snapshot_tick)
 		ground_position = avatar.position
+		if not has_position or discontinuity:
+			_reset_party_trail()
+		elif same_leg and "tavern_upper" not in [travel.origin, travel.destination]:
+			party_trail.append_walk(hero_route, before, visual_distance)
 		var snap_camera := not has_position or discontinuity
 		has_position = true
 		_update_camera(0.0, snap_camera)
 	elif not next_travel.is_empty() and next_travel.start_tick != travel.get("start_tick", -1):
-		if travel.get("destination") == next_travel.origin and visual_distance < route_length - 0.001:
+		if travel.get("destination") == next_travel.origin and visual_distance < hero_route.length - 0.001:
 			pending_travel = next_travel
 		else:
 			pending_travel = {}
@@ -831,8 +1011,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	position_mobs(encounters, visible_combat)
 	position_chests(snapshot.get("chests", []))
 	position_npcs(snapshot.get("npcs", []))
-	_set_adventurers(snapshot.get("party", []), snapshot.get("guild_adventurers", []),
-		snapshot.get("tavern_guests", []))
+	_set_adventurers(snapshot.get("party", []), snapshot.get("guild_adventurers", []))
 	places.update_board(snapshot.get("quest"), snapshot.get("guild_adventurers", []))
 	if combat_actor != null and not recent.is_empty():
 		performance.play_round(recent.details, combat_actor, recent.enemy_id, avatar.ranged_weapon)
@@ -890,54 +1069,64 @@ func _show_projectile(origin: Vector3, target: Vector3, pellet := false) -> void
 
 func _set_travel(leg: Dictionary) -> void:
 	travel = leg
-	route_points.clear()
-	route_distances.clear()
-	route_length = 0.0
 	visual_distance = 0.0
-	if travel.is_empty():
+	_load_walk_route(hero_route, travel)
+
+
+func _load_walk_route(route: WalkRoute, leg: Dictionary) -> void:
+	route.clear()
+	if leg.is_empty():
 		return
-	if travel.get("portal", false):
-		var start: Vector3 = points[travel.origin]
-		var height := 0.27 if travel.origin == "dungeon_entry" else 0.30
-		route_points = PackedVector3Array([start, start + Vector3(0, height, -1.47)])
+	if leg.get("portal", false):
+		var start: Vector3 = points[leg.origin]
+		var height := 0.27 if leg.origin == "dungeon_entry" else 0.30
+		route.add(start)
+		route.add(start + Vector3(0, height, -1.47))
 	else:
-		var path: Array = travel.path
-		var heights: Array = travel.get("heights", [])
-		for index in range(path.size()):
-			var pair: Array = path[index]
-			route_points.append(Vector3(pair[0], heights[index] if index < heights.size() else 0.0, pair[1]))
-
-	route_distances.append(0.0)
-	for i in range(1, route_points.size()):
-		route_length += route_points[i - 1].distance_to(route_points[i])
-		route_distances.append(route_length)
+		route.set_path(leg.path, leg.get("heights", []))
 
 
-func _travel_span() -> float:
-	return maxf(1.0, float(travel.end_tick) - float(travel.start_tick))
+func _travel_span(leg: Dictionary) -> float:
+	return maxf(1.0, float(leg.end_tick) - float(leg.start_tick))
+
+
+func _leg_fraction(leg: Dictionary, tick: float) -> float:
+	return clampf((tick - float(leg.start_tick)) / _travel_span(leg), 0.0, 1.0)
 
 
 func _route_fraction() -> float:
-	if travel.is_empty():
-		return 0.0
-	return clampf((render_tick - float(travel.start_tick)) / _travel_span(), 0.0, 1.0)
+	return 0.0 if travel.is_empty() else _leg_fraction(travel, render_tick)
 
 
 func _route_position(distance: float) -> Vector3:
-	if route_points.is_empty():
-		return points[location]
-	for i in range(1, route_points.size()):
-		if distance <= route_distances[i]:
-			var span := maxf(route_distances[i] - route_distances[i - 1], 0.00001)
-			return route_points[i - 1].lerp(route_points[i], (distance - route_distances[i - 1]) / span)
-	return route_points[-1]
+	return points[location] if hero_route.points.is_empty() else hero_route.at(distance)
+
+
+func _advance_walk(distance: float, goal: float, length: float, leg: Dictionary, delta: float) -> float:
+	var speed_limit := length * TICKS_PER_SECOND / _travel_span(leg) * 1.3
+	var approach := absf(goal - distance) * (1.0 - exp(-delta * 15.0))
+	var next := move_toward(distance, goal, minf(approach, speed_limit * delta))
+	return goal if absf(next - goal) < 0.001 else next
+
+
+func _reset_party_trail() -> void:
+	party_trail.clear()
+	party_downstairs = location == "tavern_upper" or travel.get("destination") == "tavern_upper"
+	party_trail.add(points.tavern if party_downstairs else ground_position)
+	for id in adventurer_walkers:
+		var walk: Dictionary = adventurer_walkers[id]
+		walk.leaving = false
+		if party_members.has(id):
+			walk.trail_distance = 0.0
+			walk.joining = false
+			adventurers[id].position = party_trail.at(0.0)
 
 
 func _update_camera(delta: float, snap: bool) -> void:
 	var guild_distance := INF
 	var guild_weight := 0.0
 	var site_focus := Vector3.ZERO
-	var guild_open := false
+	guild_open = false
 	dungeon_open = dungeon_rooms.has(location)
 	if dungeon_details != null:
 		dungeon_details.visible = dungeon_open
@@ -979,7 +1168,10 @@ func _update_camera(delta: float, snap: bool) -> void:
 				distance_scale = 0.47
 		for id in npc_locations:
 			var post: String = npc_locations[id]
-			npcs[id].visible = guild_open if GUILD_POSTS.has(post) or post == "guild_board" else town.room_is_open(post)
+			if post in SURFACE_POSTS:
+				npcs[id].visible = not dungeon_open
+			else:
+				npcs[id].visible = guild_open if GUILD_POSTS.has(post) or post == "guild_board" else town.room_is_open(post)
 	if guild_weight > 0.0:
 		var framing := lerpf(1.34, 1.53, smoothstep(guild_radius - 1.0, guild_radius + 1.0, guild_distance))
 		distance_scale = lerpf(1.0, maxf(framing, minf(1.68, 1.89 / maxf(aspect, 0.85))), guild_weight)
@@ -1062,7 +1254,7 @@ func _process(delta: float) -> void:
 		_update_table_service(delta)
 		if dining:
 			_pose_at_table()
-		_update_adventurers(delta, 0.0)
+		_update_adventurers(0.0)
 		return
 
 	snapshot_age += delta
@@ -1073,16 +1265,15 @@ func _process(delta: float) -> void:
 	render_tick += delta * (TICKS_PER_SECOND + clampf(clock_error * 3.0, -1.0, 1.0))
 	var previous := avatar.position
 	if not travel.is_empty():
-		var speed_limit := route_length * TICKS_PER_SECOND / _travel_span() * 1.3
-		var goal := _route_fraction() * route_length
-		var approach := absf(goal - visual_distance) * (1.0 - exp(-delta * 15.0))
-		# Smooth progress along the route. Smoothing the world position
-		# would cut corners and could carry the hero through a blocker.
-		visual_distance = move_toward(visual_distance, goal, minf(approach, speed_limit * delta))
-		if absf(visual_distance - goal) < 0.001:
-			visual_distance = goal
+		var before := visual_distance
+		visual_distance = _advance_walk(visual_distance, _route_fraction() * hero_route.length,
+			hero_route.length, travel, delta)
 		avatar.position = _route_position(visual_distance)
-		if visual_distance >= route_length and not pending_travel.is_empty():
+		var private_stairs := "tavern_upper" in [travel.origin, travel.destination]
+		party_downstairs = private_stairs
+		if not private_stairs:
+			party_trail.append_walk(hero_route, before, visual_distance)
+		if visual_distance >= hero_route.length and not pending_travel.is_empty():
 			_set_travel(pending_travel)
 			pending_travel = {}
 	elif not chest_visit.is_empty():
@@ -1090,13 +1281,14 @@ func _process(delta: float) -> void:
 	else:
 		avatar.position = points[location]
 	ground_position = avatar.position
+	if travel.is_empty() and location != "tavern_upper":
+		party_downstairs = false
+		party_trail.add(ground_position)
 	if combat_label.visible and is_instance_valid(combat_actor):
 		combat_label.position = combat_actor.position + Vector3.UP * 2.38
 	var step := avatar.position - previous
 	var speed := step.length() / maxf(delta, 0.0001)
 	if speed > 0.08:
-		if not travel.is_empty() and Vector2(step.x, step.z).length_squared() > 0.00001:
-			formation_forward = Vector3(step.x, 0, step.z).normalized()
 		var yaw := atan2(step.x, step.z)
 		avatar.rotation.y = lerp_angle(avatar.rotation.y, yaw, 1.0 - exp(-delta * 12.0))
 	elif combat_actor != null:
@@ -1106,15 +1298,24 @@ func _process(delta: float) -> void:
 		combat_actor.rotation.y = lerp_angle(combat_actor.rotation.y, enemy_yaw, 1.0 - exp(-delta * 8.0))
 	idle_clock += delta
 	street_life.advance(delta)
-	for npc in npcs.values():
-		npc.rotation.z = sin(idle_clock * 1.7 + npc.position.x) * 0.021
 	var slime: Node3D = outdoor_mobs.get(_mob_key("forest", "forest", 0))
 	if slime != null and slime.visible:
 		slime.scale.y = 1.0 + sin(idle_clock * 4.0) * 0.07
 	for key in underground_mobs:
-		if ":bat:" in key and underground_mobs[key].visible:
-			underground_mobs[key].flap(idle_clock)
+		var mob: Node3D = underground_mobs[key]
+		if not mob.visible:
+			continue
+		if ":bat:" in key:
+			mob.flap(idle_clock)
+		elif mob is HeroAvatar and (not performance.round_active() or performance.opponent != mob):
+			mob.animate(delta, 0.0, 0.0, "idle", 1.0)
 	_update_camera(delta, false)
+	for id in npcs:
+		var npc: Node3D = npcs[id]
+		if npc.visible:
+			npc.rotation.z = sin(idle_clock * 1.7 + npc.position.x) * 0.021
+			if npc is HeroAvatar and not TABLE_SERVICE.has(id):
+				npc.animate(delta, 0.0, 0.0, "idle", 1.0)
 	_update_table_service(delta)
 	var action := performance.hero_action if performance.round_active() else "idle"
 	var time := performance.round_age
@@ -1128,7 +1329,7 @@ func _process(delta: float) -> void:
 		avatar.present(bed - avatar.position, -PI / 2.0)
 	elif dining:
 		_pose_at_table()
-	_update_adventurers(delta, speed)
+	_update_adventurers(delta)
 	if performance.talker != null and speed < 0.15:
 		performance.animate_talk(delta, avatar)
 	var kneeling: bool = praying and town != null and town.room_is_open("temple") and speed < 0.12

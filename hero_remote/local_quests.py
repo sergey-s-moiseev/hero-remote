@@ -17,6 +17,7 @@ class LocalQuest:
     gold: int
     unlock: tuple[str, str] | None = None
     combat_detour: str | None = None
+    hunt_route: tuple[str, ...] = ()
 
 
 LOCAL_QUESTS = {
@@ -67,4 +68,68 @@ CIVIC_QUESTS = {
     ),
 }
 
-SURFACE_QUESTS = LOCAL_QUESTS | CIVIC_QUESTS
+FORTRESS_MIN_LEVEL = 11
+FORTRESS_MAX_LEVEL = 25
+HUNT_PACK_SIZE = 2
+FORTRESS_HUNT_ENEMIES = {
+    "watch_oak": ("boar", "dwarf_guard"),
+    "quarry_upper": ("fungus", "forge_sentinel"),
+    "cold_kiln": ("rat", "forge_sentinel"),
+    "forest_cairn": ("crawler", "dwarf_guard"),
+    "signal_tower": ("dwarf_guard", "forge_sentinel"),
+    "mountain_pass": ("dwarf_guard", "forge_sentinel"),
+}
+FORTRESS_QUESTS = {
+    "fortress_bow": LocalQuest(
+        "Под корнями", "Выследить шайку расхитителей и забрать головку ключа из тайника у дозорного дуба",
+        "west_ranger", "west_post", "watch_oak",
+        "Ефим на западной заставе знает, где спрятали головку ключа от Горного Затвора.",
+        "Расхитители нашли наш тайник. Обойди с отрядом их стоянки и доберись до дозорного дуба.",
+        "Вот и первая деталь. Видишь отверстие? Сюда войдёт стержень.",
+        FORTRESS_MIN_LEVEL, 90, 16,
+        hunt_route=("watch_oak", "cold_kiln", "quarry_upper", "forest_cairn", "signal_tower",
+                    "watch_oak", "mountain_pass", "cold_kiln", "forest_cairn", "watch_oak"),
+    ),
+    "fortress_shaft": LocalQuest(
+        "Табель старой штольни", "Разбить патрули старой артели и достать стержень ключа из штольни",
+        "quarry_master", "quarry_office", "quarry_upper",
+        "В северной каменоломне Глеб ищет стержень дворфского ключа.",
+        "Дозоры стерегут старые выработки и дороги между ними. Расчисти их с отрядом. На последней штольне ищи знак кирки.",
+        "Стержень цел. Теперь нужен крепёж, иначе он провернётся в замке.",
+        FORTRESS_MIN_LEVEL, 95, 18,
+        hunt_route=("quarry_upper", "mountain_pass", "watch_oak", "signal_tower", "cold_kiln",
+                    "quarry_upper", "forest_cairn", "watch_oak", "mountain_pass", "quarry_upper"),
+    ),
+    "fortress_pin": LocalQuest(
+        "Угли под дождём", "Расчистить тропы углежогов и достать штифт из холодной печи",
+        "charcoal_burner", "charcoal_camp", "cold_kiln",
+        "У юго-западного озера Неля обещала рассказать, куда спрятала крепёж ключа.",
+        "На тропах углежогов расплодилась нечисть. Проведи там отряд, а штифт достань из-под третьего кирпича печи.",
+        "Штифт ещё держит размер. В дворфском замке и волос может заклинить механизм.",
+        FORTRESS_MIN_LEVEL, 90, 16,
+        hunt_route=("cold_kiln", "signal_tower", "watch_oak", "forest_cairn", "quarry_upper",
+                    "mountain_pass", "cold_kiln", "watch_oak", "signal_tower", "cold_kiln"),
+    ),
+    "fortress_bit": LocalQuest(
+        "Бородка из-под кургана", "Перехватить дозоры хранителей кургана и поднять бородку ключа из-под плиты",
+        "forest_keeper", "forest_camp", "forest_cairn",
+        "На дальней лесной тропе Ратмир ищет пропавшую бородку ключа.",
+        "Дозоры хранителей выходят далеко за лес. Возьми спутников и перехвати их на тропах. Ищи плиту с двумя зарубками.",
+        "Зубья уцелели. По ним затвор отличает свой ключ от подделки.",
+        FORTRESS_MIN_LEVEL, 100, 18,
+        hunt_route=("forest_cairn", "watch_oak", "mountain_pass", "quarry_upper", "signal_tower",
+                    "forest_cairn", "cold_kiln", "quarry_upper", "watch_oak", "forest_cairn"),
+    ),
+    "fortress_collar": LocalQuest(
+        "Огонь восточной башни", "Зачистить сигнальные посты и достать воротник ключа из подъёмника башни",
+        "east_lookout", "east_post", "signal_tower",
+        "На восточной границе Валя хранит схему старой сигнальной башни.",
+        "Если оставить дозоры, они предупредят башню. Пройдите по сигнальным постам и проверьте гнездо подъёмника под жаровней.",
+        "Вот и воротник. С ним ключ остановится ровно на нужной глубине.",
+        FORTRESS_MIN_LEVEL, 105, 20,
+        hunt_route=("signal_tower", "mountain_pass", "cold_kiln", "quarry_upper", "watch_oak",
+                    "signal_tower", "forest_cairn", "cold_kiln", "mountain_pass", "signal_tower"),
+    ),
+}
+
+SURFACE_QUESTS = LOCAL_QUESTS | CIVIC_QUESTS | FORTRESS_QUESTS

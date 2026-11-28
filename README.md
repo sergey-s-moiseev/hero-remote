@@ -69,6 +69,8 @@ openspec show hero-remote-mvp
 
 На машине сборки установите Godot 4.6.3 и официальные шаблоны web-экспорта. Команда `./tools/export_web.sh` создаёт сборку в `.bench/godot`, которую Docker включает в образ приложения.
 
+Для рисованных портретов установите Node.js, FFmpeg и `cwebp`. Перед сборкой образа выполните `node tools/build_catalog_portraits.mjs`. Повторите этот шаг после изменения исходных иллюстраций или палитр. [Исходные листы портретов](openspec/changes/hero-remote-mvp/references/visual/catalog-portraits/README.md)
+
 ```sh
 ./tools/export_web.sh
 mkdir -p -m 700 .keys/compose

@@ -1,13 +1,23 @@
 extends Node3D
 
-const MODEL := preload("res://assets/avatar_meshy.glb")
+const CatalogHero = preload("res://assets/catalog_hero.gd")
+
+const MODELS := {
+	"male": preload("res://assets/avatar_meshy.glb"),
+	"female": preload("res://assets/avatar_meshy_female.glb"),
+}
 const FACE_PAINT := preload("res://assets/meshy_face.tres")
+const HEROINE_FINISH := preload("res://assets/heroine_finish.gdshader")
+const HEROINE_FACE_REFERENCE := preload("res://assets/heroine_face_reference.png")
 const EXPRESSIONS := {
 	3: preload("res://assets/meshy_face_stern.png"),
 	5: preload("res://assets/meshy_face_kind.png"),
 }
 const SKIN := [Color("#d19774"), Color("#e8ad86"), Color("#a56643"), Color("#764831")]
-const HAIR := [Color("#332318"), Color("#7c482d"), Color("#9c452b"), Color("#c89451")]
+const HAIR := [Color("#332318"), Color("#7c482d"), Color("#9c452b"), Color("#9f6d42")]
+const HEROINE_SKIN_SCALE := [Vector3.ONE, Vector3(1.13, 1.28, 1.37),
+	Vector3(0.78, 0.66, 0.58), Vector3(0.55, 0.41, 0.34)]
+const HEROINE_HAIR := [Color("#35231e"), Color("#62402d"), Color("#923e24"), Color("#af794c")]
 const SHAPES := {
 	"TorsoSlim": ["torso", 1], "TorsoBroad": ["torso", 2],
 	"ArmsSlim": ["arms", 1], "ArmsBroad": ["arms", 2],
@@ -19,24 +29,35 @@ const DRIVEN := [
 	"thigh.R", "thigh.L", "shin.R", "shin.L", "foot.R", "foot.L",
 ]
 
+var catalog: CatalogHero
 var skeleton: Skeleton3D
 var mesh: MeshInstance3D
 var bones := {}
+var hand_sockets := {}
 var surfaces := {}
 var gear := {}
+var female := false
+var heroine_finishes: Array[ShaderMaterial] = []
 static var walk: Dictionary
 
 
-func configure(appearance: Dictionary) -> void:
+func configure(profile: String, appearance: Dictionary) -> void:
+	female = profile == "female"
 	if walk.is_empty():
 		walk = JSON.parse_string(FileAccess.get_file_as_string("res://assets/meshy_walk.json"))
-	var model := MODEL.instantiate()
+	if CatalogHero.available(profile):
+		catalog = CatalogHero.new()
+		add_child(catalog)
+		catalog.configure(profile, appearance)
+		skeleton = catalog.rig
+		_prepare_bones()
+		return
+	var model: Node3D = MODELS[profile].instantiate()
 	add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	mesh = model.find_child("MeshyBody", true, false) as MeshInstance3D
 	var geometry := mesh.mesh as ArrayMesh
-	for name in DRIVEN + ["hand.R", "hand.L"]:
-		bones[name] = skeleton.find_bone(name)
+	_prepare_bones()
 	for index in geometry.get_blend_shape_count():
 		var shape_name := geometry.get_blend_shape_name(index)
 		var option: Array = SHAPES[shape_name]
@@ -45,19 +66,55 @@ func configure(appearance: Dictionary) -> void:
 		var original := mesh.mesh.surface_get_material(index) as StandardMaterial3D
 		if original:
 			surfaces[original.resource_name] = index
-	var paint := FACE_PAINT.duplicate() as ShaderMaterial
-	paint.set_shader_parameter("skin_tint", SKIN[clampi(int(appearance.get("skin", 0)), 0, SKIN.size() - 1)])
-	var expression := int(appearance.get("face", 0))
-	if EXPRESSIONS.has(expression):
-		paint.set_shader_parameter("face_colors", EXPRESSIONS[expression])
-	mesh.set_surface_override_material(surfaces["skin"], paint)
+	var skin_id := clampi(int(appearance.get("skin", 0)), 0, SKIN.size() - 1)
+	if female:
+		for index in mesh.mesh.get_surface_count():
+			var original := mesh.mesh.surface_get_material(index) as StandardMaterial3D
+			var finish := ShaderMaterial.new()
+			finish.shader = HEROINE_FINISH
+			finish.set_shader_parameter("sculpt_texture", original.albedo_texture)
+			finish.set_shader_parameter("skin_scale", HEROINE_SKIN_SCALE[skin_id])
+			if original.resource_name.begins_with("heroine_face_projection"):
+				finish.set_shader_parameter("use_face_reference", true)
+				finish.set_shader_parameter("face_reference", HEROINE_FACE_REFERENCE)
+			mesh.set_surface_override_material(index, finish)
+			heroine_finishes.append(finish)
+	else:
+		var paint := FACE_PAINT.duplicate() as ShaderMaterial
+		paint.set_shader_parameter("skin_tint", SKIN[skin_id])
+		var colors: Texture2D = EXPRESSIONS.get(int(appearance.get("face", 0)))
+		if colors:
+			paint.set_shader_parameter("face_colors", colors)
+		mesh.set_surface_override_material(surfaces["skin"], paint)
+	var hair_palette := HEROINE_HAIR if female else HAIR
+	var hairstyle := int(appearance.get("hair", 2))
+	if hairstyle not in [0, 1, 2, 8]:
+		hairstyle = 2
 	for style in [0, 2, 8]:
 		var hair := model.find_child("Hair%s" % style, true, false) as MeshInstance3D
-		hair.visible = style == int(appearance.get("hair", 0))
+		hair.visible = style == hairstyle
 		if int(appearance.get("head", 0)) == 2:
-			hair.scale.x = 1.15
+			hair.scale.x = 1.10 if female else 1.15
 		if hair.visible:
-			_tint(hair, 0, HAIR[clampi(int(appearance.get("hair_color", 1)), 0, HAIR.size() - 1)])
+			_tint(hair, 0, hair_palette[clampi(int(appearance.get("hair_color", 1)), 0, hair_palette.size() - 1)])
+
+
+func _prepare_bones() -> void:
+	for name in DRIVEN + ["hand.R", "hand.L"]:
+		bones[name] = skeleton.find_bone(name)
+	var rig_scale := (global_transform.affine_inverse() * skeleton.global_transform).basis.x.length()
+	for side in ["R", "L"]:
+		var attachment := BoneAttachment3D.new()
+		attachment.bone_name = "hand." + side
+		skeleton.add_child(attachment)
+		var grip := Node3D.new()
+		attachment.add_child(grip)
+		if catalog:
+			grip.position = Vector3(0, .040, .016) if female else Vector3(0, .053, .028)
+		else:
+			grip.position = Vector3(0, .041, .013) if female else Vector3(0, .057, .022)
+		grip.scale = Vector3.ONE / rig_scale
+		hand_sockets[side] = grip
 
 
 func _tint(part: MeshInstance3D, surface: int, color: Color) -> void:
@@ -67,16 +124,26 @@ func _tint(part: MeshInstance3D, surface: int, color: Color) -> void:
 	part.set_surface_override_material(surface, mat)
 
 
-func color_outfit(palette: Dictionary) -> void:
+func dress(style: String, palette: Dictionary) -> bool:
+	var fitted := catalog != null and catalog.wear(style)
 	if palette == gear:
-		return
+		return fitted
 	gear = palette.duplicate()
+	if catalog:
+		catalog.color_outfit(palette)
+		return fitted
+	if female:
+		for finish in heroine_finishes:
+			for name in ["cloth", "pants", "hem"]:
+				finish.set_shader_parameter("%s_color" % name, palette.get(name, Color.TRANSPARENT))
+		return false
 	for name in ["cloth", "hem", "pants", "belt", "boots"]:
 		var surface: int = surfaces[name]
 		if palette.has(name):
 			_tint(mesh, surface, palette[name])
 		else:
 			mesh.set_surface_override_material(surface, null)
+	return false
 
 
 func _rotate(name: String, rotation: Vector3, phase: float = 0, weight: float = 0) -> void:
@@ -107,8 +174,13 @@ func pose(source: Node3D, joints: Dictionary, phase: float, walking: float, time
 		var sign_x: float = limb[1]
 		var arm: Node3D = joints["Arm" + side][0]
 		var leg: Node3D = joints["Leg" + side][0]
-		_rotate("upper_arm." + side, Vector3(arm.rotation.x * 0.72, 0, -sign_x * 0.49 + arm.rotation.z))
+		var arm_rest := 0.23 if catalog else (0.31 if female else 0.49)
+		_rotate("upper_arm." + side, Vector3(arm.rotation.x * 0.72, 0, -sign_x * arm_rest + arm.rotation.z))
 		_rotate("forearm." + side, Vector3(-0.12 - maxf(0.0, -arm.rotation.x) * 0.31, 0, 0))
+		if catalog:
+			var hand_index: int = bones["hand." + side]
+			var base := skeleton.get_bone_rest(hand_index).basis.get_rotation_quaternion()
+			skeleton.set_bone_pose_rotation(hand_index, base * Quaternion(Vector3.UP, sign_x * 1.10))
 		var foot_swing := clampf(leg.rotation.x, -0.75, 0.75)
 		var knee := maxf(0.0, -foot_swing) * 0.55
 		_rotate("thigh." + side, Vector3(foot_swing, 0, 0), phase, walking)
@@ -119,5 +191,6 @@ func pose(source: Node3D, joints: Dictionary, phase: float, walking: float, time
 		var arm: Node3D = joints["Arm" + side][0]
 		var palm := arm.find_child("Palm*", false, false) as Node3D
 		var hand := skeleton.get_bone_global_pose(bones["hand." + side])
-		var handle := hand.origin - 0.056 * hand.basis.y
+		var grip: Node3D = hand_sockets[side]
+		var handle := hand * grip.position
 		arm.position = source.to_local(skeleton.to_global(handle)) - arm.basis * palm.position

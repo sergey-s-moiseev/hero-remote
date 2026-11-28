@@ -1,0 +1,189 @@
+"""Run the guild adventurers through their own campaigns."""
+
+from dataclasses import replace
+from random import Random
+
+from .campaign_map import ARRIVALS, PLACES, SAFE_ZONES, UNDERGROUND
+from .equipment import item_id
+from .inventory import GEAR, add, count, gear_allowed, remove
+from .progression import allocate_aptitudes, next_level_xp
+from .world import RECOVERY_DESTINATION, RECOVERY_TICKS
+
+
+BOARD = "guild_board"
+HISTORY_LIMIT = 128
+WAIT_RANGE = (260, 520)
+PATRONS = {"party_taya": "Хранительнице звёзд", "party_klim": "Тихой Свече",
+           "party_vara": "Кузнецу грома", "party_miron": "Стражу рассвета", "party_lada": "Покровительнице троп"}
+STARTER_FAMILIES = {
+    "mage_staff": "staff", "healer_staff": "staff", "mage_robe": "spell_robe", "healer_robe": "spell_robe",
+    "war_axe": "wood_axe", "longsword": "long_sword", "plate_armor": "full_plate",
+    "paladin_plate": "full_plate", "steel_shield": "kite_shield", "hunting_bow": "bow", "leather_armor": "rogue_leather",
+}
+
+
+def next_outing_tick(seed, member, tick, trips=0):
+    rng = Random(f"solo-duty:{seed}:{member}:{trips}")
+    return tick + rng.randrange(*WAIT_RANGE)
+
+
+def _start(campaign, member, adventurer, stock):
+    seed = Random(f"solo-campaign:{campaign.seed}:{member}").getrandbits(63)
+    solo = type(campaign)(seed, solo_adventurer=True)
+    solo._surface_host, solo._surface_actor = campaign, member
+    solo.minds["hero"] = replace(campaign.minds[member], actor_id="hero")
+    if campaign._behavior:
+        solo.attach_behavior_provider(campaign._behavior.provider, f"{campaign._behavior.world_id}:solo:{member}")
+    solo.location = BOARD
+    hero = solo.world.hero
+    hero.specialization = adventurer.specialization
+    hero.level = stock["level"]
+    hero.hp = hero.max_hp = 100 + 5 * (hero.level - 1)
+    hero.aptitudes = allocate_aptitudes(solo.minds["hero"], hero.level)
+    for item in adventurer.equipment.values():
+        if item in STARTER_FAMILIES:
+            item = item_id(STARTER_FAMILIES[item], 1, 2)
+        if item in GEAR and gear_allowed(item, hero.specialization):
+            solo._equip_upgrade(item)
+    solo.backpack.clear()
+    return solo
+
+
+def independent_campaign(campaign, member, adventurer):
+    if member not in campaign.solo_worlds:
+        stock = campaign.adventurer_stock[member]
+        campaign.solo_worlds[member] = _start(campaign, member, adventurer, stock)
+    return campaign.solo_worlds[member]
+
+
+def end_hire(campaign, member, adventurer):
+    solo = independent_campaign(campaign, member, adventurer)
+    stock = campaign.adventurer_stock[member]
+    if solo.world.hero.hp <= 0:
+        solo.location = RECOVERY_DESTINATION
+        solo.world.recovery_end_tick = solo.world.tick + RECOVERY_TICKS
+        stock["outing"], stock["return_to_board"] = True, True
+        return
+    solo.location = campaign.location
+    solo.travel = None
+    solo.pastime = None
+    stock["return_to_board"] = True
+
+
+def _load_earnings(solo, stock):
+    hero = solo.world.hero
+    if hero.level != stock["level"]:
+        hero.max_hp += 5 * (stock["level"] - hero.level)
+    hero.gold, hero.level, hero.xp = stock["gold"], stock["level"], stock.get("level_xp", 0)
+    existing = count(solo.backpack, "potion")
+    for _ in range(existing - stock["potions"]):
+        remove(solo.backpack, "potion")
+    for _ in range(stock["potions"] - existing):
+        if not add(solo.backpack, "potion"):
+            break
+    hero.potions = count(solo.backpack, "potion")
+    for item, qualities in tuple(stock.get("loot", {}).items()):
+        for rarity, quantity in tuple(qualities.items()):
+            stored = 0
+            for _ in range(quantity):
+                if not add(solo.backpack, item, rarity=rarity if item in GEAR else None):
+                    break
+                stored += 1
+            if stored == quantity:
+                del qualities[rarity]
+            else:
+                qualities[rarity] -= stored
+        if not qualities:
+            del stock["loot"][item]
+
+
+def _record_progress(campaign, member, solo, stock, previous, level, xp, potions):
+    hero = solo.world.hero
+    stock["level"], stock["level_xp"], stock["gold"] = hero.level, hero.xp, hero.gold
+    stock["potions"] += count(solo.backpack, "potion") - potions
+    gained = hero.xp - xp + sum(next_level_xp(rank) for rank in range(level, hero.level))
+    stock["xp"] += max(0, gained)
+    for event in solo.world.events[previous:]:
+        details = event.details
+        if event.kind in ("quest_accepted", "local_quest_accepted"):
+            campaign.world.record("adventurer_solo_accepted", member, target=details["target"])
+        elif event.kind in ("quest_reward", "local_quest_reward"):
+            campaign.world.record("adventurer_solo_reward", member, target=details["target"],
+                                  xp=details["xp"], gold=details["gold"], level=hero.level)
+        elif event.kind == "victory":
+            campaign.world.record("adventurer_solo_victory", member, enemy=details["enemy"].split("-", 1)[0],
+                                  location=solo.location)
+        elif event.kind == "defeat":
+            campaign.world.record("adventurer_solo_defeat", member, lost_gold=details["lost_gold"])
+        elif event.kind == "prayer":
+            campaign.world.record("adventurer_solo_prayer", member, patron=PATRONS[member])
+        elif event.kind == "tavern_drink":
+            campaign.world.record("adventurer_solo_tavern_drink", member)
+    excess = len(solo.world.events) - HISTORY_LIMIT
+    if excess > 0:
+        del solo.world.events[:excess]
+        solo.world.event_offset += excess
+
+
+def advance_outings(campaign, roster, now):
+    tick = campaign.world.tick
+    for member, adventurer in roster.items():
+        if member in campaign.party:
+            continue
+        stock = campaign.adventurer_stock[member]
+        solo = campaign.solo_worlds.get(member)
+        if not stock.get("outing") and not stock.get("return_to_board"):
+            if tick < stock["next_outing_tick"] or (campaign.location == BOARD and campaign._can_check_party()
+                                                     and member in campaign._group_candidates()):
+                continue
+            if solo is None:
+                solo = independent_campaign(campaign, member, adventurer)
+            _load_earnings(solo, stock)
+            stock["outing"] = True
+
+        # Old saves can contain a private-room visit from before it was reserved for the hero.
+        if solo.travel and solo.travel.destination == "tavern_upper":
+            solo.travel = None
+        if solo.location == "tavern_upper" and not solo.travel:
+            solo.rest_until = solo.rest_paid = 0
+            solo._move("tavern")
+        solo.world.set_paused(False, now)
+        hero = solo.world.hero
+        previous, level, xp, trips, potions = len(solo.world.events), hero.level, hero.xp, hero.trips, hero.potions
+        if (stock.get("return_to_board") and not solo.world.recovery_end_tick and not solo.rest_until
+                and not solo.travel and not solo.world.combat and PLACES[solo.location].zone in SAFE_ZONES):
+            if solo.location == BOARD:
+                stock.pop("outing", None)
+                stock.pop("return_to_board", None)
+                stock["next_outing_tick"] = next_outing_tick(campaign.seed, member, tick, trips)
+                continue
+            solo._move(BOARD)
+        solo.advance(now)
+        if hero.trips > trips:
+            stock["return_to_board"] = True
+        _record_progress(campaign, member, solo, stock, previous, level, xp, potions)
+
+
+def outing_snapshot(solo):
+    from .campaign import Travel
+
+    location = solo.location
+    travel = solo._travel_snapshot(solo.travel)
+    # A generated underground instance has a different layout from the player's floor.
+    if location in UNDERGROUND:
+        return {"location": location, "position": None, "travel": None, "tick": solo.world.tick}
+    completed = []
+    for event in reversed(solo.world.events):
+        if event.tick < solo.world.tick - 20 or event.kind == "defeat":
+            break
+        if event.kind != "arrived":
+            continue
+        origin, destination = event.details["origin"], event.details["destination"]
+        if origin in UNDERGROUND or destination in UNDERGROUND:
+            break
+        if "start_tick" in event.details:
+            completed.append(solo._travel_snapshot(Travel(origin, destination, event.details["start_tick"], event.tick)))
+
+    return {"location": location, "position": ARRIVALS[location], "travel": travel,
+            "completed": list(reversed(completed)), "tick": solo.world.tick,
+            "fighting": solo.world.combat is not None, "praying": solo.world.tick < solo.prayer_until}

@@ -2,7 +2,7 @@
 import unittest
 
 from hero_remote.campaign import Campaign, Quest
-from hero_remote.campaign_map import DUNGEON, EDGES, dungeon_plan
+from hero_remote.campaign_map import EDGES, FORTRESS_PORTALS, UNDERGROUND, dungeon_plan, fortress_plan
 from hero_remote.decisions import Traits
 from hero_remote.inventory import Stack, add, count
 from hero_remote.world import TICK_SECONDS
@@ -36,7 +36,8 @@ class CampaignTest(unittest.TestCase):
         first_reward = next(event for event in events if event.kind == "quest_reward")
         self.assertEqual(first_reward.details["quest_id"], 1)
         self.assertTrue(world.hero.specialization)
-        boss_rewards = [e.details["gold"] for e in events
+        boss_rewards = [e.details["gold"] + sum(share["gold"] for share in e.details.get("shares", {}).values())
+                        for e in events
                         if e.kind == "victory" and e.details["enemy"] == "boss"]
         self.assertEqual(boss_rewards[0], 50)
         self.assertIn(0, boss_rewards[1:])
@@ -46,14 +47,15 @@ class CampaignTest(unittest.TestCase):
         sources = {e.details["source"] for e in events if e.kind == "decision"}
         self.assertTrue({"provider", "plan"}.issubset(sources))
         self.assertEqual(count(campaign.backpack, "potion"), world.hero.potions)
-        surface_edges = {frozenset(edge) for edge in EDGES}
+        surface_edges = {frozenset(edge) for edge in (*EDGES, *FORTRESS_PORTALS)}
         plan = dungeon_plan()
         for event in events:
             if event.kind == "delve_started":
-                plan = dungeon_plan(campaign.seed, event.details["delve_id"])
+                generator = fortress_plan if event.details.get("site") == "fortress" else dungeon_plan
+                plan = generator(campaign.seed, event.details["delve_id"])
             elif event.kind == "arrived":
                 edge = frozenset((event.details["origin"], event.details["destination"]))
-                valid = {frozenset(path) for path in plan.paths} if edge <= DUNGEON else surface_edges
+                valid = surface_edges | ({frozenset(path) for path in plan.paths} if edge <= UNDERGROUND else set())
                 self.assertIn(edge, valid)
 
     def test_snapshot_keeps_unknown_dungeon_rooms_and_entities_hidden(self):
@@ -66,11 +68,13 @@ class CampaignTest(unittest.TestCase):
 
     def test_autonomous_routes_can_take_or_bypass_the_guard_room(self):
         for seed, branch in ((5, ("maintenance", "boss_room")),
-                             (1, ("antechamber", "boss_room"))):
+                             (42, ("antechamber", "boss_room"))):
             with self.subTest(seed=seed):
                 campaign = Campaign(seed)
-                for tick in range(1, 26501):
+                for tick in range(1, 45001):
                     campaign.advance(tick * TICK_SECONDS)
+                    if campaign.location == "boss_room":
+                        break
                 legs = {(event.details["origin"], event.details["destination"])
                         for event in campaign.world.events if event.kind == "arrived"}
                 self.assertIn(branch, legs)

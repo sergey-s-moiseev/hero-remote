@@ -413,15 +413,18 @@ func _build_forge(room: Node3D) -> void:
 		_box(room, Vector3(x, 0.88, -2.94), Vector3(0.13, 0.075, 0.28), iron)
 
 
-func show_room_at(hero: Vector3) -> String:
-	var entered := ""
+func interior_at(position: Vector3) -> String:
 	for id: String in rooms:
-		var local: Vector3 = rooms[id].anchor.to_local(hero)
+		var local: Vector3 = rooms[id].anchor.to_local(position)
 		var half_width: float = float(buildings[id][0]) * 0.5
 		var depth: float = buildings[id][1]
 		if absf(local.x) < half_width and local.z < -0.40 and local.z > -0.63 - depth:
-			entered = id
-			break
+			return id
+	return ""
+
+
+func show_room_at(hero: Vector3) -> String:
+	var entered := interior_at(hero)
 	if entered != active_room:
 		if rooms.has(active_room):
 			rooms[active_room].inside.hide()

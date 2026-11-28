@@ -10,6 +10,7 @@ from random import Random
 BOUNDS = (-17, -34, 108, 36)
 HERO_RADIUS = 0.34
 DUNGEON_LODGE = (2.79, -5.80, -0.85)
+FORTRESS_WALLS = (5.6, -6.0, -0.95)
 TOWN_BUILDINGS = {
     "tavern": (7.3, 5.2, 0.0), "town_hall": (5.0, 3.75, 0.0),
     "temple": (4.28, 3.63, 0.70), "house_1": (3.78, 3.38, -0.08),
@@ -64,6 +65,7 @@ ROADS = tuple(map(_curved, (
      (36, -8), (39, -4.7), (42, 1.2), (45.5, 6.3), (44, 10.8)),
     ((43, 10.4), (49, 5.0), (59, 3.3), (71, 4.6), (76, 9), (75.9, 14.9), (76.7, 16.35), (79.7, 16.25)),
     ((26, 7.2), (24, 11.4), (24.5, 15.7), (26.5, 19.6), (27.6, 22.8), (28.5, 29), (30, 34)),
+    ((59, 3.3), (61, -2), (65, -8), (64, -13), (62, -17), (60.8, -21), (62, -25)),
 )))
 RIVER = _curved(((19, -30), (24, -24), (28, -18), (31, -13), (31, -8), (31, -3),
          (34, 3), (34, 9), (34, 13), (31, 17), (31, 22), (35, 28), (37, 34)))
@@ -87,7 +89,8 @@ GUILD_FURNISHINGS = (
 )
 LAKE = (20.6, -15.7, 5.3)
 MOUNTAINS = ((15, 26.4, 4.2, 6.7), (20.3, 26.3, 3.8, 7.8), (24.9, 27.5, 3.0, 5.2),
-             (42, -26.8, 3.9, 7.8), (47.4, -28, 4.6, 10.3), (53.4, -27.4, 4.5, 8.0))
+             (42, -26.8, 3.9, 7.8), (47.4, -28, 4.6, 10.3), (53.4, -27.4, 4.5, 8.0),
+             (70.8, -28, 5.0, 10.6), (77.8, -25.8, 4.7, 8.6))
 IDOLS = ((13.2, -4.4, .45, "idol"), (25.3, -13.3, .45, "idol"),
          (40.2, -11.7, .45, "idol"), (48.1, 13.1, .45, "idol"))
 ENCOUNTERS = {"field": (19, 0.9), "forest": (45.7, -12.7), "creek": (26.8, -11.2), "quarry": (27.5, 17.8)}
@@ -211,6 +214,8 @@ def _obstacles(positions, scenery):
     for name, (width, depth, yaw) in TOWN_BUILDINGS.items():
         yield Box(*positions[name], width / 2 + 0.08, -0.7 - depth, -0.57, yaw)
     yield Box(*positions["dungeon_entry"], *DUNGEON_LODGE, 0)
+    if "fortress_gate" in positions:
+        yield Box(*positions["fortress_gate"], *FORTRESS_WALLS, 0)
     yield Circle(*TOWN_PROPS["well"], 0.83)
     yield Box(*TOWN_PROPS["stall"], 1.33, -0.56, 0.56, 0)
     x, y, yaw = TOWN_PROPS["bench"]
@@ -246,6 +251,8 @@ class Surface:
                        "town_buildings": TOWN_BUILDINGS, "town_props": TOWN_PROPS, "town_clearing": TOWN_CLEARING,
                        "town_trees": TOWN_TREES, "town_barrels": TOWN_BARRELS, "outpost_props": OUTPOST_PROPS,
                        "dungeon_lodge": (*positions["dungeon_entry"], *DUNGEON_LODGE)}
+        if "fortress_gate" in positions:
+            self.layout["fortress_walls"] = (*positions["fortress_gate"], *FORTRESS_WALLS)
         self.obstacles = tuple(_obstacles(positions, scenery))
         self.layout["street_loops"] = self._street_paths()
 

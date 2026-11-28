@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=timed-effects">
-<script src="/play.js?v=timed-effects" defer></script>
+<link rel="stylesheet" href="/play.css?v=equipment-live-34">
+<script src="/play.js?v=equipment-live-34" defer></script>
 </head>
 <body>
 <main>
@@ -27,6 +27,10 @@
            aria-label="Поворот героя стрелками влево и вправо" hidden></div>
     </div>
     <form id="create" class="creator-editor">
+      <div class="creator-profiles" role="group" aria-label="Пол персонажа">
+        <button type="button" data-creator-gender="male" aria-pressed="true">Герой</button>
+        <button type="button" data-creator-gender="female" aria-pressed="false">Героиня</button>
+      </div>
       <div class="creator-editor-heading">
         <div class="creator-sections" role="group" aria-label="Настройки внешности">
           <button type="button" data-creator-section="body" aria-pressed="true" aria-controls="creator-body">Тело</button>
@@ -59,7 +63,7 @@
       </div>
       <div class="creator-footer">
         <div class="name-field">
-          <label for="hero-name">Имя героя</label>
+          <label for="hero-name">Имя персонажа</label>
           <div class="name-input">
             <input id="hero-name" name="name" required minlength="2" maxlength="24" autocomplete="off" placeholder="Как тебя зовут?">
             <button id="random-name" class="icon-button" type="button" aria-label="Придумать имя" title="Придумать имя">
@@ -107,10 +111,24 @@
         </div>
         <span id="hero-status-text" class="status-tooltip" role="tooltip"></span>
       </div>
+      <section class="influence hud-ink" aria-label="Божественное воздействие">
+        <button id="positive" class="sign-button" type="button" aria-label="Сделать хорошо (25 праны)"
+                title="Сделать хорошо · 25 праны" aria-describedby="sign-status">
+          <span class="sign-icon sun" aria-hidden="true">☀</span>
+        </button>
+        <div class="influence-meters">
+          <label for="prana-meter">Прана <strong id="prana"></strong></label>
+          <meter id="prana-meter" min="0" max="100" value="0" title="Стоимость знака — 25 праны"></meter>
+          <label for="divine-trust-meter" title="Доверие влияет на прану от молитв и силу знаков. Каждые сутки без наблюдения или вмешательства отнимают 5 доверия.">Доверие <strong id="divine-trust"></strong></label>
+          <meter id="divine-trust-meter" min="0" max="100" value="50"></meter>
+        </div>
+        <button id="negative" class="sign-button" type="button" aria-label="Сделать плохо (25 праны)"
+                title="Сделать плохо · 25 праны" aria-describedby="sign-status">
+          <span class="sign-icon bolt" aria-hidden="true"></span>
+        </button>
+        <p id="sign-status" class="visually-hidden" role="status"></p>
+      </section>
       <p id="activity" class="activity" hidden></p>
-    </section>
-
-    <div class="navigation-hud">
       <section id="target-panel" class="target-panel hud-ink" aria-label="Цель боя" hidden>
         <div id="target-portrait" aria-hidden="true"><img alt="" hidden><span>◆</span></div>
         <div class="target-identity">
@@ -122,10 +140,13 @@
           <span id="target-health-value" aria-hidden="true"></span>
         </div>
       </section>
+    </section>
+
+    <div class="navigation-hud">
       <p id="location" class="location"><span id="location-label"></span></p>
       <div class="navigation-map">
         <details class="hud-disclosure map-panel" name="hud-panel">
-          <summary class="radar-trigger" aria-labelledby="map-heading" title="Развернуть карту">
+          <summary class="radar-trigger" aria-labelledby="map-heading">
             <span id="map-heading" class="visually-hidden">Карта</span>
             <canvas id="radar" width="224" height="224" aria-hidden="true"></canvas>
             <span class="radar-north" aria-hidden="true">С</span>
@@ -146,20 +167,10 @@
             <ul id="smith-items" class="smith-items"></ul>
           </div>
         </details>
-        <details class="hud-disclosure quest-panel" name="hud-panel">
-          <summary id="quest-heading" class="map-action" aria-label="Поручения" title="Поручения">
-            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#scroll"/></svg>
-          </summary>
-          <div class="hud-paper hud-detail">
-            <h2>Поручения</h2>
-            <p id="no-quests" class="no-quests">Пока нет поручений</p>
-            <ul id="active-quests" class="quest-list" hidden></ul>
-            <details id="completed-quests" hidden>
-              <summary>Сданные <span id="completed-count"></span></summary>
-              <ul id="quest-history" class="quest-list"></ul>
-            </details>
-          </div>
-        </details>
+        <button id="quest-heading" class="map-action" type="button" aria-label="Журнал поручений"
+                aria-haspopup="dialog" aria-controls="quest-book" title="Журнал поручений">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#scroll"/></svg>
+        </button>
         <details class="hud-disclosure settings-panel" name="hud-panel">
           <summary class="map-action" aria-label="Настройки" title="Настройки">
             <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#settings"/></svg>
@@ -194,6 +205,12 @@
     </div>
           </div>
         </details>
+      </div>
+      <ul id="active-effects" class="active-effects hud-ink" aria-label="Благословения и проклятия" hidden></ul>
+      <div id="effect-tooltip" class="effect-tooltip hud-ink" role="tooltip" hidden>
+        <strong id="effect-tooltip-name" aria-hidden="true"></strong>
+        <p id="effect-tooltip-description"></p>
+        <p id="effect-tooltip-meta"></p>
       </div>
       <section id="quest-tracker" class="quest-tracker" aria-labelledby="quest-tracker-title" hidden>
         <h2 id="quest-tracker-title">Поручения</h2>
@@ -233,20 +250,44 @@
       </div>
 
       <p id="scene-dialogue" class="hud-ink" hidden></p>
-      <section class="influence hud-ink" aria-label="Божественное воздействие">
-        <div class="prana">
-          <label for="prana-meter"><span>Прана <small>· знак 25</small></span> <strong id="prana"></strong></label>
-          <meter id="prana-meter" min="0" max="100" value="0"></meter>
-          <label for="divine-trust-meter"><span>Доверие героя</span> <strong id="divine-trust"></strong></label>
-          <meter id="divine-trust-meter" min="0" max="100" value="50"></meter>
-        </div>
-        <button id="positive" class="sign-button" type="button" title="Ходатайство о чуде"><span class="sign-icon sun" aria-hidden="true">☀</span> Сделать хорошо</button>
-        <button id="negative" class="sign-button" type="button" title="Внеплановая проверка героя"><span class="sign-icon bolt" aria-hidden="true"></span> Сделать плохо</button>
-        <p id="sign-status" role="status"></p>
-      </section>
 
     </div>
   </div>
+  <dialog id="quest-book" aria-labelledby="quest-book-title">
+    <header class="quest-book-header">
+      <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#scroll"/></svg>
+      <h2 id="quest-book-title">Журнал поручений</h2>
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Закрыть журнал поручений" title="Закрыть" autofocus>
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+      </form>
+    </header>
+    <div class="quest-book-body">
+      <nav id="quest-index" aria-label="Список поручений">
+        <p id="no-quests">Пока нет поручений</p>
+        <div id="quest-groups"></div>
+      </nav>
+      <article id="quest-page" aria-labelledby="quest-page-title">
+        <p id="quest-page-status"></p>
+        <h3 id="quest-page-title"></h3>
+        <section id="quest-page-brief" hidden>
+          <h4>Описание</h4>
+          <p id="quest-page-description"></p>
+        </section>
+        <section>
+          <h4>Цель</h4>
+          <p id="quest-page-objective"></p>
+          <p id="quest-page-group" hidden>Для выполнения нужна группа.</p>
+        </section>
+        <dl id="quest-page-locations"></dl>
+        <section id="quest-page-rewards" hidden>
+          <h4>Награда</h4>
+          <ul id="quest-rewards"></ul>
+        </section>
+      </article>
+    </div>
+  </dialog>
   <dialog id="hero-sheet" aria-labelledby="sheet-name">
     <header class="sheet-header">
       <div id="sheet-portrait" class="portrait" aria-hidden="true"></div>
@@ -283,7 +324,10 @@
       <section id="sheet-gear" role="tabpanel" aria-labelledby="sheet-gear-tab" tabindex="0">
         <div class="equipment-view">
           <figure id="equipment-preview" class="equipment-preview" hidden>
-            <img id="equipment-model" width="300" height="320" alt="Герой в надетых вещах">
+            <iframe id="equipment-model" tabindex="-1" title="Герой в надетых вещах" hidden></iframe>
+            <div id="equipment-drag" class="equipment-drag" tabindex="0" role="region"
+                 aria-label="Повернуть героя клавишами влево и вправо или перетаскиванием" hidden></div>
+            <figcaption id="equipment-loading" role="status">Загружаем модель…</figcaption>
           </figure>
           <div class="equipment-info">
             <h3>Надето</h3>

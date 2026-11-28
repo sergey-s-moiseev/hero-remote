@@ -43,7 +43,7 @@ class HeroAppearance(Command):
     hair: AppearanceIndex
     skin: Annotated[int, Field(ge=0, le=3)] = 0
     hair_color: Annotated[int, Field(ge=0, le=3)] | None = None
-    model: Literal["meshy"] | None = None
+    model: Literal["meshy", "catalog"] | None = None
 
 
 class CreateWorld(Command):

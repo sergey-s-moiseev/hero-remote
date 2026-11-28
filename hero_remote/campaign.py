@@ -5,22 +5,29 @@ from math import ceil, dist
 from random import Random
 from time import time
 
-from .campaign_map import (DUNGEON, GUILD_PLACES, NEIGHBORS, PLACES, PORTAL, POSITIONS, SAFE_ZONES, SIGHT_DISTANCE,
-                           TAVERN_FLOORS, VISITS, dungeon_plan, map_snapshot, next_hop, tavern_stair_route, travel_path,
+from .actor_appearance import adventurer_look, hero_look, npc_look, street_looks
+from .campaign_map import (ARRIVALS, DUNGEON, FORTRESS_FLOORS, FORTRESS_GUARD_ROOMS, FORTRESS_PACK_ROOMS, FORTRESS_PORTALS,
+                           FORTRESS_ROOMS, FORTRESS_SUPPLY_ROOMS, GUILD_INTERIOR, GUILD_PLACES, NEIGHBORS,
+                           PLACES, PORTAL, PORTALS, POSITIONS, SAFE_ZONES, SIGHT_DISTANCE, TAVERN_FLOORS, UNDERGROUND,
+                           VISITS, dungeon_plan, fortress_plan, map_snapshot, next_hop, tavern_stair_route, travel_path,
                            unlocked_surface_edges, visible_path)
 from .decisions import SIGN_TRUST, Mind, choose, decision_options
-from .equipment import FAMILIES_BY_SLOT, item_id, random_equipment
+from .equipment import CATALOG, FAMILIES_BY_SLOT, item_id, random_equipment
 from .flavor import ENEMY_NAMES, NPC_LINES, REPEAT_QUEST_LINES, TAVERN_QUEST_LINES
 from .inventory import (BUY_PRICE, GEAR, MAX_DURABILITY, OUTFIT_ARMOR, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
                         SELL_PRICE, SHIELD_ARMOR, SLOTS, UNARMED_DAMAGE, WEAPON_DAMAGE, Stack, add, can_add,
                         count, describe_item, equipment_rating, gear_allowed, gear_price, item_bonuses, item_rarity,
                         remove, roll_rarity, shop_price, take_equipment)
-from .local_quests import CIVIC_QUESTS, LOCAL_QUESTS, SURFACE_QUESTS
+from .local_quests import (CIVIC_QUESTS, FORTRESS_HUNT_ENEMIES, FORTRESS_MAX_LEVEL, FORTRESS_MIN_LEVEL,
+                          FORTRESS_QUESTS, HUNT_PACK_SIZE, LOCAL_QUESTS, SURFACE_QUESTS)
 from .policy import Context, DecisionPolicy
-from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, MAX_HERO_LEVEL, RESPEC_COST, RESPEC_SECONDS,
-                          allocate_aptitudes, class_candidates)
+from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, RESPEC_COST, RESPEC_SECONDS,
+                          allocate_aptitudes, class_candidates, next_level_xp)
+from .solo_adventures import advance_outings, end_hire, independent_campaign, next_outing_tick, outing_snapshot
+from .status_effects import EFFECTS, FORTRESS_KEY_EFFECT, PARTY_ABILITIES, TEMPLE_BLESSINGS
 from .terrain import ENCOUNTERS
-from .world import DIRECTIONS, ELITE_SKILLS, ENEMIES, ENEMY_LEVELS, RECOVERY_DESTINATION, TICK_SECONDS, World
+from .world import (ATTACKS, DIRECTIONS, ELITE_SKILLS, ENEMIES, ENEMY_LEVELS, RECOVERY_DESTINATION,
+                    SIGN_DAMAGE, TICK_SECONDS, World, scale_divine_effect)
 
 
 NPCS = {
@@ -39,6 +46,13 @@ NPCS = {
     "ferryman": ("Рада · смотрительница переправы", "ferry", "ferry"),
     "quarry_master": ("Глеб · мастер каменоломни", "quarry_office", "quarry_office"),
 }
+FORTRESS_NPCS = {
+    "west_ranger": ("Ефим · дозорный", "west_post", "west_post"),
+    "charcoal_burner": ("Неля · углежог", "charcoal_camp", "charcoal_camp"),
+    "forest_keeper": ("Ратмир · лесник", "forest_camp", "forest_camp"),
+    "east_lookout": ("Валя · сигнальщица", "east_post", "east_post"),
+}
+NPCS.update(FORTRESS_NPCS)
 @dataclass(frozen=True)
 class Adventurer:
     name: str
@@ -60,22 +74,12 @@ class Adventurer:
 
 
 ADVENTURERS = {
-    "party_taya": Adventurer("Тая", "class_mage", "female", (57.08, 13.53), 0, "mage_staff", "mage_robe"),
-    "party_klim": Adventurer("Клим", "class_healer", "male", (58.62, 19.86), -1, "healer_staff", "healer_robe"),
-    "party_vara": Adventurer("Варя", "class_knight", "female", (62.13, 21.12), 1, "war_axe", "plate_armor", "steel_shield"),
+    "party_taya": Adventurer("Тая", "class_mage", "female", (56.7, 14.36), 0, "mage_staff", "mage_robe"),
+    "party_klim": Adventurer("Клим", "class_healer", "male", (58.5, 18.0), -1, "healer_staff", "healer_robe"),
+    "party_vara": Adventurer("Варя", "class_knight", "female", (62.2, 19.0), 1, "war_axe", "plate_armor", "steel_shield"),
     "party_miron": Adventurer("Мирон", "class_knight", "male", (63.9, 18.9), 0, "longsword", "paladin_plate", "steel_shield"),
     "party_lada": Adventurer("Лада", "class_trickster", "female", (57.8, 17.4), 0, "hunting_bow", "leather_armor"),
 }
-APPEARANCE_PARTS = ("torso", "arms", "legs", "head", "hair", "face")
-# Torso, arms, legs, head, hair and face, chosen to distinguish the guild roster at a glance.
-ADVENTURER_APPEARANCE = {
-    "party_taya": (1, 6, 1, 7, 5, 3),
-    "party_klim": (3, 4, 4, 1, 7, 8),
-    "party_vara": (8, 5, 8, 2, 6, 9),
-    "party_miron": (6, 2, 5, 8, 1, 3),
-    "party_lada": (5, 7, 6, 5, 9, 5),
-}
-TAVERN_SEATS = ((1.71, -1.07), (1.71, -2.47))
 ROLE_LABELS = {"damage": "Урон", "healer": "Лекарь", "tank": "Танк"}
 PET_SKILLS = {"boar": "Грудью за смету", "bat": "Ультразвуковая проверка", "rat": "Подгрызть смету"}
 PET_COSTS = (8, 16, 24)
@@ -89,21 +93,34 @@ class QuestDefinition:
     xp: int
     rank: int = 0
     rarity: str = "common"
+    description: str = ""
 
 
 QUESTS = {
-    "field": QuestDefinition("Бой с чучелом", "Победить чучело на учебном поле", 1, 16),
-    "forest": QuestDefinition("Чудище на меже", "Победить противника на Лесной меже", 2, 20),
-    "archive": QuestDefinition("Выписка из архива", "Забрать выписку в Подземном архиве", 3, 24, 1),
-    "boss_room": QuestDefinition("Вызов начальнику архива", "Победить начальника архива", 5, 55, 2, "legendary"),
-    "records_vault": QuestDefinition("Пропавшая ведомость", "Найти ведомость в хранилище", 4, 29, 2),
-    "reliquary": QuestDefinition("Печать под охраной", "Одолеть голема и забрать печать", 4, 38, 2, "epic"),
-    "pantry": QuestDefinition("Кладовая опись", "Забрать опись из кладовой", 3, 22, 1),
-    "antechamber": QuestDefinition("Снять караул", "Зачистить подземную караульную", 3, 27, 1),
-    "cistern": QuestDefinition("Кто живёт в цистерне", "Зачистить подземную цистерну", 4, 29),
-    "pump_room": QuestDefinition("Насос замолчал", "Зачистить насосную", 5, 34),
-    "overseer_room": QuestDefinition("Последняя ревизия", "Победить ревизора", 5, 52, 2, "legendary"),
-    "warden_room": QuestDefinition("Свеча под водой", "Победить ризничего в затопленной часовне", 5, 46, 2, "epic"),
+    "field": QuestDefinition("Бой с чучелом", "Победить чучело на учебном поле", 1, 16,
+                             description="Гильдия отправляет новичков на учебное поле. Чучелу велели проверить, кто готов к первой вылазке."),
+    "forest": QuestDefinition("Чудище на меже", "Победить противника на Лесной меже", 2, 20,
+                              description="На лесной тропе завелось чудище. Путники обходят межу, пока гильдия не расчистит дорогу."),
+    "archive": QuestDefinition("Выписка из архива", "Забрать выписку в Подземном архиве", 3, 24, 1,
+                               description="В приёмной требуют выписку из старых книг. Единственный экземпляр остался в подземном архиве."),
+    "boss_room": QuestDefinition("Вызов начальнику архива", "Победить начальника архива", 5, 55, 2, "legendary",
+                                 "Начальник заперся в кабинете и встречает проверяющих ударной волной. Гильдия поручила разобраться с ним группе."),
+    "records_vault": QuestDefinition("Пропавшая ведомость", "Найти ведомость в хранилище", 4, 29, 2,
+                                     description="В книгах гильдии не сходятся итоги. Верни ведомость, оставленную в подземном хранилище."),
+    "reliquary": QuestDefinition("Печать под охраной", "Одолеть голема и забрать печать", 4, 38, 2, "epic",
+                                 "Голем охраняет старую печать. Без неё в приёмной отказываются заверять отчёт."),
+    "pantry": QuestDefinition("Кладовая опись", "Забрать опись из кладовой", 3, 22, 1,
+                               description="Никто наверху не знает, что осталось в кладовой. Последнюю опись забыли среди припасов."),
+    "antechamber": QuestDefinition("Снять караул", "Зачистить подземную караульную", 3, 27, 1,
+                                    description="Подземная стража всё ещё держит пост. Освободи караульную, чтобы через неё снова можно было пройти."),
+    "cistern": QuestDefinition("Кто живёт в цистерне", "Зачистить подземную цистерну", 4, 29,
+                                description="Из цистерны слышны всплески. Рабочие не спустятся к воде, пока гильдия не выяснит, кто там поселился."),
+    "pump_room": QuestDefinition("Насос замолчал", "Зачистить насосную", 5, 34,
+                                  description="Насос в подземелье остановился. Расчисти помещение, чтобы рабочие добрались до механизма."),
+    "overseer_room": QuestDefinition("Последняя ревизия", "Победить ревизора", 5, 52, 2, "legendary",
+                                     "Ревизор прервал проверку и занял зал. Гильдия собирает группу, чтобы освободить помещение."),
+    "warden_room": QuestDefinition("Свеча под водой", "Победить ризничего в затопленной часовне", 5, 46, 2, "epic",
+                                   "Даже после затопления ризничий не покинул часовню. Гильдия просит освободить её и подготовить безопасный вход."),
 }
 QUEST_ROTATION = ("field", "forest", "archive", "boss_room", "records_vault", "cistern",
                   "pantry", "antechamber", "pump_room", "warden_room", "overseer_room")
@@ -114,12 +131,18 @@ PRAYER_TICKS = 8
 PRAYER_GAIN = 32
 HOSPITAL_TREATMENT_COST = 1
 ATTENTION_TICKS = int(30 / TICK_SECONDS)
+TRUST_LOSS_PER_DAY = 5
 SIGN_REFLECTION_TICKS = int(60 / TICK_SECONDS)
 PEER_POTION_PRICE = 7
+COMPANION_LOOT_BONUS = 20
+SURFACE_RESPAWN_TICKS = ceil(22 / TICK_SECONDS)
 BOSS_DAMAGE = 9
 MAX_EXPEDITION_TIER = 5
+FORTRESS_TRACKING_SPEED = 2.6
+FORTRESS_DEPARTURE_HP_PERCENT = 80
 HUNT_LOCATIONS = {"hunt_forest": "forest", "hunt_creek": "creek", "hunt_quarry": "quarry"}
 PASTIME_LOCATIONS = {**HUNT_LOCATIONS, "tavern_drink": "tavern", "guild_chat": "guild_board"}
+SOLO_DEVOTION_PLACE = "temple"
 TAVERN_DRINK_COST = 2
 TABLE_SCENE_TICKS = 24
 DIALOGUE_EVENTS = {
@@ -131,12 +154,24 @@ DIALOGUE_EVENTS = {
     "tavern_drink": "tavern_server",
 }
 DIALOGUE_MAX_TICKS = ceil(30 / TICK_SECONDS)
+SMITH_DIALOGUE_MAX_TICKS = ceil(8 / TICK_SECONDS)
+SMITH_DIALOGUE_EVENTS = frozenset(kind for kind, npc in DIALOGUE_EVENTS.items() if npc == "blacksmith")
 NPC_SHIFT_TICKS = 120
 DANGERS = {"field": "training", "forest": "forest", "creek": "rat", "quarry": "fungus",
            "antechamber": "dungeon", "boss_room": "boss",
            "cistern": "bat", "pump_room": "rat", "reliquary": "seal_guard", "warden_room": "warden", "overseer_room": "overseer",
            "archive": "sporeling", "pantry": "rat", "records_vault": "crawler", "maintenance": "crawler",
-           "exit_passage": "bat"}
+           "exit_passage": "bat",
+           "fortress_barracks": "dwarf_guard", "fortress_armory": "dwarf_guard", "fortress_watch": "bastion_captain",
+           "fortress_gallery": "dwarf_guard", "fortress_rampart": "dwarf_guard",
+           "fortress_palisade": "dwarf_guard", "fortress_sallyport": "crawler",
+           "fortress_workshop": "forge_sentinel", "fortress_furnace": "forge_sentinel", "fortress_foundry": "furnace_keeper",
+           "fortress_smelter": "forge_sentinel", "fortress_slag": "crawler",
+           "fortress_crane": "forge_sentinel", "fortress_casting": "forge_sentinel",
+           "fortress_runeworks": "forge_sentinel", "fortress_treasury": "dwarf_guard",
+           "fortress_catacombs": "dwarf_guard", "fortress_library": "crawler",
+           "fortress_observatory": "forge_sentinel", "fortress_crypt": "dwarf_guard",
+           "fortress_keep": "fortress_castellan"}
 RARE_ROOMS = ("boss_room", "reliquary", "warden_room", "overseer_room")
 # Each room has a minimum delve level and a maximum pack size.
 PACKS = {"archive": (4, 2), "pantry": (3, 3), "antechamber": (3, 4),
@@ -147,6 +182,7 @@ PACK_VARIANTS = {"archive": ("sporeling", "dungeon"), "pantry": ("rat", "crawler
                  "cistern": ("bat", "crawler"), "pump_room": ("rat", "bat")}
 FOREST_ENEMIES = ("forest", "boar", "fungus")
 CHEST_LOOT = {"pantry": ("junk",), "records_vault": ("junk", "junk"), "cistern": ("potion", "junk")}
+CHEST_LOOT.update(dict.fromkeys(FORTRESS_SUPPLY_ROOMS, ("potion",)))
 CHEST_NOTICE_TICKS = 6
 CHEST_APPROACH_TICKS = 10
 CHEST_RETURN_TICKS = 8
@@ -180,15 +216,21 @@ class Quest:
     template: str
     status: str
     level: int | None = None
+    companions: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        self.companions = tuple(self.companions)
 
 
 class Campaign:
-    def __init__(self, seed=0):
+    def __init__(self, seed=0, *, solo_adventurer=False):
         self.seed = seed
-        appearance_rng = Random(f"hero-appearance:{seed}")
-        self.appearance = {part: appearance_rng.randrange(10) for part in APPEARANCE_PARTS}
-        if not any(self.appearance.values()):
-            self.appearance["hair"] = 2
+        self.solo_adventurer = solo_adventurer
+        self.solo_worlds = {}
+        self.surface_claims = {}
+        self._surface_host = self
+        self._surface_actor = "hero"
+        self.appearance = hero_look(seed)
         self.world = World(seed)
         self.minds = {actor_id: Mind.from_seed(actor_id, seed) for actor_id in ("hero", *NPCS, *ADVENTURERS)}
         self.world.hero.aptitudes = allocate_aptitudes(self.minds["hero"], self.world.hero.level)
@@ -211,8 +253,14 @@ class Campaign:
         self.next_local_trip = 0
         self.local_deferrals = 0
         self.civic_cursor = 0
+        self.fortress_progress = 0
+        self.fortress_hunt_kills = {}
+        self.fortress_room_kills = {}
+        self.fortress_guard_damage = {}
         self.party = []
-        self.adventurer_stock = {member: {"gold": 14, "potions": 1, "gear": {}} for member in ADVENTURERS}
+        self.adventurer_stock = {member: {"gold": 14, "xp": 0, "level": 1, "potions": 1, "gear": {}, "loot": {},
+                                         "next_outing_tick": next_outing_tick(seed, member, 0)}
+                                 for member in ADVENTURERS}
         self.quest_cursor = 0
         self.guild_rotation = 0
         self.sign_wait_until = 0
@@ -267,12 +315,15 @@ class Campaign:
         from .behavior import BehaviorChoices
 
         self._behavior = BehaviorChoices(provider, world_id)
+        for member, solo in self.solo_worlds.items():
+            solo.attach_behavior_provider(provider, f"{world_id}:solo:{member}")
 
     def snapshot(self):
         world = self.world
         hero = world.hero
         profile = CLASSES.get(hero.specialization)
         fight = world.combat
+        signs = {**world.sign_effects, **(fight.sign_effects if fight else {})}
         combat = None
         if fight:
             enemy = world.actors[fight.enemy_id]
@@ -281,13 +332,12 @@ class Campaign:
                       "level": enemy.level, "elite_skill": world.elite_skill(), "slot": fight.room_slot}
             if self.location in RARE_ROOMS:
                 combat.update(rarity=QUESTS[self.location].rarity)
-        trip = asdict(self.travel) if self.travel else None
-        if trip:
-            trip["portal"] = {self.travel.origin, self.travel.destination} == PORTAL
-            trip["path"] = () if trip["portal"] else self._travel_path(self.travel.origin, self.travel.destination)
-            if {trip["origin"], trip["destination"]} == TAVERN_FLOORS:
-                _, trip["heights"] = tavern_stair_route(trip["origin"])
+            elif self.location in FORTRESS_GUARD_ROOMS:
+                combat.update(rarity="legendary" if enemy.kind == "fortress_castellan" else "epic")
+        trip = self._travel_snapshot(self.travel)
         plan = self._dungeon_plan()
+        floor = FORTRESS_ROOMS.get(self.location)
+        visible_rooms = self.known_rooms if floor is None else self.known_rooms.intersection(FORTRESS_FLOORS[floor - 1])
         lead = ()
         if self._walking_underground():
             path, distance, length = self._dungeon_progress()
@@ -298,23 +348,26 @@ class Campaign:
                 "guild_rank": RANKS[self.guild_rank][1],
                 "guild_skills": [name for _, name in LESSONS[:world.hero.guild_training]],
                 "auction": self.auction, "praying": world.tick < self.prayer_until,
-                "encounters": [{"location": location, "position": position, "kind": self._enemy_kind(location)}
-                               for location, position in ENCOUNTERS.items()
-                               if location not in self.occupancies],
+                "encounters": self._surface_encounters(),
                 "room_encounters": [{"location": location, "count": self._room_remaining(location),
                                      "members": self._room_members(location),
                                      "first_slot": self.room_kills.get(location, 0)}
                                     for location in DANGERS
-                                    if location in self.known_rooms
+                                    if location in visible_rooms
                                     and self._room_remaining(location)],
                 "rare_enemies": [{"location": room, "kind": DANGERS[room],
                                   "level": self._enemy_level(DANGERS[room]), "rarity": QUESTS[room].rarity}
                                  for room in RARE_ROOMS if room in self.known_rooms
-                                 and "dungeon_entry" in self.occupancies and room not in self.occupancies],
+                                 and "dungeon_entry" in self.occupancies and room not in self.occupancies]
+                                + [{"location": room, "kind": DANGERS[room], "level": self._enemy_level(DANGERS[room]),
+                                    "rarity": "legendary" if room == "fortress_keep" else "epic"}
+                                   for room in sorted(FORTRESS_GUARD_ROOMS & visible_rooms)
+                                   if self._room_remaining(room)],
                 "chest_visit": self._chest_visit(),
                 "chests": [{"location": location, "open": chest["state"] == "open"}
                            for location, chest in self.chests.items() if chest["state"] != "revealed"],
-                "corpses": [dict(corpse, enemy_id=enemy_id, position=ENCOUNTERS.get(corpse["location"]))
+                "corpses": [dict(corpse, enemy_id=enemy_id,
+                                 position=corpse.get("position", ENCOUNTERS.get(corpse["location"])))
                             for enemy_id, corpse in self.corpses.items()],
                 "hero": dict(asdict(hero), next_level_xp=hero.next_level_xp),
                 "appearance": self.appearance.copy(),
@@ -326,15 +379,20 @@ class Campaign:
                 "quest": self._quest_snapshot(self.quest) if self.quest else None,
                 "quests": self._quest_log(),
                 "goal_destination": self._local_destination() if self.local_goal else None,
+                "fortress": {"eligible": self._fortress_level_eligible(),
+                             "parts": self._fortress_parts(), "total_parts": len(FORTRESS_QUESTS),
+                             "floor": floor, "floors": len(FORTRESS_FLOORS), "cleared": self.fortress_progress},
                 "party": [self._adventurer(member) for member in self.party],
                 "guild_adventurers": [dict(self._adventurer(member), looking_for_group=member in self._group_candidates())
                                       for member in ADVENTURERS if member not in self.party],
-                "tavern_guests": self._tavern_guests(),
                 "known_map": map_snapshot(self.known_rooms, plan, self.known_corridors, lead,
-                                          open_routes=unlocked_surface_edges(self.local_quests)), "combat": combat,
-                "npcs": [{"id": actor_id, "label": label, "job": self.npc_jobs[actor_id],
-                          "location": self._npc_location(actor_id, shop, home)}
-                         for actor_id, (label, shop, home) in NPCS.items()],
+                                          open_routes=unlocked_surface_edges(self.local_quests), floor=floor,
+                                          fortress_locked=not self._fortress_can_enter()),
+                "combat": combat,
+                "npcs": [self._npc_snapshot(actor_id, label, shop, home)
+                         for actor_id, (label, shop, home) in NPCS.items()
+                         if actor_id not in FORTRESS_NPCS or hero.level >= FORTRESS_MIN_LEVEL],
+                "street_looks": street_looks(self.seed),
                 "inventory": [self._inventory_entry(stack) for stack in self.backpack],
                 "inventory_capacity": SLOTS,
                 "equipment": self.equipment.copy(),
@@ -342,7 +400,10 @@ class Campaign:
                                       for slot, item in self.equipment.items() if item},
                 "smith_stock": self._smith_stock_snapshot() if self.location == "smithy" else [],
                 "sign_pending": world.pending_sign is not None,
-                "sign_effects": {**world.sign_effects, **(fight.sign_effects if fight else {})},
+                "sign_effects": {name: effect["hits"] for name, effect in signs.items()},
+                "sign_modifiers": {name: effect["modifier"] for name, effect in signs.items()},
+                "status_effects": [self._status_snapshot(slot, active)
+                                   for slot, active in world.status_effects.items()],
                 "sign_wait_until": self.sign_wait_until,
                 "durability": {slot: {"current": value, "max": MAX_DURABILITY[slot]}
                                for slot, value in self.durability.items() if self.equipment[slot]},
@@ -350,17 +411,42 @@ class Campaign:
                 "sign_ready_tick": world.sign_ready_tick, "rest_until": self.rest_until,
                 "recovery_end_tick": world.recovery_end_tick, "healing_ready_tick": world.healing_ready_tick,
                 "delve_id": self.delve_id,
-                "delve_level": self.delve_level if self.location in DUNGEON else None}
+                "delve_level": self.delve_level if self.location in UNDERGROUND else None}
+
+    def _status_snapshot(self, slot, active):
+        effect = EFFECTS[active.effect_id]
+        if slot == "party":
+            source = ADVENTURERS[active.source].name
+        elif slot == "boss":
+            source = ENEMY_NAMES[active.source.split("-", 1)[0]]
+        elif slot == FORTRESS_KEY_EFFECT:
+            source = "Поручения Горного Затвора"
+        else:
+            source = "Храм"
+        return {"id": active.effect_id, "name": effect.name, "description": effect.description,
+                "icon": effect.icon, "kind": "curse" if slot == "boss" else "blessing",
+                "expires_tick": active.expires_tick, "source": source}
 
     def _quest_snapshot(self, quest):
         if quest.template in SURFACE_QUESTS:
             definition = SURFACE_QUESTS[quest.template]
+            description = definition.clue if quest.status == "available" else definition.accepted_line
+            hunt = self._key_hunt(quest.template) if quest.status == "accepted" else None
             return dict(asdict(quest), title=definition.title, objective=definition.objective,
-                        level=definition.level, xp=definition.xp, rarity="common",
-                        giver=NPCS[definition.giver][0], turn_in=PLACES[definition.office].label)
+                        description=description, destination=PLACES[hunt[0] if hunt else definition.destination].label,
+                        level=definition.level, xp=definition.xp, gold=definition.gold, rarity="common",
+                        giver=NPCS[definition.giver][0], turn_in=PLACES[definition.office].label,
+                        **({"reward_item": "Деталь ключа Горного Затвора", "group_required": True,
+                            "targets": len(definition.hunt_route) * HUNT_PACK_SIZE,
+                            "defeated": self.fortress_hunt_kills.get(quest.template, 0)}
+                           if definition.hunt_route else {}))
         definition = QUESTS[quest.template]
+        rewarded = not self._outleveled(quest.template)
         return dict(asdict(quest), title=definition.title, objective=definition.objective,
-                    level=quest.level or definition.level, xp=self._quest_xp(quest), rarity=definition.rarity,
+                    description=definition.description, destination=PLACES[quest.template].label,
+                    turn_in=PLACES["guild_reception"].label, gold=self._quest_gold(quest) if rewarded else 0,
+                    level=quest.level or definition.level, xp=self._quest_xp(quest) if rewarded else 0,
+                    rarity=definition.rarity,
                     group_required=definition.rarity != "common")
 
     def _quest_log(self):
@@ -381,31 +467,119 @@ class Campaign:
             row["wearable"] = gear_allowed(stack.item, self.world.hero.specialization)
         return row
 
+    def _npc_snapshot(self, actor_id, label, shop, home):
+        actor = {"id": actor_id, "label": label, "job": self.npc_jobs[actor_id],
+                 "location": self._npc_location(actor_id, shop, home)}
+        look = npc_look(self.seed, actor_id)
+        if look:
+            actor["look"] = look
+        return actor
+
     def _adventurer(self, member):
         adventurer = ADVENTURERS[member]
         stock = self.adventurer_stock[member]
+        solo = self.solo_worlds.get(member)
+        actor = solo.world.hero if solo else None
         pet = stock.get("pet")
-        profile = CLASSES[adventurer.specialization]
-        return {"id": member, "name": adventurer.name, "role": ROLE_LABELS[adventurer.role],
+        specialization = actor.specialization if actor else adventurer.specialization
+        profile = CLASSES[specialization]
+        buff = EFFECTS.get(PARTY_ABILITIES.get(specialization))
+        details = ({slot: describe_item(item, solo.equipment_rarity[slot], visual=True)
+                    for slot, item in solo.equipment.items() if item} if solo else {})
+        outfit = details.get("outfit", {}).get("visual", {})
+        if specialization == "class_healer" and outfit.get("shape") == "robe":
+            outfit["style"] = "healer"
+        return {"id": member, "name": adventurer.name, "role": ROLE_LABELS[profile.role],
                 "class": profile.name, "class_icon": profile.icon, "class_color": profile.name_color,
                 "gender": adventurer.gender, "level": self._adventurer_level(member),
-                "appearance": dict(zip(APPEARANCE_PARTS, ADVENTURER_APPEARANCE[member])),
-                "guild_position": adventurer.position, "equipment": adventurer.equipment,
-                "pet": pet, "pet_skill": PET_SKILLS.get(pet), "pet_rank": stock.get("pet_rank", 0)}
+                "hire_price": self._hire_fee(), "earned_xp": stock.get("xp", 0),
+                "gold": stock["gold"], "hp": actor.hp if actor else 100,
+                "max_hp": actor.max_hp if actor else 100,
+                "aptitudes": actor.aptitudes.copy() if actor else {},
+                "guild_training": actor.guild_training if actor else 0,
+                "outing": outing_snapshot(solo) if solo and (stock.get("outing") or stock.get("return_to_board")) else None,
+                "appearance": adventurer_look(self.seed, member),
+                "guild_position": adventurer.position,
+                "guild_path": GUILD_INTERIOR.route(adventurer.position, ARRIVALS["guild_board"]),
+                "equipment": solo.equipment if solo else adventurer.equipment,
+                "equipment_details": details,
+                "pet": pet, "pet_skill": PET_SKILLS.get(pet), "pet_rank": stock.get("pet_rank", 0),
+                "buff": {"name": buff.name, "description": buff.description, "icon": buff.icon} if buff else None}
 
     def _adventurer_level(self, member):
-        offset = ADVENTURERS[member].level_offset
-        return min(MAX_HERO_LEVEL, max(1, self.world.hero.level + offset))
+        return self.adventurer_stock[member]["level"]
 
-    def _expedition_level(self):
+    def _expedition_level(self, *, fortress=False):
         levels = [self.world.hero.level, *(self._adventurer_level(member) for member in self.party)]
-        return min(MAX_EXPEDITION_TIER, ceil((sum(levels) / len(levels) * 3 + max(levels)) / 4))
+        level = ceil((sum(levels) / len(levels) * 3 + max(levels)) / 4)
+        return min(FORTRESS_MAX_LEVEL, max(FORTRESS_MIN_LEVEL, level)) if fortress else min(MAX_EXPEDITION_TIER, level)
 
-    def _tavern_guests(self):
-        guests = tuple(member for member in ADVENTURERS if member not in self.party)
-        rotation = (self.seed + self.world.tick // 240) % len(guests)
-        return [dict(self._adventurer(member), seat=seat) for member, seat in
-                zip(guests[rotation:] + guests[:rotation], TAVERN_SEATS)]
+    def _fortress_parts(self):
+        return sum(self.local_quests.get(key) == "rewarded" for key in FORTRESS_QUESTS)
+
+    def _fortress_level_eligible(self):
+        return not self.solo_adventurer and FORTRESS_MIN_LEVEL <= self.world.hero.level <= FORTRESS_MAX_LEVEL
+
+    def _fortress_can_enter(self):
+        return self._fortress_level_eligible() and self._fortress_parts() == len(FORTRESS_QUESTS)
+
+    def _fortress_pending(self):
+        return self._fortress_can_enter() and self.fortress_progress < len(FORTRESS_FLOORS)
+
+    def _key_hunt(self, key=None):
+        key = key or self.local_goal
+        quest = FORTRESS_QUESTS.get(key)
+        if quest and self.local_quests.get(key) == "accepted":
+            stop, slot = divmod(self.fortress_hunt_kills.get(key, 0), HUNT_PACK_SIZE)
+            if stop < len(quest.hunt_route):
+                location = quest.hunt_route[stop]
+                enemies = FORTRESS_HUNT_ENEMIES[location]
+                kind = enemies[(stop + slot) % len(enemies)]
+                x, y = POSITIONS[location]
+                dx = (0.30 if location == "quarry_upper" else 1.28) if slot else -1.28
+                return location, kind, (x + dx, y + 0.84)
+        return None
+
+    def _surface_encounters(self):
+        hunt = self._key_hunt()
+        entries = []
+        for location, position in ENCOUNTERS.items():
+            claim = self._surface_claim(location)
+            if location in self.occupancies or (claim and "respawn" in claim):
+                continue
+            entries.append({"location": location, "position": position,
+                            "kind": claim["kind"] if claim else self._enemy_kind(location)})
+        if hunt:
+            location, kind, position = hunt
+            entries.append({"location": location, "position": position, "kind": kind})
+        return entries
+
+    def _surface_claim(self, location):
+        claim = self._surface_host.surface_claims.get(location)
+        if claim and claim.get("respawn", self._surface_host.world.tick + 1) > self._surface_host.world.tick:
+            return claim
+        return None
+
+    def _release_surface(self, *, defeated=False):
+        claim = self._surface_claim(self.location)
+        if claim and claim.get("actor") == self._surface_actor:
+            claims = self._surface_host.surface_claims
+            if defeated:
+                claims[self.location] = {"respawn": self._surface_host.world.tick + SURFACE_RESPAWN_TICKS}
+            else:
+                del claims[self.location]
+
+    @staticmethod
+    def _dungeon_reward_cap(location):
+        if location in DUNGEON:
+            return FORTRESS_MIN_LEVEL - 1
+        if location in FORTRESS_ROOMS:
+            return FORTRESS_MAX_LEVEL
+        return None
+
+    def _outleveled(self, location):
+        cap = self._dungeon_reward_cap(location)
+        return cap is not None and self.world.hero.level > cap
 
     def _npc_location(self, actor, shop, home):
         if self.npc_jobs[actor] == "work":
@@ -428,6 +602,8 @@ class Campaign:
             speech = event.details["speech"] if "speech" in event.details else self._dialogue_line(event)
             if not speech or speech["location"] != self.location:
                 return None
+            if event.kind in SMITH_DIALOGUE_EVENTS and age >= SMITH_DIALOGUE_MAX_TICKS:
+                return None
             reading_ticks = ceil(max(3.5, 1.25 + len(speech["line"]) / 16) / TICK_SECONDS)
             if event.seq in self.playing_dialogues or (age < reading_ticks and event.seq != self.finished_dialogue):
                 return {**speech, "seq": event.seq}
@@ -444,6 +620,13 @@ class Campaign:
             return {"npc": quest.giver, "location": quest.office, "speaker": NPCS[quest.giver][0], "line": line}
         npc = DIALOGUE_EVENTS.get(event.kind)
         lines = NPC_LINES[event.kind]
+        if event.kind in SMITH_DIALOGUE_EVENTS and self.location == "smithy":
+            for index in range(event.seq - self.world.event_offset - 2, -1, -1):
+                previous = self.world.events[index]
+                if previous.kind in ("arrived", "travel_started", "defeat"):
+                    break
+                if previous.kind in SMITH_DIALOGUE_EVENTS and previous.details.get("speech"):
+                    return None
         if event.kind in ("guild_chat", "party_formed", "adventurer_trade"):
             if self.location != "guild_board":
                 return None
@@ -470,11 +653,14 @@ class Campaign:
         return {"npc": npc, "location": self.location, "speaker": speaker, "line": rng.choice(lines)}
 
     def intervene(self, kind, request_id, now):
+        if self.solo_adventurer:
+            return None
         world = self.world
         previous = world.pending_sign
         hp_before = world.hero.hp
         event = world.intervene(kind, request_id, now, extra_effects=self._sign_effects(kind),
-                                location=self.location, allow_healing=not self.rest_until)
+                                location=self.location, allow_healing=not self.rest_until,
+                                trust=self.minds["hero"].trust)
         if event and event is not previous and event is world.pending_sign:
             event.details["hp_before"] = hp_before
             if world.combat:
@@ -500,14 +686,15 @@ class Campaign:
             return {}
         hero = world.hero
         fight = world.combat
+        trust = self.minds["hero"].trust
         worn = [slot for slot, item in self.equipment.items() if item]
         names = []
         if kind == "positive":
             if any(MAX_DURABILITY[slot] - self.durability[slot] >= 4 for slot in worn):
                 names.append("mend_gear")
-            if hero.potions == 0 and can_add(self.backpack, "potion"):
+            if trust >= 25 and hero.potions == 0 and can_add(self.backpack, "potion"):
                 names.append("supply_potion")
-            if len(self.backpack) < SLOTS:
+            if trust >= 50 and len(self.backpack) < SLOTS:
                 names.append("gift_gear")
             if hero.next_level_xp is not None:
                 names.append("boon_xp")
@@ -518,7 +705,7 @@ class Campaign:
         else:
             if any(self.durability[slot] > 4 for slot in worn):
                 names.append("wear_gear")
-            if hero.potions > 0 and count(self.backpack, "potion"):
+            if trust >= 25 and hero.potions > 0 and count(self.backpack, "potion"):
                 names.append("lost_potion")
             if "frailty" not in world.sign_effects and (fight or self.location in DUNGEON):
                 names.append("frailty")
@@ -531,19 +718,24 @@ class Campaign:
     def _apply_sign_effect(self, effect):
         world = self.world
         hero = world.hero
-        if effect in ("ward", "frailty"):
-            world.sign_effects[effect] = 2
-            return {"hits": 2}
-        if effect in ("foe_exposed", "foe_barrier"):
-            world.combat.sign_effects[effect] = 2
-            return {"hits": 2, "enemy_id": world.combat.enemy_id}
+        trust = self.minds["hero"].trust
+        if effect in SIGN_DAMAGE:
+            base = SIGN_DAMAGE[effect]
+            modifier = scale_divine_effect(abs(base), trust) * (1 if base > 0 else -1)
+            status = {"hits": 2, "modifier": modifier}
+            if effect in ("ward", "frailty"):
+                world.sign_effects[effect] = status
+                return status.copy()
+            world.combat.sign_effects[effect] = status
+            return {**status, "enemy_id": world.combat.enemy_id}
         if effect in ("mend_gear", "wear_gear"):
             repairing = effect == "mend_gear"
             slots = [slot for slot, item in self.equipment.items() if item and (
                      MAX_DURABILITY[slot] - self.durability[slot] >= 4 if repairing else self.durability[slot] > 4)]
             slot = min(slots, key=lambda key: self.durability[key] / MAX_DURABILITY[key])
             before = self.durability[slot]
-            value = min(MAX_DURABILITY[slot], before + 7 + hero.level) if repairing else max(1, before - 3 - hero.level)
+            amount = scale_divine_effect((7 if repairing else 3) + hero.level, trust)
+            value = min(MAX_DURABILITY[slot], before + amount) if repairing else max(1, before - amount)
             self._set_durability(slot, value)
             return {"item": self.equipment[slot], "rarity": self.equipment_rarity[slot],
                     "amount": abs(value - before)}
@@ -561,9 +753,8 @@ class Campaign:
             add(self.backpack, item, rarity="green")
             return {"item": item, "rarity": "green"}
         if effect == "boon_xp":
-            world.award_xp(8)
-            return {"amount": 8}
-        duration = 18 + 2 * hero.level
+            return {"amount": world.award_xp(scale_divine_effect(8, trust))}
+        duration = scale_divine_effect(18 + 2 * hero.level, trust)
         self.sign_wait_until = world.tick + duration
         return {"duration_ticks": duration}
 
@@ -571,6 +762,9 @@ class Campaign:
         return choose(observation)
 
     def _observation(self, actor_id, situation, goal, facts, actions, tags):
+        if solo := self.solo_worlds.get(actor_id):
+            observation = solo.minds["hero"].observe(situation, goal, facts, tuple(actions), tags)
+            return replace(observation, actor_id=actor_id)
         return self.minds[actor_id].observe(situation, goal, facts, tuple(actions), tags)
 
     def _record_choice(self, actor_id, situation, result, source):
@@ -638,7 +832,18 @@ class Campaign:
     def observe_player(self):
         self.watched_ticks = min(ATTENTION_TICKS, self.watched_ticks + 1)
 
+    def neglect_player(self, days):
+        mind = self.minds["hero"]
+        old = mind.trust
+        self.watched_ticks = 0
+        mind.trust = max(0, old - days * TRUST_LOSS_PER_DAY)
+        if mind.trust != old:
+            self.world.record("divine_attitude", "hero", outcome="absence", change=mind.trust - old,
+                              trust=mind.trust)
+
     def _reflect_on_adventure(self, event):
+        if self.solo_adventurer:
+            return
         success = event.kind in ("quest_reward", "local_quest_reward", "victory")
         if not success and event.kind != "defeat":
             return
@@ -667,7 +872,7 @@ class Campaign:
                 interpretation = prior.details["interpretation_id"]
                 break
         change = int(watched)
-        if interpretation:
+        if interpretation and mind.trust:
             expected = {"approval": (2, -2), "trial": (2, 0), "call_to_change": (2, -1), "unclear": (0, -1)}
             rng = Random(f"outcome-faith-v1:{self.seed}:{sign_seq}:{event.seq}")
             change += expected[interpretation][not success] + rng.randint(-1, 1)
@@ -693,6 +898,8 @@ class Campaign:
         if fight:
             self._combat_choices(now)
         world.advance(now)
+        if not self.solo_adventurer:
+            advance_outings(self, ADVENTURERS, now)
         for enemy_id, corpse in tuple(self.corpses.items()):
             if world.tick >= corpse["expires_tick"]:
                 del self.corpses[enemy_id]
@@ -716,6 +923,8 @@ class Campaign:
             self._behavior.prefetch_routine((shift, self.npc_jobs[actor_id]), observation, now + 2.5)
         if PLACES[self.location].zone in SAFE_ZONES and (world.tick - self.at_town_since) % 40 == 0:
             self.minds["hero"].recover_in_town()
+        if self.party and not world.combat and not self.travel and PLACES[self.location].zone in SAFE_ZONES:
+            self._companion_field_treatment()
         if conversation or world.combat or world.recovery_end_tick:
             return
         if self.location == "temple" and not self.travel and not self.rest_until:
@@ -724,9 +933,11 @@ class Campaign:
             hero = world.hero
             critical = hero.hp * 5 <= hero.max_hp * 2
             wounded = hero.hp * 4 < hero.max_hp * 3
-            wants_prayer = critical or (self._needs_prana() or wounded) and "prayer_skipped" not in self.occupancies
+            fortress_recovery = self._fortress_pending() and not hero.gold and self._fortress_needs_recovery()
+            wants_prayer = (critical or fortress_recovery
+                            or (self._needs_prana() or wounded) and "prayer_skipped" not in self.occupancies)
             if wants_prayer and world.can_restore_health(hero):
-                if self._behavior and not critical and "prayer_chosen" not in self.occupancies:
+                if self._behavior and not (critical or fortress_recovery) and "prayer_chosen" not in self.occupancies:
                     choice = self._decide_behavior("hero", "temple_prayer", "decide_whether_to_pray",
                                                    {"prana": world.prana, "hp": hero.hp, "max_hp": hero.max_hp},
                                                    ("pray", "skip_prayer"), ("temple",), local_actions=("pray",))
@@ -736,7 +947,7 @@ class Campaign:
                         self.occupancies["prayer_skipped"] = "checked"
                     else:
                         self.occupancies["prayer_chosen"] = "checked"
-                if critical or "prayer_skipped" not in self.occupancies:
+                if critical or fortress_recovery or "prayer_skipped" not in self.occupancies:
                     self._pray()
                     return
         if self.travel:
@@ -750,6 +961,11 @@ class Campaign:
             return
         if fight or world.tick < self.sign_wait_until:
             return
+        if PLACES[self.location].zone in SAFE_ZONES and world.hero.level >= FORTRESS_MIN_LEVEL:
+            for slot in ("quest", "side_quest", "tavern_quest"):
+                quest = getattr(self, slot)
+                if quest and quest.template in DUNGEON and quest.status in ("available", "accepted"):
+                    setattr(self, slot, None)
         if self.location in GUILD_PLACES and self._guild_turn_ins():
             if self.location == "guild_reception":
                 self._guild_quest()
@@ -760,11 +976,18 @@ class Campaign:
         if PLACES[self.location].zone in SAFE_ZONES and self._too_wounded_for_expedition():
             if not world.can_restore_health(world.hero) or self._rest():
                 return
+        recovering_for_key = (not self.party and self._fortress_level_eligible() and not self._fortress_can_enter()
+                              and world.hero.hp * 2 < world.hero.max_hp)
+        if (PLACES[self.location].zone in SAFE_ZONES
+                and (recovering_for_key or (self._fortress_pending() and self._fortress_needs_recovery()))):
+            if not self._rest() and not world.hero.gold and self.location != "temple":
+                self._move("temple")
+            return
         if self.pastime and self._run_pastime(now):
             return
         if self._local_work(now):
             return
-        if self._consider_pastime():
+        if not self._fortress_pending() and self._consider_pastime():
             return
         if self.location in GUILD_PLACES:
             self._guild()
@@ -845,7 +1068,7 @@ class Campaign:
             reason = "too_many_signs"
         old = mind.trust
         mind.remember(sign.seq, kind, tags, important=True, interpretation_id=interpretation,
-                      trust_change=change)
+                      trust_change=change if old else 0)
         if mind.trust != old:
             world.record("divine_attitude", "hero", outcome="sign", sign_seq=sign.seq, reason=reason,
                          interpreted=interpretation, change=mind.trust - old, trust=mind.trust)
@@ -853,30 +1076,51 @@ class Campaign:
     def _combat_choices(self, now):
         world = self.world
         fight = world.combat
+        buff_available = "party" not in world.status_effects and not any(
+            action in PARTY_ABILITIES.values() for action in fight.assistance.values())
         for member in self.party:
             if member in fight.assistance or now >= fight.deadline:
                 continue
+            solo = self.solo_worlds.get(member)
+            if solo and solo.world.hero.hp <= 0:
+                continue
+            if solo:
+                companion = solo.world.hero
+                stock = self.adventurer_stock[member]
+                ready = stock.get("healing_ready_tick", 0)
+                if companion.hp * 2 <= companion.max_hp and stock["potions"] and world.tick >= ready:
+                    stock["potions"] -= 1
+                    stock["healing_ready_tick"] = world.tick + ceil(world.balance.healing_cooldown_seconds / TICK_SECONDS)
+                    companion.hp += min(companion.max_hp - companion.hp, max(1, companion.max_hp // 12))
+                    world.record("companion_potion", member, hp=companion.hp)
             facts = world.combat_facts("hero")
-            adventurer = ADVENTURERS[member]
-            facts["role"] = adventurer.role
+            specialization = solo.world.hero.specialization if solo else ADVENTURERS[member].specialization
+            weapon = solo.equipment["main_hand"] if solo else ADVENTURERS[member].weapon
+            shape = CATALOG[weapon].shape if weapon in CATALOG else weapon
+            facts["role"] = CLASSES[specialization].role
             facts["elite_skill"] = world.elite_skill()
             actions = ("assist_attack", "assist_guard")
             if facts["role"] == "healer" and facts["hp"] < facts["max_hp"] and world.can_restore_health(world.hero):
                 actions += ("assist_heal",)
+            buff_action = PARTY_ABILITIES.get(specialization)
+            if buff_action and buff_available:
+                actions += (buff_action,)
             aid = self._select(member, "party_combat", "protect_party", facts,
                                actions, (self.location,))
             if aid:
                 action = aid.action_id
                 if action == "assist_attack":
-                    if adventurer.weapon == "hunting_bow":
+                    if shape in ("bow", "crossbow", "sling", "hunting_bow"):
                         stock = self.adventurer_stock[member]
                         pet = stock.get("pet")
                         action = "assist_hunt" if pet else "assist_shoot"
                         if pet and stock.get("pet_rank"):
                             fight.pet_support[pet] = stock["pet_rank"]
-                    elif adventurer.weapon == "mage_staff":
+                    elif shape in ("staff", "wand", "mage_staff"):
                         action = "assist_spell"
                 fight.assistance[member] = action
+                if action == buff_action:
+                    buff_available = False
         for actor_id in ("hero", fight.enemy_id):
             if actor_id in fight.choices:
                 continue
@@ -884,17 +1128,20 @@ class Campaign:
             actor = world.actors[actor_id]
             finishing = ()
             if actor_id == "hero":
+                if fight.group_required and self.party and not self._able_party():
+                    original = ("flee",)
                 enemy = world.actors[fight.enemy_id]
                 incoming = max((world.attack_damage(enemy, actor, action) for action in
-                                world.combat_options(fight.enemy_id) if action in ("attack", "strike", "magic")),
+                                world.combat_options(fight.enemy_id) if action in ATTACKS),
                                default=0)
                 if world.elite_skill() == "quake":
                     incoming += 8 + enemy.level
-                if incoming and "frailty" in world.sign_effects:
-                    incoming += 3
+                incoming = world.hero_damage_taken(incoming)
+                if incoming:
+                    incoming += world.sign_modifier(world.sign_effects, "frailty")
                 if actor.hp > incoming and (not fight.group_required or fight.assistance):
-                    barrier = 4 if "foe_barrier" in fight.sign_effects else 0
-                    finishing = tuple(action for action in original if action in ("attack", "strike", "magic")
+                    barrier = -world.sign_modifier(fight.sign_effects, "foe_barrier")
+                    finishing = tuple(action for action in original if action in ATTACKS
                                       and max(1, world.attack_damage(actor, enemy, action) - barrier) >= enemy.hp)
                 if finishing:
                     original = finishing
@@ -926,6 +1173,24 @@ class Campaign:
                 if selected.source != "plan" and not any(s.key == selected.key for s in selections):
                     selections.append(selected)
 
+    def _companion_field_treatment(self):
+        world = self.world
+        for member in self.party:
+            solo = self.solo_worlds.get(member)
+            if not solo:
+                continue
+            actor = solo.world.hero
+            stock = self.adventurer_stock[member]
+            if (not 0 < actor.hp * 4 < actor.max_hp * 3 or stock["gold"] < 4
+                    or world.tick < stock.get("healing_ready_tick", 0)):
+                continue
+            healed = min(actor.max_hp - actor.hp, actor.max_hp // 4)
+            actor.hp += healed
+            stock["gold"] -= 4
+            actor.gold = stock["gold"]
+            stock["healing_ready_tick"] = world.tick + ceil(world.balance.healing_cooldown_seconds / TICK_SECONDS)
+            world.record("companion_treated", member, healed=healed, cost=4)
+
     def _complete_combat(self, events):
         won = any(event.kind == "victory" for event in events)
         defeated = any(event.kind == "defeat" for event in events)
@@ -944,6 +1209,17 @@ class Campaign:
         if event.kind == "round_resolved":
             choices = event.details["choices"]
             self._wear_gear(choices["hero"], event.details["damage"])
+            for member, damage in event.details.get("companion_damage", {}).items():
+                solo = independent_campaign(self, member, ADVENTURERS[member])
+                companion = solo.world.hero
+                companion.hp = max(0, companion.hp - damage)
+                solo._wear_gear("defend", {"hero": damage})
+                if companion.hp == 0:
+                    world.record("companion_down", member)
+            if self.location in FORTRESS_GUARD_ROOMS and world.combat:
+                guard = world.actors[enemy_id]
+                previous = self.fortress_guard_damage.get(self.location, 0)
+                self.fortress_guard_damage[self.location] = max(previous, guard.max_hp - guard.hp)
             if self.location == "field" and choices["hero"] == self.practice_ability:
                 world.record("ability_practiced", "hero", action=self.practice_ability)
                 self.practice_ability = None
@@ -972,7 +1248,7 @@ class Campaign:
                 enemy_outcome = "escaped" if enemy_id in escaped else "opponent_escaped"
                 self.minds["hero"].remember(event.seq, hero_outcome, tags, important=kind == "boss")
                 self.minds[enemy_id].remember(event.seq, enemy_outcome, ("hero",), important=kind == "boss")
-                if self.location not in DUNGEON:
+                if self.location not in UNDERGROUND:
                     self.occupancies[self.location] = "avoided"
                 elif "hero" not in escaped:
                     if kind == "mimic" and self.location in self.chests:
@@ -980,37 +1256,58 @@ class Campaign:
                     elif kind != "mimic":
                         self._remove_room_enemy()
                 self.retreating = self.retreating or "hero" in escaped
+                self._release_surface(defeated=enemy_id in escaped)
         elif event.kind == "victory":
+            self._release_surface(defeated=True)
             self.minds["hero"].remember(event.seq, "victory", tags, important=kind == "boss")
+            for member in self.party:
+                if solo := self.solo_worlds.get(member):
+                    solo.minds["hero"].remember(f"group:{event.seq}", "victory", tags, important=kind in ELITE_SKILLS)
             self.minds[enemy_id].remember(event.seq, "defeat", ("hero",), important=kind == "boss")
-            if self.location in DUNGEON:
+            hunt = self._key_hunt()
+            tracked = hunt is not None and hunt[:2] == (self.location, kind) and bool(self.party)
+            if tracked:
+                key = self.local_goal
+                kills = self.fortress_hunt_kills.get(key, 0) + 1
+                self.fortress_hunt_kills[key] = kills
+                if kills % HUNT_PACK_SIZE == 0:
+                    world.record("fortress_patrol_cleared", "hero", target=key, location=self.location,
+                                 cleared=kills // HUNT_PACK_SIZE, total=len(FORTRESS_QUESTS[key].hunt_route),
+                                 companions=tuple(self.party))
+            if self.location in UNDERGROUND:
                 if kind != "mimic":
                     self._remove_room_enemy()
-            else:
+            elif not tracked:
                 self.occupancies[self.location] = "cleared"
             if kind == "mimic" and self.location in self.chests:
                 self._leave_chest(self.chests[self.location])
-            tamed = self._tame_enemy(kind)
-            for member in self.party:
-                stock = self.adventurer_stock[member]
-                if stock.get("pet"):
-                    stock["gold"] += 1
+            rewarded = not event.details.get("rewards_suppressed")
+            tamed = rewarded and not tracked and self._tame_enemy(kind)
+            self._credit_companions(event.details)
             if not tamed:
                 self.corpses[enemy_id] = {"location": self.location, "kind": kind,
                                           "expires_tick": event.tick + CORPSE_TICKS}
-                if self.location in DUNGEON:
+                if self.location in UNDERGROUND:
                     slot = -1 if kind == "mimic" else self.room_kills.get(self.location, 1) - 1
                     self.corpses[enemy_id]["slot"] = slot
-            level = event.details["level"]
-            supplies = ("junk",) * (1 + int(self.location in DUNGEON and level >= 5))
-            if (self.location in DUNGEON and kind != "mimic" and not self._room_remaining(self.location)
-                    and (self._pack_size(self.location) >= 2 or self.location in RARE_ROOMS)):
-                supplies += ("potion",)
-            if tamed:
-                supplies = tuple(item for item in supplies if item == "potion")
-            self._drop_loot(supplies, level, source=None if tamed else kind)
-            if self.location == "forest" and not world.hero.potions and world.hero.trips % 3 == 2:
-                self.loot[self.location].append("potion")
+                elif tracked:
+                    self.corpses[enemy_id]["position"] = hunt[2]
+            if rewarded:
+                level = event.details["level"]
+                supplies = ("junk",) * (1 + int(self.location in UNDERGROUND and level >= 5))
+                if ((self.location in UNDERGROUND and kind != "mimic" and not self._room_remaining(self.location)
+                        and (self._pack_size(self.location) >= 2 or self.location in RARE_ROOMS))
+                        or (tracked and kills % HUNT_PACK_SIZE == 0)):
+                    supplies += ("potion",)
+                if tamed:
+                    supplies = tuple(item for item in supplies if item == "potion")
+                if self.location == "forest" and not world.hero.potions and world.hero.trips % 3 == 2:
+                    supplies += ("potion",)
+                self._drop_loot(supplies, level, source=None if tamed else kind)
+                if self.pastime and self.pastime.get("hire_fund") and self.location == self.pastime["target"]:
+                    bounty = self._hire_fee() + 12
+                    world.hero.gold += bounty
+                    world.record("hire_hunt_paid", "hero", gold=bounty, location=self.location)
             if (self.quest and self.quest.template == self.location and self.location != "forest"
                     and self.location not in RECOVERY_QUESTS and kind != "mimic"
                     and not self._room_remaining(self.location)):
@@ -1018,9 +1315,20 @@ class Campaign:
             if (kind == "seal_guard" and self.side_quest and self.side_quest.status == "accepted"):
                 self.world.record("quest_token", "hero", quest_id=self.side_quest.quest_id)
                 self._complete_quest(self.side_quest)
+            floor = FORTRESS_ROOMS.get(self.location)
+            if floor and floor > self.fortress_progress and self.location in FORTRESS_GUARD_ROOMS:
+                self.fortress_guard_damage.pop(self.location, None)
+                self.fortress_progress = floor
+                reward = (self._party_reward(100 * floor, 20 * floor, self.party) if rewarded
+                          else {"xp": 0, "gold": 0})
+                world.record("fortress_floor_cleared", "hero", floor=floor, **reward)
         elif event.kind == "defeat":
+            self._release_surface()
             self.minds["hero"].remember(event.seq, "defeat", tags, important=True)
             self.minds[enemy_id].remember(event.seq, "victory", ("hero",), important=kind == "boss")
+            for member in self.party:
+                if solo := self.solo_worlds.get(member):
+                    solo.minds["hero"].remember(f"group:{event.seq}", "defeat", tags, important=True)
             self.location = event.details["destination"]
             self._finish_trip(interrupted=True)
 
@@ -1036,15 +1344,33 @@ class Campaign:
         return False
 
     def _dungeon_plan(self):
+        if self.location in FORTRESS_ROOMS or "fortress_gate" in self.occupancies:
+            return fortress_plan(self.seed, self.layout_id)
         return dungeon_plan(self.seed, self.layout_id)
 
+    def _travel_snapshot(self, travel):
+        trip = asdict(travel) if travel else None
+        if trip:
+            leg = {travel.origin, travel.destination}
+            trip["portal"] = leg in PORTALS
+            if trip["portal"]:
+                trip["portal_direction"] = ("exit" if travel.destination not in UNDERGROUND else
+                                            "stairs" if leg <= UNDERGROUND else "enter")
+            trip["path"] = () if trip["portal"] else self._travel_path(travel.origin, travel.destination)
+            if {trip["origin"], trip["destination"]} == TAVERN_FLOORS:
+                _, trip["heights"] = tavern_stair_route(trip["origin"])
+        return trip
+
     def _travel_path(self, origin, destination, *, follow_roads=True):
-        if {origin, destination} <= DUNGEON:
+        if {origin, destination} <= UNDERGROUND and {origin, destination} not in PORTALS:
             return self._dungeon_plan().path(origin, destination)
         return travel_path(origin, destination, follow_roads=follow_roads)
 
     def _walking_underground(self):
-        return self.travel is not None and {self.travel.origin, self.travel.destination} <= DUNGEON
+        if not self.travel:
+            return False
+        leg = {self.travel.origin, self.travel.destination}
+        return leg <= UNDERGROUND and leg not in PORTALS
 
     def _dungeon_progress(self):
         trip = self.travel
@@ -1064,9 +1390,20 @@ class Campaign:
             self._discover_room(self.travel.destination)
 
     def _move(self, destination):
+        if self.solo_adventurer and destination == "tavern_upper":
+            return
         origin = self.location
-        hop = next_hop(origin, destination, self._dungeon_plan(), unlocked_surface_edges(self.local_quests))
+        plan = fortress_plan(self.seed, self.layout_id) if destination in FORTRESS_ROOMS else self._dungeon_plan()
+        routes = (*unlocked_surface_edges(self.local_quests), FORTRESS_PORTALS[0])
+        hop = next_hop(origin, destination, plan, routes)
         if hop == origin:
+            return
+        leg = {origin, hop}
+        if ((origin == "dungeon_entry" and leg == PORTAL and self.world.hero.level >= FORTRESS_MIN_LEVEL)
+                or (origin == "fortress_gate" and hop == "fortress_entry" and not self._fortress_can_enter())
+                or (origin in ("fortress_watch", "fortress_foundry") and leg in PORTALS
+                    and self.fortress_progress < FORTRESS_ROOMS[origin])):
+            self.world.record("route_blocked", "hero", destination=hop)
             return
         path = self._travel_path(origin, hop)
         if not path:
@@ -1078,12 +1415,15 @@ class Campaign:
         duration = 8
         # Preserve the simulation's travel times when the outdoor trail follows a longer road.
         timing_path = self._travel_path(origin, hop, follow_roads=False) or path
-        if {origin, hop} != PORTAL and (len(timing_path) > 2 or origin in GUILD_PLACES or hop in GUILD_PLACES or any(
+        if leg not in PORTALS and (len(timing_path) > 2 or origin in GUILD_PLACES or hop in GUILD_PLACES or any(
                 PLACES[place].zone in ("outdoors", "dungeon") for place in (origin, hop))):
-            length = sum(dist(a, b) for a, b in zip(timing_path, timing_path[1:]))
+            tracking = self._key_hunt() and all(PLACES[place].zone in ("outdoors", "guild") for place in leg)
+            measured_path = path if tracking else timing_path
+            length = sum(dist(a, b) for a, b in zip(measured_path, measured_path[1:]))
             speed = (2.25 if {origin, hop} == TAVERN_FLOORS else
-                     3.5 if origin in VISITS or hop in VISITS else 4.6)
+                     FORTRESS_TRACKING_SPEED if tracking else 3.5 if origin in VISITS or hop in VISITS else 4.6)
             duration = max(duration, ceil(length / (speed * TICK_SECONDS)))
+        duration = ceil(duration * (100 + self.world.effect_modifier("travel_time")) / 100)
         self.travel = Travel(origin, hop, self.world.tick, self.world.tick + duration)
         self.world.record("travel_started", "hero", origin=origin, destination=hop)
         if self._walking_underground():
@@ -1093,9 +1433,11 @@ class Campaign:
         trip = self.travel
         self.travel = None
         self.location = trip.destination
+        if self._outleveled(self.location):
+            self.loot.pop(self.location, None)
         if trip.origin == "tavern" and self.location != "tavern_upper":
             self.room_ready = False
-        self.world.record("arrived", "hero", origin=trip.origin, destination=self.location)
+        self.world.record("arrived", "hero", origin=trip.origin, destination=self.location, start_tick=trip.start_tick)
         if self.route_selection:
             self.policies["hero"].complete(self.route_selection, success=True)
             self.route_selection = None
@@ -1107,16 +1449,20 @@ class Campaign:
         elif not was_safe and is_safe:
             self.world.return_to_town()
             self._finish_trip()
-        if self.location in DUNGEON:
+        if self.location in UNDERGROUND:
             if not self.delve_level:
-                self.occupancies["dungeon_entry"] = "entered"
+                fortress = self.location in FORTRESS_ROOMS
+                self.occupancies["fortress_gate" if fortress else "dungeon_entry"] = "entered"
                 self.delve_id += 1
                 self.layout_id = self.delve_id
                 self.known_rooms.clear()
                 self.known_corridors.clear()
-                self.delve_level = self._expedition_level()
-                self.world.record("delve_started", "hero", delve_id=self.delve_id, level=self.delve_level)
-            if trip.origin in DUNGEON:
+                self.delve_level = self._expedition_level(fortress=fortress)
+                if fortress:
+                    self.room_kills.update(self.fortress_room_kills)
+                self.world.record("delve_started", "hero", delve_id=self.delve_id, level=self.delve_level,
+                                  **({"site": "fortress"} if fortress else {}))
+            if {trip.origin, self.location} <= UNDERGROUND and {trip.origin, self.location} not in PORTALS:
                 paths = self._dungeon_plan().paths
                 edge = (trip.origin, trip.destination)
                 self.known_corridors.add(edge if edge in paths else edge[::-1])
@@ -1126,7 +1472,7 @@ class Campaign:
             self.chests[self.location] = {"state": "closed", "noticed_tick": self.world.tick}
 
     def _drop_loot(self, supplies, level, *, source):
-        items = self.loot.setdefault(self.location, [])
+        items = []
         rng = Random(f"equipment-v1:{self.seed}:{self.delve_id}:{self.world.tick}:{self.location}")
         elite = source in ELITE_SKILLS
         starter = source == "training" and self.equipment["main_hand"] == "rolling_pin" and self.world.hero.level <= 2
@@ -1147,10 +1493,29 @@ class Campaign:
                 rarity = "white"
             items.append({"item": item, "rarity": rarity})
         items.extend(supplies)
+        if not self.party:
+            self.loot.setdefault(self.location, []).extend(items)
+            return
+        for drop in items:
+            item = drop["item"] if isinstance(drop, dict) else drop
+            rarity = item_rarity(item, drop.get("rarity") if isinstance(drop, dict) else None)
+            rolls = {member: rng.randint(1, 100) for member in (*self.party, "hero")}
+            winner = max(rolls, key=lambda member: rolls[member] + (COMPANION_LOOT_BONUS if member != "hero" else 0))
+            if winner == "hero":
+                self.loot.setdefault(self.location, []).append(drop)
+            else:
+                stock = self.adventurer_stock[winner]
+                if item == "potion":
+                    stock["potions"] += 1
+                else:
+                    qualities = stock.setdefault("loot", {}).setdefault(item, {})
+                    qualities[rarity] = qualities.get(rarity, 0) + 1
+            self.world.record("loot_roll", winner, item=item, rarity=rarity, rolls=rolls,
+                              bonus=COMPANION_LOOT_BONUS)
 
     def _finish_trip(self, *, interrupted=False):
         abandon_local_goal = interrupted or self.retreating
-        if "dungeon_entry" in self.occupancies:
+        if self.delve_level:
             self.world.record("delve_finished", "hero", delve_id=self.delve_id)
         self.occupancies.clear()
         self.room_kills.clear()
@@ -1158,14 +1523,15 @@ class Campaign:
         self.layout_id = 0
         self.known_rooms.clear()
         self.known_corridors.clear()
-        self.corpses = {enemy: body for enemy, body in self.corpses.items() if body["location"] not in DUNGEON}
+        self.corpses = {enemy: body for enemy, body in self.corpses.items() if body["location"] not in UNDERGROUND}
         self.loot.clear()
         self.chests.clear()
-        if self.party:
+        if self.party and (abandon_local_goal or self.local_goal not in FORTRESS_QUESTS):
             for member in self.party:
                 stock = self.adventurer_stock[member]
                 if stock.get("pet"):
                     stock["pet_expeditions"] = stock.get("pet_expeditions", 0) + 1
+                end_hire(self, member, ADVENTURERS[member])
             self.world.record("party_disbanded", "hero")
             self.party.clear()
         self.retreating = False
@@ -1180,26 +1546,39 @@ class Campaign:
             return self.local_detour
         key = key or self.local_goal
         quest = SURFACE_QUESTS[key]
+        if hunt := self._key_hunt(key):
+            return hunt[0]
         return quest.destination if self.local_quests[key] == "accepted" else quest.office
 
     def _local_work(self, now):
         world, hero = self.world, self.world.hero
         safe = PLACES[self.location].zone in SAFE_ZONES
         if not self.local_goal:
-            if not safe or not self.completed_quests or self.occupancies.get("town_trial") == "pending":
+            key_hunt = self._fortress_level_eligible() and self._fortress_parts() < len(FORTRESS_QUESTS)
+            if not safe or (not key_hunt and (not self.completed_quests
+                                             or self.occupancies.get("town_trial") == "pending")):
                 return False
-            for key in LOCAL_QUESTS:
-                if key not in self.local_quests:
-                    self.local_quests[key] = "available"
-                    world.record("local_quest_clue", "hero", target=key)
-            if hero.trips < self.next_local_trip:
-                return False
-            civic_key = tuple(CIVIC_QUESTS)[(self.seed + self.civic_cursor) % len(CIVIC_QUESTS)]
-            if hero.level >= CIVIC_QUESTS[civic_key].level and self.local_quests.get(civic_key, "rewarded") == "rewarded":
-                self.local_quests[civic_key] = "available"
-                world.record("local_quest_clue", "hero", target=civic_key)
+            if key_hunt:
+                for key in FORTRESS_QUESTS:
+                    if key not in self.local_quests:
+                        self.local_quests[key] = "available"
+                        world.record("local_quest_clue", "hero", target=key)
+            else:
+                if self._fortress_pending():
+                    return False
+                for key in LOCAL_QUESTS:
+                    if key not in self.local_quests:
+                        self.local_quests[key] = "available"
+                        world.record("local_quest_clue", "hero", target=key)
+                if hero.trips < self.next_local_trip:
+                    return False
+                civic_key = tuple(CIVIC_QUESTS)[(self.seed + self.civic_cursor) % len(CIVIC_QUESTS)]
+                if hero.level >= CIVIC_QUESTS[civic_key].level and self.local_quests.get(civic_key, "rewarded") == "rewarded":
+                    self.local_quests[civic_key] = "available"
+                    world.record("local_quest_clue", "hero", target=civic_key)
             candidates = {}
-            for key, quest in SURFACE_QUESTS.items():
+            pool = FORTRESS_QUESTS if key_hunt else LOCAL_QUESTS | CIVIC_QUESTS
+            for key, quest in pool.items():
                 status = self.local_quests.get(key)
                 if status in (None, "rewarded"):
                     continue
@@ -1211,11 +1590,13 @@ class Campaign:
                 candidates[key] = {"destination": PLACES[destination].label, "objective": quest.objective,
                                    "gold": quest.gold, "xp": quest.xp, "status": status,
                                    "distance": round(dist(POSITIONS[self.location], POSITIONS[destination])),
-                                   "combat_detour": quest.combat_detour is not None, "new_lead": key in LOCAL_QUESTS}
+                                   "combat_detour": bool(quest.combat_detour or quest.hunt_route),
+                                   "new_lead": key not in CIVIC_QUESTS}
             if not candidates:
                 return False
             # A detour can wait for a fresher hero, but a viable outing cannot be deferred forever.
-            can_defer = self.local_deferrals < 2 and all(self.local_quests[key] == "available" for key in candidates)
+            can_defer = (not key_hunt and self.local_deferrals < 2
+                         and all(self.local_quests[key] == "available" for key in candidates))
             actions = (*candidates, "pursue_quest") if can_defer else tuple(candidates)
             choice = self._decide_behavior("hero", "outing", "choose_next_destination", {
                 "hp": hero.hp, "max_hp": hero.max_hp, "location": PLACES[self.location].label,
@@ -1239,6 +1620,29 @@ class Campaign:
             return True
         key = self.local_goal
         quest = SURFACE_QUESTS[key]
+        if hunt := self._key_hunt():
+            if safe:
+                if hero.hp * 3 < hero.max_hp * 2:
+                    if not self._rest() and not hero.gold and self.location != "temple":
+                        self._move("temple")
+                    return True
+                repair_needed = self._needs_replacement() or any(
+                    self.durability[slot] <= 8 for slot, item in self.equipment.items() if item)
+                if self._unload_pack() or (repair_needed and self._smith()):
+                    return True
+            if not self.party and self._check_party():
+                return True
+            if self.party and not self._able_party():
+                self.retreating = True
+                self._move("square")
+                return True
+            if self.location == hunt[0] and self.party:
+                if hero.hp * 5 <= hero.max_hp * 3 and hero.potions and world.drink_potion(hero):
+                    remove(self.backpack, "potion")
+                    world.record("potion_used", "hero", hp=hero.hp)
+                else:
+                    self._start_combat(hunt[1], now, hunt=True)
+                return True
         destination = self._local_destination()
         if self.location != destination:
             self._move(destination)
@@ -1273,16 +1677,21 @@ class Campaign:
         else:
             self.local_quests[key] = "rewarded"
             self.quest_history = [*self.quest_history[-4:], Quest(f"{key}-{world.tick}", key, "rewarded")]
-            hero.gold += quest.gold
-            world.award_xp(quest.xp)
+            companions = ()
+            if quest.hunt_route:
+                companions = next((event.details.get("companions", ()) for event in reversed(world.events)
+                                   if event.kind == "fortress_patrol_cleared" and event.details["target"] == key), ())
+            reward = self._party_reward(quest.xp, quest.gold, companions)
             supplies = key == "quarry_log" and not hero.potions and add(self.backpack, "potion")
             if supplies:
                 hero.potions += 1
-            event = world.record("local_quest_reward", quest.giver, target=key, gold=quest.gold, xp=quest.xp,
-                                 supplies=bool(supplies))
+            event = world.record("local_quest_reward", quest.giver, target=key, supplies=bool(supplies), **reward)
             self.minds[quest.giver].remember(event.seq, "rewarded_local_quest", ("hero", key), important=True)
             if key in CIVIC_QUESTS:
                 self.civic_cursor += 1
+            elif key in FORTRESS_QUESTS and self._fortress_parts() == len(FORTRESS_QUESTS):
+                world.record("fortress_key_assembled", "hero", destination="fortress_gate")
+                world.apply_status(FORTRESS_KEY_EFFECT, FORTRESS_KEY_EFFECT, "hero")
             self.local_goal = None
             self.next_local_trip = hero.trips + 2
             self.retreating = not safe
@@ -1299,6 +1708,10 @@ class Campaign:
         last = self.pastime_history[-1] if self.pastime_history else None
         actions = [action for action in PASTIME_LOCATIONS if action != last
                    and (action != "tavern_drink" or hero.gold >= TAVERN_DRINK_COST + 2)]
+        destinations = PASTIME_LOCATIONS
+        if self.solo_adventurer and last != "pray":
+            actions.append("pray")
+            destinations = {**PASTIME_LOCATIONS, "pray": SOLO_DEVOTION_PLACE}
         actions.append("pursue_quest")
         rng = Random(f"pastime-v1:{self.seed}:{hero.trips}")
         recent_hunts = sum(action in HUNT_LOCATIONS for action in self.pastime_history)
@@ -1309,8 +1722,8 @@ class Campaign:
         choice = self._decide_behavior("hero", "pastime", "choose_between_a_break_and_work", {
             "hp": hero.hp, "max_hp": hero.max_hp, "gold": hero.gold, "location": PLACES[self.location].label,
             "recent_pastimes": self.pastime_history, "variation": variation,
-            "destinations": {action: PLACES[PASTIME_LOCATIONS[action]].label
-                             for action in actions if action in PASTIME_LOCATIONS},
+            "destinations": {action: PLACES[destinations[action]].label
+                             for action in actions if action in destinations},
         }, actions, ("town", "guild_board", "forest"))
         if choice is None:
             return True
@@ -1318,7 +1731,7 @@ class Campaign:
         self.next_pastime_trip = hero.trips + rng.randint(2, 4)
         if action == "pursue_quest":
             return False
-        target = PASTIME_LOCATIONS[action]
+        target = destinations[action]
         self.pastime_history = [*self.pastime_history[-2:], action]
         self.pastime = {"action": action, "target": target, "until": 0}
         if action in HUNT_LOCATIONS:
@@ -1339,6 +1752,10 @@ class Campaign:
             return True
         if action in HUNT_LOCATIONS or action == "practice_ability":
             self._outside(now)
+            return True
+        if action == "pray":
+            self._pray(devotional=True)
+            self.pastime = None
             return True
         if until:
             if world.tick < until:
@@ -1368,22 +1785,26 @@ class Campaign:
             if QUESTS[quest.template].rarity != "common" and not self.party:
                 return
             quest.status = "objective_complete"
+            quest.companions = tuple(self.party)
             self.world.record("quest_objective", "hero", quest_id=quest.quest_id, target=quest.template)
 
-    def _pray(self):
+    def _pray(self, *, devotional=False):
         world = self.world
         hero = world.hero
         if (self.location != "temple" or self.travel or world.combat or world.recovery_end_tick
                 or not world.can_restore_health(hero)
-                or (world.prana >= 100 and hero.hp >= hero.max_hp)
+                or (world.prana >= 100 and hero.hp >= hero.max_hp and not devotional)
                 or world.tick < self.prayer_until):
             return
-        gain = min(100 - world.prana, PRAYER_GAIN)
+        gain = min(100 - world.prana, scale_divine_effect(PRAYER_GAIN, self.minds["hero"].trust))
         world.prana += gain
         self.prayer_until = world.tick + PRAYER_TICKS
         healed = world.restore_health(hero, percent=10)
         if not healed:
             world.start_healing_cooldown()
+        rng = Random(f"temple-blessing:{self.seed}:{world.tick}")
+        if rng.randrange(4) == 0:
+            world.apply_status("temple", rng.choice(tuple(TEMPLE_BLESSINGS)), "caretaker", replace_existing=True)
         world.record("prayer", "hero", location=self.location, prana=gain, healed=healed)
 
     def _train_companion_pets(self):
@@ -1391,7 +1812,7 @@ class Campaign:
             pet = stock.get("pet")
             rank = stock.get("pet_rank", 0)
             expedition = stock.get("pet_expeditions", 0)
-            if (member in self.party or pet not in PET_SKILLS or rank >= len(PET_COSTS)
+            if (member in self.party or stock.get("outing") or pet not in PET_SKILLS or rank >= len(PET_COSTS)
                     or stock.get("pet_training_expedition") == expedition):
                 continue
             cost = PET_COSTS[rank]
@@ -1419,7 +1840,8 @@ class Campaign:
             return "guild_training"
         if self.guild_rank + 1 < len(RANKS) and self.completed_quests >= RANKS[self.guild_rank + 1][0]:
             return "guild_office"
-        if not self.quest or self.quest.status != "accepted" or self._guild_turn_ins():
+        if self._guild_turn_ins() or (hero.level < FORTRESS_MIN_LEVEL and
+                                      (not self.quest or self.quest.status != "accepted")):
             return "guild_reception"
         return None
 
@@ -1433,11 +1855,16 @@ class Campaign:
 
     def _needs_prana(self):
         prana = self.world.prana
-        return prana <= 25 or prana < 50 and self.minds["hero"].trust >= 60
+        trust = self.minds["hero"].trust
+        return trust > 0 and (prana <= 25 or prana < 50 and trust >= 60)
 
     def _too_wounded_for_expedition(self):
         hero = self.world.hero
         return hero.hp * 100 <= hero.max_hp * self.world.balance.min_expedition_hp_percent
+
+    def _fortress_needs_recovery(self):
+        hero = self.world.hero
+        return hero.hp * 100 < hero.max_hp * FORTRESS_DEPARTURE_HP_PERCENT
 
     def _town(self):
         hero = self.world.hero
@@ -1475,7 +1902,17 @@ class Campaign:
         self._depart()
 
     def _depart(self):
-        if self.quest and self.quest.template == "field" and self.quest.status == "accepted":
+        if not self.party and self._requires_party() and self._check_party():
+            return
+        if self._fortress_pending():
+            self._move("fortress_entry")
+        elif self.world.hero.level >= FORTRESS_MIN_LEVEL:
+            action = tuple(HUNT_LOCATIONS)[(self.seed + self.world.hero.trips) % len(HUNT_LOCATIONS)]
+            target = HUNT_LOCATIONS[action]
+            self.pastime = {"action": action, "target": target, "until": 0}
+            self.world.record("hunt_started", "hero", target=target)
+            self._move(target)
+        elif self.quest and self.quest.template == "field" and self.quest.status == "accepted":
             self._move("field")
         else:
             self._move("crossroads")
@@ -1515,8 +1952,8 @@ class Campaign:
                     self._reset_class(plan, choice.action_id)
             elif lesson := self._next_lesson():
                 hero.guild_training += 1
-                world.award_xp(8)
-                world.record("guild_training", "hero", skill=lesson, xp=8)
+                xp = world.award_xp(8)
+                world.record("guild_training", "hero", skill=lesson, xp=xp)
                 if hero.guild_training == 1 and not hero.specialization:
                     self.occupancies["town_trial"] = "pending"
         elif target == "guild_office":
@@ -1601,25 +2038,60 @@ class Campaign:
         return self._run_pastime(self._behavior_now)
 
     def _group_candidates(self):
+        if self.solo_adventurer:
+            return ()
         candidates = tuple(ADVENTURERS)
         rotation = (self.seed + self.world.hero.trips) % len(candidates)
         count = len(candidates) if self._requires_party() else (
             (self.seed + self.world.hero.trips) % (len(candidates) + 1))
-        return (candidates[rotation:] + candidates[:rotation])[:count]
+        idle = tuple(member for member in candidates[rotation:] + candidates[:rotation]
+                     if not self.adventurer_stock[member].get("outing")
+                     and not self.adventurer_stock[member].get("return_to_board")
+                     and self.adventurer_stock[member].get("hire_declined_until", 0) <= self.world.tick)
+        return idle[:count]
+
+    def _able_party(self):
+        return any(member not in self.solo_worlds or self.solo_worlds[member].world.hero.hp > 0
+                   for member in self.party)
+
+    def _hire_fee(self):
+        minimum = 12 + min(self.world.hero.level, FORTRESS_MAX_LEVEL)
+        return max(minimum, ceil(self.world.hero.gold / 5))
+
+    def _affordable_companions(self):
+        reserve = self.world.balance.tavern_rest_cost
+        return max(0, (self.world.hero.gold - reserve) // self._hire_fee())
+
+    def _earn_hire_fee(self):
+        if PLACES[self.location].zone not in SAFE_ZONES:
+            self._move("square")
+            return
+        if (self._unload_pack() or (self.world.hero.hp * 3 < self.world.hero.max_hp * 2 and self._rest())
+                or (self._needs_replacement() and self._smith())):
+            return
+        hero = self.world.hero
+        # The guild sends under-equipped heroes after smaller targets.
+        actions = ("hunt_creek", "hunt_quarry") if hero.hp * 4 < hero.max_hp * 3 or hero.level <= 3 else tuple(HUNT_LOCATIONS)
+        action = actions[(self.seed + hero.trips) % len(actions)]
+        target = HUNT_LOCATIONS[action]
+        self.pastime = {"action": action, "target": target, "until": 0, "hire_fund": True}
+        self.world.record("hire_hunt_started", "hero", target=target, gold=hero.gold, hire_price=self._hire_fee())
+        self._move(target)
 
     def _requires_party(self):
-        return any(quest and quest.status == "accepted" and QUESTS[quest.template].rarity != "common"
-                   for quest in (self.quest, self.side_quest))
+        return not self.solo_adventurer and (bool(self._key_hunt()) or self._fortress_pending() or any(
+            quest and quest.status == "accepted" and QUESTS[quest.template].rarity != "common"
+            for quest in (self.quest, self.side_quest)))
 
     def _guild_trade(self):
-        if "guild_trade_skipped" in self.occupancies:
+        if self.solo_adventurer or "guild_trade_skipped" in self.occupancies:
             return False
         hero = self.world.hero
         can_restock = not hero.potions and can_add(self.backpack, "potion")
         offers = {}
         spares = self._spare_gear()
         for member, stock in self.adventurer_stock.items():
-            if member in self.party or f"traded:{member}" in self.occupancies:
+            if member in self.party or stock.get("outing") or f"traded:{member}" in self.occupancies:
                 continue
             slots = set(stock["gear"])
             items = []
@@ -1692,17 +2164,40 @@ class Campaign:
         if not self._can_check_party():
             return False
         candidates = self._group_candidates()
+        required = self._requires_party()
+        affordable = self._affordable_companions()
+        if not affordable:
+            self._earn_hire_fee()
+            return True
         if self.location != "guild_board":
             self._move("guild_board")
             return True
-        required = self._requires_party()
-        local = ("form_party",) if required else ("form_party", "go_solo")
-        actions = (*local, "recruit_one") if len(candidates) > 1 else local
+        if not candidates:
+            if "waiting_for_hire" not in self.occupancies:
+                self.occupancies["waiting_for_hire"] = "checked"
+                self.world.record("party_waiting", "hero")
+            return True
+        budget = min(len(candidates), affordable)
+        fortress = self._fortress_pending()
+        hunt = self._key_hunt()
+        if hunt:
+            target, scope = hunt[0], self.local_goal
+        elif fortress:
+            target, scope = "fortress_keep", "fortress"
+        else:
+            target, scope = self.quest.template, self.quest.quest_id
+        local = ("form_party",) if budget >= 2 else ("recruit_one",)
+        if not required:
+            local += ("go_solo",)
+        actions = (*local, "recruit_one") if budget >= 2 else local
+        fee = self._hire_fee()
         choice = self._decide_behavior("hero", "form_party", "prepare_trip", {
             "candidates": len(candidates), "roles": [ADVENTURERS[member].role for member in candidates],
-            "boss_contract": self.quest.template == "boss_room", "target": self.quest.template,
-            "companions_per_action": {"form_party": min(2, len(candidates)), "recruit_one": 1, "go_solo": 0},
-        }, actions, ("guild_board",), local_actions=local, scope=self.quest.quest_id)
+            "boss_contract": fortress or target == "boss_room", "target": target,
+            "group_required": required, "gold": self.world.hero.gold,
+            "companions_per_action": {"form_party": 2, "recruit_one": 1, "go_solo": 0},
+            "cost_per_action": {"form_party": 2 * fee, "recruit_one": fee, "go_solo": 0},
+        }, actions, ("guild_board",), local_actions=local, scope=scope)
         if choice is None:
             return True
         if choice.action_id == "go_solo":
@@ -1712,38 +2207,72 @@ class Campaign:
         hero_role = profile.role if profile else "damage"
         preferred = tuple(role for role in ("healer", "tank", "damage") if role != hero_role)
         limit = 1 if choice.action_id == "recruit_one" else 2
+        ranked = []
         if required:
-            members = [next(member for member in candidates if ADVENTURERS[member].role == role)
-                       for role in preferred[:limit]]
+            # First fill complementary roles, then consider the remaining applicants.
+            ranked = [member for role in preferred
+                       if (member := next((candidate for candidate in candidates
+                                           if ADVENTURERS[candidate].role == role), None))]
+            ranked.extend(member for member in candidates if member not in ranked)
         else:
             ranked = sorted(candidates, key=lambda member: ADVENTURERS[member].role == hero_role)
-            members = []
-            for member in ranked:
-                if self._behavior:
-                    reply = self._decide_behavior(member, "join_party", "decide_whether_to_join",
-                                                  {"role": ADVENTURERS[member].role, "target": self.quest.template,
-                                                   "hero_level": self.world.hero.level, "party_size": limit + 1},
-                                                  ("join_party", "decline_party"), ("guild_board",),
-                                                  local_actions=("join_party",), scope=self.quest.quest_id)
-                    if reply is None:
-                        return True
-                    if reply.action_id == "decline_party":
-                        continue
-                members.append(member)
-                if len(members) == limit:
-                    break
-        self.occupancies["party_checked"] = "checked"
+        members, declined = [], []
+        for member in ranked:
+            reply = self._hire_reply(member, fee, target, limit, scope)
+            if reply is None:
+                return True
+            if reply.action_id == "decline_party":
+                declined.append(member)
+                continue
+            members.append(member)
+            if len(members) == limit:
+                break
+        for member in declined:
+            stock = self.adventurer_stock[member]
+            stock["hire_declined_until"] = self.world.tick + ceil(35 / TICK_SECONDS)
+            stock["next_outing_tick"] = self.world.tick
+            self.world.record("hire_declined", member, fee=fee)
         if not members:
-            return False
+            if not required:
+                self.occupancies["party_checked"] = "checked"
+            return required
+        self.occupancies["party_checked"] = "checked"
+        cost = fee * len(members)
+        self.world.hero.gold -= cost
+        for member in members:
+            stock = self.adventurer_stock[member]
+            stock["gold"] += fee
+            self.solo_worlds[member].world.hero.gold = stock["gold"]
         self.party = members
         self.world.record("party_formed", "hero", members=[ADVENTURERS[member].name for member in self.party],
-                          speaker_id=members[0])
+                          speaker_id=members[0], fee=fee, cost=cost)
         return True
 
+    def _hire_reply(self, member, fee, target, limit, scope):
+        solo = independent_campaign(self, member, ADVENTURERS[member])
+        actor = solo.world.hero
+        stock = self.adventurer_stock[member]
+        facts = {"role": CLASSES[actor.specialization].role, "target": target, "hire_fee": fee,
+                 "hero_level": self.world.hero.level, "level": stock["level"], "gold": stock["gold"],
+                 "hp": actor.hp, "max_hp": actor.max_hp, "party_size": limit + 1}
+        observation = solo._observation("hero", "join_party", "decide_whether_to_join", facts,
+                                        ("join_party", "decline_party"), ("guild_board",))
+        observation = replace(observation, actor_id=member)
+        solo._behavior_now = self._behavior_now
+        reply, source = solo._behavior_choice(observation, scope=scope)
+        if reply in decision_options(observation):
+            if source:
+                self._record_choice(member, "join_party", reply, source)
+            return reply
+        return None
+
     def _can_check_party(self):
-        return (self.quest is not None and self.quest.status == "accepted" and self.quest.template in DUNGEON
-                and ("party_checked" not in self.occupancies or self._requires_party() and not self.party)
-                and bool(self._group_candidates()))
+        return (not self.party
+                and (self._key_hunt() or self._fortress_pending() or
+                 self.quest is not None and self.quest.status == "accepted" and self.quest.template in DUNGEON)
+                and (self._requires_party() or
+                     ("party_checked" not in self.occupancies and self._affordable_companions()
+                      and bool(self._group_candidates()))))
 
     def _guild_turn_ins(self):
         return tuple(quest for quest in (self.side_quest, self.quest)
@@ -1753,8 +2282,7 @@ class Campaign:
         world = self.world
         if ready := self._guild_turn_ins():
             for quest in ready:
-                gold = 18 if quest is self.side_quest else world.balance.contract_base_gold + self.guild_rank
-                self._reward_quest(quest, gold=gold)
+                self._reward_quest(quest)
             return
         if self.tavern_quest and (not self.quest or self.quest.status != "accepted"):
             self.quest, self.tavern_quest = self.tavern_quest, None
@@ -1811,31 +2339,60 @@ class Campaign:
     def _quest_eligible(self, target):
         definition = QUESTS[target]
         level = self.world.hero.level
+        if self.solo_adventurer and definition.rarity != "common":
+            return False
         if self.guild_rank < definition.rank:
             return False
-        return level >= definition.level if target in DUNGEON else abs(level - definition.level) <= 1
+        return (definition.level <= level < FORTRESS_MIN_LEVEL if target in DUNGEON
+                else abs(level - definition.level) <= 1)
 
     @staticmethod
     def _quest_xp(quest):
         definition = QUESTS[quest.template]
         return definition.xp + 5 * max(0, (quest.level or definition.level) - definition.level)
 
-    def _reward_quest(self, quest, *, gold):
-        world = self.world
+    def _quest_gold(self, quest):
+        gold = 18 if quest is self.side_quest else self.world.balance.contract_base_gold + self.guild_rank
         definition = QUESTS[quest.template]
         boost = max(0, (quest.level or definition.level) - definition.level)
         if quest.template in DUNGEON:
             gold += definition.level * 2 + boost * 4
-        xp = self._quest_xp(quest)
+        return gold
+
+    def _reward_quest(self, quest):
+        world = self.world
+        rewarded = not self._outleveled(quest.template)
+        gold = self._quest_gold(quest) if rewarded else 0
         quest.status = "rewarded"
         self.completed_quests += 1
         self.quest_history.append(quest)
         self.quest_history = self.quest_history[-5:]
-        world.hero.gold += gold
-        world.award_xp(xp)
+        reward = (self._party_reward(self._quest_xp(quest), gold, quest.companions) if rewarded
+                  else {"xp": 0, "gold": 0})
         event = world.record("quest_reward", "hero", quest_id=quest.quest_id, target=quest.template,
-                             gold=gold, xp=xp, location="guild_reception")
+                             location="guild_reception", **reward)
         self.minds["guild_registrar"].remember(event.seq, "rewarded_quest", ("hero", "guild_reception"))
+
+    def _party_reward(self, xp, gold, companions):
+        reward = self.world.distribute_rewards(xp, gold, companions)
+        self._credit_companions(reward)
+        return reward
+
+    def _credit_companions(self, reward):
+        for member, share in reward.get("shares", {}).items():
+            stock = self.adventurer_stock[member]
+            stock["xp"] = stock.get("xp", 0) + share["xp"]
+            stock["gold"] += share["gold"]
+            level = self._adventurer_level(member)
+            progress = stock.get("level_xp", 0) + share["xp"]
+            while (threshold := next_level_xp(level)) is not None and progress >= threshold:
+                progress -= threshold
+                level += 1
+            stock["level"], stock["level_xp"] = level, progress
+            if solo := self.solo_worlds.get(member):
+                actor = solo.world.hero
+                actor.max_hp += 5 * (level - actor.level)
+                actor.level, actor.xp, actor.gold = level, progress, stock["gold"]
 
     def _trial(self):
         world = self.world
@@ -1897,7 +2454,8 @@ class Campaign:
         if not world.can_restore_health(hero) or not 0 < hero.hp < hero.max_hp or world.recovery_end_tick:
             return False
         cost = world.balance.tavern_rest_cost
-        tavern_affordable = hero.gold >= cost and (hero.potions or hero.gold >= cost + BUY_PRICE["potion"])
+        tavern_affordable = (not self.solo_adventurer and hero.gold >= cost
+                             and (hero.potions or hero.gold >= cost + BUY_PRICE["potion"]))
         if hero.gold >= HOSPITAL_TREATMENT_COST and (self.location == RECOVERY_DESTINATION or not tavern_affordable):
             if self.location != RECOVERY_DESTINATION:
                 self._move(RECOVERY_DESTINATION)
@@ -2246,6 +2804,10 @@ class Campaign:
     def _outside(self, now):
         world = self.world
         hero = world.hero
+        if self._outleveled(self.location):
+            self.retreating = True
+            self._move("square")
+            return
         if not self._room_remaining(self.location) and self._check_chest(now):
             return
         if self.retreating or self._too_wounded_for_expedition():
@@ -2254,12 +2816,19 @@ class Campaign:
             return
         if self._collect_loot() or self.retreating:
             return
+        if (self.location in FORTRESS_SUPPLY_ROOMS and self.party and hero.hp * 10 < hero.max_hp * 7
+                and FORTRESS_ROOMS[self.location] > self.fortress_progress
+                and f"field_aid:{self.location}" not in self.occupancies):
+            if healed := world.restore_health(hero, percent=25):
+                self.occupancies[f"field_aid:{self.location}"] = "used"
+                world.record("fortress_field_aid", "hero", location=self.location, healed=healed)
+                return
         kind = self._enemy_kind(self.location)
         hunting = self.pastime and self.pastime["target"] == self.location and self.pastime["action"] in HUNT_LOCATIONS
         passing_field = self.location == "field" and self.quest and self.quest.status == "accepted" and self.quest.template != "field"
         if (kind and self._room_remaining(self.location) and not passing_field
                 and (self.location not in ("creek", "quarry") or hunting)):
-            if self.location in RARE_ROOMS and not self.party:
+            if self.location in (*RARE_ROOMS, *FORTRESS_GUARD_ROOMS) and not self._able_party():
                 world.record("group_required", "hero", location=self.location)
                 self.retreating = True
                 return
@@ -2278,8 +2847,33 @@ class Campaign:
                 return
             self._start_combat(kind, now)
             return
+        if (self.location in ENCOUNTERS and self.location not in self.occupancies and self._surface_claim(self.location)
+                and ((self.pastime and self.pastime.get("hire_fund") and hunting)
+                     or (self.quest and self.quest.status == "accepted" and self.quest.template == self.location))):
+            marker = f"waiting_for_mob:{self.location}"
+            if marker not in self.occupancies:
+                self.occupancies[marker] = "checked"
+                world.record("surface_contested", "hero", location=self.location,
+                             competitor=self._surface_claim(self.location).get("actor"))
+            return
         if hunting and self.location != "forest":
             self.retreating = True
+            self._move("square")
+            return
+        if floor := FORTRESS_ROOMS.get(self.location):
+            guard_room = FORTRESS_FLOORS[floor - 1][-1]
+            if floor == len(FORTRESS_FLOORS) and self.fortress_progress >= floor:
+                self.retreating = True
+                self._move("square")
+            elif self.location != guard_room:
+                self._move(guard_room)
+            else:
+                self._move(FORTRESS_FLOORS[floor][0])
+            return
+        if self._fortress_pending() and not self.pastime and self.location not in DUNGEON:
+            self._move("fortress_entry")
+            return
+        if hero.level >= FORTRESS_MIN_LEVEL and not self.pastime and self.location not in DUNGEON:
             self._move("square")
             return
         if self.location in DUNGEON and self.quest and self.quest.template in DUNGEON:
@@ -2342,12 +2936,15 @@ class Campaign:
 
     def _enemy_kind(self, location):
         if location == "forest":
-            return FOREST_ENEMIES[(self.seed + self.world.hero.trips) % len(FOREST_ENEMIES)]
-        if location in PACK_VARIANTS:
+            host = self._surface_host
+            return FOREST_ENEMIES[(host.seed + host.world.hero.trips) % len(FOREST_ENEMIES)]
+        if location in PACK_VARIANTS or location in FORTRESS_PACK_ROOMS:
             return self._pack_member(location, self.room_kills.get(location, 0))
         return DANGERS.get(location)
 
     def _pack_member(self, location, index):
+        if location in FORTRESS_PACK_ROOMS and index == 1:
+            return "forge_sentinel" if FORTRESS_ROOMS[location] > 1 else "dwarf_guard"
         variants = PACK_VARIANTS.get(location, (DANGERS[location],))
         return variants[index % len(variants)]
 
@@ -2356,6 +2953,8 @@ class Campaign:
         return [self._pack_member(location, first + index) for index in range(self._room_remaining(location))]
 
     def _pack_size(self, location):
+        if location in FORTRESS_PACK_ROOMS:
+            return 2
         if location not in PACKS:
             return int(location in DANGERS)
         minimum, limit = PACKS[location]
@@ -2363,36 +2962,69 @@ class Campaign:
         return min(limit, max(0, level - minimum + 1))
 
     def _room_remaining(self, location):
+        if location in FORTRESS_ROOMS and FORTRESS_ROOMS[location] <= self.fortress_progress:
+            return 0
+        if location in ENCOUNTERS and (claim := self._surface_claim(location)):
+            if claim.get("actor") != self._surface_actor:
+                return 0
         if location in self.occupancies:
             return 0
         return max(0, self._pack_size(location) - self.room_kills.get(location, 0))
 
     def _remove_room_enemy(self):
         self.room_kills[self.location] = self.room_kills.get(self.location, 0) + 1
+        if self.location in FORTRESS_ROOMS:
+            self.fortress_room_kills[self.location] = self.room_kills[self.location]
         if not self._room_remaining(self.location):
             self.occupancies[self.location] = "cleared"
 
     def _enemy_level(self, kind):
+        if floor := FORTRESS_ROOMS.get(self.location):
+            return min(FORTRESS_MAX_LEVEL, (self.delve_level or self._expedition_level(fortress=True)) + floor - 1)
         level = self.delve_level or self._expedition_level()
         return max(ENEMY_LEVELS[kind], level) if kind in ELITE_SKILLS else level
 
-    def _start_combat(self, kind, now):
-        if self.location in DUNGEON:
+    def _start_combat(self, kind, now, *, hunt=False):
+        if self.location in ENCOUNTERS and not hunt:
+            claim = self._surface_claim(self.location)
+            if claim and claim.get("actor") != self._surface_actor:
+                return
+        if hunt:
+            level = min(FORTRESS_MAX_LEVEL, self.world.hero.level)
+            hp, damage = ENEMIES[kind]
+            enemy_id = self.world.start_combat(kind, now, level=level,
+                                               stats=(max(32, hp * 3 // 5 + level - 11), min(8, 3 + damage // 5)),
+                                               group_required=True, companions=self.party, bounty=18)
+        elif self.location in UNDERGROUND:
             level = self._enemy_level(kind)
             hp, damage = ENEMIES[kind]
+            fortress = self.location in FORTRESS_ROOMS
+            if fortress and kind != "mimic" and self.location not in FORTRESS_GUARD_ROOMS:
+                hp = 46 + min(10, hp // 8)
+                damage = 8 + int(FORTRESS_ROOMS[self.location] > 1)
             if kind == "boss":
                 damage = BOSS_DAMAGE
-            if kind not in ELITE_SKILLS and kind != "mimic":
+            if not fortress and kind not in ELITE_SKILLS and kind != "mimic":
                 # Packs fight in sequence, so individual enemies have less health.
                 hp = hp * 3 // 5
                 damage = max(4, damage - 3)
-            growth = level - ENEMY_LEVELS[kind]
+            baseline = FORTRESS_MIN_LEVEL + FORTRESS_ROOMS[self.location] - 1 if fortress else ENEMY_LEVELS[kind]
+            growth = max(0, level - baseline) if fortress else level - baseline
+            scaled_hp = hp + (2 if fortress else 4) * growth
+            scaled_damage = damage + (growth // 3 if fortress else growth)
             slot = -1 if kind == "mimic" else self.room_kills.get(self.location, 0)
             enemy_id = self.world.start_combat(kind, now, level=level,
-                                               stats=(max(12, hp + 4 * growth), max(3, damage + growth)),
-                                               group_required=kind in ELITE_SKILLS, room_slot=slot)
+                                               stats=(max(12, scaled_hp), max(3, scaled_damage)),
+                                               group_required=kind in ELITE_SKILLS, room_slot=slot,
+                                               reward_level_cap=self._dungeon_reward_cap(self.location),
+                                               companions=self.party)
+            if damage_taken := self.fortress_guard_damage.get(self.location):
+                guard = self.world.actors[enemy_id]
+                guard.hp = max(1, guard.max_hp - damage_taken)
         else:
-            enemy_id = self.world.start_combat(kind, now)
+            enemy_id = self.world.start_combat(kind, now, companions=self.party)
+            if self.location in ENCOUNTERS:
+                self._surface_host.surface_claims[self.location] = {"actor": self._surface_actor, "kind": kind}
         if enemy_id not in self.minds:
             self.minds[enemy_id] = Mind.from_seed(enemy_id, self.seed)
             self.policies[enemy_id] = DecisionPolicy(enemy_id, seed=self.seed)
@@ -2433,7 +3065,13 @@ class Campaign:
         return True
 
     def _open_chest(self, chest, now):
-        if Random(f"{self.seed}:{self.delve_id}:{self.location}").randrange(4) == 0:
+        if self._outleveled(self.location):
+            chest["state"] = "open"
+            self._leave_chest(chest)
+            self.world.record("chest_opened", "hero", location=self.location, empty=True)
+            return
+        if (self.location not in FORTRESS_SUPPLY_ROOMS
+                and Random(f"{self.seed}:{self.delve_id}:{self.location}").randrange(4) == 0):
             chest["state"] = "revealed"
             self.world.record("mimic_revealed", "hero", location=self.location)
             self._start_combat("mimic", now)
@@ -2500,6 +3138,9 @@ class Campaign:
         return min(candidates)[1] if candidates else None
 
     def _collect_loot(self):
+        if self._outleveled(self.location):
+            self.loot.pop(self.location, None)
+            return False
         items = self.loot.get(self.location)
         if not items:
             return False

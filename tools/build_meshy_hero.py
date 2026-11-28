@@ -298,17 +298,21 @@ def add_shapes(body):
         torso = smoothstep(.70, .87, z) * (1 - smoothstep(1.24, 1.38, z)) * (1 - smoothstep(.25, .43, side))
         arms = smoothstep(.32, .50, side) * smoothstep(.72, .92, z) * (1 - smoothstep(1.30, 1.40, z))
         legs = (1 - smoothstep(.46, .77, z)) * smoothstep(.075, .19, z)
+        chest = smoothstep(1.04, 1.19, z) * (1 - smoothstep(1.25, 1.37, z))
+        chest *= (1 - smoothstep(.21, .33, side)) * smoothstep(.035, .17, -y)
+        upper_arm = arms * smoothstep(1.00, 1.16, z)
+        upper_arm *= 1 - smoothstep(1.24, 1.36, z)
         scalp = smoothstep(1.40, 1.55, z)
         muzzle = smoothstep(.08, .20, -y) * (1 - smoothstep(.075, .13, side))
         muzzle *= smoothstep(1.513, 1.557, z) * (1 - smoothstep(1.586, 1.625, z))
         jaw = smoothstep(1.37, 1.46, z) * (1 - smoothstep(1.49, 1.57, z))
         positions = {
-            "TorsoSlim": (x * (1 - .18 * torso), y * (1 - .19 * torso), z),
-            "TorsoBroad": (x * (1 + .20 * torso), y * (1 + .18 * torso), z),
-            "ArmsSlim": (x * (1 - .09 * arms), y * (1 - .14 * arms), z + .018 * arms),
-            "ArmsBroad": (x * (1 + .09 * arms), y * (1 + .20 * arms), z - .015 * arms),
-            "LegsSlim": (x * (1 - .13 * legs), y * (1 - .16 * legs), z + .025 * legs),
-            "LegsBroad": (x * (1 + .17 * legs), y * (1 + .18 * legs), z - .024 * legs),
+            "TorsoSlim": (x * (1 - .28 * torso), y * (1 - .35 * torso) + .025 * chest, z),
+            "TorsoBroad": (x * (1 + .34 * torso), y * (1 + .34 * torso) - .040 * chest, z),
+            "ArmsSlim": (x * (1 - .13 * arms), y * (1 - .27 * arms), z + .018 * arms),
+            "ArmsBroad": (x * (1 + .14 * arms), y * (1 + .32 * arms + .20 * upper_arm), z - .015 * arms),
+            "LegsSlim": (x * (1 - .19 * legs), y * (1 - .26 * legs), z + .025 * legs),
+            "LegsBroad": (x * (1 + .26 * legs), y * (1 + .28 * legs), z - .024 * legs),
             "HeadWide": (x * (1 + .17 * scalp), y, z),
             "FaceStern": (x * (1 + .13 * muzzle + .12 * jaw), y - .042 * muzzle, z),
             "FaceKind": (x * (1 - .10 * muzzle - .10 * jaw), y + .035 * muzzle, z),
@@ -418,7 +422,7 @@ def hair_cap(style, rig, surface):
             if style == 2:
                 ridge += .011 * cos(7 * theta + 2.2 * t) * sin(pi * t)
             elif style == 8:
-                ridge += .028 * cos(theta * 9 + t * 7)**2 * sin(pi * t)
+                ridge += .038 * (.5 + .5 * cos(theta * 14 + t * 10))**2 * sin(pi * t)**.65
             width = .190 if style == 2 else .172
             depth = .183 if style == 2 else .166
             x = (width + ridge) * sin(angle) * sin(theta)
@@ -435,8 +439,10 @@ def hair_cap(style, rig, surface):
             if style == 2:
                 # The outer rows continue the crown behind the ears to chin length.
                 flow = smoothstep(.11, .80, 1 - front)
-                point.z -= fall * (.012 + flow * max(0, point.z - 1.465 - .013 * sin(theta * 5)))
-                point.y += (.032 + .062 * (1 - smoothstep(.20, .75, abs(front)))) * fall * flow
+                ends_at = 1.488 + .018 * sin(5 * theta + .5) + .012 * sin(9 * theta + 1.5)
+                point.z -= fall * (.012 + flow * max(0, point.z - ends_at))
+                point.y += (.026 + .043 * (1 - smoothstep(.20, .75, abs(front)))) * fall * flow
+                point.y += .012 * sin(6 * theta + 2.4 * fall) * fall * flow
                 point.x *= 1 - .10 * fall * flow
                 assert point.z >= 1.425 and abs(point.x) < .29
             vertices.append(point)
@@ -457,7 +463,7 @@ def hair_cap(style, rig, surface):
     return obj
 
 
-def render_cards(hair, shapes):
+def render_cards(hair, shapes, output=ART, camera_position=(.64, -4.1, 1.82)):
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = 340
@@ -494,7 +500,7 @@ def render_cards(hair, shapes):
         cam.data.ortho_scale = scale
         cam.location = position
         aim(cam, point)
-        scene.render.filepath = str(ART / f"{name}.webp")
+        scene.render.filepath = str(output / f"{name}.webp")
         bpy.ops.render.render(write_still=True)
 
     for key, obj in hair.items():
@@ -503,7 +509,7 @@ def render_cards(hair, shapes):
         for part in ("Torso", "Arms", "Legs"):
             for variant in ("Broad", "Slim"):
                 shapes[part + variant].value = float(suffix == variant)
-        shot(f"build-{index}", 3.26, (.64, -4.1, 1.82), (0, .02, .94))
+        shot(f"build-{index}", 3.26, camera_position, (0, .02, .94))
 
 
 def main():

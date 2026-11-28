@@ -6,6 +6,7 @@ from hero_remote.campaign import ADVENTURERS, NPCS, Campaign
 from hero_remote.narrative import NarrativeJournal
 from hero_remote.session import SessionStore
 from hero_remote.speech import VOICES
+from hero_remote.world import TICK_SECONDS
 
 
 class DialogueTest(unittest.TestCase):
@@ -68,6 +69,23 @@ class DialogueTest(unittest.TestCase):
         entry = journal.entry(self.event, "world")
         self.assertEqual(entry["speech"], {"speaker": conversation["speaker"], "line": conversation["line"]})
         self.assertNotIn(conversation["line"], entry["text"])
+
+    def test_smith_speaks_once_per_visit_and_stalled_audio_expires(self):
+        campaign = self.campaign
+        campaign.location = "smithy"
+        world = campaign.world
+        first = world.record("smith_trade", "hero", action="sell_gear")
+        first.details["speech"] = campaign._dialogue_line(first)
+        self.assertIsNotNone(first.details["speech"])
+        campaign.playing_dialogues = {first.seq}
+        world.tick += int(8 / TICK_SECONDS)
+        self.assertIsNone(campaign._conversation())
+        second = world.record("gear_repaired", "hero")
+        second.details["speech"] = campaign._dialogue_line(second)
+        self.assertIsNone(second.details["speech"])
+        world.record("arrived", "hero", origin="market", destination="smithy")
+        next_visit = world.record("gear_repaired", "hero")
+        self.assertIsNotNone(campaign._dialogue_line(next_visit))
 
     def test_voice_profiles_cover_the_cast_and_use_five_speakers(self):
         self.assertEqual(set(VOICES), set(NPCS) | set(ADVENTURERS))

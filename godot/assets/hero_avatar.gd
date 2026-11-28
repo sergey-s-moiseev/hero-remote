@@ -1,6 +1,7 @@
 extends Node3D
 
 const EquipmentVisual = preload("res://equipment_visuals.gd")
+const CatalogHero = preload("res://assets/catalog_hero.gd")
 const AvatarParts = preload("res://assets/avatar_parts.gd")
 const MeshyHero = preload("res://assets/meshy_hero.gd")
 const BODIES := {
@@ -11,15 +12,23 @@ const OUTFITS := {
 	"male": preload("res://assets/outfit_male.glb"),
 	"female": preload("res://assets/outfit_female.glb"),
 }
-const ROLLING_PIN := preload("res://assets/rolling_pin.glb")
-const POT_LID := preload("res://assets/pot_lid.glb")
 const LIMBS := ["ArmR", "ArmL", "LegR", "LegL"]
 const STARTER_GEAR := {"main_hand": "rolling_pin", "off_hand": "pot_lid", "outfit": "starter_outfit"}
 const SLEEP_GEAR := {"main_hand": null, "off_hand": null, "outfit": null, "accessory": null}
-const WEAPON_FINISHES := {
-	"fine_rolling_pin": {"maple": Color("#a76334"), "dark_wood": Color("#d5a653")},
-	"ironbound_rolling_pin": {"dark_wood": Color("#754c32")},
+const FIXED_HAND_GEAR := {
+	"rolling_pin": ["rolling_pin", "#c5914a", "#533624", 1.0],
+	"fine_rolling_pin": ["rolling_pin", "#b9793f", "#66432d", 1.0],
+	"ironbound_rolling_pin": ["rolling_pin", "#705644", "#a3a5a1", 1.0],
+	"pot_lid": ["pot_lid", "#9da3a6", "#ad7d50", 1.0],
+	"mage_staff": ["staff", "#776591", "#9da9f2", 1.0],
+	"healer_staff": ["staff", "#6a9d81", "#91cbaa", 1.0],
+	"war_axe": ["axe", "#8a9391", "#82735e", 1.0],
+	"longsword": ["sword", "#bcc3ca", "#bd9859", 1.06],
+	"hunting_bow": ["bow", "#a77546", "#a78369", 1.0],
+	"steel_shield": ["kite_shield", "#aab1b8", "#ae986c", 1.0],
 }
+const UPRIGHT_HAND_GEAR := ["crossbow", "pot_lid", "round_shield", "bone_shield", "kite_shield",
+	"tower_shield", "tome", "focus", "lantern", "basket", "herbs"]
 const OUTFIT_FINISHES := {
 	"fine_outfit": {"cloth": Color("#397264"), "hem": Color("#edc477")},
 	"guard_outfit": {"cloth": Color("#34546e"), "hem": Color("#e4b66e"), "pants": Color("#3e4659")},
@@ -28,6 +37,16 @@ const OUTFIT_FINISHES := {
 	"plate_armor": {"cloth": Color("#4e515b"), "hem": Color("#8c9094"), "pants": Color("#414952")},
 	"paladin_plate": {"cloth": Color("#693d42"), "hem": Color("#d8b679"), "pants": Color("#554744")},
 	"leather_armor": {"cloth": Color("#70503a"), "hem": Color("#ac8661"), "pants": Color("#4e5140")},
+}
+const OUTFIT_STYLES := {
+	"starter_outfit": "workwear", "fine_outfit": "scholar", "guard_outfit": "guard",
+	"mage_robe": "scholar", "healer_robe": "healer", "plate_armor": "plate",
+	"paladin_plate": "plate", "leather_armor": "scout",
+}
+const SHAPE_STYLES := {
+	"vest": "workwear", "quilt": "scout", "leather": "scout", "coat": "scout",
+	"robe": "scholar", "scales": "scales", "mail": "mail", "lamellar": "lamellar",
+	"brigandine": "guard", "plate": "plate",
 }
 const BASE_LAYER := {"cloth": Color("#cfc3ad"), "pants": Color("#88776b")}
 
@@ -38,11 +57,8 @@ var outfit: Node3D
 var meshy: MeshyHero
 var prototype_outfit: Array[Node] = []
 var joints := {}
-var props := {}
 var armor_pieces: Array[MeshInstance3D] = []
-var class_props := {}
 var robe_panels := {}
-var weapon_bands: Array[MeshInstance3D] = []
 var worn := {}
 var generated := {}
 var ranged_weapon := false
@@ -83,10 +99,10 @@ func _fit_body(requested: String, appearance: Dictionary) -> void:
 	add_child(body)
 	add_child(outfit)
 	prototype_outfit.clear()
-	if fit_profile == "male" and fitted_parts.get("model") == "meshy":
+	if fitted_parts.get("model") in ["meshy", "catalog"] or CatalogHero.available(fit_profile):
 		meshy = MeshyHero.new()
 		add_child(meshy)
-		meshy.configure(fitted_parts)
+		meshy.configure(fit_profile, fitted_parts)
 		for part in body.find_children("*", "MeshInstance3D", true, false):
 			part.hide()
 		prototype_outfit = outfit.find_children("*", "MeshInstance3D", true, false)
@@ -99,18 +115,10 @@ func _fit_body(requested: String, appearance: Dictionary) -> void:
 	table_mug = _make_mug(right, Vector3.ZERO)
 	table_mug.hide()
 	service_tray = null
-	props["main_hand"] = _mount("ArmR", ROLLING_PIN, Vector3(-0.064, -0.40, 0.018))
-	props["off_hand"] = _mount("ArmL", POT_LID, Vector3(0.067, -0.38, 0.084))
-	var pin: Node3D = props["main_hand"]
-	_position_pin(Vector3(75.0, 0.0, -8.0))
 	worn.clear()
 	generated.clear()
 	armor_pieces.clear()
-	weapon_bands.clear()
-	class_props.clear()
 	robe_panels.clear()
-	for item in ["mage_staff", "healer_staff", "war_axe", "longsword", "hunting_bow", "steel_shield"]:
-		class_props[item] = _class_prop(item)
 	for robes in ["mage_robe", "healer_robe"]:
 		var panels: Array[MeshInstance3D] = []
 		for limb in ["LegR", "LegL"]:
@@ -138,12 +146,6 @@ func _fit_body(requested: String, appearance: Dictionary) -> void:
 	for limb in ["ArmR", "ArmL"]:
 		armor_pieces.append(_armor_piece(joints[limb][1], breastplate, iron,
 			Vector3(-0.025 if limb == "ArmR" else 0.025, -0.043, 0.015), Vector3(0.27, 0.19, 0.24)))
-	var band := CylinderMesh.new()
-	band.top_radius = 0.079
-	band.bottom_radius = 0.079
-	band.height = 0.046
-	for height in [-0.143, 0.01, 0.163]:
-		weapon_bands.append(_armor_piece(pin, band, iron, Vector3(0, height, 0), Vector3.ONE))
 
 
 func _armor_piece(parent: Node3D, mesh: Mesh, material: Material, offset: Vector3, size: Vector3) -> MeshInstance3D:
@@ -161,20 +163,19 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 	var shield: Variant = equipment.get("off_hand", STARTER_GEAR.off_hand)
 	var clothing: Variant = equipment.get("outfit", STARTER_GEAR.outfit)
 	var accessory: Variant = equipment.get("accessory")
-	var weapon_visual: Dictionary = details.get("main_hand", {}).get("visual", {})
+	var weapon_visual := _hand_visual(weapon, details.get("main_hand", {}).get("visual", {}))
+	var shield_visual := _hand_visual(shield, details.get("off_hand", {}).get("visual", {}))
 	var outfit_visual: Dictionary = details.get("outfit", {}).get("visual", {})
-	ranged_weapon = bool(weapon_visual.get("ranged", false))
-	if not worn.has("main_hand") or worn.main_hand != weapon:
-		var pin: Node3D = props["main_hand"]
-		_tint(pin, WEAPON_FINISHES.get(weapon, {}))
-		for band in weapon_bands:
-			band.visible = weapon == "ironbound_rolling_pin"
-	if not worn.has("outfit") or worn.outfit != clothing:
+	var palette: Dictionary = BASE_LAYER if clothing == null else OUTFIT_FINISHES.get(clothing, {})
+	if outfit_visual.has("color"):
+		var cloth := Color(outfit_visual.color)
+		palette = {"cloth": cloth, "hem": Color(outfit_visual.accent), "pants": cloth.darkened(0.30)}
+	var style: String = outfit_visual.get("style",
+		OUTFIT_STYLES.get(clothing, SHAPE_STYLES.get(outfit_visual.get("shape"), "")))
+	var fitted := is_instance_valid(meshy) and meshy.dress(style, palette)
+	ranged_weapon = weapon_visual.get("shape", "") in ["bow", "crossbow", "sling"]
+	if not worn.has("outfit") or worn.outfit != clothing or worn.get("palette") != palette:
 		outfit.show()
-		var palette: Dictionary = BASE_LAYER if clothing == null else OUTFIT_FINISHES.get(clothing, {})
-		if not outfit_visual.is_empty():
-			var cloth := Color(outfit_visual.color)
-			palette = {"cloth": cloth, "hem": Color(outfit_visual.accent), "pants": cloth.darkened(0.30)}
 		_tint(outfit, palette)
 		for node in outfit.find_children("*", "MeshInstance3D", true, false):
 			var part := node as MeshInstance3D
@@ -186,17 +187,15 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 			for panel in robe_panels[robes]:
 				panel.visible = clothing == robes
 	_update_generated("main_hand", weapon, weapon_visual)
-	_update_generated("off_hand", shield, details.get("off_hand", {}).get("visual", {}))
+	_update_generated("off_hand", shield, shield_visual, weapon_visual.get("shape") == "bow")
 	_update_generated("outfit", clothing, outfit_visual)
+	if generated.has("outfit"):
+		generated.outfit.visible = not fitted
 	_update_generated("accessory", accessory, details.get("accessory", {}).get("visual", {}))
-	worn = {"main_hand": weapon, "off_hand": shield, "outfit": clothing, "accessory": accessory}
+	worn.outfit = clothing
+	worn.palette = palette
 	_update_hand_visibility()
 	if is_instance_valid(meshy):
-		var palette: Dictionary = BASE_LAYER if clothing == null else OUTFIT_FINISHES.get(clothing, {})
-		if not outfit_visual.is_empty():
-			var cloth := Color(outfit_visual.color)
-			palette = {"cloth": cloth, "hem": Color(outfit_visual.accent), "pants": cloth.darkened(0.30)}
-		meshy.color_outfit(palette)
 		for part in prototype_outfit:
 			part.hide()
 		for piece in armor_pieces:
@@ -207,17 +206,11 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 
 
 func _process(_delta: float) -> void:
-	if is_instance_valid(meshy):
+	if is_visible_in_tree() and is_instance_valid(meshy):
 		meshy.pose(body, joints, gait_phase, gait_weight, idle_time)
 
 
 func _update_hand_visibility() -> void:
-	var weapon: Variant = worn.get("main_hand")
-	var shield: Variant = worn.get("off_hand")
-	props["main_hand"].visible = not seated and (weapon == "rolling_pin" or WEAPON_FINISHES.has(weapon))
-	props["off_hand"].visible = not seated and shield == "pot_lid"
-	for item in class_props:
-		class_props[item].visible = not seated and (item == weapon or item == shield)
 	for slot in ["main_hand", "off_hand"]:
 		if generated.has(slot):
 			generated[slot].visible = not seated
@@ -231,79 +224,71 @@ func set_seated(value: bool) -> void:
 	_update_hand_visibility()
 
 
-func _update_generated(slot: String, item: Variant, visual: Dictionary) -> void:
-	if worn.has(slot) and worn[slot] == item:
+func _hand_visual(item: Variant, visual: Dictionary) -> Dictionary:
+	if not visual.is_empty() or not FIXED_HAND_GEAR.has(item):
+		return visual
+	var spec: Array = FIXED_HAND_GEAR[item]
+	var entry := {"shape": spec[0], "color": spec[1], "accent": spec[2], "scale": spec[3], "level": 1}
+	if item == "ironbound_rolling_pin":
+		entry["asset"] = "ironbound_rolling_pin"
+	return entry
+
+
+func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: bool = false) -> void:
+	var key := [item, visual, stowed]
+	var key_name := slot + "_mesh"
+	if worn.get(key_name) == key:
 		return
+	worn[key_name] = key
 	if generated.has(slot):
 		var old: Node3D = generated[slot]
 		old.hide()
 		old.queue_free()
 		generated.erase(slot)
-	if visual.is_empty():
+	var shape: String = visual.get("shape", "")
+	if item == null or shape.is_empty():
 		return
-	var left: bool = slot == "off_hand" or (slot == "main_hand" and visual.shape == "bow")
-	var parent: Node3D = outfit
-	if slot == "main_hand" or slot == "off_hand":
-		parent = joints["ArmL" if left else "ArmR"][0]
+	var parent := outfit
+	var held := slot in ["main_hand", "off_hand"] and not stowed
+	var side := "L" if slot == "off_hand" or shape == "bow" else "R"
+	if held:
+		parent = meshy.hand_sockets[side] if is_instance_valid(meshy) else joints["Arm" + side][0]
 	var model := EquipmentVisual.build(parent, slot, visual, fit_profile == "female")
-	if slot == "outfit":
+	if held:
+		_mount_gripped_item(model, side, shape)
+	elif stowed:
+		model.position = Vector3(0, .99, -.24)
+		model.rotation = Vector3(0, PI, .13)
+		if not model.has_meta("textured"):
+			model.position -= model.basis * EquipmentVisual.procedural_grip(shape)
+	elif slot == "outfit":
 		model.scale *= AvatarParts.clothing_fit(fitted_parts)
-	if slot == "main_hand":
-		var grip := Vector3.ZERO
-		if visual.shape == "bow":
-			grip = Vector3(0.31, 0, 0)
-		elif visual.shape == "crossbow":
-			grip = Vector3(0, -0.15, 0)
-		_position_weapon(model, visual.shape, grip)
-	elif parent != outfit:
-		model.position += Vector3(0.067, -0.39, 0.08) if left else Vector3(-0.064, -0.40, 0.018)
 	generated[slot] = model
 
 
-func _class_prop(item: String) -> Node3D:
-	var model := Node3D.new()
-	var left := item in ["steel_shield", "hunting_bow"]
-	joints["ArmL" if left else "ArmR"][0].add_child(model)
-	model.position = Vector3(0.067, -0.39, 0.08) if left else Vector3(-0.064, -0.40, 0.018)
-	var wood := Color("#795638")
-	var steel := Color("#b4c1cc")
-	var gold := Color("#cc9f61")
-	match item:
-		"mage_staff", "healer_staff":
-			_prop_box(model, Vector3(0, 0.29, 0), Vector3(0.056, 1.30, 0.056), wood)
-			_prop_box(model, Vector3(0, 0.90, 0), Vector3(0.14, 0.11, 0.14), gold)
-			var gem_color := Color("#81d2b1") if item == "healer_staff" else Color("#8a9df2")
-			var gem := _prop_box(model, Vector3(0, 1.00, 0), Vector3(0.15, 0.15, 0.15), gem_color)
-			gem.rotation.z = PI * 0.25
-			_position_weapon(model, "staff", Vector3.ZERO)
-		"longsword":
-			_prop_box(model, Vector3.ZERO, Vector3(0.063, 0.19, 0.063), wood)
-			_prop_box(model, Vector3(0, 0.11, 0), Vector3(0.27, 0.06, 0.07), gold)
-			_prop_box(model, Vector3(0, 0.44, 0), Vector3(0.115, 0.61, 0.044), steel)
-			_prop_box(model, Vector3(0, 0.74, 0), Vector3(0.075, 0.08, 0.044), steel).rotation.z = PI * 0.25
-			_position_weapon(model, "sword", Vector3.ZERO)
-		"war_axe":
-			_prop_box(model, Vector3(0, 0.25, 0), Vector3(0.064, 0.74, 0.064), wood)
-			_prop_box(model, Vector3(0.08, 0.56, 0), Vector3(0.23, 0.21, 0.08), steel)
-			_prop_box(model, Vector3(0.20, 0.56, 0), Vector3(0.10, 0.31, 0.054), steel)
-			_position_weapon(model, "axe", Vector3.ZERO)
-		"steel_shield":
-			for row in range(3):
-				var width := 0.46 - row * 0.11
-				_prop_box(model, Vector3(0, 0.17 - row * 0.16, 0.05), Vector3(width, 0.17, 0.075), steel)
-			_prop_box(model, Vector3(0, 0.08, 0.11), Vector3(0.12, 0.12, 0.07), gold)
-		"hunting_bow":
-			var previous := Vector3(0.16, -0.52, 0)
-			for index in range(1, 9):
-				var y := index * 0.13 - 0.52
-				var point := Vector3(0.16 + 0.26 * (1.0 - pow(y / 0.52, 2.0)), y, 0)
-				var arm := _prop_box(model, (previous + point) * 0.5,
-					Vector3(0.044, previous.distance_to(point) + 0.019, 0.05), wood)
-				arm.rotation.z = -atan2(point.x - previous.x, point.y - previous.y)
-				previous = point
-			_prop_box(model, Vector3(0.16, 0, 0), Vector3(0.012, 1.04, 0.012), Color("#ddd1b6"))
-			_position_weapon(model, "bow", Vector3(0.42, 0, 0))
-	return model
+func _mount_gripped_item(model: Node3D, side: String, shape: String) -> void:
+	var forward := Vector3.RIGHT if side == "L" else Vector3.LEFT
+	var up := Vector3.DOWN
+	var basis := Basis()
+	var origin := Vector3.ZERO
+	if not is_instance_valid(meshy):
+		var palm := model.get_parent().find_child("Palm*", false, false) as Node3D
+		origin = palm.position
+		forward = Vector3.BACK
+		up = Vector3.UP
+	if shape == "bow":
+		basis = Basis(forward, up, forward.cross(up))
+	elif shape in UPRIGHT_HAND_GEAR:
+		basis = Basis(up.cross(forward), up, forward)
+	else:
+		var blade := (forward + Vector3.BACK * .22 if is_instance_valid(meshy) else
+			forward + up * .23).normalized()
+		var face := Vector3.BACK if is_instance_valid(meshy) else Vector3.RIGHT
+		var other := blade.cross(face).normalized()
+		basis = Basis(other, blade, other.cross(blade))
+	var grip := Vector3.ZERO if model.has_meta("textured") else EquipmentVisual.procedural_grip(shape)
+	var rotated := basis.scaled_local(model.scale)
+	model.transform = Transform3D(rotated, origin - rotated * grip)
 
 
 func _prop_box(parent: Node3D, offset: Vector3, size: Vector3, tint: Color) -> MeshInstance3D:
@@ -326,39 +311,10 @@ func _tint(model: Node3D, palette: Dictionary) -> void:
 
 
 
-func _mount(limb: String, scene: PackedScene, offset: Vector3) -> Node3D:
-	var item := scene.instantiate() as Node3D
-	joints[limb][0].add_child(item)
-	item.position = offset
-	return item
-
-
-func _position_pin(angles: Vector3) -> void:
-	_seat_grip(props["main_hand"], Vector3(0, -0.24, 0), angles)
-
-
-func _position_weapon(model: Node3D, shape: String, grip: Vector3) -> void:
-	var angles := Vector3(42, 0, 42)
-	if shape in ["staff", "spear", "halberd"]:
-		angles = Vector3(59, 0, 36)
-	elif shape == "bow":
-		angles = Vector3(18, 0, -30)
-	elif shape == "crossbow":
-		angles = Vector3(-10, -18, 0)
-	_seat_grip(model, grip, angles)
-
-
-func _seat_grip(model: Node3D, grip: Vector3, angles: Vector3) -> void:
-	var palm := model.get_parent().find_child("Palm*", false, false) as Node3D
-	model.rotation_degrees = angles
-	model.position = palm.position + Vector3(0, 0, 0.045) - model.basis * grip
-
-
 func pose_for_preview() -> void:
 	animate(0, 0, 0, "idle", 1)
 	for joint in joints["ArmR"]:
 		joint.rotation.z = -0.24
-	_position_pin(Vector3(43, 0, 27))
 	if is_instance_valid(meshy):
 		meshy.pose(body, joints, 0, 0, idle_time)
 
@@ -383,10 +339,9 @@ func sit_at_table(clock: float, offset: Vector3 = Vector3.ZERO) -> void:
 	table_mug.position = palm.position - table_mug.basis * Vector3(-0.107, 0.052, 0)
 
 
-func prepare_table_service(profile: String, apron_color: Color) -> void:
-	configure(profile, {"main_hand": null, "off_hand": null, "outfit": "fine_outfit"})
-	_prop_box(outfit, Vector3(0, 1.03, 0.197), Vector3(0.26, 0.34, 0.037), apron_color)
-	_prop_box(outfit, Vector3(0, 0.77, 0.177), Vector3(0.35, 0.31, 0.046), apron_color)
+func prepare_table_service(look: Dictionary, apron_color: Color) -> void:
+	configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
+	_prop_box(outfit, Vector3(0, 0.85, 0.17), Vector3(0.25, 0.27, 0.025), apron_color)
 	var arm: Node3D = joints["ArmL"][0]
 	service_tray = Node3D.new()
 	arm.add_child(service_tray)

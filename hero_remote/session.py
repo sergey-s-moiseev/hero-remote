@@ -17,9 +17,10 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 25
+CLIENT_VERSION = 34
 LEASE_SECONDS = 5.0
 MAX_ACTIVE_WORLDS = 5
+TRUST_DECAY_SECONDS = 24 * 60 * 60
 _WORLD_TABLE = """CREATE TABLE IF NOT EXISTS worlds (
     owner TEXT PRIMARY KEY, name TEXT NOT NULL, gender TEXT NOT NULL,
     revision BIGINT NOT NULL, data TEXT NOT NULL)"""
@@ -59,6 +60,7 @@ class Session:
     tabs: dict[str, Tab] = field(default_factory=dict)
     grace_until: float = 0.0
     next_tick: float | None = None
+    last_activity_at: float | None = None
 
     def active_until(self):
         return max((self.grace_until, *(tab.expires for tab in self.tabs.values())))
@@ -87,9 +89,10 @@ def _owner_key(owner):
     return hashlib.sha256(owner.encode()).hexdigest()
 
 
-def _envelope(campaign, dump):
+def _envelope(session, dump):
     return json.dumps({"schema": SCHEMA_VERSION, "rules": RULES_VERSION, "catalog": CATALOG_VERSION,
-                       "state": dump(campaign)}, ensure_ascii=False, allow_nan=False)
+                       "state": dump(session.campaign), "last_activity_at": session.last_activity_at},
+                      ensure_ascii=False, allow_nan=False)
 
 
 class SessionStore:
@@ -193,10 +196,10 @@ class SessionStore:
             if self._behavior_provider:
                 campaign.attach_behavior_provider(self._behavior_provider, key)
             campaign.world.set_paused(True, self.clock())
-            session = Session(name, gender, campaign)
+            session = Session(name, gender, campaign, last_activity_at=self.wall_clock())
             with self._db() as db:
                 db.execute("INSERT INTO worlds VALUES (?, ?, ?, ?, ?)",
-                           (key, name, gender, session.revision, _envelope(campaign, self._dump)))
+                           (key, name, gender, session.revision, _envelope(session, self._dump)))
             self._sessions[key] = session
             return token
 
@@ -223,14 +226,15 @@ class SessionStore:
                 if isinstance(error, IncompatibleSave):
                     raise
                 raise IncompatibleSave("Сохранение несовместимо или повреждено") from None
-            self._sessions[key] = Session(name, gender, campaign, revision)
+            self._sessions[key] = Session(name, gender, campaign, revision,
+                                          last_activity_at=envelope.get("last_activity_at"))
         return self._sessions[key]
 
     def _save(self, key, session):
         try:
             with self._db() as db:
                 cursor = db.execute("UPDATE worlds SET revision=revision+1,data=? WHERE owner=? AND revision=?",
-                                    (_envelope(session.campaign, self._dump), key, session.revision))
+                                    (_envelope(session, self._dump), key, session.revision))
                 if cursor.rowcount != 1:
                     raise SessionBusy("Мир уже обновился в другом процессе")
         except Exception:
@@ -262,6 +266,18 @@ class SessionStore:
             session.campaign.world.set_paused(True, now)
             session.next_tick = None
             dirty = True
+        neglect_player = getattr(campaign, "neglect_player", None)
+        if neglect_player is not None:
+            wall_now = self.wall_clock()
+            if session.last_activity_at is None:
+                session.last_activity_at = wall_now
+                dirty = True
+            elif now >= observed_until:
+                days = int((wall_now - session.last_activity_at) // TRUST_DECAY_SECONDS)
+                if days > 0:
+                    session.last_activity_at += days * TRUST_DECAY_SECONDS
+                    dirty = True
+                    neglect_player(days)
         if dirty:
             self._save(key, session)
 
@@ -314,7 +330,10 @@ class SessionStore:
                     raise SessionBusy("Слишком много активных миров")
                 session.campaign.world.set_paused(False, now)
                 session.next_tick = now + TICK_SECONDS
-                self._save(key, session)
+            if visible_ready:
+                session.last_activity_at = self.wall_clock()
+                if not any(tab.expires > now for tab in session.tabs.values()):
+                    self._save(key, session)
             snapshot = self._snapshot(session)
             conversation = snapshot.get("conversation")
             active_seq = conversation["seq"] if visible_ready and conversation else None
@@ -328,6 +347,7 @@ class SessionStore:
             elif (previous is not None and previous.expires > now
                   and not any(tab.expires > now for tab in session.tabs.values())):
                 session.grace_until = now + LEASE_SECONDS
+                self._save(key, session)
             return snapshot
 
     def intervene(self, owner, kind, request_id):
@@ -343,6 +363,7 @@ class SessionStore:
             event_count = len(campaign.world.events)
             effect = campaign.intervene(kind, request_id, now)
             if len(campaign.world.events) != event_count:
+                session.last_activity_at = self.wall_clock()
                 self._save(key, session)
             return {**self._snapshot(session), "intervention": asdict(effect) if effect else None}
 

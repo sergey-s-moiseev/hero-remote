@@ -32,6 +32,26 @@ func _init(kind: String) -> void:
 			_rat()
 		"seal_guard":
 			_guardian()
+		"dwarf_guard":
+			_guardian(Color("#695047"), Color("#bb8c4c"))
+			scale *= Vector3(1.14, 0.88, 1.14)
+		"forge_sentinel":
+			_guardian(Color("#433d41"), Color("#d27646"))
+			_box(self, Vector3(0, 1.94, 0.05), Vector3(0.58, 0.19, 0.48), IRON)
+		"bastion_captain":
+			_guardian(Color("#60534f"), Color("#e3a957"))
+			_box(self, Vector3(0, 1.92, 0.04), Vector3(0.62, 0.16, 0.48), BRASS)
+			_box(self, Vector3(-0.61, 0.89, 0.37), Vector3(0.38, 0.73, 0.12), IRON)
+		"furnace_keeper":
+			_guardian(Color("#4e3a3a"), Color("#ff8344"))
+			_bone(self, Vector3(0.66, 0.07, 0.23), Vector3(0.66, 1.95, 0.23), 0.05, 0.045, IRON)
+			_oval(self, Vector3(0.66, 1.97, 0.23), Vector3(0.25, 0.26, 0.25), Color("#ff8344"))
+		"fortress_castellan":
+			_guardian(Color("#414957"), Color("#b99f69"))
+			scale *= Vector3(1.30, 1.14, 1.30)
+			_box(self, Vector3(0, 1.91, 0.05), Vector3(0.56, 0.16, 0.46), BRASS)
+			for x in [-0.20, 0.0, 0.20]:
+				_box(self, Vector3(x, 2.04, 0.20), Vector3(0.09, 0.15, 0.12), BRASS)
 		"warden":
 			_guardian(Color("#43716c"), Color("#78b4a3"))
 			_bone(self, Vector3(0.61, 0.02, 0.28), Vector3(0.61, 2.05, 0.28), 0.052, 0.045, IRON)

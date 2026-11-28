@@ -11,3 +11,11 @@
 ```
 
 Web-пакет появляется в `.bench/godot/hero-pair/`. На стенде примерочная использует отдельный адрес `/art/hero-pair-preview/index.html`.
+
+Штатный редактор подключает 3D-каталог после экспорта основной сцены командой `./tools/export_web.sh`. Карточки вариантов рендерятся из той же сборки:
+
+```sh
+godot --path .bench/hero-pair-preview-build --resolution 1024x512 \
+  --script "$PWD/tools/hero_pair_preview/render_creator_cards.gd" -- \
+  "$PWD/hero_remote/static/art/creator/catalog"
+```
