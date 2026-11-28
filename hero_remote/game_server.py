@@ -324,7 +324,7 @@ def create_app(path=None, *, postgres_dsn=None):
                 event = next(nearby_reactions(snapshot), None)
                 if event:
                     actor = event["details"]["_reaction"]["actor"]
-                    journal.reaction(event, world_id, snapshot["name"],
+                    journal.reaction(event, world_id, snapshot["name"], hero_gender=snapshot["gender"],
                                      recent_lines=recent_speech(snapshot["events"], actor, event["seq"]))
         for event in snapshot["events"]:
             if not any(event["details"].get(key) for key in ("speech", "_reaction", "silent_turn_in")):

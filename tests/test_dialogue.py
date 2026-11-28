@@ -11,6 +11,7 @@ from hero_remote.narrative import NarrativeJournal
 from hero_remote.session import CLIENT_VERSION, SessionStore, _owner_key
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.speech import VOICES
+from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
 from fastapi import HTTPException
 
@@ -31,6 +32,31 @@ class DialogueTest(unittest.TestCase):
 
     def beat(self, tab, **kwargs):
         return self.store.heartbeat(self.owner, tab, int(self.now * 4), True, **kwargs)
+
+    def test_authored_address_and_voice_context_follow_the_hero_gender(self):
+        restored = load_campaign(dump_campaign(self.campaign))
+        self.assertEqual(restored.hero_gender, "female")
+        for actor, ending in ((restored, "вам одной"), (Campaign(42), "вам одному")):
+            actor.location = "guild_reception"
+            lines = [actor._dialogue_line(actor.world.record("quest_accepted", "hero"))["line"]
+                     for _ in range(20)]
+            self.assertTrue(any(ending in line for line in lines))
+            self.assertTrue(all("{" not in line for line in lines))
+        conversation = restored._conversation()
+        self.assertEqual(conversation["_voice"]["hero_gender"], "female")
+        self.assertEqual(conversation["_voice"]["speaker_gender"], "male")
+
+    def test_remembered_npc_line_agrees_with_the_visitor(self):
+        host = Campaign(42)
+        solo = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"])
+        solo.location = "temple"
+        event = solo.world.record("arrived", "hero", destination="temple")
+        host.minds["caretaker"].remember("past-prayer", "prayer", ("party_lada", "temple"))
+        solo._cast_visit(event)
+        reaction = event.details["_reaction"]
+        self.assertIn("ты стояла", reaction["line"])
+        self.assertEqual(reaction["context"]["hero_gender"], "female")
+        self.assertEqual(reaction["context"]["speaker_gender"], "male")
 
     def test_hero_waits_for_the_last_playing_tab(self):
         for elapsed in range(1, 13):

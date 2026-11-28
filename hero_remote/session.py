@@ -18,7 +18,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 57
+CLIENT_VERSION = 58
 LEASE_SECONDS = 5.0
 SAVE_INTERVAL = 5.0
 TRUST_DECAY_SECONDS = 24 * 60 * 60
@@ -207,6 +207,7 @@ class SessionStore:
             token = secrets.token_urlsafe(32)
             key = _owner_key(token)
             campaign = self._create(secrets.randbits(63) if seed is None else seed)
+            campaign.hero_gender = gender
             if appearance is not None:
                 campaign.appearance = appearance.copy()
             campaign.world.balance = self.balance
@@ -243,6 +244,7 @@ class SessionStore:
             if versions != (SCHEMA_VERSION, RULES_VERSION, CATALOG_VERSION):
                 raise IncompatibleSave("Версия мира требует миграции сохранения")
             campaign = self._restore(envelope["state"])
+            campaign.hero_gender = gender
             campaign.world.balance = self.balance
             campaign.world.event_clock = self.wall_clock
             if self._combat_provider:

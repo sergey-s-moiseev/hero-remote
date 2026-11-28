@@ -112,7 +112,7 @@ var dungeon_floor: Node3D
 var floor_signature := ""
 var dungeon_open := false
 var dungeon_biome := ""
-var daylight_ticks := 1440.0
+var daylight_ticks := 1800.0
 var day_cycle_ticks := 2400.0
 var night_blend := -1.0
 var lighting_mode := -1
@@ -1448,10 +1448,10 @@ func _hero_guild_table() -> int:
 
 func _update_lighting(interior: bool) -> void:
 	var next_mode := Lighting.DUNGEON if dungeon_open else Lighting.INTERIOR if interior else Lighting.SURFACE
-	var midnight := fposmod(render_tick, day_cycle_ticks)
-	var strength := smoothstep(daylight_ticks, daylight_ticks + LIGHT_TRANSITION_TICKS, midnight)
-	if render_tick >= day_cycle_ticks and midnight < LIGHT_TRANSITION_TICKS:
-		strength = 1.0 - smoothstep(0.0, LIGHT_TRANSITION_TICKS, midnight)
+	var cycle_tick := fposmod(render_tick, day_cycle_ticks)
+	var strength := smoothstep(daylight_ticks, daylight_ticks + LIGHT_TRANSITION_TICKS, cycle_tick)
+	if render_tick >= day_cycle_ticks and cycle_tick < LIGHT_TRANSITION_TICKS:
+		strength = 1.0 - smoothstep(0.0, LIGHT_TRANSITION_TICKS, cycle_tick)
 	if town != null:
 		town.set_night_lighting(strength)
 	if lighting_mode == next_mode and (dungeon_open or is_equal_approx(strength, night_blend)):

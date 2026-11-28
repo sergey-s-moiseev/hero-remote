@@ -333,7 +333,29 @@ main:has(#game:not([hidden])) #error:not(:empty) {
 }
 .hud-bottom > * { pointer-events: auto; }
 .stage-events { grid-area: 2 / 1; width: min(48vw, 640px); margin-bottom: clamp(8px, 2dvh, 24px); }
-.event-dock { display: flex; align-items: center; gap: 6px; height: min(156px, 32dvh); padding: 5px 7px; }
+.event-dock { position: relative; display: flex; height: min(156px, 32dvh); padding: 5px 7px; }
+#open-journal {
+  position: absolute;
+  right: -11px;
+  bottom: calc(100% - 7px);
+  height: 44px;
+  border: 0;
+  background: transparent;
+}
+#open-journal::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 22px;
+  height: 22px;
+  border: 1px solid #8a765a;
+  border-radius: 4px;
+  background: #26241e;
+}
+#open-journal:hover::before { background: #59472f; }
+#open-journal:focus-visible { outline: 0; }
+#open-journal:focus-visible::before { outline: 2px solid #ffe2a3; outline-offset: 2px; }
+#open-journal .book-icon { grid-area: 1 / 1; transform: scale(.5); }
+.stage-events:has(#journal:not([hidden])) #open-journal { display: none; }
 .event-feed {
   flex: 1;
   align-self: stretch;
@@ -1062,8 +1084,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   .hud-bottom { grid-template-columns: min(100%, 410px); justify-content: center; }
   .stage-events { width: 100%; margin-bottom: 0; }
   #scene-dialogue { grid-area: 1 / 1; }
-  .stage-events:has(#journal:not([hidden])) .event-feed { display: none; }
-  .stage-events:has(#journal:not([hidden])) .event-dock { width: fit-content; height: auto; }
+  .stage-events:has(#journal:not([hidden])) .event-dock { display: none; }
   .hero-card { --portrait-size: 48px; gap: 4px; }
   .hero-stats h3 { font-size: .88rem; }
   .hero-class { font-size: .65rem; }

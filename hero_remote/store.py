@@ -163,6 +163,7 @@ def dump_campaign(campaign):
     return {
         **{name: getattr(campaign, name) for name in _CAMPAIGN_FIELDS},
         "seed": campaign.seed,
+        "hero_gender": campaign.hero_gender,
         "solo_adventurer": campaign.solo_adventurer,
         "solo_worlds": {member: dump_campaign(solo) for member, solo in campaign.solo_worlds.items()},
         "surface_claims": campaign.surface_claims,
@@ -232,6 +233,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     from .world import ELITE_SKILLS, ENEMY_LEVELS
 
     campaign = Campaign(data["seed"], solo_adventurer=data.get("solo_adventurer", False))
+    campaign.hero_gender = data.get("hero_gender", "male")
     saved_appearance = data.get("appearance", {})
     if saved_appearance:
         campaign.appearance = saved_appearance.copy()

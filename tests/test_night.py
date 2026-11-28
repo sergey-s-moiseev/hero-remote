@@ -4,10 +4,30 @@ from hero_remote.campaign import ADVENTURERS, HALF_NIGHT_TICKS, NPCS, Campaign, 
 from hero_remote.inventory import MAX_DURABILITY, add, count
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
-from hero_remote.world import DAY_CYCLE_TICKS, DAYLIGHT_TICKS, TICK_SECONDS, World
+from hero_remote.world import (DAWN_HOUR, DAY_CYCLE_TICKS, DAYLIGHT_TICKS, NIGHT_RECOVERY_PERCENT,
+                               TICK_SECONDS, World)
+
+
+BEFORE_FIRST_RECOVERY_TICK = DAYLIGHT_TICKS + (DAY_CYCLE_TICKS - DAYLIGHT_TICKS) // NIGHT_RECOVERY_PERCENT - 2
 
 
 class NightTest(unittest.TestCase):
+    def test_clock_starts_at_five_and_night_begins_at_twenty_three(self):
+        campaign = Campaign()
+        world = campaign.world
+        self.assertEqual(DAY_CYCLE_TICKS * TICK_SECONDS, 600)
+        self.assertEqual(DAYLIGHT_TICKS * TICK_SECONDS, 450)
+        self.assertEqual(DAWN_HOUR, 5)
+        world.tick = DAYLIGHT_TICKS - 1
+        self.assertFalse(campaign.snapshot()["is_night"])
+        world.tick += 1
+        dusk = campaign.snapshot()
+        self.assertEqual(dusk["dawn_hour"], 5)
+        self.assertTrue(dusk["is_night"])
+        self.assertEqual(world.night_ticks_left * TICK_SECONDS, 150)
+        world.tick = DAY_CYCLE_TICKS
+        self.assertFalse(campaign.snapshot()["is_night"])
+
     def test_night_round_strengthens_enemy_and_tires_hero_and_companion(self):
         def round_damage(tick):
             world = World()
@@ -58,7 +78,7 @@ class NightTest(unittest.TestCase):
     def test_night_recovery_includes_idle_and_hired_mercenaries(self):
         campaign = Campaign()
         campaign.location = "tavern"
-        campaign.world.tick = DAYLIGHT_TICKS + 62
+        campaign.world.tick = BEFORE_FIRST_RECOVERY_TICK
         campaign.world.hero.hp = 95
         for member in ("party_lada", "party_klim"):
             solo = independent_campaign(campaign, member, ADVENTURERS[member])
@@ -75,7 +95,7 @@ class NightTest(unittest.TestCase):
                 campaign = Campaign()
                 campaign.location = "field" if situation == "open_ground" else "tavern"
                 world = campaign.world
-                world.tick = DAYLIGHT_TICKS + 62
+                world.tick = BEFORE_FIRST_RECOVERY_TICK
                 world.hero.hp = 95
                 if situation == "travel":
                     campaign._move("square")
@@ -195,7 +215,7 @@ class NightTest(unittest.TestCase):
             stock["next_outing_tick"] = DAYLIGHT_TICKS
         gold = campaign.world.hero.gold
         reloaded = False
-        for tick in range(1, 850):
+        for tick in range(1, DAY_CYCLE_TICKS - DAYLIGHT_TICKS + 1):
             campaign.advance(tick * TICK_SECONDS)
             if campaign.rest_until and not reloaded:
                 campaign = load_campaign(dump_campaign(campaign))

@@ -1482,12 +1482,10 @@ function adventurerName(member) {
   return label;
 }
 
-function renderMapClock({tick, daylight_ticks, day_cycle_ticks, is_night}) {
-  const cycleTick = tick % day_cycle_ticks;
-  const phaseTick = is_night ? cycleTick - daylight_ticks : cycleTick;
-  const phaseTicks = is_night ? day_cycle_ticks - daylight_ticks : daylight_ticks;
-  const phaseStart = is_night ? 18 * 60 : 6 * 60;
-  const minutes = (phaseStart + Math.floor(phaseTick * 12 * 60 / phaseTicks)) % (24 * 60);
+function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
+  const minutesPerDay = 24 * 60;
+  const elapsedMinutes = Math.floor((tick % day_cycle_ticks) * minutesPerDay / day_cycle_ticks);
+  const minutes = (dawn_hour * 60 + elapsedMinutes) % minutesPerDay;
   const time = [Math.floor(minutes / 60), minutes % 60].map(value => String(value).padStart(2, "0")).join(":");
   el("map-clock").toggleAttribute("data-night", Boolean(is_night));
   el("map-clock-tooltip").textContent = `${is_night ? "Ночь" : "День"} · ${time}`;

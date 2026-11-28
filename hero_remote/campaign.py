@@ -6,7 +6,7 @@ from math import ceil, dist
 from random import Random
 from time import time
 
-from .actor_appearance import adventurer_look, hero_look, npc_look, street_looks
+from .actor_appearance import TOWN_LOOKS, adventurer_look, hero_look, npc_look, street_looks
 from .campaign_map import (ARRIVALS, CELLAR_ROOMS, DUNGEON, FORTRESS_FLOORS, FORTRESS_GUARD_ROOMS, FORTRESS_PACK_ROOMS, FORTRESS_PORTALS,
                            FORTRESS_ROOMS, FORTRESS_SUPPLY_ROOMS, GUILD_INTERIOR, GUILD_PLACES, NEIGHBORS, SURFACE,
                            PLACES, PORTAL, PORTALS, POSITIONS, SAFE_ZONES, SIGHT_DISTANCE, TAVERN_FLOORS, UNDERGROUND,
@@ -15,7 +15,8 @@ from .campaign_map import (ARRIVALS, CELLAR_ROOMS, DUNGEON, FORTRESS_FLOORS, FOR
 from .decisions import PRIORITIES, SIGN_TRUST, Mind, choose, decision_options
 from .enemy_behavior import preferred_action as enemy_preferred_action, temperament as enemy_temperament
 from .equipment import AMMUNITION, CATALOG, FAMILIES_BY_SLOT, ammunition_for, item_id, random_equipment
-from .flavor import ADVENTURER_REACTIONS, ENEMY_NAMES, NPC_ENCOUNTERS, NPC_LINES, REPEAT_QUEST_LINES, TAVERN_QUEST_LINES
+from .flavor import (ADVENTURER_REACTIONS, ENEMY_NAMES, NPC_ENCOUNTERS, NPC_LINES, REPEAT_QUEST_LINES,
+                     TAVERN_QUEST_LINES, match_hero_gender)
 from .guild_cards import ACTION as CARDS_ACTION, start_game as start_card_game
 from .hero_tactics import observed_lessons, preferred_action as hero_preferred_action
 from .inventory import (BUY_PRICE, GEAR, MAX_DURABILITY, OUTFIT_ARMOR, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
@@ -31,7 +32,7 @@ from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, RESPEC_COST, RESPEC
 from .solo_adventures import advance_outings, end_hire, independent_campaign, next_outing_tick, outing_snapshot
 from .status_effects import EFFECTS, FORTRESS_KEY_EFFECT, PARTY_ABILITIES, TEMPLE_BLESSINGS
 from .terrain import ENCOUNTERS, HUNTING_GROUNDS
-from .world import (ATTACKS, DAY_CYCLE_TICKS, DAYLIGHT_TICKS, DIRECTIONS, ELITE_SKILLS, ENEMIES, ENEMY_LEVELS,
+from .world import (ATTACKS, DAWN_HOUR, DAY_CYCLE_TICKS, DAYLIGHT_TICKS, DIRECTIONS, ELITE_SKILLS, ENEMIES, ENEMY_LEVELS,
                     FATIGUE_ATTACK_PERCENT, FATIGUE_INCOMING_PERCENT, NIGHT_MOB_ATTACK_PERCENT, NIGHT_RECOVERY_PERCENT,
                     RECOVERY_DESTINATION,
                     SIGN_COOLDOWN_TICKS,
@@ -186,7 +187,7 @@ SMITH_DIALOGUE_EVENTS = frozenset(kind for kind, npc in DIALOGUE_EVENTS.items() 
 HERO_REACTIONS = {
     "local_goal_chosen": ("Пора собираться.", "Вот за это дело и возьмусь."),
     "local_quest_objective": ("Вот и добрались до сути.", "Осталось добраться обратно."),
-    "defeat": ("Сначала переведу дух.", "Придётся обдумать, где я просчитался."),
+    "defeat": ("Сначала переведу дух.", "Придётся обдумать, где я {просчитался|просчиталась}."),
 }
 CAST_REACTIONS = {
     "adventurer_solo_accepted": ("Пора собираться.", "Займусь этим лично."),
@@ -272,6 +273,7 @@ class Quest:
 class Campaign:
     def __init__(self, seed=0, *, solo_adventurer=False):
         self.seed = seed
+        self.hero_gender = "male"
         self.solo_adventurer = solo_adventurer
         self.solo_worlds = {}
         self.surface_claims = {}
@@ -434,7 +436,7 @@ class Campaign:
                 "class_rules": self._class_rules(),
                 "enemy_names": ENEMY_NAMES, "prana": world.prana, "divine_trust": self.minds["hero"].trust,
                 "is_night": bool(world.night_ticks_left),
-                "daylight_ticks": DAYLIGHT_TICKS, "day_cycle_ticks": DAY_CYCLE_TICKS,
+                "dawn_hour": DAWN_HOUR, "daylight_ticks": DAYLIGHT_TICKS, "day_cycle_ticks": DAY_CYCLE_TICKS,
                 "quest": self._quest_snapshot(self.quest) if self.quest else None,
                 "quests": self._quest_log(),
                 "goal_destination": self._local_destination() if self.local_goal else None,
@@ -898,8 +900,9 @@ class Campaign:
                 return None
             reading_ticks = ceil(max(3.5, 1.25 + len(speech["line"]) / 16) / TICK_SECONDS)
             if event.seq in self.playing_dialogues or (age < reading_ticks and event.seq != self.finished_dialogue):
-                return {**speech, "seq": event.seq,
-                        "_voice": event.details.get("_voice") or self._voice_context(speech["npc"], event)}
+                actor = speech["npc"]
+                voice = event.details.get("_voice") or self._voice_context(actor, event)
+                return {**speech, "seq": event.seq, "_voice": {**voice, **self._voice_genders(actor)}}
             return None
         return None
 
@@ -909,7 +912,8 @@ class Campaign:
             if not self._surface_host._npc_at_office(quest.giver, quest.office):
                 return None
             line = quest.accepted_line if event.kind == "local_quest_accepted" else quest.reward_line
-            return {"npc": quest.giver, "location": quest.office, "speaker": NPCS[quest.giver][0], "line": line}
+            return {"npc": quest.giver, "location": quest.office, "speaker": NPCS[quest.giver][0],
+                    "line": match_hero_gender(line, self._visitor_gender())}
         npc = DIALOGUE_EVENTS.get(event.kind)
         lines = NPC_LINES[event.kind]
         if event.details.get("silent_turn_in"):
@@ -956,7 +960,17 @@ class Campaign:
         else:
             return None
         rng = Random(f"dialogue-v1:{self.seed}:{npc}:{event.seq}")
-        return {"npc": npc, "location": self.location, "speaker": speaker, "line": rng.choice(lines)}
+        return {"npc": npc, "location": self.location, "speaker": speaker,
+                "line": match_hero_gender(rng.choice(lines), self._visitor_gender())}
+
+    def _visitor_gender(self):
+        adventurer = ADVENTURERS.get(self._surface_actor)
+        return adventurer.gender if adventurer else self.hero_gender
+
+    def _voice_genders(self, actor_id):
+        hero_gender = self._visitor_gender()
+        speaker = TOWN_LOOKS.get(actor_id) or ADVENTURERS.get(actor_id)
+        return {"hero_gender": hero_gender, "speaker_gender": speaker.gender if speaker else hero_gender}
 
     def _voice_context(self, actor_id, event, memory=None):
         mind = self._mind(actor_id)
@@ -979,6 +993,7 @@ class Campaign:
         if memory:
             memories = (memory, *(episode for episode in memories if episode.event_id != memory.event_id))[:3]
         return {
+            **self._voice_genders(actor_id),
             "traits": asdict(mind.traits), "quirk": mind.quirk,
             "outlook": {**asdict(mind.outlook), "value": PRIORITIES[mind.outlook.priority]},
             "state": {"fear": mind.fear, "confidence": mind.confidence, "divine_trust": mind.trust},
@@ -1244,7 +1259,7 @@ class Campaign:
     def _set_reaction(self, event, speaker, lines, *, memory=None):
         line = lines if isinstance(lines, str) else lines[int(self._mind(speaker).outlook.prudence > 50)]
         event.details["_reaction"] = {
-            "actor": speaker, "line": line,
+            "actor": speaker, "line": match_hero_gender(line, self._visitor_gender()),
             "location": self.location if self._speaker_nearby(speaker) else None,
             "context": self._voice_context(speaker, event, memory),
         }

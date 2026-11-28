@@ -49,6 +49,7 @@ class NarrativeTest(unittest.TestCase):
         speaker = "Регистратор подвигов"
         conversation = {"npc": "guild_registrar", "seq": 4, "speaker": speaker, "line": "Вот печать."}
         personality = {"outlook": {"priority": "duty"}, "toward_other": 62,
+                       "hero_gender": "female", "speaker_gender": "male",
                        "memories": [{"outcome": "quest_reward", "tags": ["hero", "archive"]}]}
         conversation["_voice"] = personality
         contexts = []
@@ -56,6 +57,7 @@ class NarrativeTest(unittest.TestCase):
         def provider_response(url, key, body, timeout):
             import json
 
+            self.assertIn("с hero_gender для героя", body["messages"][0]["content"])
             contexts.append(json.loads(body["messages"][1]["content"])["personality"])
             return {
                 "usage": {"prompt_tokens": 100, "completion_tokens": 15},

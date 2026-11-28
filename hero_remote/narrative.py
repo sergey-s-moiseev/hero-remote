@@ -595,6 +595,9 @@ class DeepSeekNarrator:
                         'Реагируй на уже случившийся факт в соответствии с ценностями, характером и состоянием '
                         'персонажа. Учитывай его отношение к собеседнику. При уместном воспоминании можно '
                         'намекнуть на него. Не выдумывай событий, отношений или деталей, которых нет в контексте. '
+                        'Согласуй обращение, местоимения и прошедшее время с hero_gender для героя '
+                        'и со speaker_gender для речи говорящего о себе. female обозначает женский род, male мужской. '
+                        'В факте слово «герой» обозначает роль. Если пол не указан, выбирай нейтральную формулировку. '
                         'Служебные идентификаторы и значения шкал не произноси. '
                         'Можно обойтись без шутки, если естественнее. '
                         'Никаких указаний герою, вопросов о его действиях, новых условий, обещаний, '
@@ -719,11 +722,14 @@ class NarrativeJournal:
             self._remember(self._spoken, world_id, seq, (conversation["npc"], conversation["speaker"], line))
             return True
 
-    def reaction(self, event, world_id, hero_name, *, recent_lines=()):
+    def reaction(self, event, world_id, hero_name, *, hero_gender=None, recent_lines=()):
         if reaction := event["details"].get("_reaction"):
             actor = reaction["actor"]
+            context = reaction["context"]
+            if hero_gender and "hero_gender" not in context:
+                context = {**context, "hero_gender": hero_gender}
             self.dialogue({"npc": actor, "seq": event["seq"], "speaker": self._speaker(actor, hero_name),
-                           "line": reaction["line"], "_voice": reaction["context"]}, event, world_id,
+                           "line": reaction["line"], "_voice": context}, event, world_id,
                           recent_lines=recent_lines)
 
     @staticmethod
