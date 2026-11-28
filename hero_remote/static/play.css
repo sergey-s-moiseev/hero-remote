@@ -263,7 +263,10 @@ main:has(#game:not([hidden])) #error:not(:empty) {
 .target-panel[data-rarity="epic"] h3 { color: #e5bcff; }
 .target-panel[data-rarity="legendary"] h3 { color: #ffce83; }
 .location {
-  max-width: 100%;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: calc(2lh + 10px);
   padding: 4px 9px;
   border: 1px solid #8b724e;
   border-radius: 5px 5px 2px 2px;
@@ -272,6 +275,13 @@ main:has(#game:not([hidden])) #error:not(:empty) {
   text-align: center;
   font: 700 .84rem/1.15 Georgia, serif;
   overflow-wrap: anywhere;
+}
+.location > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
 }
 .hud-disclosure { position: relative; }
 .hud-disclosure > summary {
@@ -442,10 +452,9 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   aspect-ratio: 1;
   border-radius: 3px;
   border: 1px solid #8a765a;
-  background: #c5b29e url("/art/hero-male.webp") 30% 0 / 420% auto no-repeat;
+  background: #c5b29e url("/art/hero-male.webp") 31% 0 / 420% auto no-repeat;
 }
 .portrait[data-gender="female"] { background-image: url("/art/hero-female.webp"); }
-.portrait.portrait-preview { background-position: center; background-size: cover; }
 [data-item-rarity="gray"] { --quality-color: #666257; }
 [data-item-rarity="white"] { --quality-color: #3c2b20; }
 [data-item-rarity="green"] { --quality-color: #2d6038; }

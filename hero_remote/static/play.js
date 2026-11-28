@@ -1162,7 +1162,8 @@ function render(snapshot) {
   const destination = nodes.get(state.goal_destination || state.travel?.destination)?.label ||
     (state.travel?.portal ? "Подземный спуск" : underground && state.travel ? "Неисследованный проход" : "");
   const position = destination ? `→ ${destination}` : location;
-  el("location").textContent = position;
+  el("location-label").textContent = position;
+  el("location").title = position;
   const fight = state.combat;
   const target = el("target-panel");
   target.hidden = !fight;
@@ -1621,12 +1622,6 @@ async function start() {
           displayedModelKey = event.data.request;
           equipmentModel.src = event.data.image;
           equipmentPreview.hidden = false;
-          if (typeof event.data.portrait === "string" && event.data.portrait.startsWith("data:image/png;base64,")) {
-            for (const portrait of [el("portrait"), el("sheet-portrait")]) {
-              portrait.style.backgroundImage = `url("${event.data.portrait}")`;
-              portrait.classList.add("portrait-preview");
-            }
-          }
         } else if (event.data?.type === "hero-remote-target-preview" &&
                    typeof event.data.target === "string" && typeof event.data.image === "string" &&
                    event.data.image.startsWith("data:image/png;base64,")) {
