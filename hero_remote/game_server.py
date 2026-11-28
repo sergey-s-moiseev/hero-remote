@@ -386,8 +386,8 @@ def create_app(path=None, *, postgres_dsn=None):
             raise HTTPException(404)
         snapshot = invoke(request.app.state.store.read, hero_owner)
         conversation = snapshot["conversation"]
+        event = next((event for event in reversed(snapshot["events"]) if event["seq"] == command.seq), None)
         if conversation and conversation["seq"] == command.seq:
-            event = next((event for event in reversed(snapshot["events"]) if event["seq"] == command.seq), None)
             if not request.app.state.journal.use_dialogue(conversation, _owner_key(hero_owner), command.line, event):
                 raise HTTPException(404)
         else:
@@ -398,7 +398,7 @@ def create_app(path=None, *, postgres_dsn=None):
         if actor == "hero":
             actor = f'hero_{snapshot["gender"]}'
         try:
-            audio = speech.synthesize(actor, command.line)
+            audio = speech.synthesize(actor, command.line, event_kind=event["kind"] if event else None)
         except TimeoutError:
             raise HTTPException(503) from None
         except Exception:

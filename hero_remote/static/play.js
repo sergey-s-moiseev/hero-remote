@@ -59,9 +59,12 @@ let dialogueContext;
 let dialogueGain;
 // Voice family, stable slot within that family, pitch and speaking rate.
 const npcVoices = {
-  clerk: ["Milena", 0, 0.94, 1.02],
+  hero_male: ["Yuri", 0, 1.00, .98],
+  hero_female: ["Milena", 0, 1.00, .97],
+  clerk: ["Yuri", 1, 1.11, 1.01],
   innkeeper: ["Milena", 1, 0.88, 0.93],
   caretaker: ["Yuri", 2, 0.83, 0.86],
+  physician: ["Milena", 2, 1.08, .91],
   guard: ["Milena", 3, 0.99, 1.12],
   guild_registrar: ["Yuri", 0, 1.04, 1.03],
   guild_instructor: ["Milena", 4, 1.02, 1.08],
@@ -70,6 +73,12 @@ const npcVoices = {
   blacksmith: ["Yuri", 4, 0.75, 0.94],
   tavern_server: ["Milena", 5, 1.18, 1.10],
   guild_server: ["Yuri", 5, 0.94, 0.96],
+  ferryman: ["Milena", 6, .86, 1.00],
+  quarry_master: ["Yuri", 5, .99, .96],
+  west_ranger: ["Yuri", 6, 1.06, 1.01],
+  charcoal_burner: ["Milena", 7, 1.00, .95],
+  forest_keeper: ["Yuri", 7, 1.10, .90],
+  east_lookout: ["Milena", 8, 1.08, .99],
   party_taya: ["Milena", 6, 1.28, 1.15],
   party_klim: ["Yuri", 6, 0.98, 0.85],
   party_vara: ["Milena", 7, 0.91, 1.15],
@@ -100,6 +109,14 @@ function finishDialogue(playback, completed) {
   if (completed && !transient) finishedDialogueSeq = playback.conversation.seq;
   stopDialogue();
   if (!transient && !document.hidden) heartbeat();
+  syncDialogue();
+}
+
+function beginDialogue(playback, timeout = 24000) {
+  playback.started = true;
+  clearTimeout(playback.timeout);
+  playback.timeout = setTimeout(() => finishDialogue(playback, false), timeout);
+  applyVolume();
 }
 
 function russianVoices() {
@@ -113,7 +130,8 @@ function playBrowserDialogue(playback, voices) {
     return;
   }
   const {conversation} = playback;
-  const [family, slot, pitch, rate] = npcVoices[conversation.npc] ?? ["Milena", 0, 1, 1];
+  const actor = conversation.npc === "hero" ? `hero_${state.gender}` : conversation.npc;
+  const [family, slot, pitch, rate] = npcVoices[actor] ?? ["Milena", 0, 1, 1];
   const matching = voices.filter(candidate => voiceFamilies[family].test(candidate.name));
   const choices = matching.length ? matching : voices;
   const utterance = new SpeechSynthesisUtterance(conversation.line);
@@ -123,6 +141,9 @@ function playBrowserDialogue(playback, voices) {
   utterance.rate = rate;
   utterance.volume = Number(dialogueVolume.value);
   playback.cancel = () => speech.cancel();
+  utterance.onstart = () => {
+    if (activeDialogue === playback) beginDialogue(playback);
+  };
   utterance.onend = () => finishDialogue(playback, true);
   utterance.onerror = () => finishDialogue(playback, false);
   speech.speak(utterance);
@@ -156,6 +177,7 @@ async function playNeuralDialogue(playback) {
     };
     source.onended = () => finishDialogue(playback, true);
     source.start();
+    beginDialogue(playback, Math.ceil(buffer.duration * 1000) + 1500);
   } catch {
     if (activeDialogue === playback) playBrowserDialogue(playback, russianVoices());
   } finally {
@@ -166,10 +188,12 @@ async function playNeuralDialogue(playback) {
 function syncDialogue() {
   const scene = state?.conversation;
   const canPlay = soundEnabled && !document.hidden && Number(dialogueVolume.value);
-  const current = activeDialogue?.conversation;
+  const playback = activeDialogue;
+  const current = playback?.conversation;
   const leftSpeaker = current?.transient && (current.location !== state?.location ||
     !state?.audible_speakers?.includes(current.npc));
-  if (current && (!canPlay || (current.transient ? scene || leftSpeaker : scene?.seq !== current.seq))) {
+  const superseded = current?.transient ? scene || leftSpeaker : scene?.seq !== current?.seq;
+  if (playback && (!canPlay || (!playback.started && superseded))) {
     stopDialogue();
     if (document.hidden && !current.transient) spokenDialogue = undefined;
   }
@@ -181,13 +205,12 @@ function syncDialogue() {
 
   if (conversation.transient) spokenReactionSeq = conversation.seq;
   else spokenDialogue = conversation;
-  const playback = {conversation};
-  activeDialogue = playback;
-  applyVolume();
-  playback.timeout = setTimeout(() => finishDialogue(playback, false), 24000);
-  if (dialogueContext) playNeuralDialogue(playback);
-  else playBrowserDialogue(playback, voices);
-  if (!conversation.transient && activeDialogue === playback) heartbeat();
+  const next = {conversation};
+  activeDialogue = next;
+  next.timeout = setTimeout(() => finishDialogue(next, false), 24000);
+  if (dialogueContext) playNeuralDialogue(next);
+  else playBrowserDialogue(next, voices);
+  if (!conversation.transient && activeDialogue === next) heartbeat();
 }
 
 function zoneMix(zone) {
@@ -196,8 +219,11 @@ function zoneMix(zone) {
 
 function applyVolume() {
   const level = Number(volume.value);
-  for (const sound of Object.values(sounds)) sound.volume = level * (activeDialogue ? .46 : .82);
-  for (const [name, track] of Object.entries(music)) track.volume = Math.sqrt(musicMix[name]) * level;
+  const talking = activeDialogue?.started;
+  for (const sound of Object.values(sounds)) sound.volume = level * (talking ? .46 : .82);
+  for (const [name, track] of Object.entries(music)) {
+    track.volume = Math.sqrt(musicMix[name]) * level * (talking ? .48 : 1);
+  }
 }
 applyVolume();
 
