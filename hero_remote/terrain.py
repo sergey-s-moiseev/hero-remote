@@ -9,6 +9,10 @@ from random import Random
 
 BOUNDS = (-17, -34, 108, 36)
 HERO_RADIUS = 0.34
+ROAD_SAFE_RADIUS = 1.20
+HOSTILE_POST_BUFFER = 2.15
+CELLAR_FOOTPRINT = (1.35, -2.95, -0.52)
+CELLAR_OPENING = (-13, 8, -11, 10)
 DUNGEON_LODGE = (2.79, -5.80, -0.85)
 FORTRESS_WALLS = (5.6, -6.0, -0.95)
 TOWN_BUILDINGS = {
@@ -30,6 +34,24 @@ TOWN_VISITS = {
 }
 TOWN_PROPS = {"well": (-0.7, 4.55), "stall": (-4.05, 4.65), "bench": (3.05, 1.7, -0.22)}
 OUTPOST_PROPS = {"ferry_shelter": (24.55, -5.2), "quarry_cart": (24.75, 18.4)}
+# Site, model, world X/Z, yaw and obstacle radius.
+LANDMARKS = (
+    ("west_post", "watch-post", -8.68, 14.62, 0.42, 1.38),
+    ("watch_oak", "watch-oak", -10.60, 24.00, -0.54, 0.62),
+    ("charcoal_camp", "charcoal-kiln", 7.40, -18.50, -0.38, 1.30),
+    ("cold_kiln", "cold-kiln", 15.40, -24.00, 0.58, 1.15),
+    ("forest_camp", "camp-tent", 52.20, -11.80, 0.33, 1.35),
+    ("forest_cairn", "cairn", 57.40, -19.00, -0.21, 0.72),
+    ("east_post", "watch-post", 91.38, 10.32, -0.84, 1.40),
+    ("signal_tower", "signal-tower", 102.40, 16.00, -0.53, 1.38),
+    ("quarry_upper", "quarry-cart", 28.90, 23.80, 0.41, 0.94),
+    ("mountain_pass", "cairn", 64.40, -17.00, -0.32, 0.66),
+    ("ford", "trail-sign", 36.10, -6.32, -0.24, 0.41),
+    ("meadow_burrows", "burrow", 21.70, 1.18, 0.78, 0.52),
+    ("fallow_orchard", "orchard-tree", 15.88, 12.62, 1.06, 0.42),
+    ("birch_edge", "birch", 28.32, 2.22, 1.20, 0.41),
+    ("river_stones", "rock", 31.60, 7.20, -0.42, 0.56),
+)
 TOWN_TREES = (
     (-12.4, -5.8), (-11.8, -9.6), (-10.1, -12.8), (-7.1, -13.2),
     (-3.8, -12.8), (-0.9, -12.6), (2.4, -12.6), (5.7, -10.6),
@@ -93,7 +115,28 @@ MOUNTAINS = ((15, 26.4, 4.2, 6.7), (20.3, 26.3, 3.8, 7.8), (24.9, 27.5, 3.0, 5.2
              (70.8, -28, 5.0, 10.6), (77.8, -25.8, 4.7, 8.6))
 IDOLS = ((13.2, -4.4, .45, "idol"), (25.3, -13.3, .45, "idol"),
          (40.2, -11.7, .45, "idol"), (48.1, 13.1, .45, "idol"))
-ENCOUNTERS = {"field": (19, 0.9), "forest": (45.7, -12.7), "creek": (26.8, -11.2), "quarry": (27.5, 17.8)}
+@dataclass(frozen=True)
+class HuntingGround:
+    label: str
+    access: str
+    arrival: tuple[float, float]
+    encounter: tuple[float, float]
+    kind: str
+    level: int
+    hp: int
+    damage: int
+
+
+HUNTING_GROUNDS = {
+    "meadow_burrows": HuntingGround("Луговые норы", "field", (20.5, -0.9), (22.0, -0.8), "rat", 1, 16, 3),
+    "old_cellar": HuntingGround("Старый погреб", "west_post", (-12.0, 10.7), (-13.5, 10.1), "bat", 1, 15, 3),
+    "fallow_orchard": HuntingGround("Заброшенный сад", "crossroads", (16.5, 10.3), (18.1, 10.5), "boar", 2, 22, 4),
+    "birch_edge": HuntingGround("Берёзовая опушка", "crossroads", (26.0, 1.6), (27.4, 0.8), "sporeling", 2, 18, 3),
+    "river_stones": HuntingGround("Прибрежные камни", "birch_edge", (28.78, 9.60), (28.6, 10.8), "crawler", 2, 20, 4),
+}
+BASE_ENCOUNTERS = {"field": (19, 0.9), "forest": (45.7, -12.7), "creek": (26.8, -11.2), "quarry": (28.45, 17.77)}
+ENCOUNTERS = {**BASE_ENCOUNTERS,
+              **{key: ground.encounter for key, ground in HUNTING_GROUNDS.items() if key != "old_cellar"}}
 
 
 def building_visits(positions):
@@ -106,16 +149,24 @@ def building_visits(positions):
     return visits
 
 
-def _segment_distance(point, a, b):
+def _segment_projection(point, a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]
     length_squared = dx * dx + dy * dy
     t = ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length_squared if length_squared else 0
     t = max(0, min(1, t))
-    return hypot(point[0] - a[0] - dx * t, point[1] - a[1] - dy * t)
+    return a[0] + dx * t, a[1] + dy * t
+
+
+def _segment_distance(point, a, b):
+    return dist(point, _segment_projection(point, a, b))
 
 
 def _near_line(point, line, distance):
-    return any(_segment_distance(point, a, b) < distance for a, b in zip(line, line[1:]))
+    x, y = point
+    return any(min(ax, bx) - distance <= x <= max(ax, bx) + distance
+               and min(ay, by) - distance <= y <= max(ay, by) + distance
+               and _segment_distance(point, (ax, ay), (bx, by)) < distance
+               for (ax, ay), (bx, by) in pairwise(line))
 
 
 def _in_town(point):
@@ -124,9 +175,9 @@ def _in_town(point):
     return left < x < right and top < y < bottom
 
 
-def _scatter(positions):
+def _scatter(positions, landmarks):
     rng = Random(6327)
-    protected = [*positions.values(), *ENCOUNTERS.values()]
+    protected = [*(point for name, point in positions.items() if name not in HUNTING_GROUNDS or name == "old_cellar"), *BASE_ENCOUNTERS.values()]
     features = []
     for x, y, rx, ry in GROVES:
         for _ in range(42):
@@ -159,7 +210,11 @@ def _scatter(positions):
             continue
         kind, radius = rng.choice((("bush", .56), ("twig", .32), ("rock", .30)))
         features.append((*spot, radius, kind))
-    return tuple(features)
+    clearings = tuple(point for ground in HUNTING_GROUNDS.values() for point in (ground.arrival, ground.encounter))
+    return tuple(feature for feature in features
+                 if not any(dist(feature[:2], point) < 1.1 + feature[2] for point in clearings)
+                 and not any(dist(feature[:2], (x, z)) < radius + feature[2] + .35
+                             for _, x, z, _, radius in landmarks))
 
 
 @dataclass(frozen=True)
@@ -210,9 +265,10 @@ class Box:
         return True
 
 
-def _obstacles(positions, scenery):
+def _obstacles(positions, scenery, landmarks):
     for name, (width, depth, yaw) in TOWN_BUILDINGS.items():
         yield Box(*positions[name], width / 2 + 0.08, -0.7 - depth, -0.57, yaw)
+    yield Box(*positions["old_cellar"], *CELLAR_FOOTPRINT, 0)
     yield Box(*positions["dungeon_entry"], *DUNGEON_LODGE, 0)
     if "fortress_gate" in positions:
         yield Box(*positions["fortress_gate"], *FORTRESS_WALLS, 0)
@@ -226,6 +282,8 @@ def _obstacles(positions, scenery):
         yield Circle(x, y, 0.33)
     yield Box(*OUTPOST_PROPS["ferry_shelter"], 0.94, -0.19, 0.25, 0)
     yield Box(*OUTPOST_PROPS["quarry_cart"], 0.59, -0.51, 0.51, 0)
+    for _, x, z, _, radius in landmarks:
+        yield Circle(x, z, radius)
     for x, y, radius, kind in scenery:
         if kind != "twig":
             yield Circle(x, y, radius)
@@ -244,16 +302,20 @@ def _obstacles(positions, scenery):
 
 class Surface:
     def __init__(self, positions):
-        scenery = _scatter(positions)
+        landmarks = tuple((kind, x, z, yaw, radius) for site, kind, x, z, yaw, radius in LANDMARKS
+                          if site in positions)
+        scenery = _scatter(positions, landmarks)
         self.layout = {"bounds": BOUNDS, "roads": ROADS, "river": RIVER, "river_radius": RIVER_RADIUS,
                        "bridges": BRIDGES, "guild": GUILD, "guild_furnishings": GUILD_FURNISHINGS,
                        "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES, "scenery": scenery,
                        "town_buildings": TOWN_BUILDINGS, "town_props": TOWN_PROPS, "town_clearing": TOWN_CLEARING,
                        "town_trees": TOWN_TREES, "town_barrels": TOWN_BARRELS, "outpost_props": OUTPOST_PROPS,
-                       "dungeon_lodge": (*positions["dungeon_entry"], *DUNGEON_LODGE)}
+                       "dungeon_lodge": (*positions["dungeon_entry"], *DUNGEON_LODGE),
+                       "cellar_entrance": (*positions["old_cellar"], *CELLAR_FOOTPRINT),
+                       "cellar_opening": CELLAR_OPENING, "landmarks": landmarks}
         if "fortress_gate" in positions:
             self.layout["fortress_walls"] = (*positions["fortress_gate"], *FORTRESS_WALLS)
-        self.obstacles = tuple(_obstacles(positions, scenery))
+        self.obstacles = tuple(_obstacles(positions, scenery, landmarks))
         self.layout["street_loops"] = self._street_paths()
 
     def _street_paths(self):
@@ -263,6 +325,54 @@ class Surface:
             if all(legs):
                 paths[name] = (*[point for leg in legs for point in leg[:-1]], stops[0])
         return paths
+
+    def sheltered(self, point):
+        return (_in_town(point) or dist(point, GUILD[:2]) <= GUILD[2] + 0.8
+                or any(_near_line(point, road, ROAD_SAFE_RADIUS) for road in ROADS))
+
+    def hostile_clear(self, start, end):
+        if not self.clear(start, end):
+            return False
+        steps = max(1, ceil(dist(start, end) / 0.30))
+        return all(not self.sheltered(tuple(a + (b - a) * i / steps for a, b in zip(start, end)))
+                   for i in range(steps + 1))
+
+    def road_refuge(self, point):
+        if self.sheltered(point):
+            return point
+        projections = {_segment_projection(point, a, b) for road in ROADS for a, b in pairwise(road)}
+        for candidate in sorted(projections, key=lambda target: (dist(point, target), target)):
+            if self.clear(point, candidate):
+                return candidate
+        return None
+
+    def distance_to_shelter(self, path):
+        travelled = 0.0
+        for start, end in pairwise(path):
+            length = dist(start, end)
+            steps = max(1, ceil(length / 0.25))
+            for index in range(steps):
+                fraction = index / steps
+                point = tuple(a + (b - a) * fraction for a, b in zip(start, end))
+                if self.sheltered(point):
+                    return travelled + length * fraction
+            travelled += length
+        return travelled
+
+    @cache
+    def roadside_post(self, preferred, arrival):
+        """Keep a monster's idle footprint outside road shoulders and water."""
+        for step in range(21):
+            for dx in range(-step, step + 1):
+                for dz in range(-step, step + 1):
+                    if max(abs(dx), abs(dz)) != step:
+                        continue
+                    spot = (preferred[0] + dx * 0.25, preferred[1] + dz * 0.25)
+                    if (dist(spot, arrival) >= 0.95 and not self.sheltered(spot)
+                            and not any(_near_line(spot, road, HOSTILE_POST_BUFFER) for road in ROADS)
+                            and self.clear(arrival, spot)):
+                        return spot
+        return None
 
     @cache
     def _road_graph(self):

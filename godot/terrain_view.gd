@@ -1,16 +1,45 @@
 extends Node3D
 
 const GRASS := Color("#68744a")
-const MOUNTAIN = preload("res://assets/terrain_mountain.glb")
+const MOUNTAIN := preload("res://assets/environment/cliff.glb")
+const ROAD := preload("res://assets/environment/roads.glb")
+const BRIDGE := preload("res://assets/environment/bridge.glb")
+const MEADOW := preload("res://assets/environment/meadow.png")
+const WATER := preload("res://assets/environment/water.gdshader")
+const WATER_GRAIN := preload("res://assets/environment/water-grain.png")
+const LANDMARKS := {
+	"watch-post": preload("res://assets/environment/watch-post.glb"),
+	"watch-oak": preload("res://assets/village/tree.glb"),
+	"orchard-tree": preload("res://assets/environment/oak.glb"),
+	"birch": preload("res://assets/environment/birch.glb"),
+	"charcoal-kiln": preload("res://assets/environment/charcoal-kiln.glb"),
+	"cold-kiln": preload("res://assets/environment/cold-kiln.glb"),
+	"camp-tent": preload("res://assets/environment/camp-tent.glb"),
+	"cairn": preload("res://assets/environment/cairn.glb"),
+	"signal-tower": preload("res://assets/environment/signal-tower.glb"),
+	"quarry-cart": preload("res://assets/village/quarry-cart.glb"),
+	"trail-sign": preload("res://assets/environment/trail-sign.glb"),
+	"burrow": preload("res://assets/environment/burrow.glb"),
+	"rock": preload("res://assets/environment/rock.glb"),
+}
+const TUFTS := [
+	preload("res://assets/environment/grass.glb"),
+	preload("res://assets/environment/wildflowers.glb"),
+]
 const PROPS := {
-	"idol": preload("res://assets/terrain_idol.glb"),
-	"bush": preload("res://assets/terrain_bush.glb"),
-	"twig": preload("res://assets/terrain_twig.glb"),
+	"idol": preload("res://assets/environment/idol.glb"),
+	"bush": preload("res://assets/environment/hawthorn.glb"),
+	"twig": preload("res://assets/environment/branch.glb"),
+	"rock": preload("res://assets/environment/rock.glb"),
+	"tree": preload("res://assets/environment/oak.glb"),
+	"pine": preload("res://assets/environment/pine.glb"),
 }
 
 
+static var vessel_material: ShaderMaterial
+
 func build(layout: Dictionary) -> void:
-	_ground(layout.bounds, layout.groves)
+	_ground(layout.bounds, layout.groves, layout.get("cellar_opening", []))
 	if layout.has("lake"):
 		_lake(layout.lake)
 	for peak in layout.get("mountains", []):
@@ -19,57 +48,149 @@ func build(layout: Dictionary) -> void:
 		model.position = Vector3(peak[0], -0.048, peak[1])
 		model.scale = Vector3(peak[2], peak[3], peak[2])
 		model.rotation.y = float(peak[0]) * 0.42
-	for road in layout.roads:
-		_ribbon(road, 1.96, -0.007, Color("#9b8a5c"))
-		_ribbon(road, 1.50, -0.004, Color("#b1a174"))
-	_ribbon(layout.river, layout.river_radius * 2.0 + 0.50, -0.007, Color("#487c71"))
-	_ribbon(layout.river, layout.river_radius * 2.0, 0.002, Color("#58978d"))
-	_ribbon(layout.river, layout.river_radius * 0.90, 0.004, Color("#61a096"))
+	var road: Node3D = ROAD.instantiate()
+	add_child(road)
+	for child in road.get_children():
+		child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_river(layout.river, layout.river_radius)
 	for spot in layout.bridges:
 		_bridge(spot, layout.river_radius * 2.0 + 1.20, layout.bridge_width)
 	_scenery(layout.scenery)
+	_landmarks(layout.get("landmarks", []))
 	_ground_cover(layout)
 
 
 func _lake(spec: Array) -> void:
-	var center := Vector3(spec[0], 0.01, spec[1])
+	var center := Vector3(spec[0], 0.008, spec[1])
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bands := [0.0, 0.66, 0.89, 1.0]
-	var colors := [Color("#548d8e"), Color("#6da7a0"), Color("#86ae98"), Color("#9a9d62")]
-	for index in range(36):
-		var a := TAU * index / 36.0
-		var b := TAU * (index + 1) / 36.0
-		for lane in range(bands.size() - 1):
+	var radii := [0.0, 0.55, 0.84, 0.94, 1.0]
+	for index in range(56):
+		var a := TAU * index / 56.0
+		var b := TAU * (index + 1) / 56.0
+		for lane in range(radii.size() - 1):
 			var outer := lane + 1
 			for corner: Vector2 in [Vector2(a, lane), Vector2(a, outer), Vector2(b, outer),
 					Vector2(a, lane), Vector2(b, outer), Vector2(b, lane)]:
 				var angle := corner.x
-				var radius: float = spec[2] * bands[int(corner.y)] * (0.91 + 0.055 * cos(3 * angle) + 0.035 * sin(5 * angle))
+				var edge: float = radii[int(corner.y)]
+				var radius: float = spec[2] * edge * (0.95 + 0.047 * cos(3.0 * angle) + 0.029 * sin(5.0 * angle))
 				surface.set_normal(Vector3.UP)
-				surface.set_color(colors[int(corner.y)])
-				surface.add_vertex(center + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius * 0.86))
-	var instance := _add_mesh(surface.commit(), Color.WHITE)
-	instance.material_override.vertex_color_use_as_albedo = true
+				surface.set_uv(Vector2(angle / TAU, edge))
+				surface.add_vertex(center + Vector3(cos(angle) * radius, -0.012 * pow(edge, 6), sin(angle) * radius * 0.88))
+	_add_water(surface.commit(), false)
 
 
-func _ribbon(line: Array, width: float, height: float, color: Color) -> void:
+func _river(line: Array, radius: float) -> void:
 	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nodes: Array[Vector3] = []
+	var uvs: Array[Vector2] = []
+	var distance := 0.0
+	var bands := [-1.0, -0.92, -0.70, 0.0, 0.70, 0.92, 1.0]
 	for index in range(line.size()):
 		var point := Vector2(line[index][0], line[index][1])
 		var prev := Vector2(line[maxi(index - 1, 0)][0], line[maxi(index - 1, 0)][1])
 		var next := Vector2(line[mini(index + 1, line.size() - 1)][0], line[mini(index + 1, line.size() - 1)][1])
+		distance += point.distance_to(prev)
 		var along := (next - point).normalized() + (point - prev).normalized()
-		var across := along.normalized().orthogonal() * width * 0.5
-		for side in [-1, 1]:
-			var edge: Vector2 = point + across * side
+		var across := along.normalized().orthogonal()
+		for band: float in bands:
+			var width := radius + 0.10 + 0.092 * sin(distance * 1.52 + signf(band) * 1.91)
+			var at := point + across * width * band
+			nodes.append(Vector3(at.x, 0.008 - 0.012 * pow(absf(band), 6), at.y))
+			uvs.append(Vector2(distance, absf(band)))
+	var stride := bands.size()
+	for index in range(line.size() - 1):
+		for lane in range(stride - 1):
+			var first := index * stride + lane
+			for corner: int in [first, first + 1, first + stride, first + 1, first + stride + 1, first + stride]:
+				surface.set_normal(Vector3.UP)
+				surface.set_uv(uvs[corner])
+				surface.add_vertex(nodes[corner])
+	_add_water(surface.commit(), true)
+
+
+func _add_water(mesh: Mesh, river: bool) -> void:
+	var material := ShaderMaterial.new()
+	material.shader = WATER
+	material.set_shader_parameter("grain", WATER_GRAIN)
+	material.set_shader_parameter("river", river)
+	material.set_shader_parameter("flow_velocity", 0.21 if river else 0.046)
+	var instance := _add_mesh(mesh, Color.WHITE)
+	instance.material_override = material
+
+
+static func _still_water() -> ShaderMaterial:
+	if vessel_material == null:
+		vessel_material = ShaderMaterial.new()
+		vessel_material.shader = WATER
+		vessel_material.set_shader_parameter("grain", WATER_GRAIN)
+		vessel_material.set_shader_parameter("river", false)
+		vessel_material.set_shader_parameter("vessel", true)
+		vessel_material.set_shader_parameter("flow_velocity", 0.065)
+		vessel_material.set_shader_parameter("deep_water", Color("#287586"))
+		vessel_material.set_shader_parameter("shallow_water", Color("#599d9d"))
+		vessel_material.set_shader_parameter("shore_foam", Color("#a8d3ca"))
+	return vessel_material
+
+
+static func add_well_water(parent: Node3D, at: Vector3, radii: Vector2) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index in range(40):
+		var a := TAU * index / 40.0
+		var b := TAU * (index + 1) / 40.0
+		for point: Vector2 in [Vector2.ZERO, Vector2(cos(a), sin(a)), Vector2(cos(b), sin(b))]:
 			surface.set_normal(Vector3.UP)
-			surface.add_vertex(Vector3(edge.x, height, edge.y))
-	_add_mesh(surface.commit(), color)
+			surface.set_uv(point * 0.5 + Vector2(0.5, 0.5))
+			surface.add_vertex(Vector3(point.x * radii.x, 0, point.y * radii.y))
+	var water := MeshInstance3D.new()
+	water.name = "WellWater"
+	water.mesh = surface.commit()
+	water.material_override = _still_water()
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(water)
+	water.position = at
 
 
-func _ground(bounds: Array, groves: Array) -> void:
+static func animate_bucket_water(room: Node3D) -> void:
+	for instance: MeshInstance3D in room.find_children("*", "MeshInstance3D", true, false):
+		for index in range(instance.mesh.get_surface_count()):
+			var material := instance.mesh.surface_get_material(index)
+			if material != null and material.resource_name == "bucket_water":
+				instance.set_surface_override_material(index, _still_water())
+
+
+static func cover_ground(instance: MeshInstance3D) -> void:
+	instance.material_override.vertex_color_use_as_albedo = true
+	instance.material_override.albedo_texture = MEADOW
+	instance.material_override.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+static func ground_base(opening: Array) -> Mesh:
+	var outline := Rect2(-200, -200, 400, 400)
+	var sections := [outline]
+	if opening.size() == 4:
+		var x0 := float(opening[0])
+		var z0 := float(opening[1])
+		var x1 := float(opening[2])
+		var z1 := float(opening[3])
+		sections = [Rect2(-200, -200, 400, z0 + 200), Rect2(-200, z1, 400, 200 - z1),
+			Rect2(-200, z0, x0 + 200, z1 - z0), Rect2(x1, z0, 200 - x1, z1 - z0)]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for rect: Rect2 in sections:
+		for point: Vector2 in [rect.position, Vector2(rect.end.x, rect.position.y), Vector2(rect.position.x, rect.end.y),
+				Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]:
+			surface.set_normal(Vector3.UP)
+			surface.set_color(GRASS)
+			surface.set_uv(point * 0.43)
+			surface.add_vertex(Vector3(point.x, -0.060, point.y))
+	return surface.commit()
+
+
+func _ground(bounds: Array, groves: Array, cellar_opening: Array) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = 7219
 	noise.frequency = 0.26
@@ -93,54 +214,60 @@ func _ground(bounds: Array, groves: Array) -> void:
 			shades.append(GRASS.lerp(shade, smoothstep(0.0, 3.0, distance_to_edge)))
 	var offsets := [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN,
 		Vector2i.RIGHT, Vector2i.ONE, Vector2i.DOWN]
+	var cut := Rect2i()
+	if cellar_opening.size() == 4:
+		cut = Rect2i(cellar_opening[0], cellar_opening[1],
+			cellar_opening[2] - cellar_opening[0], cellar_opening[3] - cellar_opening[1])
 	for y in range(top, bottom):
 		for x in range(left, right):
+			if cut.has_point(Vector2i(x, y)):
+				continue
 			for offset: Vector2i in offsets:
 				var row := y + offset.y - top
 				var column := x + offset.x - left
 				surface.set_normal(Vector3.UP)
 				surface.set_color(shades[row * row_width + column])
+				surface.set_uv(Vector2(x + offset.x, y + offset.y) * 0.43)
 				surface.add_vertex(Vector3(x + offset.x, -0.025, y + offset.y))
 	var mesh := _add_mesh(surface.commit(), Color.WHITE)
-	mesh.material_override.vertex_color_use_as_albedo = true
+	cover_ground(mesh)
 
 
 func _ground_cover(layout: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1127
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bounds: Array = layout.get("town_clearing", [-11.4, -9.8, 11.4, 7.8])
-	var town := Rect2(bounds[0], bounds[1], float(bounds[2]) - float(bounds[0]),
-		float(bounds[3]) - float(bounds[1]))
-	for sample in range(2500):
+	var grass: Array[Transform3D] = []
+	var flowers: Array[Transform3D] = []
+	var bounds: Array = layout.get("town_clearing", [-14, -14, 15, 11])
+	var town := Rect2(bounds[0], bounds[1], bounds[2] - bounds[0], bounds[3] - bounds[1])
+	for sample in range(3200):
 		var spot := Vector2(rng.randf_range(layout.bounds[0], layout.bounds[2]),
 			rng.randf_range(layout.bounds[1], layout.bounds[3]))
 		if town.has_point(spot) or _on_path(spot, layout):
 			continue
-		var shade := Color("#697b45").lerp(Color("#939e54"), rng.randf())
-		var center := Vector3(spot.x, -0.025, spot.y)
-		for blade in range(4):
-			var angle := rng.randf_range(0.0, TAU)
-			var sideways := Vector3(sin(angle), 0, cos(angle)) * rng.randf_range(0.037, 0.066)
-			var base := center + Vector3(rng.randf_range(-0.16, 0.16), 0, rng.randf_range(-0.16, 0.16))
-			var tip := base + Vector3(sideways.x * 1.8, rng.randf_range(0.10, 0.30), sideways.z * 1.8)
-			for vertex: Vector3 in [base - sideways, tip, base + sideways]:
-				surface.set_normal(Vector3.UP)
-				surface.set_color(shade.darkened(0.24) if vertex.y < 0.0 else shade)
-				surface.add_vertex(vertex)
-	var mesh := _add_mesh(surface.commit(), Color.WHITE)
-	mesh.material_override.vertex_color_use_as_albedo = true
+		var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled_local(Vector3.ONE * rng.randf_range(0.72, 1.39))
+		var at := Transform3D(basis, Vector3(spot.x, -0.024, spot.y))
+		if sample % 17 == 0:
+			flowers.append(at)
+		else:
+			grass.append(at)
+	batch_scene(self, TUFTS[0], grass, false)
+	batch_scene(self, TUFTS[1], flowers, false)
 
 
 func _on_path(point: Vector2, layout: Dictionary) -> bool:
-	var lodge: Array = layout.get("dungeon_lodge", [])
-	if not lodge.is_empty() and absf(point.x - float(lodge[0])) <= float(lodge[2]):
-		var offset := point.y - float(lodge[1])
-		if offset >= float(lodge[3]) and offset <= float(lodge[4]):
+	for footprint: Array in [layout.get("dungeon_lodge", []), layout.get("cellar_entrance", []),
+			layout.get("fortress_walls", [])]:
+		if footprint.is_empty() or absf(point.x - float(footprint[0])) > float(footprint[2]):
+			continue
+		var offset := point.y - float(footprint[1])
+		if offset >= float(footprint[3]) and offset <= float(footprint[4]):
 			return true
 	for area in [layout.get("lake", []), layout.get("guild", [])] + layout.get("mountains", []):
 		if area.size() >= 3 and point.distance_to(Vector2(area[0], area[1])) <= float(area[2]) + 0.16:
+			return true
+	for landmark: Array in layout.get("landmarks", []):
+		if point.distance_to(Vector2(landmark[1], landmark[2])) < float(landmark[4]) + 0.12:
 			return true
 	for line: Array in [layout.river] + layout.roads:
 		var buffer: float = layout.river_radius + 0.42 if line == layout.river else 1.20
@@ -152,86 +279,78 @@ func _on_path(point: Vector2, layout: Dictionary) -> bool:
 	return false
 
 
+func _landmarks(placements: Array) -> void:
+	for item: Array in placements:
+		var kind: String = item[0]
+		var model: Node3D = LANDMARKS[kind].instantiate()
+		add_child(model)
+		model.position = Vector3(item[1], -0.026, item[2])
+		model.rotation.y = item[3]
+		match kind:
+			"watch-oak":
+				model.scale = Vector3(4.15, 5.30, 3.94)
+			"orchard-tree":
+				model.scale = Vector3(0.86, 0.75, 0.86)
+			"quarry-cart":
+				model.scale = Vector3(1.18, 0.86, 1.40)
+			"rock":
+				model.scale *= 0.63
+
+
 func _bridge(spot: Array, length: float, width: float) -> void:
-	var planks: Array[Transform3D] = []
-	var shades: Array[Color] = []
-	var count := 13
-	for plank in range(count):
-		var x := float(spot[0]) + ((plank + 0.5) / count - 0.5) * length
-		planks.append(Transform3D(Basis.IDENTITY, Vector3(x, 0.005, spot[1])))
-		shades.append(Color("#a47a52").lightened((plank % 4) * 0.052))
-	var board := BoxMesh.new()
-	board.size = Vector3(length / count - 0.020, 0.085, width)
-	_batch(board, planks, shades)
+	var model: Node3D = BRIDGE.instantiate()
+	add_child(model)
+	model.position = Vector3(spot[0], 0, spot[1])
+	model.scale = Vector3(length / 3.96, 1, width / 3.20)
 
 
 func _scenery(features: Array) -> void:
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.48
-	trunk.bottom_radius = 1.0
-	trunk.height = 1.0
-	trunk.radial_segments = 7
-	var form := SphereMesh.new()
-	form.radius = 1.0
-	form.height = 2.0
-	form.radial_segments = 9
-	form.rings = 5
-	var trunks: Array[Transform3D] = []
-	var canopies: Array[Transform3D] = []
-	var stones: Array[Transform3D] = []
-	var wood: Array[Color] = []
-	var leaves: Array[Color] = []
-	var gray: Array[Color] = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6721
+	var placements := {}
+	for kind in PROPS:
+		var group: Array[Transform3D] = []
+		placements[kind] = group
 	for feature in features:
-		var spot := Vector3(feature[0], 0, feature[1])
+		var spot := Vector3(feature[0], -0.025, feature[1])
 		var radius: float = feature[2]
 		var kind: String = feature[3]
-		if PROPS.has(kind):
-			var prop: Node3D = PROPS[kind].instantiate()
-			add_child(prop)
-			prop.position = spot + Vector3.DOWN * 0.024
-			prop.rotation.y = rng.randf_range(0, TAU)
-			continue
-		if kind == "rock":
-			var height := radius * rng.randf_range(0.55, 1.05)
-			var rot := Basis(Vector3.UP, rng.randf_range(0, TAU))
-			stones.append(Transform3D(rot.scaled(Vector3(radius, height, radius * 0.91)), spot + Vector3.UP * height * 0.67))
-			gray.append(Color("#827d6c").lightened(rng.randf_range(0.0, 0.25)))
-			continue
-		var size := 0.8 + radius
-		trunks.append(Transform3D(Basis.from_scale(Vector3(radius, size * 2.1, radius)), spot + Vector3.UP * size * 1.05))
-		wood.append(Color("#674b34"))
-		var color := Color("#536c39").lerp(Color("#859348"), rng.randf())
-		for i in range(3):
-			var angle := rng.randf_range(0, TAU)
-			var offset := Vector3(cos(angle) * 0.53, 2.0 + 0.34 * i, sin(angle) * 0.53) * size
-			var canopy := Basis.from_scale(Vector3(0.96, 0.92, 0.91) * size)
-			canopies.append(Transform3D(canopy, spot + offset))
-			leaves.append(color.lightened(i * 0.105))
-	_batch(trunk, trunks, wood)
-	_batch(form, canopies, leaves)
-	_batch(form, stones, gray)
+		if kind == "tree" and spot.x > 19 and rng.randf() < 0.48:
+			kind = "pine"
+		var size := Vector3.ONE
+		match kind:
+			"tree", "pine":
+				var crown := 0.68 + radius
+				size = Vector3(crown, crown * rng.randf_range(0.86, 1.18), crown)
+			"rock":
+				size = Vector3(radius, radius * rng.randf_range(0.80, 1.23), radius)
+			"bush":
+				size *= radius / 0.66
+			"twig":
+				size *= rng.randf_range(0.88, 1.26)
+		var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled_local(size)
+		placements[kind].append(Transform3D(basis, spot))
+	for kind in PROPS:
+		batch_scene(self, PROPS[kind], placements[kind])
 
 
-func _batch(mesh: Mesh, transforms: Array[Transform3D], colors: Array[Color]) -> void:
+static func batch_scene(parent: Node3D, scene: PackedScene, transforms: Array[Transform3D], shadows := true) -> void:
 	if transforms.is_empty():
 		return
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
+	var sample := scene.instantiate()
+	var model: MeshInstance3D = sample.get_child(0)
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.use_colors = true
-	batch.mesh = mesh
+	batch.mesh = model.mesh
 	batch.instance_count = transforms.size()
 	for index in range(transforms.size()):
-		batch.set_instance_transform(index, transforms[index])
-		batch.set_instance_color(index, colors[index])
+		batch.set_instance_transform(index, transforms[index] * model.transform)
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = batch
-	instance.material_override = material
-	add_child(instance)
+	if not shadows:
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	sample.free()
 
 
 func _add_mesh(mesh: Mesh, color: Color) -> MeshInstance3D:

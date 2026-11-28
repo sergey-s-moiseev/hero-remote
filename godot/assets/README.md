@@ -1,6 +1,6 @@
 # Черновые ассеты героев
 
-Основные модели построены в Blender. Скрипты генерации лежат в `tools/`. Модели новых противников и сундуков собирает `godot/encounter_model.gd`, а обстановку гильдии и подземелья создаёт `godot/place_details.gd`. Фоновая музыка из Suno находится в `hero_remote/static/music/` и подключается веб-клиентом.
+Основные модели построены в Blender. Скрипты генерации лежат в `tools/`. Модели противников и сундуков из Blender подключает `godot/encounter_model.gd`. Обстановку гильдии и подземелья создаёт `godot/place_details.gd`. Фоновая музыка из Suno находится в `hero_remote/static/music/` и подключается веб-клиентом.
 
 | Ассет | Посадка и назначение |
 |---|---|
@@ -8,12 +8,14 @@
 | `outfit_male.glb`, `outfit_female.glb` | Рубаха, штаны, пояс и ботинки с раздельной посадкой. Узлы экипировки двигаются вместе с телом и имеют те же имена. |
 | `rolling_pin.glb`, `pot_lid.glb` | Общие для обоих профилей предметы правой и левой руки соответственно. |
 | `clerk.glb`, `innkeeper.glb`, `caretaker.glb`, `guard.glb` | Городские NPC с индивидуальной одеждой и реквизитом. |
-| `training.glb`, `forest.glb`, `dungeon.glb`, `boss.glb` | Учебное чучело, лесной слизень, скелет-вахтёр и начальник смены. |
+| `encounters/*.glb` | 19 противников, сундук с добычей, кошка, собака и курица. Модели и текстуры дерева, ткани, металла и кожи генерируются в Blender. Кабан, крыса и летучая мышь также появляются как приручённые спутники. |
 | `guild_registrar.glb`, `guild_instructor.glb`, `guild_ranker.glb` | Сотрудники гильдии. |
-| `guild_shell.glb`, `guild_roof.glb`, `guild_*.glb` | Круглая гильдия со съёмной крышей и моделями помещений. |
-| `interior_*.glb` | Мебель и реквизит таверны, ратуши, храма и четырёх домов. |
-| `villager_*.glb`, `cat.glb`, `dog.glb`, `chicken.glb` | Нейтральные прохожие и животные стартового города. |
-| `terrain_*.glb` | Горы, кусты, ветки и каменные идолы. |
+| `environment/guild-hall*.glb`, `guild_*.glb` | Каменный корпус гильдии, съёмная шиферная крыша и модели помещений. |
+| `interiors/*.glb` | Внутренние сцены деревни, мебель и доска гильдии, реквизит и модули подземелий. Кузня включает горн, наковальню и мехи. Текстуры дерева, камня, ткани и металла запечены в GLB. |
+| `tavern/*.glb` | Модели Meshy для фасада и общего зала таверны. Каменный очаг с тлеющими углями сделан в Blender. |
+| `village/*.glb` | Фасады, колодец и прилавок Meshy. Деревья, лавка, бочки, навес и тележка собраны в Blender по палитре и фактурам моделей Meshy. Мощение с грунтовой кромкой создаёт `town.gd`, следуя границам зданий. |
+| `villager_*.glb` | Нейтральные прохожие стартового города. |
+| `environment/` | Дороги, мосты, растительность, заставы и модули погреба. Текстуры грунта, камня и водной ряби запекаются в Blender. |
 | `tavern_loop.wav` | Синтезированная петля из ранней сборки, 6,4 с. |
 | `hit.wav`, `heal.wav`, `lightning.wav` | Оригинальные короткие эффекты. |
 
@@ -30,8 +32,31 @@ blender --background --python-exit-code 2 --python tools/build_guild_assets.py
 blender --background --python-exit-code 2 --python tools/build_guild_staff.py
 blender --background --python-exit-code 2 --python tools/build_town_interiors.py
 blender --background --python-exit-code 2 --python tools/build_street_life.py
+blender --background --python-exit-code 2 --python tools/build_encounter_assets.py
+blender --background --python-exit-code 2 --python tools/build_interior_assets.py
 python3 tools/build_audio_assets.py
 godot --headless --path godot --editor --import --quit
+```
+
+У двуногих противников отдельные шарниры бёдер, коленей и стоп. Godot берёт повороты из `meshy_walk.json` (Mixamo Walking, In Place) для шага во время выпада. Замах, отдача, походка зверей, взмахи крыльев и крышки сундука и мимика управляются игровыми событиями. Генератор GLB работает с Blender. Исходный FBX нужен только при повторном запекании клипа.
+
+```sh
+blender --background --python-exit-code 2 --python tools/bake_mixamo_walk.py -- /path/to/Walking.fbx
+```
+
+Команда повторяет экспорт моделей таверны из локальных исходников в `.bench/meshy-tavern`.
+
+```sh
+blender --background --python-exit-code 3 --python tools/build_tavern_assets.py
+```
+
+Фасады и декорации деревни собираются двумя командами. Первый скрипт читает исходные GLB из `.bench/meshy-village`. Второй создаёт мелкие объекты и очаг с запечёнными текстурами.
+
+```sh
+blender --background --python-exit-code 3 --python tools/build_village_assets.py
+blender --background --python-exit-code 3 --python tools/build_village_props.py
+blender --background --python-exit-code 3 --python tools/build_environment_assets.py
+blender --background --python-exit-code 3 --python tools/build_guild_facade.py
 ```
 
 На macOS фоновые команды Blender 5.1.2 для этого проекта проверены в обычном сеансе с доступом к Metal. Если ограниченный процесс завершается в `supports_barycentric_whitelist`, запустить экспорт из обычного Terminal либо дать конкретной фоновой команде доступ вне песочницы. [Отчёт Blender о сбое Metal](https://projects.blender.org/blender/blender/issues/163272)
@@ -90,21 +115,21 @@ blender --background --python-exit-code 3 --python tools/build_heroine.py -- \
 
 ## Каталог и одежда
 
-`./tools/export_web.sh` подготавливает каталог из исходных игровых скульптов, если готовой сборки ещё нет. Герой, гильдейские наёмники, горожане и гуманоидные противники используют каталог в основной сцене. Скелет и голем используют свою анатомию и детали из того же гардероба.
+`./tools/export_web.sh` подготавливает каталог из исходных игровых скульптов, если готовой сборки ещё нет. Герой, гильдейские наёмники и горожане используют каталог в основной сцене. У противников отдельные модели и шарниры в `encounters/`.
 
-В `wardrobe/` лежат шесть GLB по профилю и телосложению. В каждом есть рабочий жилет, стёганка следопыта, жилет учёного, жилет лекаря, бригантина и кираса. Исходные сетки и текстуры созданы через Meshy. Blender подгоняет верхнюю одежду к базовому комплекту и назначает веса костей. Подгонку можно повторить из исходных GLB:
+В `wardrobe/` лежат шесть GLB по профилю и телосложению. Blender строит отдельные модели для десяти типов одежды из каталога и пяти нарядов горожан и гильдейцев, запекает фактуры и назначает веса костей. Godot применяет цвета экипировки поверх фактур ткани и отделки. Штаны и сапоги подогнаны из исходников стартовой экипировки.
 
 ```sh
-blender --background --python-exit-code 3 --python tools/hero_pair_preview/fit_wardrobe.py --   .bench/meshy-outfits godot/assets/wardrobe
+blender --background --python-exit-code 3 --python tools/hero_pair_preview/build_game_wardrobe.py -- \
+  .bench/meshy-starter-equipment godot/assets/wardrobe
 ```
 
 
 ## Текстурированная экипировка
 
-Модели в `gear/` имеют начало координат в точке хвата и сохраняют карты цвета, нормалей и материала Meshy. Godot крепит предметы к костям кистей. Тот же игровой риг показывает снаряжение в интерактивной карточке героя. Штаны и пара сапог подогнаны к каждому телосложению и используют скелет героя.
+У ручных предметов в `gear/` начало координат находится в точке хвата. Blender дорабатывает силуэты и карты цвета исходных предметов, сохраняя развёртку и карты нормалей. Улучшенная и окованная скалки отличаются латунными и железными обручами. Стрела, болт и камень для пращи моделируются и текстурируются в Blender. Godot показывает предметы на герое и в интерактивной карточке, а боеприпасы в полёте.
 
 ```sh
-blender --background --python-exit-code 3 --python tools/hero_pair_preview/fit_gear_props.py --   godot/assets/gear .bench/meshy-gear .bench/meshy-starter-equipment
-
-blender --background --python-exit-code 3 --python tools/hero_pair_preview/fit_wardrobe.py --   .bench/meshy-outfits godot/assets/wardrobe --starter .bench/meshy-starter-equipment --extra .bench/meshy-gear
+blender --background --python-exit-code 3 --python tools/hero_pair_preview/fit_gear_props.py -- \
+  godot/assets/gear .bench/meshy-gear .bench/meshy-starter-equipment
 ```

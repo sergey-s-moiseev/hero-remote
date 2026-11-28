@@ -43,13 +43,13 @@ class PostgresSessionTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Симуляция.*уже запущена"):
             SessionStore(postgres_dsn=_DSN)
         owner = store.create("Ладислава", "female", 42)
-        self.assertTrue(store.read(owner)["paused"])
+        self.assertFalse(store.read(owner)["paused"])
         store.heartbeat(owner, "one", 1, True)
         result = store.intervene(owner, "positive", "sign-1")
         self.assertEqual(result["prana"], 75)
         now += 7
         snapshot = store.read(owner)
-        self.assertEqual((snapshot["tick"], snapshot["paused"]), (20, True))
+        self.assertEqual((snapshot["tick"], snapshot["paused"]), (28, False))
         store.close()
 
         now += 600

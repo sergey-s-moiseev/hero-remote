@@ -1,6 +1,6 @@
 import unittest
 
-from hero_remote.world import HEALING_COOLDOWN_TICKS, ROUND_TICKS, World
+from hero_remote.world import HEALING_COOLDOWN_TICKS, ROUND_TICKS, SIGN_COOLDOWN_TICKS, TICK_SECONDS, World
 
 
 class WorldTests(unittest.TestCase):
@@ -76,6 +76,15 @@ class WorldTests(unittest.TestCase):
         self.assertEqual("hospital", world.events[-1].details["location"])
         self.assertEqual(1, sum(e.kind == "victory" for e in world.events))
 
+    def test_boss_gold_bonus_is_paid_once_even_if_the_hero_fights_again(self):
+        world = self.world
+        for now in (0, 2):
+            enemy = world.start_combat("boss", now, stats=(1, 1))
+            world.combat.choices = {"hero": "attack", enemy: "defend"}
+            world._resolve_round(now)
+        rewards = [event.details["gold"] for event in world.events if event.kind == "victory"]
+        self.assertEqual(rewards, [world.balance.first_boss_gold, 0])
+
     def test_replaying_a_sign_and_its_reaction(self):
         world = self.world
         first = world.intervene("positive", "a", 0)
@@ -83,8 +92,13 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(25, world.hero.gold)
         self.assertEqual(75, world.prana)
         self.assertTrue(world.interpret("approval", first.seq))
-        self.ticks(40)
-        second = world.intervene("negative", "b", 10)
+        self.assertEqual(world.sign_ready_tick * TICK_SECONDS, 15 * 60)
+        self.ticks(SIGN_COOLDOWN_TICKS - 1)
+        self.assertIsNone(world.intervene("negative", "b", world.tick * TICK_SECONDS))
+        self.assertEqual(75, world.prana)
+        self.ticks(1)
+        second = world.intervene("negative", "b", world.tick * TICK_SECONDS)
+        self.assertIsNotNone(second)
         self.assertFalse(world.interpret("approval", first.seq))
         self.assertEqual(second, world.pending_sign)
         self.assertTrue(world.interpret("trial", second.seq))
@@ -101,12 +115,12 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(sign.details["effect"], "gold_gain")
         self.assertEqual(hero.hp, 25)
         world.interpret("approval", sign.seq)
-        self.ticks(HEALING_COOLDOWN_TICKS)
+        self.ticks(SIGN_COOLDOWN_TICKS)
         sign = world.intervene("positive", "outside", 0)
         self.assertEqual(sign.details["effect"], "heal")
         self.assertEqual(hero.hp, 30)
         world.interpret("approval", sign.seq)
-        self.ticks(HEALING_COOLDOWN_TICKS)
+        self.ticks(SIGN_COOLDOWN_TICKS)
         sign = world.intervene("positive", "temple", 10, location="temple")
         self.assertEqual(sign.details["effect"], "gold_gain")
         self.assertEqual(hero.hp, 30)

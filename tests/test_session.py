@@ -88,17 +88,18 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(world.healing_ready_tick, 44)
         restarted = self.new_store()
         self.assertEqual(restarted.balance, balance)
-        restarted.create("Новый герой", "male", 42)
-        new_world = next(iter(restarted._sessions.values())).campaign.world
-        self.assertEqual(new_world.hero.gold, 31)
+        new_owner = restarted.create("Новый герой", "male", 42)
+        session = next(session for session in restarted._sessions.values() if session.name == "Новый герой")
+        self.assertEqual(session.campaign.world.hero.gold, 31)
+        self.assertEqual(restarted.read(new_owner)["tick"], 0)
 
-    def test_new_session_waits_and_ignores_incompatible_client(self):
+    def test_new_session_advances_without_any_tab_and_rejects_incompatible_client(self):
         self.now += 240
         state = self.store.read(self.owner)
-        self.assertEqual((state["name"], state["tick"], state["paused"]), ("Лада", 0, True))
+        self.assertEqual((state["name"], state["tick"], state["paused"]), ("Лада", 960, False))
         with self.assertRaises(IncompatibleClient):
             self.store.heartbeat(self.owner, "one", 1, True, client_version=0)
-        self.assertTrue(self.store.read(self.owner)["paused"])
+        self.assertFalse(self.store.read(self.owner)["paused"])
         self.assertEqual(self.store.create("Другой", "male", owner=self.owner), self.owner)
         with self.assertRaises(SessionNotFound):
             self.store.read(secrets.token_urlsafe(32))
@@ -112,7 +113,7 @@ class SessionTests(unittest.TestCase):
         self.store = self.new_store()
         self.assertEqual(self.store.journal_page(self.owner)["events"][0]["occurred_at_ms"], timestamp)
 
-    def test_two_tabs_grace_and_stale_visibility(self):
+    def test_closing_all_tabs_does_not_stop_the_world_and_stale_visibility_is_ignored(self):
         self.beat("one", 1)
         self.beat("two", 1)
         self.now += 1
@@ -123,21 +124,28 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(self.beat("one", 1)["paused"])
         self.now += 2
         state = self.store.read(self.owner)
-        self.assertEqual((state["tick"], state["paused"]), (28, True))
-        self.assertTrue(self.beat("two", 1)["paused"])
+        self.assertEqual((state["tick"], state["paused"]), (32, False))
+        self.assertEqual(self.beat("two", 1)["revision"], state["revision"])
         self.assertFalse(self.beat("two", 3)["paused"])
 
-    def test_expired_lease_has_no_grace_and_restart_keeps_progress(self):
+    def test_scheduler_checkpoints_without_leases_and_restarts_without_client_or_downtime_replay(self):
         self.beat("one", 1)
         result = self.store.intervene(self.owner, "positive", "first")
         self.assertEqual(result["prana"], 75)
         self.now += 6
-        self.assertEqual(self.store.read(self.owner)["tick"], 20)
+        self.store.step_all()
+        with sqlite3.connect(self.path) as db:
+            data, = db.execute("SELECT data FROM worlds").fetchone()
+        self.assertEqual(json.loads(data)["state"]["tick"], 24)
+        self.store.close()
         self.now += 300
         self.store = self.new_store()
         result = self.store.intervene(self.owner, "positive", "first")
-        self.assertEqual((result["tick"], result["prana"], result["paused"]), (20, 75, True))
+        self.assertEqual((result["tick"], result["prana"], result["paused"]), (24, 75, False))
         self.assertEqual(result["intervention"]["seq"], 1)
+        self.now += 1
+        self.store.step_all()
+        self.assertEqual(self.store.read(self.owner)["tick"], 28)
         self.assertEqual(self.beat("one", 2)["event_seq"], 1)
 
     def test_catalog_mismatch_refuses_old_save_and_backup_keeps_it(self):
@@ -218,14 +226,28 @@ class CampaignSaveTest(unittest.TestCase):
                 now += 2
                 saved = store.heartbeat(owner, "one", seq, True)
             self.assertGreater(saved["hero"]["trips"], 0)
+            store.close()
             now += 600
             restarted = SessionStore(path, clock=lambda: now)
             actual = restarted.read(owner)
-            self.assertTrue(actual.pop("paused"))
-            saved.pop("paused")
+            self.assertFalse(actual["paused"])
+            actual.pop("revision")
+            saved.pop("revision")
             self.assertEqual(actual, saved)
             resumed = restarted.heartbeat(owner, "again", 1, True)
             self.assertFalse(resumed["paused"])
             self.assertEqual(resumed["tick"], saved["tick"])
             now += 0.25
             self.assertEqual(restarted.read(owner)["tick"], saved["tick"] + 1)
+
+    def test_unobserved_campaign_advances_hero_and_mercenaries(self):
+        with TemporaryDirectory() as folder:
+            now = 100.0
+            store = SessionStore(Path(folder) / "worlds.sqlite", clock=lambda: now)
+            owner = store.create("Лада", "female", 42)
+            now += 650
+            store.step_all()
+            snapshot = store.read(owner)
+            self.assertGreater(snapshot["hero"]["level"], 1)
+            self.assertTrue(any(member["earned_xp"] > 0 for member in snapshot["guild_adventurers"] + snapshot["party"]))
+            store.close()

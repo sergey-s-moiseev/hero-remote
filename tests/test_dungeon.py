@@ -11,11 +11,11 @@ from hero_remote.store import dump_campaign, load_campaign
 class DungeonTest(unittest.TestCase):
     def test_portal_locks_group_level_and_packs_across_save(self):
         campaign = Campaign()
-        campaign.world.hero.level = 3
+        campaign.world.hero.level = 5
         campaign.party = ["party_vara"]
-        campaign.adventurer_stock["party_vara"]["level"] = 4
+        campaign.adventurer_stock["party_vara"]["level"] = 6
         campaign.location = "dungeon_entry"
-        self.assertEqual(campaign._pack_size("antechamber"), 1)
+        self.assertEqual(campaign._pack_size("antechamber"), 3)
         campaign._move("dungeon_landing")
         surface = campaign.snapshot()
         self.assertIsNone(surface["delve_level"])
@@ -24,18 +24,18 @@ class DungeonTest(unittest.TestCase):
         self.assertFalse(surface["known_map"]["dungeon"]["tiles"])
 
         campaign._arrive()
-        self.assertEqual(campaign.delve_level, 4)
-        self.assertEqual(campaign._pack_size("antechamber"), 2)
+        self.assertEqual(campaign.delve_level, 5)
+        self.assertEqual(campaign._pack_size("antechamber"), 3)
         campaign.location = "antechamber"
         campaign._remove_room_enemy()
-        campaign.world.hero.level = 5
+        campaign.world.hero.level = 7
         resumed = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
 
-        self.assertEqual(resumed.delve_level, 4)
-        self.assertEqual(resumed._room_members("antechamber"), ["crawler"])
-        self.assertEqual(resumed._enemy_level("crawler"), 4)
+        self.assertEqual(resumed.delve_level, 5)
+        self.assertEqual(resumed._room_members("antechamber"), ["crawler", "dungeon"])
+        self.assertEqual(resumed._enemy_level("crawler"), 5)
         resumed._finish_trip()
-        self.assertEqual(resumed._room_remaining("antechamber"), 3)
+        self.assertEqual(resumed._room_remaining("antechamber"), 4)
 
     def test_legendary_ward_blocks_solo_damage_and_guard_softens_quake(self):
         campaign = Campaign()
@@ -124,6 +124,7 @@ class DungeonTest(unittest.TestCase):
 
     def test_each_delve_changes_plan_and_clears_the_fog(self):
         campaign = Campaign(42)
+        campaign.world.hero.level = 5
         campaign.location = "dungeon_entry"
         campaign._move("dungeon_landing")
         campaign._arrive()

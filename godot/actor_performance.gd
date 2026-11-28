@@ -2,6 +2,8 @@ extends Node3D
 
 signal impact
 
+const EncounterModel = preload("res://encounter_model.gd")
+
 const ATTACKS := ["attack", "strike", "magic"]
 const HERO_CONTACT := 0.28
 const ENEMY_CONTACT := 0.62
@@ -118,6 +120,8 @@ func _reset_opponent() -> void:
 	if opponent != null:
 		opponent.position = opponent_position
 		opponent.rotation.x = 0.0
+		if opponent is EncounterModel:
+			opponent.reset_round()
 	if opponent_arm != null:
 		opponent_arm.rotation.x = opponent_arm_base
 	if opponent_lid != null:
@@ -140,7 +144,10 @@ func animate_round(delta: float, hero: Node3D) -> void:
 	var hero_range := minf(hero.position.distance_to(opponent_position) * 0.32, 0.72)
 	hero.present(direction * (hero_range * hero_strike - 0.19 * hero_recoil),
 		0.26 * hero_strike - 0.34 * hero_recoil)
-	opponent.position = opponent_position - direction * (hero_range * enemy_strike - 0.31 * enemy_recoil)
+	var next_position := opponent_position - direction * (hero_range * enemy_strike - 0.31 * enemy_recoil)
+	if opponent is EncounterModel:
+		opponent.animate_round(delta, round_age, opponent.position.distance_to(next_position), enemy_strike)
+	opponent.position = next_position
 	opponent.rotation.x = 0.27 * enemy_strike - 0.31 * enemy_recoil
 	if opponent_arm != null:
 		var windup := _accent(round_age, ENEMY_CONTACT - 0.14, 0.10, 0.14) if enemy_action in ATTACKS else 0.0

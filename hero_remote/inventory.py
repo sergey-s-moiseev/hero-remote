@@ -1,7 +1,7 @@
 """Рюкзак, торговые цены и экипировка автономного героя."""
 from dataclasses import dataclass
 
-from .equipment import CATALOG
+from .equipment import CATALOG, TWO_HANDED_SHAPES
 from .progression import CLASSES
 
 
@@ -79,6 +79,11 @@ def gear_allowed(item, specialization):
         return specialization == "class_knight"
     entry = CATALOG.get(item)
     return entry is None or entry.shape in CLASSES[specialization].gear_types
+
+
+def occupies_both_hands(item):
+    entry = CATALOG.get(item)
+    return entry is not None and entry.shape in TWO_HANDED_SHAPES
 
 
 def equipment_rating(item, rarity, specialization=None):

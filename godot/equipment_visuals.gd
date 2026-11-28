@@ -2,6 +2,11 @@ extends RefCounted
 
 const HERBALIST := preload("res://assets/villager_herbs.glb")
 const GEAR_MODELS := "res://assets/gear/"
+const SHIELDS := ["pot_lid", "round_shield", "bone_shield", "kite_shield", "tower_shield"]
+const DAGGER_SCALE := 1.18
+const SHIELD_SCALE := 1.65
+const LARGE_SHIELD_SCALE := {"kite_shield": 1.4, "tower_shield": 1.2}
+const SHIELD_CLEARANCE := .090
 const PIN := preload("res://assets/rolling_pin.glb")
 const LID := preload("res://assets/pot_lid.glb")
 static var packed_gear := {}
@@ -20,6 +25,10 @@ static func build(parent: Node3D, slot: String, visual: Dictionary, female: bool
 		if not item and model_name != shape:
 			item = _mesh_item(shape)
 		model.scale *= float(visual.get("scale", 1))
+		if slot == "main_hand" and shape == "dagger":
+			model.scale *= DAGGER_SCALE
+		elif shape in SHIELDS:
+			model.scale *= float(LARGE_SHIELD_SCALE.get(shape, SHIELD_SCALE))
 		if item:
 			model.add_child(item)
 			model.set_meta("textured", true)
@@ -39,8 +48,12 @@ static func build(parent: Node3D, slot: String, visual: Dictionary, female: bool
 			_offhand(model, shape, base, trim)
 		else:
 			_accessory(model, shape, base, trim)
+		if shape in SHIELDS:
+			_fit_shield_handle(model, shape)
 		if slot == "accessory":
-			model.position = Vector3(0.10, 1.19, 0.28 if female else 0.24)
+			var necklace := item != null and shape in ["chain", "amulet", "relic"]
+			model.position = Vector3(0.0 if necklace else 0.10, 1.26 if necklace else 1.19,
+				0.28 if female else 0.26)
 	else:
 		_armour(model, shape, base, trim, 0.20 if female else 0.16)
 	return model
@@ -71,12 +84,27 @@ static func procedural_grip(shape: String) -> Vector3:
 			return Vector3(.31, 0, 0)
 		"crossbow":
 			return Vector3(0, -.15, 0)
-		"round_shield", "bone_shield", "kite_shield", "tower_shield":
-			return Vector3(0, .13, .065)
 		"tome", "focus":
 			return Vector3(0, .13, .06)
 		_:
 			return Vector3.ZERO
+
+
+static func _fit_shield_handle(model: Node3D, shape: String) -> void:
+	var blank_grip := Vector3.ZERO
+	if not model.has_meta("textured") and shape != "pot_lid":
+		blank_grip = Vector3(0, .13, .065)
+	# Keep the shield plate beyond the knuckles; the rear handle remains in the palm.
+	var clearance := SHIELD_CLEARANCE / model.scale.z
+	for child in model.get_children():
+		child.position += Vector3.BACK * clearance - blank_grip
+	var leather := Color("#574231")
+	_box(model, Vector3.ZERO, Vector3(.133, .038, .036), leather)
+	for side in [-1.0, 1.0]:
+		_box(model, Vector3(side * .061, 0, clearance * .50),
+			Vector3(.036, .036, clearance), leather)
+		_box(model, Vector3(side * .061, 0, clearance),
+			Vector3(.048, .071, .026), Color("#635746"))
 
 
 static func _weapon(node: Node3D, shape: String, steel: Color, trim: Color) -> void:

@@ -156,6 +156,8 @@ def dump_campaign(campaign):
         "solo_adventurer": campaign.solo_adventurer,
         "solo_worlds": {member: dump_campaign(solo) for member, solo in campaign.solo_worlds.items()},
         "surface_claims": campaign.surface_claims,
+        "ambush": campaign.ambush,
+        "npc_injuries": campaign.npc_injuries,
         "appearance": campaign.appearance.copy(),
         "guild_rotation": campaign.guild_rotation,
         "sign_wait_until": campaign.sign_wait_until,
@@ -165,6 +167,7 @@ def dump_campaign(campaign):
         "watched_ticks": campaign.watched_ticks, "reflected_sign": campaign.reflected_sign,
         "practice_ability": campaign.practice_ability,
         "pastime": campaign.pastime, "pastime_history": campaign.pastime_history,
+        "night_leisure": campaign.night_leisure,
         "next_pastime_trip": campaign.next_pastime_trip,
         "local_quests": campaign.local_quests.copy(),
         "local_goal": campaign.local_goal,
@@ -192,6 +195,7 @@ def dump_campaign(campaign):
         "equipment_rarity": campaign.equipment_rarity,
         "quest_history": [asdict(quest) for quest in campaign.quest_history],
         "backpack": [asdict(stack) for stack in campaign.backpack],
+        "ammunition": campaign.ammunition.copy(),
         "known_rooms": sorted(campaign.known_rooms),
         "known_corridors": sorted(campaign.known_corridors),
         "layout_id": campaign.layout_id,
@@ -221,6 +225,7 @@ def load_campaign(data):
     if campaign.pastime and campaign.pastime["action"] == "guild_chat" and campaign.pastime["target"] == "guild_reception":
         campaign.pastime = {**campaign.pastime, "target": "guild_board"}
     campaign.pastime_history = data.get("pastime_history", [])
+    campaign.night_leisure = data.get("night_leisure", {}).copy()
     campaign.next_pastime_trip = data.get("next_pastime_trip", campaign.next_pastime_trip)
     campaign.local_quests = data.get("local_quests", {}).copy()
     campaign.fortress_progress = data.get("fortress_progress", 0)
@@ -283,6 +288,8 @@ def load_campaign(data):
     campaign.prayer_until = data.get("prayer_until", 0)
     campaign.watched_ticks = data.get("watched_ticks", 0)
     campaign.reflected_sign = data.get("reflected_sign", 0)
+    campaign.ambush = data.get("ambush")
+    campaign.npc_injuries = data.get("npc_injuries", {}).copy()
     campaign.travel = Travel(**data["travel"]) if data["travel"] else None
     campaign.layout_id = data.get("layout_id", 0)
     if campaign.travel:
@@ -291,7 +298,10 @@ def load_campaign(data):
         edge = {origin, campaign.travel.destination}
         unlocked = any(set(route) == edge for route in (*unlocked_surface_edges(campaign.local_quests),
                                                         FORTRESS_PORTALS[0]))
-        if campaign.travel.destination not in neighbors and not unlocked:
+        ambush_target = (campaign.ambush.get("destination") if campaign.ambush.get("fleeing")
+                         else campaign.ambush.get("site")) if campaign.ambush else None
+        ambush_approach = campaign.travel.approach and campaign.travel.destination == ambush_target
+        if campaign.travel.destination not in neighbors and not unlocked and not ambush_approach:
             campaign.travel = None
     if "delve_level" not in data and campaign.world.combat:
         fight = campaign.world.combat
@@ -329,6 +339,7 @@ def load_campaign(data):
                    if event.kind == "quest_reward" and event.details["quest_id"] in targets]
         campaign.quest_history = [Quest(quest_id, targets[quest_id], "rewarded") for quest_id in rewards[-5:]]
     campaign.backpack = [Stack(**stack) for stack in data["backpack"] if stack.get("durability") != 0]
+    campaign.ammunition.update({kind: data.get("ammunition", {}).get(kind, 0) for kind in campaign.ammunition})
     campaign._stow_incompatible_gear()
     campaign.known_rooms = set(data["known_rooms"]) & UNDERGROUND
     if "known_corridors" in data:
@@ -367,4 +378,5 @@ def load_campaign(data):
             campaign.surface_claims[campaign.location] = {"actor": "hero", "kind": enemy.kind}
     for member, solo in campaign.solo_worlds.items():
         solo._surface_host, solo._surface_actor = campaign, member
+        solo.world.phase_clock = campaign.world
     return campaign

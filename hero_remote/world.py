@@ -14,9 +14,14 @@ from .status_effects import ActiveEffect, BOSS_CURSES, EFFECTS, PARTY_BLESSINGS
 TICK_SECONDS = 0.25
 DAYLIGHT_TICKS = int(360 / TICK_SECONDS)
 DAY_CYCLE_TICKS = DAYLIGHT_TICKS + int(240 / TICK_SECONDS)
+NIGHT_MOB_ATTACK_PERCENT = 25
+FATIGUE_ATTACK_PERCENT = -25
+FATIGUE_INCOMING_PERCENT = 50
+NIGHT_RECOVERY_PERCENT = 15
 RECOVERY_DESTINATION = "hospital"
 RECOVERY_TICKS = int(60 / TICK_SECONDS)
 HEALING_COOLDOWN_TICKS = int(DEFAULT_BALANCE.healing_cooldown_seconds / TICK_SECONDS)
+SIGN_COOLDOWN_TICKS = int(15 * 60 / TICK_SECONDS)
 ROUND_TICKS = 6
 ROUND_TIMEOUT = 3.0
 ENEMIES = {"training": (30, 5), "forest": (45, 7), "boar": (42, 8), "fungus": (48, 6),
@@ -105,6 +110,7 @@ class World:
         self.balance = DEFAULT_BALANCE
         self.rng = Random(seed)
         self.tick = 0
+        self.phase_clock: World | None = None
         self.hero = Actor("hero", "hero", 100, 100, 8, armor=1, gold=self.balance.starting_gold, potions=1)
         self.actors = {"hero": self.hero}
         self.events: list[Event] = []
@@ -127,7 +133,8 @@ class World:
 
     @property
     def night_ticks_left(self):
-        phase = self.tick % DAY_CYCLE_TICKS
+        tick = self.phase_clock.tick if self.phase_clock is not None else self.tick
+        phase = tick % DAY_CYCLE_TICKS
         return DAY_CYCLE_TICKS - phase if phase >= DAYLIGHT_TICKS else 0
 
     def record(self, kind, actor_id, **details):
@@ -275,14 +282,36 @@ class World:
         if actor is self.hero:
             strength += self.effect_modifier("damage")
             strength += self.effect_modifier("magic" if action == "magic" else "physical")
+        elif actor.kind != "training":
+            strength = self._night_scale(strength, NIGHT_MOB_ATTACK_PERCENT)
         if defending:
             strength = strength // 2 - int(target.guild_training >= 2) - target.skill_bonuses.get("defend", 0)
             if target is self.hero:
                 strength += self.effect_modifier("guard")
-        return max(1, strength - target.armor)
+        damage = max(1, strength - target.armor)
+        return self._night_scale(damage, FATIGUE_ATTACK_PERCENT) if actor is self.hero else damage
 
     def hero_damage_taken(self, damage):
         return max(1, damage + self.effect_modifier("incoming")) if damage else 0
+
+    def fatigue_damage_taken(self, damage):
+        return self._night_scale(damage, FATIGUE_INCOMING_PERCENT)
+
+    def recover_at_night(self, actor):
+        remaining = self.night_ticks_left
+        if not remaining or not 0 < actor.hp < actor.max_hp:
+            return
+        night_length = DAY_CYCLE_TICKS - DAYLIGHT_TICKS
+        elapsed = night_length - remaining
+        budget = actor.max_hp * NIGHT_RECOVERY_PERCENT // 100
+        amount = budget * (elapsed + 1) // night_length - budget * elapsed // night_length
+        actor.hp = min(actor.max_hp, actor.hp + amount)
+
+    def quake_damage(self, enemy):
+        return self._night_scale(8 + enemy.level, NIGHT_MOB_ATTACK_PERCENT)
+
+    def _night_scale(self, amount, modifier):
+        return max(1, self._scale(amount, modifier)) if amount > 0 and self.night_ticks_left else amount
 
     def _resolve_round(self, now):
         fight = self.combat
@@ -327,6 +356,7 @@ class World:
             healing = sum(action == "assist_heal" for action in fight.assistance.values())
             if attacks:
                 attacks = max(1, attacks + self.effect_modifier("party_damage"))
+                attacks = self._night_scale(attacks, FATIGUE_ATTACK_PERCENT)
                 guarded = choices[fight.enemy_id] == "defend"
                 pet_damage = fight.pet_support.get("rat", 0) + (fight.pet_support.get("bat", 0) if guarded else 0)
                 damage[fight.enemy_id] = damage.get(fight.enemy_id, 0) + pet_damage + (
@@ -340,7 +370,7 @@ class World:
                 damage.pop(enemy.actor_id, None)
             skill = self.elite_skill()
             if skill == "quake":
-                burst = 8 + enemy.level
+                burst = self.quake_damage(enemy)
                 if guards or choices["hero"] == "defend":
                     burst //= 3
                 damage["hero"] = damage.get("hero", 0) + burst
@@ -358,8 +388,10 @@ class World:
         if allies and damage.get("hero") and (skill == "quake" or fight.round_id % 3 == 0):
             member = allies[(fight.round_id // 3 - 1) % len(allies)]
             amount = max(1, damage["hero"] // 2)
-            companion_damage[member] = amount
+            companion_damage[member] = self.fatigue_damage_taken(amount)
             damage["hero"] = max(0, damage["hero"] - amount)
+        if "hero" in damage:
+            damage["hero"] = self.fatigue_damage_taken(damage["hero"])
         for actor_id, amount in damage.items():
             target = self.actors[actor_id]
             target.hp = max(0, target.hp - amount)
@@ -573,7 +605,7 @@ class World:
         else:
             hero.gold = max(0, hero.gold - scale_divine_effect(5, trust))
         self.prana -= 25
-        self.sign_ready_tick = self.tick + 40
+        self.sign_ready_tick = self.tick + SIGN_COOLDOWN_TICKS
         if self.combat:
             self._invalidate_combat()
         self.pending_sign = self.record("sign", "hero", request_id=request_id, kind_of_sign=kind,

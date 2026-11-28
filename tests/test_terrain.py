@@ -1,17 +1,19 @@
 """Surface routes and forest encounter presentation use the same map."""
+import json
 import unittest
 
-from hero_remote.campaign import Campaign
-from hero_remote.campaign_map import ARRIVALS, DUNGEON, EDGES, GUILD_INTERIOR, GUILD_PLACES, PORTAL, TAVERN_FLOORS, POSITIONS, SURFACE, VISITS, dungeon_layout, open_route, travel_path
-from hero_remote.terrain import ENCOUNTERS, ROADS, STREET_LOOPS, _near_line
-from hero_remote.world import TICK_SECONDS
+from hero_remote.campaign import Campaign, FORTRESS_MIN_LEVEL, NIGHT_ESCAPE_SPEED, NIGHT_NOTICE_RADIUS
+from hero_remote.campaign_map import ARRIVALS, DUNGEON, EDGES, GUILD_INTERIOR, GUILD_PLACES, PORTALS, TAVERN_FLOORS, UNDERGROUND, POSITIONS, SURFACE, VISITS, dungeon_layout, open_route, travel_path
+from hero_remote.store import dump_campaign, load_campaign
+from hero_remote.terrain import ENCOUNTERS, HOSTILE_POST_BUFFER, ROADS, STREET_LOOPS, _near_line
+from hero_remote.world import DAYLIGHT_TICKS, TICK_SECONDS
 
 
 class TerrainTest(unittest.TestCase):
     def test_surface_paths_clear_the_rendered_obstacles(self):
         for origin, destination in EDGES:
             stops = {origin, destination}
-            if stops in (PORTAL, TAVERN_FLOORS) or stops <= DUNGEON:
+            if stops in PORTALS or stops == TAVERN_FLOORS or stops <= UNDERGROUND:
                 continue
             terrain = GUILD_INTERIOR if stops <= GUILD_PLACES else SURFACE
             with self.subTest(origin=origin, destination=destination):
@@ -72,5 +74,93 @@ class TerrainTest(unittest.TestCase):
         snapshot = campaign.snapshot()
         self.assertEqual(snapshot["location"], "forest")
         self.assertTrue(snapshot["combat"]["enemy_id"].startswith("forest-"))
-        self.assertIn({"location": "forest", "position": ENCOUNTERS["forest"], "kind": "forest"},
-                      snapshot["encounters"])
+        enemy = next(row for row in snapshot["encounters"] if row["location"] == "forest")
+        self.assertEqual((enemy["position"], enemy["kind"]), (ENCOUNTERS["forest"], "forest"))
+        self.assertGreater(enemy["attack"], 0)
+
+    def test_hostile_spawns_keep_clear_of_the_road_shoulders(self):
+        for location, post in ENCOUNTERS.items():
+            with self.subTest(location=location):
+                self.assertFalse(any(_near_line(post, road, HOSTILE_POST_BUFFER) for road in ROADS))
+                self.assertFalse(SURFACE.sheltered(post))
+                self.assertTrue(SURFACE.clear(POSITIONS[location], post))
+
+    def test_hero_and_mercenary_can_clear_an_ambush_and_resume_their_route(self):
+        for solo in (False, True):
+            with self.subTest(solo=solo):
+                campaign = Campaign(42, solo_adventurer=solo)
+                campaign.location = "quarry_office"
+                campaign._move("quarry_upper")
+                restored = False
+                for tick in range(1, 150):
+                    campaign.advance(tick * TICK_SECONDS)
+                    if campaign.travel and campaign.travel.approach and not restored:
+                        campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+                        self.assertTrue(campaign.travel.approach)
+                        campaign.world.set_paused(False, tick * TICK_SECONDS)
+                        restored = True
+                    if campaign.location == "quarry_upper":
+                        break
+                self.assertTrue(restored)
+                self.assertEqual(campaign.location, "quarry_upper")
+                self.assertTrue(any(event.kind == "victory" and event.details["enemy"].startswith("fungus-")
+                                    for event in campaign.world.events))
+
+    def test_mobs_do_not_notice_targets_in_shelter_even_at_night(self):
+        campaign = Campaign(42)
+        campaign.world.tick = DAYLIGHT_TICKS
+        road = SURFACE.road_refuge(ENCOUNTERS["quarry"])
+        self.assertIsNotNone(road)
+        for point in (road, ARRIVALS["square"], ARRIVALS["guild_gate"]):
+            self.assertTrue(SURFACE.sheltered(point))
+            self.assertIsNone(campaign._nearby_enemy(point, radius=NIGHT_NOTICE_RADIUS))
+
+    def test_night_ambush_prioritizes_a_fast_retreat_and_survives_reload(self):
+        campaign = Campaign(42)
+        campaign.location = "quarry_office"
+        campaign.world.tick = DAYLIGHT_TICKS
+        campaign._move("quarry_upper")
+        for tick in range(DAYLIGHT_TICKS + 1, campaign.travel.end_tick + 1):
+            campaign.world.tick = tick
+            if campaign._intercept_travel():
+                break
+        self.assertIsNone(campaign.world.combat)
+        self.assertEqual(campaign.travel.reason, "night_escape")
+        self.assertIn(campaign.travel.destination, ("square", "guild_gate"))
+        self.assertFalse(SURFACE.sheltered(campaign.travel.approach[0]))
+        self.assertTrue(SURFACE.sheltered(campaign.travel.approach[-1]))
+        self.assertTrue(all(SURFACE.clear(a, b) for a, b in zip(campaign.travel.approach, campaign.travel.approach[1:])))
+        pursuit = campaign.snapshot()["pursuit"]
+        self.assertTrue(SURFACE.hostile_clear(pursuit["from"], pursuit["to"]))
+        self.assertLess(pursuit["until"], campaign.travel.end_tick)
+        self.assertGreater(NIGHT_ESCAPE_SPEED, 4.6)
+
+        campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        self.assertEqual(campaign.travel.reason, "night_escape")
+        campaign.world.set_paused(False, campaign.world.tick * TICK_SECONDS)
+        campaign.world.tick = pursuit["until"] + 1
+        self.assertIsNone(campaign.snapshot()["pursuit"])
+        destination = campaign.travel.destination
+        campaign._arrive()
+        self.assertEqual(campaign.location, destination)
+        self.assertIsNone(campaign.ambush)
+        self.assertFalse(campaign.retreating)
+
+    def test_hero_immediately_chooses_escape_in_night_combat(self):
+        campaign = Campaign()
+        campaign.location = "quarry"
+        campaign.world.tick = DAYLIGHT_TICKS
+        campaign._start_combat("fungus", 0)
+        campaign._combat_choices(0)
+        self.assertEqual(campaign.world.combat.choices["hero"], "flee")
+
+    def test_exposed_civilian_is_injured_and_moves_to_the_hospital(self):
+        campaign = Campaign(42)
+        campaign.world.hero.level = FORTRESS_MIN_LEVEL
+        campaign._attack_exposed_civilians()
+        attacked = next(row for row in campaign.snapshot()["npcs"] if row["id"] == "forest_keeper")
+        self.assertEqual(attacked["location"], "forest_camp")
+        self.assertGreater(attacked["injury"]["damage"], 0)
+        campaign.world.tick = attacked["injury"]["flee"]
+        escaped = next(row for row in campaign.snapshot()["npcs"] if row["id"] == "forest_keeper")
+        self.assertEqual(escaped["location"], "hospital")

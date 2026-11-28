@@ -1,4 +1,4 @@
-"""Гостевые миры, аренда видимых вкладок и сохранение."""
+"""Гостевые миры, серверные тики и учёт наблюдения."""
 
 import hashlib
 import json
@@ -9,6 +9,7 @@ import time
 import unicodedata
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, field
+from logging import getLogger
 from pathlib import Path
 from threading import RLock
 
@@ -17,10 +18,11 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 34
+CLIENT_VERSION = 52
 LEASE_SECONDS = 5.0
-MAX_ACTIVE_WORLDS = 5
+SAVE_INTERVAL = 5.0
 TRUST_DECAY_SECONDS = 24 * 60 * 60
+LOG = getLogger(__name__)
 _WORLD_TABLE = """CREATE TABLE IF NOT EXISTS worlds (
     owner TEXT PRIMARY KEY, name TEXT NOT NULL, gender TEXT NOT NULL,
     revision BIGINT NOT NULL, data TEXT NOT NULL)"""
@@ -56,14 +58,12 @@ class Session:
     name: str
     gender: str
     campaign: object
+    next_tick: float
+    save_at: float
     revision: int = 0
     tabs: dict[str, Tab] = field(default_factory=dict)
-    grace_until: float = 0.0
-    next_tick: float | None = None
     last_activity_at: float | None = None
-
-    def active_until(self):
-        return max((self.grace_until, *(tab.expires for tab in self.tabs.values())))
+    dirty: bool = False
 
 
 def _default_campaign(seed):
@@ -118,7 +118,8 @@ class SessionStore:
         self._restore = restore
         self._dump = dump
         self._lock = RLock()
-        self._sessions: dict[str, Session] = {}
+        self._sessions: dict[str, Session | None] = {}
+        self._closed = False
         try:
             with self._db() as db:
                 if not self._postgres:
@@ -127,14 +128,33 @@ class SessionStore:
                 db.execute(_BALANCE_TABLE)
                 row = db.execute("SELECT data FROM game_balance WHERE id=1").fetchone()
                 self.balance = Balance(**json.loads(row[0])) if row else DEFAULT_BALANCE
+                worlds = db.execute("SELECT owner,name,gender,revision,data FROM worlds").fetchall()
+            now = self.clock()
+            for key, *row in worlds:
+                try:
+                    self._sessions[key] = self._restore_session(key, row, now)
+                except IncompatibleSave:
+                    LOG.warning("Несовместимое сохранение пропущено планировщиком")
         except BaseException:
-            self.close()
+            if self._postgres:
+                self._postgres.close()
             raise
 
     def close(self):
         with self._lock:
-            if self._postgres:
-                self._postgres.close()
+            if self._closed:
+                return
+            self._closed = True
+            try:
+                self._checkpoint()
+            finally:
+                if self._postgres:
+                    self._postgres.close()
+
+    def _checkpoint(self):
+        for key, session in tuple(self._sessions.items()):
+            if session is not None and session.dirty:
+                self._save(key, session)
 
     @contextmanager
     def _db(self):
@@ -169,7 +189,8 @@ class SessionStore:
                            (json.dumps(asdict(balance)),))
             self.balance = balance
             for session in self._sessions.values():
-                session.campaign.world.balance = balance
+                if session is not None:
+                    session.campaign.world.balance = balance
 
     def create(self, name, gender, seed=None, *, owner=None, appearance=None):
         with self._lock:
@@ -195,8 +216,9 @@ class SessionStore:
                 campaign.attach_combat_provider(self._combat_provider, key)
             if self._behavior_provider:
                 campaign.attach_behavior_provider(self._behavior_provider, key)
-            campaign.world.set_paused(True, self.clock())
-            session = Session(name, gender, campaign, last_activity_at=self.wall_clock())
+            now = self.clock()
+            session = Session(name, gender, campaign, now + TICK_SECONDS, now + SAVE_INTERVAL,
+                              last_activity_at=self.wall_clock())
             with self._db() as db:
                 db.execute("INSERT INTO worlds VALUES (?, ?, ?, ?, ?)",
                            (key, name, gender, session.revision, _envelope(session, self._dump)))
@@ -204,31 +226,36 @@ class SessionStore:
             return token
 
     def _get(self, key):
-        if key not in self._sessions:
+        session = self._sessions.get(key)
+        if session is None:
             with self._db() as db:
                 row = db.execute("SELECT name,gender,revision,data FROM worlds WHERE owner=?", (key,)).fetchone()
             if row is None:
                 raise SessionNotFound("Гостевой мир не найден")
-            name, gender, revision, data = row
-            try:
-                envelope = json.loads(data)
-                versions = (envelope["schema"], envelope["rules"], envelope["catalog"])
-                if versions != (SCHEMA_VERSION, RULES_VERSION, CATALOG_VERSION):
-                    raise IncompatibleSave("Версия мира требует миграции сохранения")
-                campaign = self._restore(envelope["state"])
-                campaign.world.balance = self.balance
-                campaign.world.event_clock = self.wall_clock
-                if self._combat_provider or getattr(campaign, "model_combat", False):
-                    campaign.attach_combat_provider(self._combat_provider, key)
-                if self._behavior_provider:
-                    campaign.attach_behavior_provider(self._behavior_provider, key)
-            except (KeyError, ValueError, TypeError, IndexError, OverflowError) as error:
-                if isinstance(error, IncompatibleSave):
-                    raise
-                raise IncompatibleSave("Сохранение несовместимо или повреждено") from None
-            self._sessions[key] = Session(name, gender, campaign, revision,
-                                          last_activity_at=envelope.get("last_activity_at"))
-        return self._sessions[key]
+            session = self._sessions[key] = self._restore_session(key, row, self.clock())
+        return session
+
+    def _restore_session(self, key, row, now):
+        name, gender, revision, data = row
+        try:
+            envelope = json.loads(data)
+            versions = (envelope["schema"], envelope["rules"], envelope["catalog"])
+            if versions != (SCHEMA_VERSION, RULES_VERSION, CATALOG_VERSION):
+                raise IncompatibleSave("Версия мира требует миграции сохранения")
+            campaign = self._restore(envelope["state"])
+            campaign.world.balance = self.balance
+            campaign.world.event_clock = self.wall_clock
+            if self._combat_provider or getattr(campaign, "model_combat", False):
+                campaign.attach_combat_provider(self._combat_provider, key)
+            if self._behavior_provider:
+                campaign.attach_behavior_provider(self._behavior_provider, key)
+            campaign.world.set_paused(False, now)
+        except (KeyError, ValueError, TypeError, IndexError, OverflowError) as error:
+            if isinstance(error, IncompatibleSave):
+                raise
+            raise IncompatibleSave("Сохранение несовместимо или повреждено") from None
+        return Session(name, gender, campaign, now + TICK_SECONDS, now + SAVE_INTERVAL, revision,
+                       last_activity_at=envelope.get("last_activity_at"))
 
     def _save(self, key, session):
         try:
@@ -239,12 +266,13 @@ class SessionStore:
                     raise SessionBusy("Мир уже обновился в другом процессе")
         except Exception:
             # Следующий запрос перечитывает последнее зафиксированное состояние.
-            del self._sessions[key]
+            self._sessions[key] = None
             raise
         session.revision += 1
+        session.dirty = False
+        session.save_at = self.clock() + SAVE_INTERVAL
 
     def _sync(self, key, session, now, *, before_command=False):
-        deadline = session.active_until()
         campaign = session.campaign
         if hasattr(campaign, "playing_dialogues"):
             campaign.playing_dialogues = frozenset(
@@ -252,33 +280,28 @@ class SessionStore:
                 if tab.expires > now and tab.dialogue_seq is not None
             )
         # Команда, принятая на границе тика, обрабатывается перед фазами мира.
-        upper_tick = math.nextafter(now, -math.inf) if before_command and now < deadline else now
-        dirty = False
+        upper_tick = math.nextafter(now, -math.inf) if before_command else now
         observed_until = max((tab.expires for tab in session.tabs.values()), default=0.0)
         observe_player = getattr(campaign, "observe_player", None)
-        while session.next_tick is not None and session.next_tick <= min(deadline, upper_tick):
+        while session.next_tick <= upper_tick:
             if observe_player is not None and session.next_tick < observed_until:
                 observe_player()
             campaign.advance(session.next_tick)
             session.next_tick += TICK_SECONDS
-            dirty = True
-        if session.next_tick is not None and now >= deadline:
-            session.campaign.world.set_paused(True, now)
-            session.next_tick = None
-            dirty = True
+            session.dirty = True
         neglect_player = getattr(campaign, "neglect_player", None)
         if neglect_player is not None:
             wall_now = self.wall_clock()
             if session.last_activity_at is None:
                 session.last_activity_at = wall_now
-                dirty = True
+                session.dirty = True
             elif now >= observed_until:
                 days = int((wall_now - session.last_activity_at) // TRUST_DECAY_SECONDS)
                 if days > 0:
                     session.last_activity_at += days * TRUST_DECAY_SECONDS
-                    dirty = True
+                    session.dirty = True
                     neglect_player(days)
-        if dirty:
+        if session.dirty and now >= session.save_at:
             self._save(key, session)
 
     def _snapshot(self, session):
@@ -322,16 +345,9 @@ class SessionStore:
             previous = session.tabs.get(tab_id)
             if previous is not None and seq <= previous.seq:
                 return self._snapshot(session)
-            if visible_ready and session.next_tick is None:
-                for other_key, other in tuple(self._sessions.items()):
-                    if other_key != key:
-                        self._sync(other_key, other, now)
-                if sum(s.next_tick is not None for s in self._sessions.values()) >= MAX_ACTIVE_WORLDS:
-                    raise SessionBusy("Слишком много активных миров")
-                session.campaign.world.set_paused(False, now)
-                session.next_tick = now + TICK_SECONDS
             if visible_ready:
                 session.last_activity_at = self.wall_clock()
+                session.dirty = True
                 if not any(tab.expires > now for tab in session.tabs.values()):
                     self._save(key, session)
             snapshot = self._snapshot(session)
@@ -342,11 +358,8 @@ class SessionStore:
             if active_seq is not None and active_seq == dialogue_finished_seq:
                 session.campaign.finished_dialogue = active_seq
             session.tabs[tab_id] = Tab(seq, now + LEASE_SECONDS if visible_ready else 0.0, dialogue_seq)
-            if visible_ready:
-                session.grace_until = 0.0
-            elif (previous is not None and previous.expires > now
-                  and not any(tab.expires > now for tab in session.tabs.values())):
-                session.grace_until = now + LEASE_SECONDS
+            if (not visible_ready and previous is not None and previous.expires > now
+                    and not any(tab.expires > now for tab in session.tabs.values()) and session.dirty):
                 self._save(key, session)
             return snapshot
 
@@ -369,13 +382,29 @@ class SessionStore:
 
     def step_all(self):
         with self._lock:
+            keys = tuple(self._sessions)
             now = self.clock()
-            for key, session in tuple(self._sessions.items()):
-                self._sync(key, session, now)
+        for key in keys:
+            with self._lock:
+                if self._closed or key not in self._sessions:
+                    continue
+                try:
+                    self._sync(key, self._get(key), now)
+                except (IncompatibleSave, SessionNotFound):
+                    self._sessions.pop(key, None)
+                    LOG.warning("Недоступное сохранение пропущено планировщиком")
+                except Exception:
+                    self._sessions[key] = None
+                    LOG.exception("Не удалось продвинуть мир")
 
     def backup(self, destination):
         """Создаёт совместимую с SQLite копию сохранений."""
-        with self._lock, self._db() as source, closing(sqlite3.connect(destination)) as target:
+        with self._lock:
+            self._checkpoint()
+            self._backup(destination)
+
+    def _backup(self, destination):
+        with self._db() as source, closing(sqlite3.connect(destination)) as target:
             if self._postgres:
                 rows = source.execute("SELECT owner,name,gender,revision,data FROM worlds")
                 with target:
@@ -390,14 +419,20 @@ class SessionStore:
     def import_sqlite(self, path):
         """Import one SQLite snapshot without overwriting an existing world or setting."""
         uri = Path(path).resolve().as_uri() + "?mode=ro"
-        with self._lock, closing(sqlite3.connect(uri, uri=True)) as source, self._db() as target:
+        with self._lock, closing(sqlite3.connect(uri, uri=True)) as source:
+            added = self._import_sqlite(source)
+            self._sessions.update(dict.fromkeys(added))
+        return len(added)
+
+    def _import_sqlite(self, source):
+        with self._db() as target:
             source.execute("BEGIN")
             worlds = source.execute("SELECT owner,name,gender,revision,data FROM worlds")
-            imported = 0
+            imported = []
             for row in worlds:
                 cursor = target.execute("INSERT INTO worlds VALUES (?, ?, ?, ?, ?) ON CONFLICT (owner) DO NOTHING", row)
                 if cursor.rowcount:
-                    imported += 1
+                    imported.append(row[0])
                 elif target.execute("SELECT owner,name,gender,revision,data FROM worlds WHERE owner=?",
                                     (row[0],)).fetchone() != row:
                     raise ValueError("Сохранение уже существует в целевой базе с другим состоянием")

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=equipment-live-34">
-<script src="/play.js?v=equipment-live-34" defer></script>
+<link rel="stylesheet" href="/play.css?v=map-clock-spacing">
+<script src="/play.js?v=map-clock" defer></script>
 </head>
 <body>
 <main>
@@ -83,8 +83,8 @@
       <canvas id="map" width="960" height="600" role="img" aria-label="Карта известных герою мест"></canvas>
     </section>
     <section class="hero-hud" aria-label="Герой">
-      <div class="hero-card">
-        <button id="hero-heading" class="hero-sheet-trigger" type="button" aria-haspopup="dialog"
+      <div id="hero-card" class="hero-card">
+        <button id="hero-heading" class="hero-portrait-frame hero-sheet-trigger" type="button" aria-haspopup="dialog"
                 aria-controls="hero-sheet" aria-label="Открыть карточку героя" title="Открыть карточку героя">
           <span id="portrait" class="portrait" aria-hidden="true"></span>
           <span id="condition" class="hero-level"></span>
@@ -92,8 +92,8 @@
         <div class="hero-stats">
           <h3 id="hero"></h3>
           <p class="hero-class">
-            <span id="hero-class-icon" aria-hidden="true"></span>
-            <span id="specialization"></span>
+            <span id="hero-class-icon" class="hero-class-icon" aria-hidden="true"></span>
+            <span id="specialization" class="hero-specialization"></span>
           </p>
           <div class="health">
             <meter id="health" min="0" max="100" value="100" aria-label="Здоровье"></meter>
@@ -128,7 +128,6 @@
         </button>
         <p id="sign-status" class="visually-hidden" role="status"></p>
       </section>
-      <p id="activity" class="activity" hidden></p>
       <section id="target-panel" class="target-panel hud-ink" aria-label="Цель боя" hidden>
         <div id="target-portrait" aria-hidden="true"><img alt="" hidden><span>◆</span></div>
         <div class="target-identity">
@@ -140,6 +139,30 @@
           <span id="target-health-value" aria-hidden="true"></span>
         </div>
       </section>
+      <div class="activity"><p id="activity"></p></div>
+      <ul id="party-frames" class="party-frames" aria-label="Спутники" hidden></ul>
+      <template id="party-frame">
+        <li class="hero-card">
+          <div class="hero-portrait-frame">
+            <span class="portrait" aria-hidden="true"></span>
+            <span class="hero-level"></span>
+          </div>
+          <div class="hero-stats">
+            <h3></h3>
+            <p class="hero-class">
+              <span class="hero-class-icon" aria-hidden="true"></span>
+              <span class="hero-specialization"></span>
+            </p>
+            <div class="health">
+              <meter min="0" max="100" value="100" aria-label="Здоровье"></meter>
+              <span aria-hidden="true"></span>
+            </div>
+            <div class="hero-experience">
+              <meter min="0" max="1" value="0" aria-label="Опыт до следующего уровня"></meter>
+            </div>
+          </div>
+        </li>
+      </template>
     </section>
 
     <div class="navigation-hud">
@@ -158,12 +181,23 @@
             <p id="map-rares" class="map-adventurers" hidden></p>
           </div>
         </details>
+        <div id="map-clock" class="map-clock" tabindex="0" role="group" aria-label="Время в игре"
+             aria-describedby="map-clock-tooltip">
+          <svg class="map-clock-sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10l2 2M5 19l2-2M17 7l2-2"/>
+          </svg>
+          <svg class="map-clock-moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.7 15.2A9 9 0 0 1 8.8 3.3a9 9 0 1 0 11.9 11.9Z"/>
+          </svg>
+          <span id="map-clock-tooltip" class="map-clock-tooltip hud-ink" role="tooltip"></span>
+        </div>
         <details id="smith-stock" class="hud-disclosure" name="hud-panel" hidden>
           <summary class="map-action" aria-label="Кузня" title="Кузня">
             <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#hammer"/></svg>
           </summary>
           <div class="hud-paper hud-detail">
-            <h2>В наличии у кузнеца</h2>
+            <h2 id="shop-stock-heading">В наличии у кузнеца</h2>
             <ul id="smith-items" class="smith-items"></ul>
           </div>
         </details>
@@ -206,7 +240,7 @@
           </div>
         </details>
       </div>
-      <ul id="active-effects" class="active-effects hud-ink" aria-label="Благословения и проклятия" hidden></ul>
+      <ul id="active-effects" class="active-effects hud-ink" aria-label="Эффекты героя и навыки спутников" hidden></ul>
       <div id="effect-tooltip" class="effect-tooltip hud-ink" role="tooltip" hidden>
         <strong id="effect-tooltip-name" aria-hidden="true"></strong>
         <p id="effect-tooltip-description"></p>
@@ -343,6 +377,10 @@
         </div>
         <ul id="items" class="sheet-list bag-items"></ul>
         <p id="empty-bag" class="sheet-note" hidden>Рюкзак пуст.</p>
+        <section id="ammunition-supplies" hidden>
+          <h3>Боеприпасы</h3>
+          <ul id="ammunition-items" class="sheet-list bag-items"></ul>
+        </section>
       </section>
       <section id="sheet-skills" role="tabpanel" aria-labelledby="sheet-skills-tab" tabindex="0" hidden>
         <h3>Активное умение класса</h3>

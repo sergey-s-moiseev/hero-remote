@@ -6,7 +6,7 @@ from hero_remote.campaign_map import FORTRESS_FLOORS, FORTRESS_PORTALS, fortress
 from hero_remote.local_quests import FORTRESS_QUESTS, HUNT_PACK_SIZE
 from hero_remote.status_effects import FORTRESS_KEY_EFFECT
 from hero_remote.store import dump_campaign, load_campaign
-from hero_remote.world import TICK_SECONDS
+from hero_remote.world import DAY_CYCLE_TICKS, DAYLIGHT_TICKS, TICK_SECONDS
 
 
 class FortressTest(unittest.TestCase):
@@ -14,8 +14,8 @@ class FortressTest(unittest.TestCase):
         campaign = Campaign()
         hero = campaign.world.hero
         campaign.location = "fortress_gate"
-        for level, parts, allowed in ((10, 5, False), (11, 4, False), (11, 5, True),
-                                      (25, 5, True), (26, 5, False)):
+        for level, parts, allowed in ((29, 5, False), (30, 4, False), (30, 5, True),
+                                      (50, 5, True), (51, 5, False)):
             with self.subTest(level=level, parts=parts):
                 hero.level = level
                 campaign.local_quests = dict.fromkeys(tuple(FORTRESS_QUESTS)[:parts], "rewarded")
@@ -23,11 +23,20 @@ class FortressTest(unittest.TestCase):
                 self.assertEqual(campaign.travel is not None, allowed)
                 campaign.travel = None
 
-        hero.level = 11
+    def test_archives_level_range_and_return_portal(self):
+        campaign = Campaign()
+        campaign.guild_rank = 2
+        hero = campaign.world.hero
         campaign.location = "dungeon_entry"
-        self.assertFalse(campaign._quest_eligible("archive"))
-        campaign._move("dungeon_landing")
-        self.assertIsNone(campaign.travel)
+        for level, allowed in ((4, False), (5, True), (25, True), (26, False), (29, False), (30, False)):
+            with self.subTest(level=level):
+                hero.level = level
+                hero.hp = hero.max_hp = 300
+                campaign._move("dungeon_landing")
+                self.assertEqual(campaign._quest_eligible("archive"), allowed)
+                self.assertEqual(bool(campaign.travel and campaign.travel.destination == "dungeon_landing"), allowed)
+                campaign.travel = None
+
         campaign.location = "dungeon_landing"
         campaign._move("dungeon_entry")
         self.assertEqual(campaign.travel.destination, "dungeon_entry")
@@ -54,7 +63,7 @@ class FortressTest(unittest.TestCase):
     def test_outleveled_room_gives_no_loot_xp_or_contract_pay(self):
         campaign = Campaign()
         hero = campaign.world.hero
-        hero.level = 11
+        hero.level = 26
         campaign.location = "archive"
         campaign._start_combat("sporeling", 0)
         saved = json.loads(json.dumps(dump_campaign(campaign)))
@@ -81,7 +90,7 @@ class FortressTest(unittest.TestCase):
 
     def test_active_key_contract_recruits_instead_of_fighting_solo(self):
         campaign = Campaign()
-        campaign.world.hero.level = 11
+        campaign.world.hero.level = 30
         campaign.local_goal = "fortress_bow"
         campaign.local_quests[campaign.local_goal] = "accepted"
         campaign.location = "watch_oak"
@@ -92,7 +101,7 @@ class FortressTest(unittest.TestCase):
     def test_autonomous_hero_assembles_key_and_clears_fortress_across_save(self):
         campaign = Campaign(42)
         hero = campaign.world.hero
-        hero.level, hero.hp, hero.max_hp = 11, 100, 100
+        hero.level, hero.hp, hero.max_hp = 30, 100, 100
         resumed = False
         hunt_saved = False
         for tick in range(1, 55000):
@@ -125,8 +134,16 @@ class FortressTest(unittest.TestCase):
         first_delve = next(event for event in events if event.kind == "delve_started")
         self.assertEqual(first_delve.details["site"], "fortress")
         self.assertLess(parts[-1].seq, first_delve.seq)
-        elapsed = (parts[-1].tick - next(e.tick for e in events if e.kind == "local_quest_accepted")) * TICK_SECONDS
-        self.assertTrue(3600 <= elapsed <= 5400, elapsed)
+        accepted = next(event.tick for event in events if event.kind == "local_quest_accepted")
+
+        def daylight_before(tick):
+            full_days, phase = divmod(tick, DAY_CYCLE_TICKS)
+            return full_days * DAYLIGHT_TICKS + min(phase, DAYLIGHT_TICKS)
+
+        elapsed = (parts[-1].tick - accepted) * TICK_SECONDS
+        daylight = (daylight_before(parts[-1].tick) - daylight_before(accepted)) * TICK_SECONDS
+        self.assertGreaterEqual(elapsed, 3600)
+        self.assertLessEqual(daylight, 5400)
         self.assertEqual(sum(campaign.fortress_hunt_kills.values()),
                          sum(len(quest.hunt_route) for quest in FORTRESS_QUESTS.values()) * HUNT_PACK_SIZE)
         effect = campaign.world.status_effects[FORTRESS_KEY_EFFECT]

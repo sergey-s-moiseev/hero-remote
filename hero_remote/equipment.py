@@ -79,7 +79,21 @@ FINISH_NAMES = {
     "outfit": ("Выдали по размеру", "Допуск к синякам", "Рабочая униформа", "Стирка запрещена", "На случай славы"),
     "accessory": ("Счастье в рассрочку", "Знак отличившихся", "На всякий случай", "Чудо по записи", "За выслугу шрамов"),
 }
-RANGED_SHAPES = frozenset(("bow", "crossbow", "sling"))
+@dataclass(frozen=True)
+class Ammunition:
+    name: str
+    pack_size: int
+    price: int
+
+
+AMMUNITION = {
+    "arrow": Ammunition("Стрелы", 12, 4),
+    "bolt": Ammunition("Болты", 10, 5),
+    "sling_stone": Ammunition("Камни для пращи", 16, 3),
+}
+AMMUNITION_BY_SHAPE = {"bow": "arrow", "crossbow": "bolt", "sling": "sling_stone"}
+RANGED_SHAPES = frozenset(AMMUNITION_BY_SHAPE)
+TWO_HANDED_SHAPES = frozenset(("double_axe", "halberd", "bow", "crossbow"))
 
 
 @dataclass(frozen=True)
@@ -100,7 +114,13 @@ class Equipment:
 
     def visual(self):
         return {"shape": self.shape, "color": self.color, "accent": self.accent, "scale": self.scale,
-                "finish": self.finish, "level": self.level, "ranged": self.shape in RANGED_SHAPES}
+                "finish": self.finish, "level": self.level, "ranged": self.shape in RANGED_SHAPES,
+                "two_handed": self.shape in TWO_HANDED_SHAPES}
+
+
+def ammunition_for(item):
+    entry = CATALOG.get(item)
+    return AMMUNITION_BY_SHAPE.get(entry.shape) if entry else None
 
 
 def item_id(family, level, finish):

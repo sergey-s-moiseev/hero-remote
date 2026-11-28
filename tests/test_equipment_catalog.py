@@ -23,16 +23,37 @@ class EquipmentCatalogTest(unittest.TestCase):
 
     def test_four_slots_and_stats_survive_save(self):
         campaign = Campaign()
-        for item in ("bow.4.2", "tower_shield.4.1", "full_plate.4.1", "amulet.4.3"):
+        campaign.ammunition["sling_stone"] = 6
+        for item in ("sling.4.2", "tower_shield.4.1", "full_plate.4.1", "amulet.4.3"):
             campaign._equip_upgrade(item)
         snapshot = campaign.snapshot()
-        self.assertEqual(snapshot["hero"]["damage"], CATALOG["bow.4.2"].damage)
+        self.assertEqual(snapshot["hero"]["damage"], CATALOG["sling.4.2"].damage)
         self.assertEqual(snapshot["hero"]["armor"], 6)
         self.assertEqual(snapshot["hero"]["skill_bonuses"]["magic"], 2)
         self.assertTrue(snapshot["equipment_details"]["main_hand"]["visual"]["ranged"])
         restored = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
         self.assertEqual(restored.snapshot()["equipment_details"], snapshot["equipment_details"])
         self.assertEqual(restored.world.hero.skill_bonuses, campaign.world.hero.skill_bonuses)
+
+    def test_two_handed_weapon_stows_shield_disables_its_stats_and_preserves_it_on_load(self):
+        campaign = Campaign()
+        shield = "tower_shield.4.1"
+        campaign._equip_upgrade(shield, durability=14, rarity="green")
+        campaign._equip_upgrade("great_axe.4.0")
+        self.assertFalse(campaign._is_upgrade("tower_shield.5.1", "gold"))
+        with self.assertRaises(ValueError):
+            campaign._equip_upgrade("tower_shield.5.1")
+        saved = dump_campaign(campaign)
+        saved["world"]["actors"]["hero"]["armor"] = 3
+        restored = load_campaign(json.loads(json.dumps(saved)))
+        self.assertEqual(restored.world.hero.armor, 0)
+        self.assertNotIn("defend", restored.world.hero.skill_bonuses)
+        restored._wear_gear("defend", {"hero": 4})
+        self.assertEqual(restored.durability["off_hand"], 14)
+        restored._set_durability("main_hand", 0)
+        self.assertEqual(restored.equipment["off_hand"], shield)
+        self.assertEqual(restored.world.hero.armor, CATALOG[shield].armor)
+        self.assertEqual(restored.world.hero.skill_bonuses["defend"], 2)
 
     def test_legendary_boss_and_smith_supply_different_slots(self):
         campaign = Campaign(42)

@@ -701,6 +701,36 @@ def bind(obj, rig, c):
             if amount > 0.0001:
                 groups[name].add([vertex.index], amount / total, "REPLACE")
 
+
+def add_hand_grip(body, rig, profile, side):
+    grip = body.shape_key_add(name=f"Grip{side}", from_mix=False)
+    grip.value = 0
+    rest = rig.data.bones[f"hand.{side}"].matrix_local
+    to_hand = rest.inverted()
+    female = profile == "female"
+    mirror = 1 if side == "R" else -1
+    hand_group = body.vertex_groups[f"hand.{side}"].index
+    for vertex, target in zip(body.data.vertices, grip.data):
+        if vertex.co.x * mirror >= 0 or vertex.co.z > (.47 if female else .53):
+            continue
+        if not any(group.group == hand_group and group.weight > .5 for group in vertex.groups):
+            continue
+        x, y, z = to_hand @ vertex.co
+        across = x * mirror
+        knuckles = (.037 if female else .055) - (.26 if female else .16) * max(across, 0)
+        radius = .015 if female else .020
+        travel = max(0, y - knuckles)
+        angle = min(2.85, travel / radius)
+        finger = smoothstep(-.039, -.020, across)
+        palm_depth = (.002 if female else .008) - .22 * across
+        arc = max(.007, radius - (z - palm_depth))
+        thumb = (1 - finger) * smoothstep(.008, .047, y)
+        tip = .35 * (travel - angle * radius)
+        curl_y = (arc * sin(angle) + tip * cos(angle) - travel) * finger
+        curl_z = (arc * (1 - cos(angle)) + tip * sin(angle)) * finger
+        target.co = rest @ Vector((x + mirror * .017 * thumb, y + curl_y, z + curl_z + .014 * thumb))
+
+
 def action(rig, label, duration):
     frames = round(30 * duration)
     ad = rig.animation_data_create()
@@ -787,6 +817,8 @@ def build(output, profile, chest_volume=0, name=None, strength=0):
                 shape = obj.shape_key_add(name=f"Face{face_id}")
                 for vertex, position in zip(shape.data, positions):
                     vertex.co = transform(VARIANTS[profile].transform_face(position, face_id))
+            for side in ("R", "L"):
+                add_hand_grip(obj, rig, profile, side)
         obj.data.update()
     scene = bpy.context.scene
     scene.render.fps = 30

@@ -225,8 +225,9 @@ class ExpeditionTest(unittest.TestCase):
         campaign.quest = Quest(1, "field", "available")
         campaign._guild_quest()
         row = campaign.snapshot()["quest"]
-        self.assertGreaterEqual(row["level"], 3)
-        self.assertLessEqual(row["level"], 5)
+        self.assertEqual(row["level"], 2)
+        self.assertEqual(campaign.quest.template, "forest")
+        campaign.world.hero.level = 5
         campaign.quest = Quest(2, "boss_room", "accepted")
         campaign.world.hero.gold = 60
         campaign.world.hero.specialization = "class_knight"

@@ -6,7 +6,8 @@ from math import cos, hypot, sin
 from random import Random
 
 from .local_quests import LOCAL_QUESTS
-from .terrain import BuildingInterior, GUILD, GUILD_FURNISHINGS, TOWN_BUILDINGS, Surface, _segment_distance, building_visits
+from .terrain import (BuildingInterior, GUILD, GUILD_FURNISHINGS, HUNTING_GROUNDS, TOWN_BUILDINGS,
+                      Surface, _segment_distance, building_visits)
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,7 @@ PLACES = {place.id: place for place in (
     Place("field", "Учебное поле", 17.1, 1.8, "outdoors"),
     Place("forest", "Лесная межа", 44, -11.2, "outdoors"),
     Place("creek", "Тропа вдоль ручья", 25.5, -10, "outdoors"),
-    Place("quarry", "Каменоломня Белый срез", 26, 17, "outdoors"),
+    Place("quarry", "Каменоломня Белый срез", 27.25, 17, "outdoors"),
     Place("ferry", "Паромная будка", 26.9, -7.1, "outdoors"),
     Place("ford", "Северный брод", 34.9, -8.4, "outdoors"),
     Place("quarry_office", "Табельная каменоломни", 23.6, 16.1, "outdoors"),
@@ -57,6 +58,10 @@ PLACES = {place.id: place for place in (
     Place("guild_training", "Тренировочный зал", 62.3, 10.2, "guild"),
     Place("guild_kennel", "Двор дрессировщика", 65.8, 20.4, "guild"),
     Place("guild_office", "Кабинет старшины", 68, 16, "guild"),
+    *(Place(key, ground.label, *ground.arrival, "outdoors") for key, ground in HUNTING_GROUNDS.items()),
+    Place("cellar_steps", "Каменный спуск", -66, 9, "dungeon"),
+    Place("cellar_store", "Бочарная кладовая", -66, 0, "dungeon"),
+    Place("cellar_vault", "Сырой свод", -57, 0, "dungeon"),
     Place("dungeon_entry", "Архивная сторожка", 79.7, 16, "dungeon"),
     Place("dungeon_landing", "Подземный спуск", 212, -10, "dungeon"),
     Place("archive", "Подземный архив", 212, 0, "dungeon"),
@@ -133,6 +138,8 @@ EDGES = (
     ("forest", "forest_camp"), ("forest_camp", "forest_cairn"), ("forest_camp", "mountain_pass"),
     ("guild_gate", "east_post"), ("east_post", "signal_tower"),
     ("guild_gate", "mountain_pass"), ("mountain_pass", "fortress_gate"),
+    *((ground.access, key) for key, ground in HUNTING_GROUNDS.items()),
+    ("old_cellar", "cellar_steps"), ("cellar_steps", "cellar_store"), ("cellar_store", "cellar_vault"),
 )
 FORTRESS_FLOORS = (
     ("fortress_entry", "fortress_barracks", "fortress_armory", "fortress_courtyard",
@@ -151,7 +158,9 @@ FORTRESS_PORTALS = (("fortress_gate", "fortress_entry"), ("fortress_watch", "for
                     ("fortress_foundry", "fortress_vault_entry"))
 UNDERGROUND = frozenset(place.id for place in PLACES.values()
                         if place.zone == "dungeon" and place.id != "dungeon_entry")
-DUNGEON = UNDERGROUND - FORTRESS_ROOMS.keys()
+CELLAR_ROOMS = ("cellar_steps", "cellar_store", "cellar_vault")
+CELLAR_PORTAL = frozenset(("old_cellar", CELLAR_ROOMS[0]))
+DUNGEON = UNDERGROUND - FORTRESS_ROOMS.keys() - set(CELLAR_ROOMS)
 GUILD_PLACES = frozenset(place.id for place in PLACES.values() if place.zone == "guild")
 SAFE_ZONES = frozenset(("town", "guild"))
 NEIGHBORS = {node: tuple(b if a == node else a for a, b in EDGES if node in (a, b))
@@ -178,7 +187,7 @@ GUILD_INTERIOR = BuildingInterior(POSITIONS, GUILD, ("guild_reception", "guild_t
                                                (62.15, 21.14, 1.01, .17),
                                                *(fixture[1:] for fixture in GUILD_FURNISHINGS)))
 PORTAL = frozenset(("dungeon_entry", "dungeon_landing"))
-PORTALS = frozenset((PORTAL, *map(frozenset, FORTRESS_PORTALS)))
+PORTALS = frozenset((PORTAL, CELLAR_PORTAL, *map(frozenset, FORTRESS_PORTALS)))
 ROOM_SIZES = {
     "dungeon_landing": (3, 2), "archive": (4, 3), "pantry": (4, 4),
     "antechamber": (3, 3), "boss_room": (5, 4), "exit_passage": (2, 3),
@@ -216,6 +225,7 @@ def _corridor_tiles(path):
 
 
 DUNGEON_EDGES = tuple(edge for edge in EDGES if set(edge) <= DUNGEON)
+CELLAR_EDGES = tuple(edge for edge in EDGES if set(edge) <= set(CELLAR_ROOMS))
 SIGHT_DISTANCE = 9.0
 
 
@@ -251,6 +261,14 @@ def _axis_positions(values, rng):
     for left, right in zip(values, values[1:]):
         positions[right] = positions[left] + right - left + rng.randrange(0, 5)
     return positions
+
+
+@cache
+def cellar_plan():
+    centers = {room: POSITIONS[room] for room in CELLAR_ROOMS}
+    paths = {edge: _dungeon_path(*edge) for edge in CELLAR_EDGES}
+    sizes = dict(zip(CELLAR_ROOMS, ((3, 2), (3, 3), (3, 3))))
+    return _build_plan(centers, paths, sizes, Random("old-cellar"))
 
 
 @lru_cache(maxsize=48)
@@ -366,6 +384,8 @@ def open_route(origin, destination, *, follow_roads=True):
         return tavern_stair_route(origin)[0]
     if stops in PORTALS:
         return (POSITIONS[origin], POSITIONS[destination])
+    if stops <= set(CELLAR_ROOMS):
+        return cellar_plan().path(origin, destination)
     if stops <= DUNGEON:
         return _dungeon_path(origin, destination)
     start, goal = POSITIONS[origin], POSITIONS[destination]
@@ -421,7 +441,7 @@ def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=(), floor
         known_rooms &= set(FORTRESS_FLOORS[floor - 1])
     corridors = {edge for edge in corridors if set(edge) <= known_rooms and edge in plan.paths}
     seen = PUBLIC_MAP | known_rooms
-    edges = [edge for edge in EDGES if edge not in DUNGEON_EDGES] + sorted(corridors)
+    edges = [edge for edge in EDGES if edge not in (*DUNGEON_EDGES, *CELLAR_EDGES)] + sorted(corridors)
     edges.extend(open_routes)
     nodes = []
     for place in PLACES.values():
@@ -436,13 +456,15 @@ def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=(), floor
             node["fixtures"] = plan.fixtures[place.id]
             if place.id in FORTRESS_SUPPLY_ROOMS:
                 node["supply"] = True
-        if any(place.id in edge for edge in FORTRESS_PORTALS):
+        if place.id == CELLAR_ROOMS[0] or any(place.id in edge for edge in FORTRESS_PORTALS):
             node["portal"] = True
         if place.id == "fortress_gate":
             node["entrance"] = True
             node["locked"] = fortress_locked
         nodes.append(node)
     layout = plan.visible_layout(known_rooms, corridors, lead)
+    if plan is cellar_plan():
+        layout.update(biome="cellar", biome_name="Старый погреб")
     if floor:
         xs, ys = zip(*(tile for room in FORTRESS_FLOORS[floor - 1] for tile in plan.rooms[room]))
         layout["bounds"] = min(xs) - 2, min(ys) - 2, max(xs) + 2, max(ys) + 2

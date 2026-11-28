@@ -29,6 +29,7 @@ const FIXED_HAND_GEAR := {
 }
 const UPRIGHT_HAND_GEAR := ["crossbow", "pot_lid", "round_shield", "bone_shield", "kite_shield",
 	"tower_shield", "tome", "focus", "lantern", "basket", "herbs"]
+const TWO_HANDED_MELEE := ["double_axe", "halberd"]
 const OUTFIT_FINISHES := {
 	"fine_outfit": {"cloth": Color("#397264"), "hem": Color("#edc477")},
 	"guard_outfit": {"cloth": Color("#34546e"), "hem": Color("#e4b66e"), "pants": Color("#3e4659")},
@@ -44,9 +45,8 @@ const OUTFIT_STYLES := {
 	"paladin_plate": "plate", "leather_armor": "scout",
 }
 const SHAPE_STYLES := {
-	"vest": "workwear", "quilt": "scout", "leather": "scout", "coat": "scout",
-	"robe": "scholar", "scales": "scales", "mail": "mail", "lamellar": "lamellar",
-	"brigandine": "guard", "plate": "plate",
+	"vest": "vest", "quilt": "quilt", "leather": "leather", "coat": "coat", "robe": "robe",
+	"scales": "scales", "mail": "mail", "lamellar": "lamellar", "brigandine": "brigandine", "plate": "plate",
 }
 const BASE_LAYER := {"cloth": Color("#cfc3ad"), "pants": Color("#88776b")}
 
@@ -62,6 +62,10 @@ var robe_panels := {}
 var worn := {}
 var generated := {}
 var ranged_weapon := false
+var holding_bow := false
+var holding_two_handed := false
+var holding_two_handed_melee := false
+var carrying_shield := false
 var seated := false
 var table_mug: Node3D
 var service_tray: Node3D
@@ -159,11 +163,12 @@ func _armor_piece(parent: Node3D, mesh: Mesh, material: Material, offset: Vector
 
 
 func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
-	var weapon: Variant = equipment.get("main_hand", STARTER_GEAR.main_hand)
+	var weapon_detail: Dictionary = details.get("main_hand", {})
+	var weapon: Variant = equipment.get("main_hand", STARTER_GEAR.main_hand) if weapon_detail.get("usable", true) else null
 	var shield: Variant = equipment.get("off_hand", STARTER_GEAR.off_hand)
 	var clothing: Variant = equipment.get("outfit", STARTER_GEAR.outfit)
 	var accessory: Variant = equipment.get("accessory")
-	var weapon_visual := _hand_visual(weapon, details.get("main_hand", {}).get("visual", {}))
+	var weapon_visual := _hand_visual(weapon, weapon_detail.get("visual", {})) if weapon != null else {}
 	var shield_visual := _hand_visual(shield, details.get("off_hand", {}).get("visual", {}))
 	var outfit_visual: Dictionary = details.get("outfit", {}).get("visual", {})
 	var palette: Dictionary = BASE_LAYER if clothing == null else OUTFIT_FINISHES.get(clothing, {})
@@ -173,7 +178,13 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 	var style: String = outfit_visual.get("style",
 		OUTFIT_STYLES.get(clothing, SHAPE_STYLES.get(outfit_visual.get("shape"), "")))
 	var fitted := is_instance_valid(meshy) and meshy.dress(style, palette)
-	ranged_weapon = weapon_visual.get("shape", "") in ["bow", "crossbow", "sling"]
+	var weapon_shape: String = weapon_visual.get("shape", "")
+	holding_bow = weapon_shape == "bow"
+	holding_two_handed_melee = weapon_shape in TWO_HANDED_MELEE
+	holding_two_handed = weapon_visual.get("two_handed", holding_two_handed_melee or holding_bow or weapon_shape == "crossbow")
+	var is_shield: bool = shield_visual.get("shape", "") in EquipmentVisual.SHIELDS
+	carrying_shield = is_shield and not holding_two_handed
+	ranged_weapon = weapon_shape in ["bow", "crossbow", "sling"]
 	if not worn.has("outfit") or worn.outfit != clothing or worn.get("palette") != palette:
 		outfit.show()
 		_tint(outfit, palette)
@@ -187,7 +198,7 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 			for panel in robe_panels[robes]:
 				panel.visible = clothing == robes
 	_update_generated("main_hand", weapon, weapon_visual)
-	_update_generated("off_hand", shield, shield_visual, weapon_visual.get("shape") == "bow")
+	_update_generated("off_hand", shield if not holding_two_handed or is_shield else null, shield_visual, holding_two_handed)
 	_update_generated("outfit", clothing, outfit_visual)
 	if generated.has("outfit"):
 		generated.outfit.visible = not fitted
@@ -206,14 +217,47 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 
 
 func _process(_delta: float) -> void:
-	if is_visible_in_tree() and is_instance_valid(meshy):
+	if not is_visible_in_tree():
+		return
+	if is_instance_valid(meshy):
 		meshy.pose(body, joints, gait_phase, gait_weight, idle_time)
+		if holding_two_handed_melee and not seated:
+			_align_two_handed_weapon(generated.main_hand)
+	if carrying_shield and not seated:
+		_align_shield(generated.off_hand)
+
+
+func _align_shield(shield: Node3D) -> void:
+	var torso := body.global_basis.orthonormalized()
+	var from_torso := shield.global_position - body.global_position
+	var outward := from_torso.slide(torso.y)
+	if outward.length_squared() < .0001:
+		outward = torso.x
+	outward = outward.normalized()
+	var facing := Basis(torso.y.cross(outward), torso.y, outward)
+	var grip := shield.get_parent_node_3d().global_basis.orthonormalized()
+	shield.basis = (grip.transposed() * facing).scaled_local(shield.scale)
+
+
+func _align_two_handed_weapon(weapon: Node3D) -> void:
+	var grip := weapon.get_parent_node_3d().global_basis.orthonormalized()
+	var other: Node3D = meshy.hand_sockets.L
+	var shaft := (other.global_position - weapon.global_position).normalized()
+	if shaft.is_zero_approx():
+		return
+	var face := grip.z.slide(shaft).normalized()
+	if face.is_zero_approx():
+		face = grip.y.slide(shaft).normalized()
+	weapon.basis = (grip.transposed() * Basis(shaft.cross(face), shaft, face)).scaled_local(weapon.scale)
 
 
 func _update_hand_visibility() -> void:
 	for slot in ["main_hand", "off_hand"]:
 		if generated.has(slot):
 			generated[slot].visible = not seated
+	if is_instance_valid(meshy) and meshy.catalog:
+		meshy.catalog.grip("R", not seated and generated.has("main_hand") and not holding_bow)
+		meshy.catalog.grip("L", not seated and (holding_two_handed or generated.has("off_hand")))
 	table_mug.visible = seated
 
 
@@ -229,8 +273,8 @@ func _hand_visual(item: Variant, visual: Dictionary) -> Dictionary:
 		return visual
 	var spec: Array = FIXED_HAND_GEAR[item]
 	var entry := {"shape": spec[0], "color": spec[1], "accent": spec[2], "scale": spec[3], "level": 1}
-	if item == "ironbound_rolling_pin":
-		entry["asset"] = "ironbound_rolling_pin"
+	if item in ["fine_rolling_pin", "ironbound_rolling_pin"]:
+		entry["asset"] = item
 	return entry
 
 
@@ -257,7 +301,8 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 	if held:
 		_mount_gripped_item(model, side, shape)
 	elif stowed:
-		model.position = Vector3(0, .99, -.24)
+		var back_offset := EquipmentVisual.SHIELD_CLEARANCE - .276 if shape in EquipmentVisual.SHIELDS else -.24
+		model.position = Vector3(0, .99, back_offset)
 		model.rotation = Vector3(0, PI, .13)
 		if not model.has_meta("textured"):
 			model.position -= model.basis * EquipmentVisual.procedural_grip(shape)
@@ -319,10 +364,11 @@ func pose_for_preview() -> void:
 		meshy.pose(body, joints, 0, 0, idle_time)
 
 
-func sit_at_table(clock: float, offset: Vector3 = Vector3.ZERO) -> void:
+func sit_at_table(clock: float, offset: Vector3 = Vector3.ZERO, drinking := true) -> void:
 	set_seated(true)
+	table_mug.visible = drinking
 	var phase := fposmod(clock, 5.6)
-	var sip := smoothstep(0.24, 0.90, phase) * (1.0 - smoothstep(1.33, 1.92, phase))
+	var sip := smoothstep(0.24, 0.90, phase) * (1.0 - smoothstep(1.33, 1.92, phase)) if drinking else 0.0
 	var chat := smoothstep(2.25, 2.80, phase) * (1.0 - smoothstep(4.30, 4.93, phase))
 	present(offset + Vector3.DOWN * 0.31, 0.045 * sip + 0.06 * chat * sin(clock * 3.1))
 	_set_joint("LegR", -1.16)
@@ -395,12 +441,19 @@ func animate(delta: float, distance: float, speed: float, action: String, elapse
 	visual_height = gait_weight * (0.024 - 0.025 * cos(gait_phase * TAU * 2.0))
 	var right_arm := lerpf(0.08 + breath * 0.025, -swing * 0.35, gait_weight)
 	var left_arm := lerpf(0.13 - breath * 0.025, swing * 0.30, gait_weight)
+	if not seated:
+		if carrying_shield:
+			left_arm -= .58
+		elif holding_bow:
+			left_arm -= .72
 
 	if elapsed < 0.65:
 		active_action = action
 	var action_target := 1.0 if elapsed < 0.53 and active_action != "idle" else 0.0
 	action_weight = lerpf(action_weight, action_target, 1.0 - exp(-delta * 15.0))
 	var action_arms := _action_arms(active_action, minf(elapsed, 0.65))
+	if carrying_shield and not seated:
+		action_arms.y = minf(action_arms.y, -.52)
 	for model in [body, outfit]:
 		model.position = Vector3.UP * visual_height
 		model.rotation.x = 0.0
@@ -409,6 +462,14 @@ func animate(delta: float, distance: float, speed: float, action: String, elapse
 			joint.rotation.z = 0.0
 	_set_joint("ArmR", lerpf(right_arm, action_arms.x, action_weight))
 	_set_joint("ArmL", lerpf(left_arm, action_arms.y, action_weight))
+	if holding_two_handed_melee and not seated:
+		var swing_arm := lerpf(-.53, action_arms.x, action_weight)
+		_set_joint("ArmR", swing_arm)
+		_set_joint("ArmL", swing_arm - .13)
+		for joint in joints.ArmR:
+			joint.rotation.z = .43
+		for joint in joints.ArmL:
+			joint.rotation.z = -.43
 	_set_foot("LegR", gait_phase)
 	_set_foot("LegL", fposmod(gait_phase + 0.5, 1.0))
 

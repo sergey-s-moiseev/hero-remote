@@ -4,9 +4,9 @@ const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const FIGURES := {
 	"villager_basket": [preload("res://assets/villager_basket.glb"), 1.18, 0.04, 1.16],
 	"villager_herbs": [preload("res://assets/villager_herbs.glb"), 1.05, 0.68, 1.13],
-	"cat": [preload("res://assets/cat.glb"), 0.88, 0.2, 0.49],
-	"dog": [preload("res://assets/dog.glb"), 1.32, 0.61, 0.57],
-	"chicken": [preload("res://assets/chicken.glb"), 0.59, 0.47, 0.36],
+	"cat": [preload("res://assets/encounters/cat.glb"), 0.88, 0.2, 0.49],
+	"dog": [preload("res://assets/encounters/dog.glb"), 1.32, 0.61, 0.57],
+	"chicken": [preload("res://assets/encounters/chicken.glb"), 0.59, 0.47, 0.36],
 }
 
 class Walker:

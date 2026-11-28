@@ -304,6 +304,8 @@ def choose(observation: Observation) -> Decision:
         scores["magic"] = curiosity
         scores["distract"] = (t.curiosity + (100 - t.bravery)) / 2
         scores["first_aid"] = 100 - t.greed
+    if facts.get("out_of_ammunition"):
+        scores["flee"] += 28
     if facts.get("supply_chest"):
         scores["open_chest"] += 28 if hp >= 0.5 else -25
     if facts.get("elite_skill") == "quake":
@@ -317,7 +319,8 @@ def choose(observation: Observation) -> Decision:
             scores[action] -= 80 * cost / max(1, facts["gold"])
     if o.situation == "join_party" and "hire_fee" in facts:
         reward = min(20, 50 * facts["hire_fee"] / (facts["gold"] + 1))
-        risk = max(0, facts["hero_level"] - facts["level"])
+        # A large level gap still matters, but cannot make paid parties impossible to recruit.
+        risk = min(12, max(0, facts["hero_level"] - facts["level"]))
         scores["join_party"] += reward - 2 * risk - 48 * (1 - hp)
     if facts.get("enemy_kind") == "boss":
         if facts.get("max_hp", 0) - facts.get("hp", 0) >= 25:

@@ -8,6 +8,7 @@ from time import monotonic, time
 
 from .campaign import ADVENTURERS, NPCS, QUESTS
 from .campaign_map import DUNGEON, PLACES
+from .equipment import AMMUNITION
 from .flavor import DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES
 from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
 from .inventory import GEAR, ITEM_NAMES, describe_item, item_rarity
@@ -87,6 +88,18 @@ def scene_for(event) -> Scene | None:
         return Scene(f'{outcome} Золото +{details["gold"]}. Опыт +{details["xp"]}.' + _party_share_text(details))
     if kind == "local_cache_found":
         return Scene("В нижней выработке нашёлся тайник с припасами.")
+    if kind == "surface_escape":
+        enemy = ENEMY_NAMES[details["enemy"]]
+        destination = PLACES[details["destination"]].label
+        return Scene(f"{enemy} сорвался с места. Герой бежит в укрытие — {destination}.")
+    if kind == "surface_ambush":
+        enemy = ENEMY_NAMES[details["enemy"]]
+        return Scene(f"{enemy} заметил героя у тропы и бросился в атаку.")
+    if kind == "civilian_attacked":
+        actor = event["actor_id"] if isinstance(event, dict) else event.actor_id
+        name = NPCS[actor][0].split(" · ", 1)[0]
+        enemy = ENEMY_NAMES[details["enemy"]]
+        return Scene(f"{enemy} напал на мирного жителя. {name} отправляется в госпиталь.")
     if kind == "encounter_started":
         actor = event.get("actor_id", "") if isinstance(event, dict) else event.actor_id
         enemy = actor.split("-", 1)[0]
@@ -272,15 +285,25 @@ def scene_for(event) -> Scene | None:
     if kind == "tavern_scuffle":
         return Scene(f'Устная претензия в таверне приняла рукопашную форму. Здоровье −{details["damage"]}.')
     if kind == "hunt_started":
-        target = {"forest": "в лес", "creek": "к ручью", "quarry": "в каменоломню"}[details["target"]]
+        location = details["target"]
+        target = {"forest": "в лес", "creek": "к ручью", "quarry": "в каменоломню"}.get(
+            location, f"в район «{PLACES[location].label}»")
         if details.get("reason") == "empty_purse":
             return Scene(f"Кошелёк опустел. Герой идёт {target} за трофеями на продажу.")
+        if details.get("reason") == "dungeon_prep":
+            needs = {"health": "здоровья", "equipment": "подходящего снаряжения", "potion": "зелья"}
+            missing = ", ".join(needs[need] for need in details["needs"])
+            return Scene(f"Герой отложил поход в подземелье. Не хватает {missing}. Идёт {target} за припасами.")
+        if details.get("reason") == "recover_supplies":
+            return Scene(f"Герой ослаблен и выбрал безопасную охоту. Идёт {target} за припасами.")
         return Scene(f"Герой вышел на охоту {target}.", (
             "Сегодня идти можно куда угодно. Впервые за неделю это не формулировка из поручения.",
             "Герой взял пустой мешок и постарался не строить на него планов.",
         ))
     if kind == "tavern_drink":
         return Scene(f'Герой заказал в таверне кружку эля. Золото −{details["cost"]}.')
+    if kind == "tavern_chat":
+        return Scene("Герой присел в таверне поболтать у очага.")
     if kind == "guild_chat":
         partner = details.get("partner")
         return Scene(f"Герой задержался за разговором в гильдии. Собеседник — {partner}." if partner
@@ -335,6 +358,16 @@ def scene_for(event) -> Scene | None:
     if kind == "loot_discarded":
         item, replacement = (ITEM_NAMES[details[key]] for key in ("item", "replacement"))
         return Scene(f'Из рюкзака списано: {item} ×{details["quantity"]}. Освобождено место под {replacement}.')
+    if kind in ("ammunition_bought", "ammunition_stowed", "ammunition_empty"):
+        actor = event.get("actor_id", "hero") if isinstance(event, dict) else event.actor_id
+        name = ADVENTURERS[actor].name if actor in ADVENTURERS else "Герой"
+        if kind == "ammunition_bought":
+            ammo = AMMUNITION[details["item"]].name
+            return Scene(f'{name} пополняет запас. {ammo} ×{details["quantity"]}. Золото −{details["price"]}.')
+        if kind == "ammunition_stowed":
+            weapon = ITEM_NAMES[details["weapon"]]
+            return Scene(f'{name} убирает оружие «{weapon}» в рюкзак. Боеприпасы закончились.')
+        return Scene(f'{name} остался без боеприпасов. Рюкзак полон, и оружие некуда убрать.')
     if kind == "gear_broken":
         return Scene(f'«{ITEM_NAMES[details["item"]]}» не прошёл проверку боем и списан.')
     if kind == "gear_repaired":
@@ -397,7 +430,7 @@ def scene_for(event) -> Scene | None:
         return Scene("Трактирщица сообщила, что комната готова.")
     if kind == "rest_started":
         if details["cost"]:
-            return Scene(f'Герой снял комнату отлежаться. Золото −{details["cost"]}.', (
+            return Scene(f'Герой снял комнату и лёг спать. Золото −{details["cost"]}.', (
                 "Тишина входит в стоимость, если внизу никто не заказывает вторую кружку.",
             ))
         return Scene("Герой остался в храме восстанавливать здоровье. Оплата пока принимается терпением.")

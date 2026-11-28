@@ -13,7 +13,7 @@ context: |
   Jev is primary; DeepSeek is a bounded fallback. No routine dual-model arbitration.
   Decision and narrative requests are isolated; validate JSON choices in Python and do not use provider confidence as character confidence or compare it across providers.
   Player chooses only name and sex; only good/bad divine interventions affect gameplay.
-  All characters autonomous. Session-only MVP. No multiplayer or offline progress.
+  All characters autonomous. Saved worlds advance while the server is running, including without an open browser. No multiplayer or replay of server downtime.
   GPT and Kimi are development tools, not mandatory runtime dependencies.
   Distinguish accepted scope, proposed implementation and tunable experimental values.
   Do not mark implementation tasks complete merely because documentation exists.

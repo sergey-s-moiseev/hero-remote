@@ -31,6 +31,7 @@ def _start(campaign, member, adventurer, stock):
     seed = Random(f"solo-campaign:{campaign.seed}:{member}").getrandbits(63)
     solo = type(campaign)(seed, solo_adventurer=True)
     solo._surface_host, solo._surface_actor = campaign, member
+    solo.world.phase_clock = campaign.world
     solo.minds["hero"] = replace(campaign.minds[member], actor_id="hero")
     if campaign._behavior:
         solo.attach_behavior_provider(campaign._behavior.provider, f"{campaign._behavior.world_id}:solo:{member}")
@@ -127,19 +128,23 @@ def _record_progress(campaign, member, solo, stock, previous, level, xp, potions
 
 def advance_outings(campaign, roster, now):
     tick = campaign.world.tick
+    night = bool(campaign.world.night_ticks_left)
     for member, adventurer in roster.items():
         if member in campaign.party:
             continue
         stock = campaign.adventurer_stock[member]
         solo = campaign.solo_worlds.get(member)
-        if not stock.get("outing") and not stock.get("return_to_board"):
-            if tick < stock["next_outing_tick"] or (campaign.location == BOARD and campaign._can_check_party()
-                                                     and member in campaign._group_candidates()):
+        if not night and stock.pop("night_social", False) and not stock.get("outing"):
+            stock["return_to_board"] = True
+        if not any(stock.get(key) for key in ("outing", "return_to_board", "night_social")):
+            if not night and (tick < stock["next_outing_tick"]
+                              or (campaign.location == BOARD and campaign._can_check_party()
+                                  and member in campaign._group_candidates())):
                 continue
             if solo is None:
                 solo = independent_campaign(campaign, member, adventurer)
             _load_earnings(solo, stock)
-            stock["outing"] = True
+            stock["night_social" if night else "outing"] = True
 
         # Old saves can contain a private-room visit from before it was reserved for the hero.
         if solo.travel and solo.travel.destination == "tavern_upper":
@@ -150,7 +155,7 @@ def advance_outings(campaign, roster, now):
         solo.world.set_paused(False, now)
         hero = solo.world.hero
         previous, level, xp, trips, potions = len(solo.world.events), hero.level, hero.xp, hero.trips, hero.potions
-        if (stock.get("return_to_board") and not solo.world.recovery_end_tick and not solo.rest_until
+        if (not night and stock.get("return_to_board") and not solo.world.recovery_end_tick and not solo.rest_until
                 and not solo.travel and not solo.world.combat and PLACES[solo.location].zone in SAFE_ZONES):
             if solo.location == BOARD:
                 stock.pop("outing", None)
@@ -182,8 +187,13 @@ def outing_snapshot(solo):
         if origin in UNDERGROUND or destination in UNDERGROUND:
             break
         if "start_tick" in event.details:
-            completed.append(solo._travel_snapshot(Travel(origin, destination, event.details["start_tick"], event.tick)))
+            completed.append(solo._travel_snapshot(Travel(origin, destination, event.details["start_tick"], event.tick,
+                                                          event.details.get("approach", ()))))
 
+    fight = solo.world.combat
+    opponent = solo.world.actors[fight.enemy_id].kind if fight else None
     return {"location": location, "position": ARRIVALS[location], "travel": travel,
+            "pursuit": solo._pursuit(), "opponent": opponent,
             "completed": list(reversed(completed)), "tick": solo.world.tick,
+            "pastime": solo.pastime.copy() if solo.pastime else None,
             "fighting": solo.world.combat is not None, "praying": solo.world.tick < solo.prayer_until}

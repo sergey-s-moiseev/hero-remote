@@ -39,7 +39,7 @@ class TavernTest(unittest.TestCase):
         self.assertEqual(innkeeper["location"], "tavern")
         for tick in range(campaign.world.tick + 1, campaign.rest_until + 1):
             campaign.advance(tick * TICK_SECONDS)
-        self.assertEqual(hero.hp, 55)
+        self.assertEqual(hero.hp, 57)
         self.assertEqual(campaign.world.events[-1].details["healed"], 15)
 
     def test_daytime_recovery_uses_potion_hospital_and_prayer(self):

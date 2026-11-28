@@ -1,14 +1,191 @@
 """Регрессии сквозного прохождения на уровне симуляции."""
 import unittest
 
-from hero_remote.campaign import Campaign, Quest
-from hero_remote.campaign_map import EDGES, FORTRESS_PORTALS, UNDERGROUND, dungeon_plan, fortress_plan
+from hero_remote.campaign import ADVENTURERS, SURFACE_COMBAT, Campaign, Quest
+from hero_remote.campaign_map import (CELLAR_ROOMS, EDGES, FORTRESS_PORTALS, SURFACE, UNDERGROUND,
+                                      dungeon_plan, fortress_plan, travel_path, unlocked_surface_edges)
 from hero_remote.decisions import Traits
 from hero_remote.inventory import Stack, add, count
+from hero_remote.local_quests import LOCAL_QUESTS
+from hero_remote.solo_adventures import independent_campaign
+from hero_remote.terrain import HUNTING_GROUNDS
 from hero_remote.world import DAYLIGHT_TICKS, TICK_SECONDS
 
 
 class CampaignTest(unittest.TestCase):
+    def test_unprepared_hero_farms_a_safe_surface_enemy_without_abandoning_the_contract(self):
+        campaign = Campaign(42)
+        world = campaign.world
+        campaign.quest = Quest(7, "antechamber", "accepted", 5)
+        world.hero.level = 7
+        world.hero.max_hp = 130
+        world.hero.hp = 30
+        world.hero.gold = 0
+        world.hero.potions = 0
+        campaign.backpack.clear()
+        world.start_healing_cooldown()
+        campaign._equip_upgrade("gambeson.2.0")
+        campaign._depart()
+
+        self.assertIn(campaign.pastime["target"], HUNTING_GROUNDS)
+        self.assertEqual(campaign.quest.status, "accepted")
+        for tick in range(1, 240):
+            campaign.advance(tick * TICK_SECONDS)
+            if count(campaign.backpack, "potion") and count(campaign.backpack, "junk"):
+                break
+
+        self.assertGreater(count(campaign.backpack, "potion"), 0)
+        self.assertGreater(count(campaign.backpack, "junk"), 0)
+        self.assertFalse(any(event.kind == "delve_started" for event in world.events))
+
+    def test_dungeon_gate_rechecks_equipment_and_supplies_before_committing_the_portal(self):
+        campaign = Campaign(42)
+        campaign.location = "dungeon_entry"
+        campaign.quest = Quest(7, "antechamber", "accepted", 5)
+        campaign.world.hero.level = 7
+        campaign._set_durability("outfit", 4)
+        campaign._move("dungeon_landing")
+        self.assertNotEqual(campaign.travel.destination, "dungeon_landing")
+        hunt = next(event for event in campaign.world.events if event.kind == "hunt_started")
+        self.assertIn("equipment", hunt.details["needs"])
+
+        campaign.travel = None
+        campaign.pastime = None
+        campaign._set_durability("outfit", 40)
+        campaign._move("dungeon_landing")
+        self.assertEqual(campaign.travel.destination, "dungeon_landing")
+
+    def test_healthy_hero_without_potion_reroutes_at_crossroads(self):
+        campaign = Campaign(42)
+        campaign.location = "crossroads"
+        campaign.quest = Quest(7, "antechamber", "accepted", 5)
+        campaign.world.hero.level = 5
+        campaign.world.hero.potions = 0
+        campaign.backpack.clear()
+        campaign.advance(TICK_SECONDS)
+        self.assertIn(campaign.pastime["target"], HUNTING_GROUNDS)
+        hunt = next(event for event in campaign.world.events if event.kind == "hunt_started")
+        self.assertEqual(hunt.details["needs"], ["potion"])
+
+    def test_unready_hero_completes_safe_civic_work_before_retrying_dungeon(self):
+        campaign = Campaign(42)
+        world = campaign.world
+        campaign.quest = Quest(7, "antechamber", "accepted", 5)
+        campaign.completed_quests = 3
+        campaign.local_quests = dict.fromkeys(("ford_sign", "quarry_log", "ferry_manifest", "market_weights"), "rewarded")
+        campaign.local_quests["quarry_markers"] = "available"
+        campaign.next_local_trip = 100
+        world.hero.level, world.hero.max_hp, world.hero.hp = 7, 130, 30
+        world.hero.potions = 0
+        campaign.backpack.clear()
+        campaign.surface_claims.update({target: {"respawn": 100} for target in SURFACE_COMBAT})
+        campaign._depart()
+        self.assertEqual(campaign.local_goal, "quarry_markers")
+
+        for tick in range(1, 1200):
+            campaign.advance(tick * TICK_SECONDS)
+            if campaign.local_quests["quarry_markers"] == "rewarded":
+                break
+        self.assertEqual(campaign.local_quests["quarry_markers"], "rewarded")
+        self.assertEqual(campaign.quest.status, "accepted")
+        self.assertFalse(any(event.kind in ("encounter_started", "delve_started") for event in world.events))
+
+    def test_wounded_hero_and_mercenaries_choose_different_hunting_grounds(self):
+        campaign = Campaign(42)
+        actors = [campaign]
+        for member, adventurer in ADVENTURERS.items():
+            actors.append(independent_campaign(campaign, member, adventurer))
+        targets = set()
+        for actor in actors:
+            actor.location = "square"
+            actor.world.hero.hp = 38
+            actor.world.hero.gold = actor.world.hero.potions = 0
+            actor.backpack.clear()
+            actor.advance(TICK_SECONDS)
+            target = actor.pastime["target"]
+            self.assertEqual(actor.pastime["action"], "hunt_supplies")
+            self.assertNotIn(target, targets)
+            targets.add(target)
+
+    def test_new_hunting_grounds_appear_on_the_map_and_use_passable_routes(self):
+        campaign = Campaign(42)
+        encounter_kinds = {row["location"]: row["kind"] for row in campaign.snapshot()["encounters"]}
+        self.assertEqual(len({ground.kind for ground in HUNTING_GROUNDS.values()}), len(HUNTING_GROUNDS))
+        for target, ground in HUNTING_GROUNDS.items():
+            with self.subTest(target=target):
+                if target == "old_cellar":
+                    self.assertNotIn(target, encounter_kinds)
+                else:
+                    self.assertEqual(encounter_kinds[target], ground.kind)
+                route = travel_path(ground.access, target)
+                self.assertTrue(route)
+                self.assertTrue(all(SURFACE.clear(a, b) for a, b in zip(route, route[1:])))
+                if target != "old_cellar":
+                    self.assertTrue(SURFACE.clear(ground.arrival, ground.encounter))
+                self.assertLess(ground.hp, campaign._underground_stats("antechamber", "dungeon", 3)[0])
+
+    def test_cellar_hunt_descends_fights_two_level_one_enemies_and_returns(self):
+        campaign = Campaign(42)
+        campaign.location = "west_post"
+        campaign.pastime = {"action": "hunt_supplies", "target": "old_cellar", "until": 0}
+        seen = set()
+        levels = {}
+        for tick in range(1, 400):
+            campaign.advance(tick * TICK_SECONDS)
+            if campaign.location in CELLAR_ROOMS:
+                snapshot = campaign.snapshot()
+                seen.add(campaign.location)
+                self.assertEqual(snapshot["known_map"]["dungeon"]["biome"], "cellar")
+                if combat := snapshot["combat"]:
+                    levels[combat["enemy_id"].split("-")[0]] = combat["level"]
+            if campaign.location == "square" and campaign.travel is None:
+                break
+        self.assertEqual(seen, set(CELLAR_ROOMS))
+        self.assertEqual(levels, {"rat": 1, "bat": 1})
+        self.assertEqual(campaign.location, "square")
+        self.assertEqual(sum(event.kind == "victory" for event in campaign.world.events), 2)
+        self.assertFalse(any(event.kind == "delve_started" for event in campaign.world.events))
+
+    def test_supply_hunt_prefers_surface_and_rotates_to_a_safe_cellar(self):
+        campaign = Campaign(17)
+        campaign.location = "west_post"
+        campaign.world.hero.hp = 36
+        campaign.occupancies["meadow_burrows"] = "cleared"
+
+        for prefer_cellar in (False, False, False, True, False):
+            self.assertTrue(campaign._start_supply_hunt(["health"]))
+            self.assertEqual(campaign.pastime["target"] == "old_cellar", prefer_cellar)
+            campaign.travel = None
+
+    def test_supply_hunt_uses_cellar_as_fallback_only_with_enough_hp(self):
+        campaign = Campaign(17)
+        campaign.location = "west_post"
+        campaign.occupancies.update({target: "cleared" for target in SURFACE_COMBAT if target != "old_cellar"})
+        cost = campaign._surface_fight_cost("old_cellar", "bat")
+        campaign.world.hero.hp = campaign._retreat_hp() + cost + 2
+
+        self.assertFalse(campaign._start_supply_hunt(["health"]))
+        campaign.world.hero.hp += 1
+        self.assertTrue(campaign._start_supply_hunt(["health"]))
+        self.assertEqual(campaign.pastime["target"], "old_cellar")
+
+    def test_critical_hero_uses_potion_at_tavern_after_visible_healing_cooldown(self):
+        campaign = Campaign()
+        world = campaign.world
+        world.hero.max_hp = 130
+        world.hero.hp = 18
+        world.hero.gold = 10
+        world.healing_ready_tick = 2
+        campaign.location = "tavern"
+        campaign.advance(TICK_SECONDS)
+        self.assertEqual(world.hero.potions, 1)
+        self.assertEqual(world.hero.hp, 18)
+        self.assertEqual(campaign.snapshot()["healing_cooldown"], 1)
+        campaign.advance(2 * TICK_SECONDS)
+        self.assertGreater(world.hero.hp, 18)
+        self.assertEqual(world.hero.potions, 0)
+        self.assertEqual(count(campaign.backpack, "potion"), 0)
+
     def test_wounded_hero_can_start_regular_and_boss_fights_above_fifteen_percent(self):
         for location in ("field", "boss_room"):
             for hp in (15, 16):
@@ -29,7 +206,7 @@ class CampaignTest(unittest.TestCase):
 
     def test_autonomous_first_quest_and_boss(self):
         campaign = Campaign(42)
-        for tick in range(1, 52001):
+        for tick in range(1, 80001):
             campaign.advance(tick * TICK_SECONDS)
         world = campaign.world
         events = world.events
@@ -40,7 +217,7 @@ class CampaignTest(unittest.TestCase):
                         for e in events
                         if e.kind == "victory" and e.details["enemy"] == "boss"]
         self.assertEqual(boss_rewards[0], 50)
-        self.assertIn(0, boss_rewards[1:])
+        self.assertTrue(all(reward == 0 for reward in boss_rewards[1:]))
         self.assertEqual(boss_rewards.count(50), 1)
         self.assertTrue(campaign.minds["boss"].important)
         self.assertGreater(campaign.delve_id, 1)
@@ -48,12 +225,18 @@ class CampaignTest(unittest.TestCase):
         self.assertTrue({"provider", "plan"}.issubset(sources))
         self.assertEqual(count(campaign.backpack, "potion"), world.hero.potions)
         surface_edges = {frozenset(edge) for edge in (*EDGES, *FORTRESS_PORTALS)}
+        surface_edges.update(frozenset(quest.unlock) for quest in LOCAL_QUESTS.values() if quest.unlock)
         plan = dungeon_plan()
         for event in events:
             if event.kind == "delve_started":
                 generator = fortress_plan if event.details.get("site") == "fortress" else dungeon_plan
                 plan = generator(campaign.seed, event.details["delve_id"])
+            elif event.kind == "local_quest_reward":
+                surface_edges.update(map(frozenset, unlocked_surface_edges({event.details["target"]: "rewarded"})))
             elif event.kind == "arrived":
+                if approach := event.details.get("approach"):
+                    self.assertTrue(all(SURFACE.clear(a, b) for a, b in zip(approach, approach[1:])))
+                    continue
                 edge = frozenset((event.details["origin"], event.details["destination"]))
                 valid = surface_edges | ({frozenset(path) for path in plan.paths} if edge <= UNDERGROUND else set())
                 self.assertIn(edge, valid)

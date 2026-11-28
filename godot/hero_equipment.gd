@@ -35,6 +35,7 @@ func _ready() -> void:
 	avatar.rotation.y = target_angle
 	add_child(avatar)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 2.13
 	camera.position = Vector3(0, 1.40, 4.5)
 	add_child(camera)
 	camera.look_at(Vector3(0, .94, 0))
@@ -55,12 +56,10 @@ func _process(delta: float) -> void:
 	if avatar.fit_profile.is_empty():
 		return
 	avatar.show()
-	var frame := get_viewport().get_visible_rect().size
-	var aspect := frame.x / maxf(frame.y, 1.0)
-	camera.size = maxf(2.13, 1.05 / maxf(aspect, 0.01))
 	var blend := 1.0 if still else 1.0 - exp(-delta * 15.0)
 	avatar.rotation.y = lerp_angle(avatar.rotation.y, target_angle, blend)
 	avatar.animate(0.0 if still else delta, 0.0, 0.0, "idle", 1.0)
+	_frame_equipment(blend)
 	if not ready_sent:
 		ready_sent = true
 		_notify_ready.call_deferred()
@@ -71,6 +70,34 @@ func apply_look(request: Dictionary) -> void:
 		request.get("details", {}), false, request.get("appearance", {}))
 	target_angle = float(request.get("angle", -0.30))
 	still = bool(request.get("still", false))
+
+
+func _frame_equipment(blend: float) -> void:
+	var frame := get_viewport().get_visible_rect().size
+	var aspect := frame.x / maxf(frame.y, 1.0)
+	var left := -.45
+	var right := .45
+	var up := camera.global_basis.y
+	var bottom := 0.0
+	var top := 1.88
+	for slot in ["main_hand", "off_hand"]:
+		var item: Node3D = avatar.generated.get(slot)
+		if not item or not item.visible:
+			continue
+		for child in item.find_children("*", "MeshInstance3D", true, false):
+			var mesh := child as MeshInstance3D
+			var bounds := mesh.global_transform * mesh.get_aabb()
+			left = minf(left, bounds.position.x)
+			right = maxf(right, bounds.end.x)
+			var center_height := bounds.get_center().dot(up)
+			var half_height := bounds.size.dot(up.abs()) * .5
+			bottom = minf(bottom, center_height - half_height)
+			top = maxf(top, center_height + half_height)
+	var center := Vector3.RIGHT * ((left + right) * .5)
+	center += up * ((top + bottom) * .5 - .94 * up.y)
+	var size := maxf(2.13, maxf(top - bottom + .20, (right - left + .18) / maxf(aspect, .01)))
+	camera.position = camera.position.lerp(Vector3(0, 1.40, 4.5) + center, blend)
+	camera.size = lerpf(camera.size, size, blend)
 
 
 func _notify_ready() -> void:

@@ -1,7 +1,7 @@
 """HTTP interface for the authoritative local game."""
 import asyncio
 import os
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from dataclasses import asdict, fields
 from logging import getLogger
 from pathlib import Path
@@ -20,6 +20,7 @@ from .ledger import campaign_usage, daily_campaign_usage
 from .narrative import NarrativeJournal
 from .postgres import configured_dsn
 from .session import CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
+from .world import TICK_SECONDS
 
 STATIC = Path(__file__).with_name("static")
 SILERO_MODEL = STATIC.parents[1] / ".bench" / "voices" / "v5_6_ru.pt"
@@ -150,23 +151,30 @@ def create_app(path=None, *, postgres_dsn=None):
                 behavior.close()
             raise
 
+        stopped = asyncio.Event()
+
         async def tick():
-            while True:
-                await asyncio.sleep(.25)
-                app.state.store.step_all()
+            while not stopped.is_set():
+                try:
+                    await asyncio.wait_for(stopped.wait(), TICK_SECONDS)
+                except TimeoutError:
+                    await asyncio.to_thread(app.state.store.step_all)
 
         task = asyncio.create_task(tick())
         try:
             yield
         finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
+            stopped.set()
+            try:
                 await task
-            app.state.store.close()
-            if provider:
-                provider.close()
-            if behavior:
-                behavior.close()
+            finally:
+                try:
+                    app.state.store.close()
+                finally:
+                    if provider:
+                        provider.close()
+                    if behavior:
+                        behavior.close()
 
     app = FastAPI(lifespan=lifespan)
     app.mount("/art", StaticFiles(directory=STATIC / "art"), name="art")

@@ -10,7 +10,8 @@ const HAIR_SCALES := [Color(0.46, 0.36, 0.30), Color.WHITE,
 	Color(1.22, 0.69, 0.47), Color(1.04, 1.16, 1.23)]
 const SKIN_SHADER := preload("res://assets/catalog_skin.gdshader")
 const OUTFIT := {"Shirt": "cloth", "Tunic hem": "cloth", "Trousers": "pants",
-	"Tunic stitches": "hem", "Hem stitches": "hem"}
+	"trousers": "pants", "Tunic stitches": "hem", "Hem stitches": "hem"}
+const GARMENT_COLORS := {"garment_cloth": "cloth", "garment_trim": "hem"}
 const CLOTH_SHADER := preload("res://assets/catalog_cloth.gdshader")
 
 var rig: Skeleton3D
@@ -22,6 +23,7 @@ var fitted_profile := ""
 var fitted_build := -1
 var worn_style := ""
 var garment: MeshInstance3D
+var outfit_palette := {}
 static var wardrobe_scenes := {}
 
 
@@ -38,13 +40,20 @@ func configure(profile: String, appearance: Dictionary) -> void:
 		_mount_model(profile, build)
 	var shape := face.mesh as ArrayMesh
 	for index in shape.get_blend_shape_count():
-		var face_id := int(String(shape.get_blend_shape_name(index)).trim_prefix("Face"))
-		face.set_blend_shape_value(index, float(face_id == int(appearance.get("face", 0))))
+		var name := String(shape.get_blend_shape_name(index))
+		if name.begins_with("Face"):
+			face.set_blend_shape_value(index, float(int(name.trim_prefix("Face")) == int(appearance.get("face", 0))))
 	var head := rig.find_bone("head")
 	rig.set_bone_pose_scale(head, Vector3(1.08, 1, 1) if appearance.get("head") == 2 else Vector3.ONE)
 	var tone := clampi(int(appearance.get("skin", 0)), 0, 3)
 	_recolor_skin(DROWNED_SKIN if appearance.get("skin_variant") == "drowned" else SKIN_SCALES[tone])
 	_recolor_hair(int(appearance.get("hair", 2)), clampi(int(appearance.get("hair_color", 1)), 0, 3))
+
+
+func grip(side: String, closed: bool) -> void:
+	var index := face.find_blend_shape_by_name("Grip" + side)
+	if index >= 0:
+		face.set_blend_shape_value(index, float(closed))
 
 
 func _mount_model(profile: String, build: int) -> void:
@@ -59,9 +68,11 @@ func _mount_model(profile: String, build: int) -> void:
 	actor.scale = Vector3.ONE * 1.82
 	rig = actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	face = actor.find_child("Body", true, false) as MeshInstance3D
+	grip("R", false)
+	grip("L", false)
 	animation = actor.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
-	for part in _take_garments(profile, build, ["trousers", "boot_l", "boot_r"]):
-		var original_names := {"trousers": "Trousers", "boot_l": "Boot L", "boot_r": "Boot R"}
+	var original_names := {"trousers": "Trousers", "boot_l": "Boot L", "boot_r": "Boot R"}
+	for part in _take_garments(profile, build, original_names.keys()):
 		var original := actor.find_child(original_names[String(part.name)], true, false) as MeshInstance3D
 		if original:
 			original.hide()
@@ -121,6 +132,7 @@ func wear(style: String) -> bool:
 	if garment:
 		actor.add_child(garment)
 		garment.skeleton = garment.get_path_to(rig)
+		_color_garment()
 	return is_instance_valid(garment)
 
 
@@ -151,6 +163,7 @@ static func _take_garments(profile: String, build: int, names: Array) -> Array[M
 
 
 func color_outfit(palette: Dictionary) -> void:
+	outfit_palette = palette
 	for node in actor.find_children("*", "MeshInstance3D", true, false):
 		var part := node as MeshInstance3D
 		var slot: String = OUTFIT.get(String(part.name), "")
@@ -159,18 +172,33 @@ func color_outfit(palette: Dictionary) -> void:
 		for index in part.mesh.get_surface_count():
 			var original := part.mesh.surface_get_material(index) as StandardMaterial3D
 			var color: Color = palette.get("hem" if part.name == "Shirt" and index > 0 else slot, Color.WHITE)
-			if not original or color == Color.WHITE:
-				part.set_surface_override_material(index, null)
-			elif original.albedo_texture:
-				var finish := ShaderMaterial.new()
-				finish.shader = CLOTH_SHADER
-				finish.set_shader_parameter("cloth_texture", original.albedo_texture)
-				finish.set_shader_parameter("cloth_color", color)
-				part.set_surface_override_material(index, finish)
-			else:
-				var finish := original.duplicate() as StandardMaterial3D
-				finish.albedo_color = color
-				part.set_surface_override_material(index, finish)
+			_tint_cloth(part, index, original, color)
+	_color_garment()
+
+
+func _color_garment() -> void:
+	if garment == null:
+		return
+	for index in garment.mesh.get_surface_count():
+		var original := garment.mesh.surface_get_material(index) as StandardMaterial3D
+		if original and GARMENT_COLORS.has(original.resource_name):
+			var color: Color = outfit_palette.get(GARMENT_COLORS[original.resource_name], Color.WHITE)
+			_tint_cloth(garment, index, original, color)
+
+
+func _tint_cloth(part: MeshInstance3D, index: int, original: StandardMaterial3D, color: Color) -> void:
+	if not original or color == Color.WHITE:
+		part.set_surface_override_material(index, null)
+	elif original.albedo_texture:
+		var finish := ShaderMaterial.new()
+		finish.shader = CLOTH_SHADER
+		finish.set_shader_parameter("cloth_texture", original.albedo_texture)
+		finish.set_shader_parameter("cloth_color", color)
+		part.set_surface_override_material(index, finish)
+	else:
+		var finish := original.duplicate() as StandardMaterial3D
+		finish.albedo_color = color
+		part.set_surface_override_material(index, finish)
 
 
 func _tint(part: MeshInstance3D, index: int, tint: Color) -> void:

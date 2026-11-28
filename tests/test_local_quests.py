@@ -12,7 +12,7 @@ class LocalQuestsTest(unittest.TestCase):
     def test_autonomous_hero_completes_both_local_quests_after_restoring_a_plan(self):
         campaign = Campaign(42)
         restored = False
-        for tick in range(1, 3600):
+        for tick in range(1, 6000):
             campaign.advance(tick * TICK_SECONDS)
             if not restored and campaign.travel and campaign.local_goal and campaign.location == "crossroads":
                 goal = campaign.local_goal
@@ -22,6 +22,8 @@ class LocalQuestsTest(unittest.TestCase):
                 self.assertEqual(campaign.local_goal, goal)
                 self.assertEqual(campaign.snapshot()["goal_destination"], destination)
                 restored = True
+            if restored and all(campaign.local_quests.get(key) == "rewarded" for key in LOCAL_QUESTS):
+                break
 
         self.assertTrue(restored)
         self.assertEqual({key: campaign.local_quests[key] for key in LOCAL_QUESTS},

@@ -8,7 +8,6 @@ const error = (message) => { el("error").textContent = message; };
 const randomId = () => crypto.randomUUID();
 const tab = randomId();
 const TICKS_PER_SECOND = 4;
-const SIGN_COOLDOWN_TICKS = 10 * TICKS_PER_SECOND;
 let version, state, seq = 0, requestBusy = false;
 let signFeedback = null;
 let frameTime = performance.now();
@@ -42,6 +41,7 @@ const sounds = Object.fromEntries([
 const music = {
   town: new Audio("/music/town.mp3"),
   exploration: new Audio("/music/exploration.mp3"),
+  night: new Audio("/music/night.mp3"),
   dungeon: new Audio("/music/dungeon.mp3"),
 };
 const musicTracks = Object.values(music);
@@ -204,8 +204,9 @@ function syncAudio() {
   syncDialogue();
 }
 
-function updateMusic(zone, underground) {
-  const nextZone = underground ? "dungeon" : zone === "town" || zone === "guild" ? "town" : "exploration";
+function updateMusic(zone, underground, isNight) {
+  const surfaceZone = zone === "town" || zone === "guild" ? "town" : "exploration";
+  const nextZone = underground ? "dungeon" : isNight ? "night" : surfaceZone;
   if (musicZone === nextZone) return;
   musicZone = nextZone;
   const target = zoneMix(musicZone);
@@ -504,13 +505,20 @@ function renderEquipment(snapshot) {
     wornListKey = listKey;
     el("worn-items").replaceChildren(...Object.entries(equipmentSlots).map(([slot, [label, icon]]) => {
       const item = equipment[slot];
+      if (slot === "off_hand" && details.main_hand?.visual?.two_handed && details.main_hand.usable !== false) {
+        const stowed = item && (details[slot]?.name || itemNames[item] || item);
+        return sheetRow(icon, "Занята двуручным оружием", {label, detail: stowed && `Убрано: ${stowed}`});
+      }
       if (!item) return sheetRow(icon, "Свободно", {label, empty: true});
       const description = details[slot] || {slot};
       const condition = snapshot.durability?.[slot];
       const rarity = snapshot.equipment_rarity?.[slot];
+      const ammo = description.ammunition;
       const detail = [
         qualityNames[rarity], ...itemStats(description),
         condition && `Прочность ${condition.current}/${condition.max}`,
+        ammo && `${ammo.name} ×${ammo.quantity}`,
+        ammo?.quantity === 0 && "Оружие разряжено",
       ].filter(Boolean).join(" · ");
       return sheetRow(itemIcon(item, description), description.name || itemNames[item] || item, {label, detail, rarity});
     }));
@@ -671,8 +679,9 @@ function renderQuests(quests) {
 }
 
 let backpackKey;
-function renderBackpack(items, capacity) {
-  const key = JSON.stringify([items, capacity]);
+function renderBackpack(items, capacity, healingCooldown) {
+  const potionCooldown = items.some(item => item.item === "potion") ? healingCooldown : 0;
+  const key = JSON.stringify([items, capacity, potionCooldown]);
   if (backpackKey === key) return;
   backpackKey = key;
   el("item-count").textContent = `${items.length} / ${capacity} слотов`;
@@ -682,12 +691,23 @@ function renderBackpack(items, capacity) {
     const detail = [
       qualityNames[item.rarity], ...itemStats(item),
       item.durability != null && `Прочность ${item.durability}`,
-      item.item === "potion" && "Восстанавливает здоровье.",
+      item.ammunition && `${item.ammunition.name} ×${item.ammunition.quantity}`,
+      item.item === "potion" && (potionCooldown > 0 ? `Лечение доступно через ${potionCooldown} с` : "Восстанавливает здоровье."),
     ].filter(Boolean).join(" · ");
     return sheetRow(itemIcon(item.item, item), item.name || itemNames[item.item] || item.item, {
       label, detail, rarity: item.rarity, quantity: item.quantity, incompatible: item.wearable === false,
     });
   }));
+}
+
+let ammunitionKey = "";
+function renderAmmunition(items) {
+  el("ammunition-supplies").hidden = !items.length;
+  const key = JSON.stringify(items);
+  if (ammunitionKey === key) return;
+  ammunitionKey = key;
+  el("ammunition-items").replaceChildren(...items.map(item =>
+    sheetRow("bow", item.name, {quantity: item.quantity})));
 }
 
 const classAbilities = {
@@ -746,6 +766,11 @@ function renderHeroSkills(snapshot) {
 }
 
 const companionIcons = ["shield", "spark", "bow", "heal"];
+const socialActivities = {
+  tavern_drink: "Пьёт эль в таверне",
+  tavern_chat: "Разговаривает в таверне",
+  guild_chat: "Болтает в гильдии",
+};
 const petEffects = {
   boar: "Снижает урон по герою.",
   bat: "Добавляет урон по защищающемуся врагу.",
@@ -757,6 +782,13 @@ function renderHeroParty(party, enemyNames) {
   if (partyKey === key) return;
   partyKey = key;
   el("empty-party").hidden = party.length > 0;
+  const frames = el("party-frames");
+  frames.hidden = !party.length;
+  frames.replaceChildren(...party.map(member => {
+    const frame = el("party-frame").content.firstElementChild.cloneNode(true);
+    renderCharacterFrame(frame, member);
+    return frame;
+  }));
   el("party").replaceChildren(...party.flatMap(member => {
     const rows = [sheetRow(companionIcons[member.class_icon] || "profile", member.name, {
       label: member.role, detail: [`${member.level} ур.`, member.class,
@@ -766,6 +798,11 @@ function renderHeroParty(party, enemyNames) {
     if (member.buff) {
       rows.push(sheetRow(member.buff.icon, member.buff.name, {
         label: `Навык · ${member.name}`, detail: member.buff.description,
+      }));
+    }
+    if (member.fatigue) {
+      rows.push(sheetRow(member.fatigue.icon, member.fatigue.name, {
+        label: `Ночь · ${member.name}`, detail: member.fatigue.description,
       }));
     }
     if (member.pet) {
@@ -778,17 +815,25 @@ function renderHeroParty(party, enemyNames) {
   }));
 }
 
-let smithStockKey = "";
-function renderSmithStock(items) {
+let shopStockKey = "";
+function renderShopStock(smith, ammunition) {
+  const items = smith.length ? smith : ammunition;
+  const heading = smith.length ? "В наличии у кузнеца" : "Боеприпасы на рынке";
   const panel = el("smith-stock");
   panel.hidden = !items.length;
   if (panel.hidden) panel.open = false;
-  const key = items.map(item => item.item).join(",");
-  if (key === smithStockKey) return;
-  smithStockKey = key;
+  const key = JSON.stringify([heading, items]);
+  if (key === shopStockKey) return;
+  shopStockKey = key;
+  el("shop-stock-heading").textContent = heading;
+  const summary = panel.querySelector("summary");
+  summary.setAttribute("aria-label", heading);
+  summary.title = heading;
+  summary.querySelector("use").setAttribute("href", `/art/sheet-icons.svg?v=field-hud#${smith.length ? "hammer" : "bow"}`);
   el("smith-items").replaceChildren(...items.map(item => {
     const row = document.createElement("li");
-    row.textContent = `${item.name} · ${item.price} золотых`;
+    const quantity = item.pack_size ? ` ×${item.pack_size}` : "";
+    row.textContent = `${item.name}${quantity} · ${item.price} золотых`;
     row.title = itemStats(item).join(" · ");
     return row;
   }));
@@ -906,7 +951,8 @@ function journalItems(events) {
 }
 
 const importantEvents = new Set([
-  "encounter_started", "victory", "defeat", "flee", "enemy_flee", "loot", "loot_roll", "quest_accepted", "quest_objective",
+  "surface_ambush", "surface_escape", "encounter_started", "victory", "defeat", "flee", "enemy_flee",
+  "loot", "loot_roll", "quest_accepted", "quest_objective",
   "quest_reward", "sign", "gear_broken", "party_formed", "hospital_treatment", "divine_attitude", "status_applied",
 ]);
 const battleEvents = new Set(["encounter_started", "victory", "defeat", "round_resolved", "mimic_revealed", "loot_roll"]);
@@ -1147,6 +1193,7 @@ for (const event of ["focus", "pointerenter"]) {
 function renderSignStatus(snapshot) {
   const {hero, prana, paused, travel, tick, sign_pending, recovery_end_tick, divine_trust} = snapshot;
   const cooling = Math.max(0, Math.ceil((snapshot.sign_ready_tick - tick) / TICKS_PER_SECOND));
+  const cooldownText = cooling < 60 ? `${cooling} с` : `${Math.floor(cooling / 60)} мин ${cooling % 60} с`;
   const negativeUnavailable = hero.hp <= 1 && hero.gold === 0;
   const blocked = requestBusy || paused || sign_pending || cooling > 0 || prana < 25 || divine_trust === 0;
   el("positive").disabled = Boolean(blocked);
@@ -1156,7 +1203,7 @@ function renderSignStatus(snapshot) {
     : paused ? ["Ⅱ", "Мир на паузе"]
     : divine_trust === 0 ? ["◇", "Наблюдайте за героем 30 секунд. Победа или сдача поручения вернёт доверие."]
     : sign_pending ? ["…", "Осмысливает знак"]
-    : cooling ? ["◷", `Следующий знак через ${cooling} с`]
+    : cooling ? ["◷", `Следующий знак через ${cooldownText}`]
     : prana < 25 ? ["◇", "Прана восстанавливается молитвой в храме"]
     : negativeUnavailable ? ["◇", "Отрицательный знак недоступен при 1 HP и без золота"]
     : travel ? ["➜", "В пути · знаки доступны"]
@@ -1171,7 +1218,9 @@ function renderSignStatus(snapshot) {
 }
 
 function drawSignCooldown(now) {
-  const remaining = Math.max(0, Math.min(1, (state.sign_ready_tick - displayTick(now)) / SIGN_COOLDOWN_TICKS));
+  const remainingTicks = state.sign_ready_tick - displayTick(now);
+  const duration = state.sign_cooldown_ticks ?? 10 * TICKS_PER_SECOND;
+  const remaining = Math.max(0, Math.min(1, remainingTicks / duration));
   if (remaining === drawnCooldown) return;
   drawnCooldown = remaining;
   influence.style.setProperty("--sign-cooldown", `${remaining}turn`);
@@ -1296,7 +1345,7 @@ const signBadges = [
   ["foe_barrier", "Оберег противника", "по противнику", "shield", "curse"],
   ["headwind", "Встречный ветер", "Задерживает героя на месте, пока действует знак.", "wind", "curse"],
 ].map(([id, name, description, icon, kind]) => Object.assign(effectBadge(icon, kind), {id, name, description}));
-const timedBadges = new Map();
+const statusBadges = new Map();
 
 function effectTime(seconds) {
   if (seconds < 60) return `${seconds} с`;
@@ -1327,29 +1376,67 @@ function renderActiveEffects(snapshot) {
     updateEffectBadge(entry, count, {name, description: effectDescription, source: "Божественный знак",
       remaining: timed ? `Осталось ${count}` : `Осталось попаданий — ${remaining}`});
   }
-  const activeTimed = new Set();
-  for (const effect of snapshot.status_effects || []) {
+  const companionSkills = (snapshot.party || []).filter(member => member.buff?.id).map(member => ({
+    ...member.buff, kind: "blessing", source: member.name, expires_tick: null, inactive: true,
+  }));
+  const shown = new Set();
+  for (const effect of [...(snapshot.status_effects || []), ...companionSkills]) {
+    if (shown.has(effect.id)) continue;
     const permanent = effect.expires_tick === null;
     const remaining = permanent ? 0 : Math.ceil((effect.expires_tick - snapshot.tick) / TICKS_PER_SECOND);
     if (!permanent && remaining <= 0) continue;
-    activeTimed.add(effect.id);
-    if (!timedBadges.has(effect.id)) timedBadges.set(effect.id, effectBadge(effect.icon, effect.kind));
+    shown.add(effect.id);
+    if (!statusBadges.has(effect.id)) statusBadges.set(effect.id, effectBadge(effect.icon, effect.kind));
+    const entry = statusBadges.get(effect.id);
+    entry.badge.toggleAttribute("data-inactive", Boolean(effect.inactive));
     const count = permanent ? "" : effectTime(remaining);
-    updateEffectBadge(timedBadges.get(effect.id), count, {
+    updateEffectBadge(entry, count, {
       name: effect.name, description: effect.description, source: effect.source,
-      remaining: permanent ? "Постоянный эффект" : `Осталось ${count}`,
+      remaining: effect.inactive ? "Применяется в бою · сейчас не действует"
+        : permanent ? "Постоянный эффект" : `Осталось ${count}`,
     });
   }
-  for (const [id, {badge}] of timedBadges) {
-    if (activeTimed.has(id)) continue;
+  for (const [id, {badge}] of statusBadges) {
+    if (shown.has(id)) continue;
     badge.remove();
-    timedBadges.delete(id);
+    statusBadges.delete(id);
   }
-  activeEffects.hidden = !activeTimed.size && signBadges.every(({badge}) => badge.hidden);
+  activeEffects.hidden = !shown.size && signBadges.every(({badge}) => badge.hidden);
   if (tooltipEffect) positionEffectTooltip();
 }
 
 const classMarks = ["⚔", "✦", "➶", "✚"];
+
+function renderCharacterFrame(frame, character) {
+  const part = selector => frame.querySelector(selector);
+  renderHeroPortrait(part(".portrait"), character);
+  const name = part(".hero-stats h3");
+  name.textContent = name.title = character.name;
+  const classIcon = part(".hero-class-icon");
+  classIcon.textContent = classMarks[character.class_icon] ?? "◇";
+  classIcon.dataset.classIcon = character.class_icon ?? "";
+  const specialization = part(".hero-specialization");
+  specialization.textContent = specialization.title = character.class || "Без класса";
+  const level = part(".hero-level");
+  level.textContent = character.level;
+  level.title = `Уровень ${character.level}`;
+  const health = part(".health meter");
+  health.max = character.max_hp;
+  health.value = character.hp;
+  part(".health span").textContent = `${character.hp} / ${character.max_hp}`;
+  const experience = part(".hero-experience meter");
+  const threshold = character.next_level_xp;
+  experience.max = threshold ?? 1;
+  experience.value = threshold == null ? experience.max : character.xp;
+  experience.setAttribute("aria-label", threshold == null
+    ? "Достигнут максимальный уровень"
+    : "Опыт до следующего уровня");
+  const xpFormat = threshold >= 10_000_000 ? largeExperience : tokenFormat;
+  const experienceValue = threshold == null
+    ? "Макс. уровень" : `${xpFormat.format(character.xp)} / ${xpFormat.format(threshold)}`;
+  experience.title = `Опыт · ${experienceValue}`;
+  experience.setAttribute("aria-valuetext", experienceValue);
+}
 
 function adventurerName(member) {
   const label = document.createElement("span");
@@ -1366,10 +1453,22 @@ function adventurerName(member) {
   if (member.looking_for_group && member.hire_price) {
     label.title = [label.title, `Найм — ${member.hire_price} золота за вылазку`].filter(Boolean).join(" · ");
   } else if (member.outing) {
-    label.title = [label.title, "В одиночном походе"].filter(Boolean).join(" · ");
+    const activity = socialActivities[member.outing.pastime?.action] || "В одиночном походе";
+    label.title = [label.title, activity].filter(Boolean).join(" · ");
   }
   label.append(member.name);
   return label;
+}
+
+function renderMapClock({tick, daylight_ticks, day_cycle_ticks, is_night}) {
+  const cycleTick = tick % day_cycle_ticks;
+  const phaseTick = is_night ? cycleTick - daylight_ticks : cycleTick;
+  const phaseTicks = is_night ? day_cycle_ticks - daylight_ticks : daylight_ticks;
+  const phaseStart = is_night ? 18 * 60 : 6 * 60;
+  const minutes = (phaseStart + Math.floor(phaseTick * 12 * 60 / phaseTicks)) % (24 * 60);
+  const time = [Math.floor(minutes / 60), minutes % 60].map(value => String(value).padStart(2, "0")).join(":");
+  el("map-clock").toggleAttribute("data-night", Boolean(is_night));
+  el("map-clock-tooltip").textContent = `${is_night ? "Ночь" : "День"} · ${time}`;
 }
 
 function render(snapshot) {
@@ -1387,33 +1486,12 @@ function render(snapshot) {
   updateEventFeed(state.events || [], previousEventSeq);
   status(state.paused ? "Пауза" : "Мир активен", state.paused ? "idle" : "live");
   const hero = state.hero;
-  renderHeroPortrait(el("portrait"), state);
-  el("hero").textContent = el("hero").title = state.name;
-  const classIcon = el("hero-class-icon");
-  classIcon.textContent = classMarks[state.hero_class_icon] ?? "◇";
-  classIcon.dataset.classIcon = state.hero_class_icon ?? "";
-  el("specialization").textContent = el("specialization").title = state.hero_class || "Без класса";
-  const level = el("condition");
-  level.textContent = hero.level;
-  level.title = `Уровень ${hero.level}`;
-  el("hero-heading").setAttribute("aria-label", `Открыть карточку героя · ${level.title}`);
-  const health = el("health");
-  health.max = hero.max_hp;
-  health.value = hero.hp;
-  el("health-value").textContent = `${hero.hp} / ${hero.max_hp}`;
-  const experience = el("experience");
-  const threshold = hero.next_level_xp;
-  experience.max = threshold ?? 1;
-  experience.value = threshold == null ? experience.max : hero.xp;
-  experience.setAttribute("aria-label", threshold == null
-    ? "Достигнут максимальный уровень"
-    : "Опыт до следующего уровня");
-  const xpFormat = threshold >= 10_000_000 ? largeExperience : tokenFormat;
-  const experienceValue = threshold == null
-    ? "Макс. уровень" : `${xpFormat.format(hero.xp)} / ${xpFormat.format(threshold)}`;
-  experience.title = `Опыт · ${experienceValue}`;
-  experience.setAttribute("aria-valuetext", experienceValue);
-  el("sheet-experience").textContent = experience.title;
+  renderCharacterFrame(el("hero-card"), {
+    ...hero, name: state.name, gender: state.gender, appearance: state.appearance,
+    class: state.hero_class, class_icon: state.hero_class_icon,
+  });
+  el("hero-heading").setAttribute("aria-label", `Открыть карточку героя · ${el("condition").title}`);
+  el("sheet-experience").textContent = el("experience").title;
   el("gold").textContent = hero.gold;
   renderHeroPortrait(el("sheet-portrait"), state);
   el("sheet-name").textContent = state.name;
@@ -1430,7 +1508,7 @@ function render(snapshot) {
   const fortress = state.fortress;
   el("map-heading").textContent = fortress?.floor
     ? `${state.known_map.dungeon.biome_name || "Горный Затвор"} · этаж ${fortress.floor}/${fortress.floors} · ${state.delve_level} ур.`
-    : underground ? `Подземелье · ${state.delve_level} ур.`
+    : underground ? `${state.known_map.dungeon.biome_name || "Подземелье"} · ${state.delve_level} ур.`
     : fortress?.eligible && fortress.parts < fortress.total_parts
       ? `Карта · детали ключа ${fortress.parts}/${fortress.total_parts}` : "Карта";
   const mapAdventurers = el("map-adventurers");
@@ -1455,8 +1533,9 @@ function render(snapshot) {
     label.textContent = `${rarities[monster.rarity].mark} [${monster.level}] ${enemyNames[monster.kind]}`;
     return label;
   }));
-  renderBackpack(state.inventory || [], state.inventory_capacity ?? 0);
-  renderSmithStock(state.smith_stock || []);
+  renderBackpack(state.inventory || [], state.inventory_capacity ?? 0, state.healing_cooldown ?? 0);
+  renderAmmunition(state.ammunition || []);
+  renderShopStock(state.smith_stock || [], state.ammunition_stock || []);
   renderEquipment(state);
   el("prana").textContent = state.prana;
   el("prana-meter").value = state.prana;
@@ -1468,15 +1547,15 @@ function render(snapshot) {
   renderActiveEffects(state);
   const nodes = new Map((state.known_map?.nodes || []).map(n => [n.id, n]));
   const place = nodes.get(state.location);
-  updateMusic(place?.zone ?? "town", underground);
+  updateMusic(place?.zone ?? "town", underground, state.is_night);
   const location = place?.label || state.location;
   const destination = nodes.get(state.goal_destination || state.travel?.destination)?.label ||
     (state.travel?.portal_direction === "stairs" ? "Лестница" : state.travel?.portal ? "Подземный спуск"
       : underground && state.travel ? "Неисследованный проход" : "");
   const position = destination ? `→ ${destination}` : location;
-  const phase = state.is_night ? "Ночь" : "День";
-  el("location-label").textContent = `${state.is_night ? "☾" : "☀"} ${position}`;
-  el("location").title = `${position} · ${phase}`;
+  el("location-label").textContent = position;
+  el("location").title = position;
+  renderMapClock(state);
   const fight = state.combat;
   const target = el("target-panel");
   target.hidden = !fight;
@@ -1509,7 +1588,8 @@ function render(snapshot) {
     ? spokenDialogue : state.conversation;
   const pastime = {
     hunt_forest: "Охотится на Лесной меже", hunt_creek: "Охотится у ручья", hunt_quarry: "Охотится в каменоломне",
-    tavern_drink: "Пьёт эль в таверне", guild_chat: "Болтает в гильдии",
+    hunt_supplies: "Охотится за припасами",
+    ...socialActivities, tavern_sleep: "Идёт снять комнату",
     practice_ability: "Отрабатывает умение на чучеле",
   }[state.pastime?.action];
   const healingWait = Math.ceil((state.healing_ready_tick - state.tick) / TICKS_PER_SECOND);
@@ -1521,7 +1601,7 @@ function render(snapshot) {
     ? ({stairs: "Переходит на другой этаж", exit: "Выходит на поверхность",
         enter: "Входит в подземелье"}[state.travel.portal_direction] ?? "Идёт через переход")
     : fight
-    ? `Бой · раунд ${fight.round_id}${threat}${skill ? ` · ${skill}` : ""}${aid}`
+    ? `Бой · раунд ${fight.round_id}${fight.night_empowered ? " · Ночное усиление врага" : ""}${threat}${skill ? ` · ${skill}` : ""}${aid}`
     : destination ? "В пути"
     : state.chest_visit?.phase === "approach" ? "Осматривает сундук"
     : state.praying ? "Молится в храме"
@@ -1532,8 +1612,8 @@ function render(snapshot) {
     : state.location === "guild_board" && waiting.some(member => member.looking_for_group)
       ? `Наёмники · ${waiting.find(member => member.looking_for_group).hire_price} золота за спутника`
     : chest ? (chest.open ? "У открытого сундука" : "У закрытого сундука")
-    : state.rest_until > state.tick ? "Отдыхает" : "";
-  activity.hidden = !activity.textContent;
+    : state.rest_until > state.tick ? "Спит в комнате таверны" : "";
+  activity.title = activity.textContent;
   drawMinimap();
 }
 
@@ -1678,16 +1758,17 @@ function atlas(layer, graph, detailed) {
   const places = new Map(nodes.map(node => [node.id, node]));
   const landmarks = ["square", "field", "forest", "ferry", "ford", "quarry_office", "quarry_upper",
     "guild_gate", "dungeon_entry", "west_post", "charcoal_camp", "forest_camp", "east_post",
-    "mountain_pass", "fortress_gate"];
+    "mountain_pass", "fortress_gate", "old_cellar"];
   for (const node of nodes) {
     const [px, py] = project([node.x, node.y]);
-    const walls = node.entrance ? terrain?.fortress_walls : node.id === "dungeon_entry" ? terrain?.dungeon_lodge : null;
+    const walls = node.entrance ? terrain?.fortress_walls : node.id === "dungeon_entry" ? terrain?.dungeon_lodge :
+      node.id === "old_cellar" ? terrain?.cellar_entrance : null;
     const building = walls ? [walls[2] * 2] : terrain?.town_buildings[node.id];
     if (building) {
       const size = Math.max(2.5, building[0] * scale * .52);
       art.fillStyle = "#ead2a6";
       art.fillRect(px - size / 2, py - size / 4, size, size * .78);
-      art.fillStyle = ({dungeon_entry: "#4d5650", fortress_gate: node.locked ? "#555367" : "#94724c",
+      art.fillStyle = ({dungeon_entry: "#4d5650", old_cellar: "#71634b", fortress_gate: node.locked ? "#555367" : "#94724c",
         temple: "#426e6c", town_hall: "#426e6c"})[node.id] || "#9f513a";
       art.beginPath();
       art.moveTo(px - size * .65, py);

@@ -104,11 +104,11 @@ func _prepare_bones() -> void:
 		bones[name] = skeleton.find_bone(name)
 	var rig_scale := (global_transform.affine_inverse() * skeleton.global_transform).basis.x.length()
 	for side in ["R", "L"]:
-		var attachment := BoneAttachment3D.new()
-		attachment.bone_name = "hand." + side
-		skeleton.add_child(attachment)
+		var wrist := Node3D.new()
+		skeleton.add_child(wrist)
+		wrist.transform = skeleton.get_bone_global_pose(bones["hand." + side])
 		var grip := Node3D.new()
-		attachment.add_child(grip)
+		wrist.add_child(grip)
 		if catalog:
 			grip.position = Vector3(0, .040, .016) if female else Vector3(0, .053, .028)
 		else:
@@ -192,5 +192,6 @@ func pose(source: Node3D, joints: Dictionary, phase: float, walking: float, time
 		var palm := arm.find_child("Palm*", false, false) as Node3D
 		var hand := skeleton.get_bone_global_pose(bones["hand." + side])
 		var grip: Node3D = hand_sockets[side]
+		grip.get_parent_node_3d().transform = hand
 		var handle := hand * grip.position
 		arm.position = source.to_local(skeleton.to_global(handle)) - arm.basis * palm.position

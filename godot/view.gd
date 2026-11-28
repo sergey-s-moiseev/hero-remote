@@ -1,6 +1,7 @@
 extends Node3D
 
-const CatalogHero = preload("res://assets/catalog_hero.gd")
+enum Lighting { SURFACE, INTERIOR, DUNGEON }
+
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const HeroPreview = preload("res://hero_preview.gd")
 const HeroCreator = preload("res://hero_creator.gd")
@@ -14,6 +15,11 @@ const Terrain = preload("res://terrain_view.gd")
 const SignVisuals = preload("res://sign_visuals.gd")
 const ActorPerformance = preload("res://actor_performance.gd")
 const CLASS_ICONS = preload("res://assets/class_icons.png")
+const PROJECTILES := {
+	"arrow": preload("res://assets/gear/arrow.glb"),
+	"bolt": preload("res://assets/gear/bolt.glb"),
+	"sling_stone": preload("res://assets/gear/sling_stone.glb"),
+}
 const CLASS_ICON_SIZE := 32
 const ACTOR_NAME_PRIORITY := 10
 const ACTOR_NAME_HEIGHT := 2.43
@@ -25,8 +31,6 @@ const FIGHT_PLACES := {
 	"archive": ["sporeling", "dungeon"], "maintenance": ["crawler"], "exit_passage": ["bat"],
 	"warden_room": ["warden"], "overseer_room": ["overseer"],
 }
-const NEW_MOBS := ["boar", "fungus", "mimic", "bat", "rat", "seal_guard", "sporeling", "crawler", "warden", "overseer",
-	"dwarf_guard", "forge_sentinel", "bastion_captain", "furnace_keeper", "fortress_castellan"]
 const PACK_OFFSETS := [Vector3(1.48, 0, -0.62), Vector3(-1.63, 0, -1.54), Vector3(1.63, 0, 1.58), Vector3(-1.54, 0, 1.48)]
 const CHEST_OFFSET := Vector3(1.20, 0, 0.70)
 const RARE_ENEMIES := {
@@ -38,27 +42,13 @@ const RARE_ENEMIES := {
 	"furnace_keeper": {"color": Color("#ff9976"), "scale": 1.31},
 	"fortress_castellan": {"color": Color("#d4b4ff"), "scale": 1.15},
 }
-const GUILD_SHELL = preload("res://assets/guild_shell.glb")
-const GUILD_ROOF = preload("res://assets/guild_roof.glb")
+const InteriorLighting := preload("res://interior_lighting.gd")
+const GUILD_SHELL = preload("res://assets/environment/guild-hall.glb")
+const GUILD_ROOF = preload("res://assets/environment/guild-hall-roof.glb")
 const GUILD_ROOMS := {
 	"guild_reception": preload("res://assets/guild_archive.glb"),
 	"guild_training": preload("res://assets/guild_guard.glb"),
 	"guild_office": preload("res://assets/guild_office.glb"),
-}
-const ACTORS := {
-	"training": preload("res://assets/training.glb"),
-	"forest": preload("res://assets/forest.glb"),
-	"dungeon": preload("res://assets/dungeon.glb"),
-}
-const HUMANOID_ENEMIES := {
-	"boss": ["male", 2, "scholar", "#57385c", "#c49656", "staff", ""],
-	"warden": ["male", 1, "healer", "#477d74", "#8bddbb", "staff", ""],
-	"overseer": ["male", 0, "scholar", "#3e3b57", "#bb668b", "mace", ""],
-	"dwarf_guard": ["male", 2, "guard", "#745147", "#bb8c4c", "axe", "round_shield"],
-	"forge_sentinel": ["male", 2, "plate", "#493c44", "#d27646", "hammer", ""],
-	"bastion_captain": ["female", 2, "guard", "#665054", "#e3a957", "sword", "kite_shield"],
-	"furnace_keeper": ["female", 0, "plate", "#513a3a", "#ff8344", "staff", ""],
-	"fortress_castellan": ["male", 2, "plate", "#414957", "#b99f69", "sword", "tower_shield"],
 }
 const GUILD_POSTS := {
 	"guild_reception": Vector3(0.37, 0, -2.22),
@@ -74,6 +64,7 @@ const TABLE_SERVICE := {
 }
 const SURFACE_POSTS := ["ferry", "quarry_office", "west_post", "charcoal_camp", "forest_camp", "east_post"]
 const TICKS_PER_SECOND := 4.0
+const LIGHT_TRANSITION_TICKS := 20.0 * TICKS_PER_SECOND
 const CAMERA_OFFSET := Vector3(0.8, 14.8, 12.4)
 const TOWN_FOCUS := Vector3(0.0, 0.35, -2.45)
 const TOWN_FOLLOW := 0.24
@@ -89,9 +80,13 @@ var town_points := {}
 var town: Node3D
 var street_life := StreetLife.new()
 var npc_locations := {}
+var civilian_attacks := {}
+var background_opponents := {}
+var pursuit := {}
 var surface_built := false
 var guild: Node3D
 var guild_roof: Node3D
+var guild_lights: Node3D
 var guild_details: Node3D
 var guild_label: Label3D
 var place_labels := {}
@@ -107,12 +102,17 @@ var guild_open := false
 var solo_outings := {}
 var resting := false
 var dining := false
+var drinking := false
 var dining_since := 0.0
 var guild_tablemate := ""
 var dungeon_floor: Node3D
 var floor_signature := ""
 var dungeon_open := false
-var night := false
+var dungeon_biome := ""
+var daylight_ticks := 1440.0
+var day_cycle_ticks := 2400.0
+var night_blend := -1.0
+var lighting_mode := -1
 var surface_floor: MeshInstance3D
 var praying := false
 var prayer_weight := 0.0
@@ -141,6 +141,8 @@ var companion_pets := {}
 var party_members := {}
 var guild_waiting := {}
 var deferred_defeat: Dictionary = {}
+var hero_look := {}
+var round_shot := {}
 var last_sign_event := 0
 var sign_light := OmniLight3D.new()
 var prayer_light := OmniLight3D.new()
@@ -158,6 +160,7 @@ var render_tick := 0.0
 var ground_position := Vector3.ZERO
 var camera_focus := TOWN_FOCUS
 var camera_scale := 1.0
+var camera_offset := CAMERA_OFFSET
 
 
 func _ready() -> void:
@@ -183,19 +186,14 @@ func _ready() -> void:
 	var lighting := WorldEnvironment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#fff3ee")
-	environment.ambient_light_energy = 0.32
 	lighting.environment = environment
 	add_child(lighting)
-	sun.rotation_degrees = Vector3(-52, -42, 0)
-	sun.light_color = Color("#fff0de")
-	sun.light_energy = 0.68
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 35.0
 	add_child(sun)
-	var floor_mesh := BoxMesh.new()
-	floor_mesh.size = Vector3(400, 0.2, 400)
-	surface_floor = mesh_instance(self, floor_mesh, Vector3(0, -0.16, 0), Terrain.GRASS)
+	surface_floor = mesh_instance(self, Terrain.ground_base([]), Vector3.ZERO, Color.WHITE)
+	Terrain.cover_ground(surface_floor)
+	surface_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	add_child(avatar)
 	add_child(combat_label)
@@ -224,7 +222,7 @@ func _ready() -> void:
 	avatar.add_child(prayer_light)
 	prayer_light.position = Vector3(0, 1.05, 0)
 	if OS.has_feature("web"):
-		add_child(HeroPreview.new(_make_preview_actor))
+		add_child(HeroPreview.new(_make_actor))
 		JavaScriptBridge.eval("window.parent.postMessage('hero-remote-scene-ready', window.location.origin)")
 	else:
 		var args := OS.get_cmdline_user_args()
@@ -299,8 +297,13 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}) -> void:
 		label.pixel_size = 0.010 if interior else 0.012
 		if node.id == "guild_gate":
 			guild_label = label
+			label.no_depth_test = true
 		elif node.id == "dungeon_entry":
 			places.build_dungeon_entrance(parent, center)
+		elif node.id == "old_cellar":
+			places.build_cellar_entrance(parent, center)
+		elif node.id == "cellar_steps":
+			places.build_cellar_steps(parent, center)
 		elif node.get("entrance", false):
 			places.build_fortress_gate(parent, center, node.get("locked", true))
 		elif node.id == "dungeon_landing" or node.get("portal", false):
@@ -310,8 +313,13 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}) -> void:
 		place_labels[node.id] = label
 		label.position = center + Vector3(0, 4.5 if node.get("entrance", false) else
 			3.04 if node.id == "dungeon_entry" else 1.98, 0)
+		if node.id == "old_cellar":
+			label.position = center + Vector3(0, 1.26, -2.86)
+			label.pixel_size = 0.009
+	InteriorLighting.include(guild_details)
 	if not surface_built and map_data.has("terrain"):
 		var terrain := Terrain.new()
+		surface_floor.mesh = Terrain.ground_base(map_data.terrain.get("cellar_opening", []))
 		add_child(terrain)
 		terrain.build(map_data.terrain)
 		town = Town.new()
@@ -327,81 +335,33 @@ func _build_guild(spec: Array) -> void:
 	guild = GUILD_SHELL.instantiate()
 	add_child(guild)
 	guild.position = Vector3(spec[0], 0.0, spec[1])
+	InteriorLighting.include(guild)
 	guild_radius = spec[2]
 	guild_roof = GUILD_ROOF.instantiate()
 	guild.add_child(guild_roof)
+	guild_lights = Node3D.new()
+	guild.add_child(guild_lights)
+	places.build_guild_lighting(guild_lights)
+	InteriorLighting.include(guild_lights)
+	guild_lights.hide()
 
 
-func _new_actor(kind: String, identity: String = "") -> Node3D:
+func _new_actor(kind: String) -> Node3D:
 	var model := _make_actor(kind)
-	if model == null:
-		return null
-	add_child(model)
-	if model is HeroAvatar:
-		_configure_enemy(model, kind, identity)
+	if model != null:
+		add_child(model)
 	return model
 
 
 func _make_actor(kind: String) -> Node3D:
-	var model: Node3D
-	if HUMANOID_ENEMIES.has(kind):
-		model = HeroAvatar.new()
-		if kind == "dwarf_guard":
-			model.scale = Vector3(1.12, 0.83, 1.12)
-	elif kind in NEW_MOBS:
-		model = EncounterModel.new(kind)
-	elif ACTORS.has(kind):
-		model = ACTORS[kind].instantiate()
-	else:
+	if not EncounterModel.MODELS.has(kind):
 		return null
-	if kind in ["dungeon", "seal_guard"]:
-		_dress_creature(model, kind)
+	var model := EncounterModel.new(kind)
 	model.rotation.y = -0.16
 	if RARE_ENEMIES.has(kind):
-		model.scale *= float(RARE_ENEMIES[kind].scale)
+		model.rarity_scale = float(RARE_ENEMIES[kind].scale)
+		model.scale *= model.rarity_scale
 	return model
-
-
-func _make_preview_actor(kind: String) -> Node3D:
-	var model := _make_actor(kind)
-	if model is HeroAvatar:
-		model.ready.connect(_configure_enemy.bind(model, kind, kind), CONNECT_ONE_SHOT)
-	return model
-
-
-func _dress_creature(model: Node3D, kind: String) -> void:
-	var layer := CatalogHero.make_garment("male", 0, "guard" if kind == "dungeon" else "plate")
-	if layer == null:
-		return
-	layer.skin = null
-	layer.skeleton = NodePath()
-	layer.scale = Vector3(1.52, 1.78, 1.52) if kind == "dungeon" else Vector3(2.26, 2.05, 2.12)
-	layer.position.y = -0.015 if kind == "dungeon" else -0.26
-	model.add_child(layer)
-	if kind == "dungeon":
-		var ragged := model.find_child("Ragged_vest", true, false) as MeshInstance3D
-		if ragged:
-			ragged.hide()
-
-
-func _configure_enemy(actor: HeroAvatar, kind: String, identity: String) -> void:
-	var kit: Array = HUMANOID_ENEMIES[kind]
-	var signature := identity.hash()
-	var gear := {"outfit": "starter_outfit", "main_hand": null, "off_hand": null}
-	var palette := {"color": kit[3], "accent": kit[4]}
-	var details := {"outfit": {"visual": {"style": kit[2], "color": kit[3], "accent": kit[4]}}}
-	for slot in ["main_hand", "off_hand"]:
-		var shape: String = kit[5] if slot == "main_hand" else kit[6]
-		if not shape.is_empty():
-			gear[slot] = shape
-			details[slot] = {"visual": {"shape": shape, "level": 1, "scale": 0.86,
-				"color": "#aab0b5" if slot == "main_hand" else palette.color, "accent": palette.accent}}
-	var look := {"model": "catalog", "torso": kit[1], "arms": kit[1], "legs": kit[1],
-		"face": signature % 10, "hair": (signature >> 4) % 10,
-		"skin": (signature >> 8) % 4, "hair_color": (signature >> 12) % 4}
-	if kind == "warden":
-		look["skin_variant"] = "drowned"
-	actor.configure(kit[0], gear, details, false, look)
 
 
 func position_mobs(entries: Array, combat: Variant) -> void:
@@ -413,16 +373,21 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 		if not outdoor_mobs.has(key):
 			outdoor_mobs[key] = _new_actor(entry.kind)
 		var mob: Node3D = outdoor_mobs[key]
-		mob.position = Vector3(entry.position[0], 0.0, entry.position[1])
+		if not performance.round_active() or performance.opponent != mob:
+			mob.position = Vector3(entry.position[0], 0.0, entry.position[1])
+		mob.set_enemy_size(entry)
 		mob.show()
 	for entry in room_encounters:
 		if points.has(entry.location):
 			var members: Array = entry.get("members", [])
+			var stats: Array = entry.get("stats", [])
 			for index in range(members.size()):
 				var kind: String = members[index]
 				var slot := int(entry.get("first_slot", 0)) + index
 				occupied[_mob_key(kind, entry.location, slot)] = true
-				_place_room_mob(kind, entry.location, slot)
+				var mob := _place_room_mob(kind, entry.location, slot)
+				if index < stats.size():
+					mob.set_enemy_size(stats[index])
 
 	for key in underground_mobs:
 		underground_mobs[key].visible = occupied.has(key)
@@ -439,14 +404,16 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 		combat_actor = outdoor_mobs.get(_mob_key(kind, location, 0))
 		if combat_actor != null:
 			combat_actor.show()
+			combat_actor.set_enemy_size(live_combat if live_combat is Dictionary else {})
 			_set_combat_label(kind, combat)
 		return
-	if not ACTORS.has(kind) and not kind in NEW_MOBS and not HUMANOID_ENEMIES.has(kind):
+	if not EncounterModel.MODELS.has(kind):
 		return
 	var slot: Variant = combat.get("slot")
 	if kind == "mimic":
 		slot = -1
 	combat_actor = _place_room_mob(kind, location, 0 if slot == null else int(slot))
+	combat_actor.set_enemy_size(live_combat if live_combat is Dictionary else {})
 	_set_combat_label(kind, combat)
 
 
@@ -473,8 +440,14 @@ func _set_combat_label(kind: String, combat: Dictionary) -> void:
 		combat_label.modulate = rare_plate.modulate
 		rare_plate.hide()
 	combat_label.text = label
-	combat_label.position = combat_actor.position + Vector3.UP * 2.38
+	_position_combat_label()
 	combat_label.show()
+
+
+func _position_combat_label() -> void:
+	var rare_plate := combat_actor.get_node_or_null("RareNameplate") as Label3D
+	combat_label.position = rare_plate.global_position if rare_plate != null \
+		else combat_actor.global_position + Vector3.UP * 2.38 * combat_actor.scale.y
 
 
 func _mob_key(kind: String, room: String, slot: int) -> String:
@@ -484,7 +457,7 @@ func _mob_key(kind: String, room: String, slot: int) -> String:
 func _place_room_mob(kind: String, room: String, slot := 0) -> Node3D:
 	var key := _mob_key(kind, room, slot)
 	if not underground_mobs.has(key):
-		var model := _new_actor(kind, key)
+		var model := _new_actor(kind)
 		model.reparent(dungeon_actors)
 		if RARE_ENEMIES.has(kind):
 			var rarity: Dictionary = RARE_ENEMIES[kind]
@@ -497,7 +470,7 @@ func _place_room_mob(kind: String, room: String, slot := 0) -> Node3D:
 			_style_actor_name(nameplate)
 			nameplate.pixel_size = 0.009
 			nameplate.font_size = 40
-			nameplate.position.y = 2.02
+			nameplate.position.y = 2.52
 			model.add_child(nameplate)
 		underground_mobs[key] = model
 	var mob: Node3D = underground_mobs[key]
@@ -545,7 +518,9 @@ func _set_corpses(entries: Array) -> void:
 		if corpse_models.has(id) or not points.has(corpse.location):
 			continue
 		var kind: String = corpse.kind
-		var model := _new_actor(kind, _mob_key(kind, corpse.location, int(corpse.get("slot", 0))))
+		var model := _new_actor(kind)
+		model.set_enemy_size(corpse)
+		var height_scale := model.scale.y
 		var field_mob: Node3D = outdoor_mobs.get(_mob_key(kind, corpse.location, 0))
 		var outdoor_position: Variant = corpse.get("position")
 		model.position = Vector3(outdoor_position[0], 0, outdoor_position[1]) if outdoor_position is Array \
@@ -553,13 +528,15 @@ func _set_corpses(entries: Array) -> void:
 		var offset: Vector3 = model.position - points[corpse.location]
 		model.rotation.y = field_mob.rotation.y if field_mob != null else atan2(-offset.x, -offset.z)
 		if kind == "forest":
-			model.scale.y = 0.19
-		elif kind == "boar" or kind == "rat":
+			model.scale.y *= 0.19
+		elif kind in ["boar", "rat", "bat", "crawler"]:
 			model.rotate_object_local(Vector3.FORWARD, 1.37)
-			model.position.y = 0.42 if kind == "boar" else 0.30
+			model.position.y = (0.42 if kind == "boar" else 0.30) * height_scale
+			if kind == "bat":
+				model.body.position.y = 0.18
 		else:
 			model.rotate_object_local(Vector3.RIGHT, -PI / 2.0)
-			model.position.y = 0.47 if kind == "fungus" else 0.30
+			model.position.y = (0.47 if kind in ["fungus", "sporeling", "mimic"] else 0.30) * height_scale
 		corpse_models[id] = model
 	for id in corpse_models.keys():
 		if not remaining.has(id):
@@ -579,6 +556,7 @@ func _update_corpses() -> void:
 
 
 func position_npcs(entries: Array) -> void:
+	civilian_attacks.clear()
 	for npc in entries:
 		var look: Dictionary = npc.get("look", {})
 		if look.is_empty():
@@ -589,6 +567,7 @@ func position_npcs(entries: Array) -> void:
 				add_child(server)
 				var in_tavern: bool = npc.id == "tavern_server"
 				server.prepare_table_service(look, Color("#dfc6a1") if in_tavern else Color("#ad8c5d"))
+				InteriorLighting.include(server)
 				var nameplate := Label3D.new()
 				nameplate.text = npc.label
 				_style_actor_name(nameplate)
@@ -605,9 +584,13 @@ func position_npcs(entries: Array) -> void:
 			var actor := HeroAvatar.new()
 			add_child(actor)
 			actor.configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
+			InteriorLighting.include(actor)
 			actor.rotation.y = 0.36 if npc.id == "guard" else -0.16
 			npcs[npc.id] = actor
 		npc_locations[npc.id] = npc.location
+		var injury: Dictionary = npc.get("injury", {})
+		if not injury.is_empty() and snapshot_tick < float(injury.flee):
+			civilian_attacks[npc.id] = injury
 		if GUILD_POSTS.has(npc.location):
 			npcs[npc.id].position = points[npc.location] + GUILD_POSTS[npc.location]
 			npcs[npc.id].visible = guild != null and not guild_roof.visible
@@ -663,14 +646,16 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 		if not adventurers.has(id):
 			var model := HeroAvatar.new()
 			add_child(model)
+			var name_anchor := Node3D.new()
+			model.add_child(name_anchor)
 			var nameplate := Label3D.new()
 			nameplate.text = member.name
 			nameplate.modulate = Color(member.get("class_color", "#ffffff"))
 			_style_actor_name(nameplate)
 			nameplate.pixel_size = 0.009
 			nameplate.font_size = 32
-			nameplate.position.y = ACTOR_NAME_HEIGHT
-			model.add_child(nameplate)
+			name_anchor.position.y = ACTOR_NAME_HEIGHT
+			name_anchor.add_child(nameplate)
 			if member.has("class_icon"):
 				var icon := Sprite3D.new()
 				icon.texture = CLASS_ICONS
@@ -686,11 +671,12 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 				var text_width := font.get_string_size(nameplate.text, HORIZONTAL_ALIGNMENT_LEFT, -1, nameplate.font_size).x
 				nameplate.offset.x = CLASS_ICON_SIZE / 2.0
 				icon.offset.x = -text_width / 2.0
-				model.add_child(icon)
+				name_anchor.add_child(icon)
 			adventurers[id] = model
 			var guild_route := WalkRoute.new()
 			guild_route.set_path(member.get("guild_path", []))
 			adventurer_walkers[id] = {"guild": guild_route, "guild_distance": 0.0,
+				"name_anchor": name_anchor,
 				"trail_distance": 0.0, "solo_route": WalkRoute.new(), "solo_distance": 0.0,
 				"solo_leg": {}, "solo_tick": -1.0, "last_end": -1, "initialized": false,
 				"joining": false, "leaving": false}
@@ -698,6 +684,7 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 		var model: Node3D = adventurers[id]
 		model.configure(member.get("gender", "male"), member.get("equipment", {}), member.get("equipment_details", {}), false,
 			member.get("appearance", {}))
+		InteriorLighting.include(model)
 		if member.get("pet") is String and not companion_pets.has(id):
 			var pet := _new_actor(member.pet)
 			pet.scale *= 0.68
@@ -725,6 +712,8 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 
 func _update_adventurers(delta: float) -> void:
 	var index := 0
+	var tavern_slot := 0
+	var guild_slot := 0
 	var first_trail_distance := party_trail.length
 	for id in adventurers:
 		var model: HeroAvatar = adventurers[id]
@@ -735,6 +724,10 @@ func _update_adventurers(delta: float) -> void:
 		var action := "idle"
 		var elapsed := 1.0
 		var on_trail := false
+		var seat := Vector3.INF
+		var table := Vector3.ZERO
+		var sip := false
+		var table_age := 0.0
 		if walk.leaving:
 			var next_distance := minf(walk.leave_distance, party_trail.length)
 			walk.trail_distance = move_toward(walk.trail_distance, next_distance, 4.6 * delta)
@@ -768,9 +761,33 @@ func _update_adventurers(delta: float) -> void:
 		elif solo_outings.has(id):
 			_update_solo_walk(model, walk, solo_outings[id], delta)
 			var outing: Dictionary = solo_outings[id]
-			if outing.get("fighting", false):
+			if outing.get("fighting", false) and model.visible:
 				action = "attack"
 				elapsed = fposmod(idle_clock / 1.5, 1.0)
+				var opponent: Variant = outing.get("opponent")
+				if opponent is String:
+					var foe := _background_opponent(opponent, outing.location, model, elapsed)
+					if foe != null:
+						var facing := foe.position - model.position
+						model.rotation.y = atan2(facing.x, facing.z)
+			var pastime: Variant = outing.get("pastime")
+			if (model.visible and walk.solo_leg.is_empty() and not outing.get("travel")
+					and pastime is Dictionary and pastime.get("target") == outing.location
+					and int(pastime.get("until", 0)) > int(outing.tick)):
+				table_age = (walk.solo_tick - float(pastime.get("started", outing.tick))) / TICKS_PER_SECOND
+				if outing.location == "tavern" and tavern_slot < 4 and town != null:
+					if tavern_slot < 2:
+						seat = town.tavern_seat([[1.71, -1.07], [1.71, -2.47]][tavern_slot])
+						table = town.tavern_seat([1.71, -1.77])
+					elif party_members.is_empty() or not dining:
+						seat = town.tavern_seat(Town.PARTY_TAVERN_SEATS[tavern_slot - 2])
+						table = town.tavern_seat([2.78, -3.98])
+					tavern_slot += 1
+					sip = pastime.get("action") == "tavern_drink"
+				elif outing.location == "guild_board" and guild_slot < 4:
+					table = Vector3(58.65, 0, 19.03) if guild_slot < 2 else Vector3(62.15, 0, 20.28)
+					seat = table + Vector3(-0.64 if guild_slot % 2 == 0 else 0.05, 0, 0.86)
+					guild_slot += 1
 		elif not walk.solo_leg.is_empty():
 			_finish_outing_walk(model, walk, delta)
 		else:
@@ -779,7 +796,14 @@ func _update_adventurers(delta: float) -> void:
 		if on_trail:
 			first_trail_distance = minf(first_trail_distance, walk.trail_distance)
 			model.visible = _adventurer_visible(model.position, false)
-		model.set_seated(false)
+			if (dining and location == "tavern" and travel.is_empty() and index > 0
+					and index <= Town.PARTY_TAVERN_SEATS.size()):
+				seat = town.tavern_seat(Town.PARTY_TAVERN_SEATS[index - 1])
+				table = town.tavern_seat([2.78, -3.98])
+				table_age = (render_tick - dining_since) / TICKS_PER_SECOND + index * 0.6
+		model.set_seated(seat != Vector3.INF)
+		var name_anchor: Node3D = walk.name_anchor
+		name_anchor.position = Vector3.UP * ACTOR_NAME_HEIGHT
 		var motion := model.position - previous
 		var step := motion.length() if motion.length() < 1.0 else 0.0
 		if model.visible:
@@ -789,6 +813,11 @@ func _update_adventurers(delta: float) -> void:
 			if Vector2(facing.x, facing.z).length_squared() > 0.00001:
 				model.rotation.y = lerp_angle(model.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-delta * 12.0))
 			model.animate(delta, step, step / maxf(delta, 0.001), action, elapsed)
+			if seat != Vector3.INF:
+				var across := table - seat
+				model.rotation.y = atan2(across.x, across.z)
+				model.sit_at_table(table_age, seat - model.position, sip)
+				name_anchor.position = model.to_local(seat) + Vector3.UP * (ACTOR_NAME_HEIGHT - 0.31)
 			if solo_outings.get(id, {}).get("praying", false):
 				model.prayer_pose(1.0, idle_clock)
 		if pet != null:
@@ -809,6 +838,45 @@ func _update_adventurers(delta: float) -> void:
 				pet.rotation.y = -0.72
 				pet.animate_pet(delta, 0.0, 0.0, 0.0)
 	party_trail.discard_before(first_trail_distance - 2.6)
+
+
+func _background_opponent(kind: String, site: String, target: Node3D, phase: float) -> Node3D:
+	var foe: Node3D = outdoor_mobs.get(_mob_key(kind, site, 0))
+	if foe == null or not foe.visible or foe == combat_actor:
+		return null
+	var facing := target.position - foe.position
+	foe.rotation.y = atan2(facing.x, facing.z)
+	background_opponents[foe] = sin(clampf(phase, 0.0, 1.0) * PI)
+	return foe
+
+
+func _update_pursuit(chase: Dictionary, delta: float, other_foes: Array[Node3D]) -> Node3D:
+	if chase.is_empty() or render_tick < float(chase.start):
+		return null
+	var foe: Node3D = outdoor_mobs.get(_mob_key(chase.enemy, chase.site, 0))
+	if foe == null or not foe.visible or foe == combat_actor or foe in other_foes:
+		return null
+	var start := Vector3(chase["from"][0], 0.0, chase["from"][1])
+	var target := Vector3(chase.to[0], 0.0, chase.to[1])
+	var duration := maxf(1.0, float(chase.until) - float(chase.start))
+	var phase := clampf((render_tick - float(chase.start)) / duration, 0.0, 1.0)
+	var fleeing: bool = chase.get("fleeing", false)
+	var progress := smoothstep(0.0, 1.0, phase)
+	if fleeing:
+		# Follow the exposed route outward, then return to the den at the safe boundary.
+		var max_distance := duration / TICKS_PER_SECOND * 2.15
+		progress = sin(PI * phase) * minf(1.0, max_distance / maxf(0.001, start.distance_to(target)))
+	var next := start.lerp(target, progress)
+	var moved := foe.position.distance_to(next)
+	var direction := target - start
+	if direction.length_squared() > 0.001:
+		foe.rotation.y = atan2(direction.x, direction.z)
+	foe.position = next
+	if phase < 1.0:
+		foe.animate_round(delta, phase, moved, sin(phase * PI) * 0.75)
+	else:
+		foe.reset_round()
+	return foe
 
 
 func _adventurer_visible(at: Vector3, independent: bool) -> bool:
@@ -900,6 +968,11 @@ func _announce_impact() -> void:
 
 func _incoming_round(snapshot: Dictionary, at: String) -> Dictionary:
 	var result := {}
+	var kinds: Array = FIGHT_PLACES.get(at, [])
+	if kinds.is_empty():
+		for entry in snapshot.get("encounters", []) + snapshot.get("corpses", []):
+			if entry.location == at:
+				kinds.append(entry.kind)
 	for event in snapshot.get("events", []):
 		if event.kind != "round_resolved" or int(event.seq) <= last_round_event:
 			continue
@@ -907,7 +980,7 @@ func _incoming_round(snapshot: Dictionary, at: String) -> Dictionary:
 		if float(event.tick) < float(snapshot.get("tick", 0)) - 7:
 			continue
 		for actor_id in event.details.choices:
-			if str(actor_id).get_slice("-", 0) in FIGHT_PLACES.get(at, []):
+			if str(actor_id).get_slice("-", 0) in kinds:
 				result = {"details": event.details, "enemy_id": actor_id, "slot": event.details.get("room_slot")}
 	return result
 
@@ -922,6 +995,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		rebuild_map(graph, snapshot.get("street_looks", {}))
 		map_signature = signature
 	var dungeon: Dictionary = graph.get("dungeon", {})
+	dungeon_biome = dungeon.get("biome", "")
 	var next_floor := JSON.stringify(dungeon)
 	if next_floor != floor_signature:
 		if is_instance_valid(dungeon_floor):
@@ -941,17 +1015,20 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	)
 	var recent := _incoming_round(snapshot, location if defeated_here else next_location)
 	if defeated_here and not recent.is_empty():
-		performance.play_round(recent.details, combat_actor, recent.enemy_id, avatar.ranged_weapon)
+		_play_combat_round(recent)
 		deferred_defeat = snapshot
 		return
 	if location != next_location:
 		performance.stop_talk()
 	resting = next_location == "tavern_upper" and int(snapshot.get("rest_until", 0)) > int(snapshot.get("tick", 0))
-	avatar.configure(str(snapshot.get("gender", "male")), snapshot.get("equipment", {}),
-		snapshot.get("equipment_details", {}), resting, snapshot.get("appearance", {}))
+	hero_look = {"gender": snapshot.get("gender", "male"), "equipment": snapshot.get("equipment", {}),
+		"details": snapshot.get("equipment_details", {}), "appearance": snapshot.get("appearance", {})}
+	_show_hero_equipment()
 	var activity: Variant = snapshot.get("pastime")
-	dining = activity is Dictionary and activity.get("action") in ["tavern_drink", "guild_chat"] \
+	dining = activity is Dictionary and activity.get("action") in ["tavern_drink", "guild_chat", "tavern_chat"] \
+		and next_location in ["tavern", "guild_board"] \
 		and activity.get("target") == next_location and int(activity.get("until", 0)) > int(snapshot.get("tick", 0))
+	drinking = dining and activity.get("action") == "tavern_drink"
 	dining_since = float(activity.get("started", snapshot.get("tick", 0))) if dining else 0.0
 	guild_tablemate = str(activity.get("speaker_id", "")) if dining else ""
 	avatar.set_seated(dining)
@@ -963,7 +1040,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	chest_visit = next_visit if next_visit is Dictionary else {}
 	var was_paused := paused
 	paused = snapshot.get("paused", false)
-	night = snapshot.get("is_night", false)
+	daylight_ticks = float(snapshot.get("daylight_ticks", daylight_ticks))
+	day_cycle_ticks = float(snapshot.get("day_cycle_ticks", day_cycle_ticks))
 	praying = snapshot.get("praying", false)
 	snapshot_tick = float(snapshot.get("tick", 0))
 	snapshot_age = 0.0
@@ -1002,6 +1080,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		_set_travel({})
 
 	enemy_names = snapshot.get("enemy_names", {})
+	var chase: Variant = snapshot.get("pursuit")
+	pursuit = chase if chase is Dictionary else {}
 	encounters = snapshot.get("encounters", [])
 	room_encounters = snapshot.get("room_encounters", [])
 	live_combat = snapshot.get("combat")
@@ -1016,11 +1096,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_set_adventurers(snapshot.get("party", []), snapshot.get("guild_adventurers", []))
 	places.update_board(snapshot.get("quest"), snapshot.get("guild_adventurers", []))
 	if combat_actor != null and not recent.is_empty():
-		performance.play_round(recent.details, combat_actor, recent.enemy_id, avatar.ranged_weapon)
-		_show_arrows(recent.details.get("assistance", {}), combat_actor.position)
-		if performance.hero_action == "shoot":
-			var shape: String = snapshot.get("equipment_details", {}).get("main_hand", {}).get("shape", "")
-			_show_projectile(avatar.position + Vector3.UP * 1.05, combat_actor.position, shape == "sling")
+		_play_combat_round(recent)
 	_set_corpses(snapshot.get("corpses", []))
 	var conversation: Variant = snapshot.get("conversation")
 	var talk_event := int(conversation.seq) if conversation is Dictionary else 0
@@ -1046,21 +1122,54 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 				sign_light.light_energy = 3.2
 
 
-func _show_arrows(assistance: Dictionary, target: Vector3) -> void:
-	for id in assistance:
-		if assistance[id] not in ["assist_shoot", "assist_hunt"] or not adventurers.has(id):
+func _show_hero_equipment() -> void:
+	var equipment: Dictionary = hero_look.equipment
+	var details: Dictionary = hero_look.details
+	if not round_shot.is_empty():
+		equipment = equipment.duplicate()
+		equipment.main_hand = round_shot.weapon
+		details = details.duplicate()
+		details.main_hand = {"visual": round_shot.visual}
+	avatar.configure(hero_look.gender, equipment, details, resting, hero_look.appearance)
+	InteriorLighting.include(avatar)
+
+
+func _play_combat_round(recent: Dictionary) -> void:
+	var details: Dictionary = recent.details
+	var shot: Variant = details.get("shot")
+	var previous_shot := not round_shot.is_empty()
+	round_shot = shot if shot is Dictionary else {}
+	if previous_shot or not round_shot.is_empty():
+		_show_hero_equipment()
+	var resolved: bool = details.get("escaped", []).is_empty()
+	var ranged: bool = not round_shot.is_empty() if details.has("shot") else avatar.ranged_weapon and resolved
+	performance.play_round(details, combat_actor, recent.enemy_id, ranged)
+	if not resolved:
+		return
+	var assists: Dictionary = details.get("assist_shots", {})
+	for id in details.get("assistance", {}):
+		if not adventurers.has(id):
 			continue
-		_show_projectile(adventurers[id].position + Vector3.UP * 1.05, target)
+		if assists.has(id):
+			_show_projectile(adventurers[id].position + Vector3.UP * 1.05, combat_actor.position, assists[id].item)
+		elif not details.has("assist_shots") and details.assistance[id] in ["assist_shoot", "assist_hunt"]:
+			_show_projectile(adventurers[id].position + Vector3.UP * 1.05, combat_actor.position)
+	if performance.hero_action == "shoot":
+		var legacy := "sling_stone" if hero_look.details.get("main_hand", {}).get("shape") == "sling" else "arrow"
+		_show_projectile(avatar.position + Vector3.UP * 1.05, combat_actor.position, round_shot.get("item", legacy))
 
 
-func _show_projectile(origin: Vector3, target: Vector3, pellet := false) -> void:
+func _show_projectile(origin: Vector3, target: Vector3, ammunition := "arrow") -> void:
 	var end := target + Vector3.UP * 0.79
 	if origin.distance_squared_to(end) < 0.01:
 		return
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.09, 0.09, 0.09) if pellet else Vector3(0.035, 0.035, 0.46)
-	var projectile := mesh_instance(self, mesh, origin, Color("#b6b1a3") if pellet else Color("#e6ba75"))
-	projectile.look_at(end)
+	var scene: PackedScene = PROJECTILES.get(ammunition, PROJECTILES.arrow)
+	var projectile := scene.instantiate() as Node3D
+	add_child(projectile)
+	projectile.position = origin
+	var direction := end - origin
+	var up := Vector3.UP if absf(direction.normalized().y) < .99 else Vector3.FORWARD
+	projectile.look_at(end, up, true)
 	projectile.hide()
 	var flight := create_tween()
 	flight.tween_interval(0.18)
@@ -1081,9 +1190,16 @@ func _load_walk_route(route: WalkRoute, leg: Dictionary) -> void:
 		return
 	if leg.get("portal", false):
 		var start: Vector3 = points[leg.origin]
-		var height := 0.27 if leg.origin == "dungeon_entry" else 0.30
 		route.add(start)
-		route.add(start + Vector3(0, height, -1.47))
+		if leg.origin == "old_cellar":
+			route.add(start + Vector3(0, -0.08, -0.68))
+			route.add(start + Vector3(0, -0.58, -1.48))
+		elif leg.origin == "cellar_steps":
+			route.add(start + Vector3(0, 0.14, 0.62))
+			route.add(start + Vector3(0, 0.72, 1.56))
+		else:
+			var height := 0.27 if leg.origin == "dungeon_entry" else 0.30
+			route.add(start + Vector3(0, height, -1.47))
 	else:
 		route.set_path(leg.path, leg.get("heights", []))
 
@@ -1139,8 +1255,9 @@ func _update_camera(delta: float, snap: bool) -> void:
 			mob.hide()
 	if guild != null:
 		guild_distance = ground_position.distance_to(guild.position)
-		guild_open = guild_distance < guild_radius + 1.0
+		guild_open = guild_distance < guild_radius - 0.43
 		guild_roof.visible = not guild_open
+		guild_lights.visible = guild_open
 		guild_details.visible = guild_open
 		if guild_label != null:
 			guild_label.visible = not guild_open
@@ -1158,8 +1275,9 @@ func _update_camera(delta: float, snap: bool) -> void:
 	town_focus.x = lerpf(TOWN_FOCUS.x, ground_position.x, follow_x)
 	var focus := town_focus.lerp(ground_position, edge)
 	var distance_scale := 1.0
+	var room := ""
 	if town != null:
-		var room: String = town.show_room_at(ground_position)
+		room = town.show_room_at(ground_position)
 		if not room.is_empty():
 			focus = town.room_focus(room)
 			if room == "tavern":
@@ -1181,22 +1299,19 @@ func _update_camera(delta: float, snap: bool) -> void:
 	if location == "dungeon_entry":
 		focus = ground_position + Vector3(0, 0.80, -2.01)
 		distance_scale = 0.87
+	elif location == "old_cellar":
+		focus = ground_position + Vector3(0, 0.12, -1.12)
+		distance_scale = 0.58
 	if dungeon_open:
 		focus = ground_position + Vector3.UP * 0.48
-		distance_scale = minf(distance_scale, 0.88)
+		distance_scale = minf(distance_scale, 0.64 if dungeon_biome == "cellar" else 0.88)
 	elif guild_open and location == "guild_board":
 		focus = ground_position.lerp(guild.position, 0.42) + Vector3(0, 0.48, 0.8)
 		distance_scale = minf(distance_scale, 0.96)
 		if dining:
 			focus = _hero_table_seat() + Vector3(0, 0.40, -0.55)
 			distance_scale = minf(distance_scale, 0.68)
-	var background := Color("#1c232b") if dungeon_open else Color("#151c34") if night else Color("#263d36")
-	if environment.background_color != background:
-		environment.background_color = background
-		environment.ambient_light_color = Color("#bdc9d1") if dungeon_open else Color("#b5bfed") if night else Color("#fff3ee")
-		environment.ambient_light_energy = 0.43 if dungeon_open else 0.38 if night else 0.32
-		sun.light_color = Color("#b9c9ff") if night and not dungeon_open else Color("#fff0de")
-		sun.light_energy = 0.42 if dungeon_open else 0.31 if night else 0.68
+	_update_lighting(guild_open or not room.is_empty())
 	_update_corpses()
 	dungeon_actors.visible = dungeon_open
 	if combat_actor != null and combat_actor.position.distance_squared_to(ground_position) < 32.0:
@@ -1207,10 +1322,14 @@ func _update_camera(delta: float, snap: bool) -> void:
 	for id in place_labels:
 		if id != "dungeon_entry" and id != "guild_gate":
 			place_labels[id].visible = (combat_actor == null or id != location) and (id != "guild_board" or not guild_open)
+	var offset := CAMERA_OFFSET
+	if not guild_open and guild_weight > 0.0:
+		offset = offset.lerp(Vector3(-10.8, 12.1, 11.1), guild_weight)
 	var easing := 1.0 - exp(-delta * 3.5)
 	camera_focus = focus if snap else camera_focus.lerp(focus, easing)
 	camera_scale = distance_scale if snap else lerpf(camera_scale, distance_scale, easing)
-	camera.position = camera_focus + CAMERA_OFFSET * camera_scale
+	camera_offset = offset if snap else camera_offset.lerp(offset, easing)
+	camera.position = camera_focus + camera_offset * camera_scale
 	camera.look_at(camera_focus)
 
 
@@ -1237,9 +1356,40 @@ func _hero_table_seat() -> Vector3:
 	return Vector3(62.72, 0, 21.14) if guild_tablemate == "party_vara" else Vector3(59.29, 0, 19.89)
 
 
+func _update_lighting(interior: bool) -> void:
+	var next_mode := Lighting.DUNGEON if dungeon_open else Lighting.INTERIOR if interior else Lighting.SURFACE
+	var midnight := fposmod(render_tick, day_cycle_ticks)
+	var strength := smoothstep(daylight_ticks, daylight_ticks + LIGHT_TRANSITION_TICKS, midnight)
+	if render_tick >= day_cycle_ticks and midnight < LIGHT_TRANSITION_TICKS:
+		strength = 1.0 - smoothstep(0.0, LIGHT_TRANSITION_TICKS, midnight)
+	if town != null:
+		town.set_night_lighting(strength)
+	if lighting_mode == next_mode and (dungeon_open or is_equal_approx(strength, night_blend)):
+		return
+	lighting_mode = next_mode
+	night_blend = strength
+	sun.visible = next_mode == Lighting.SURFACE
+	if next_mode == Lighting.DUNGEON:
+		environment.background_color = Color("#1c232b")
+		environment.ambient_light_color = Color("#b7c3ce")
+		environment.ambient_light_energy = 0.55
+		return
+	if next_mode == Lighting.INTERIOR:
+		environment.background_color = Color("#303a32")
+		environment.ambient_light_color = Color("#dbcec0")
+		environment.ambient_light_energy = 0.54
+		return
+	environment.background_color = Color("#263d36").lerp(Color("#11182f"), strength)
+	environment.ambient_light_color = Color("#fff3ee").lerp(Color("#93a9ef"), strength)
+	environment.ambient_light_energy = lerpf(0.32, 0.27, strength)
+	sun.rotation_degrees = Vector3(-52, -42, 0).lerp(Vector3(-35, 126, 0), strength)
+	sun.light_color = Color("#fff0de").lerp(Color("#91b4ff"), strength)
+	sun.light_energy = lerpf(0.68, 0.24, strength)
+
+
 func _pose_at_table() -> void:
 	avatar.rotation.y = (town.rooms.tavern.anchor.rotation.y + PI / 2.0) if location == "tavern" else PI - 0.37
-	avatar.sit_at_table((render_tick - dining_since) / TICKS_PER_SECOND, _hero_table_seat() - avatar.position)
+	avatar.sit_at_table((render_tick - dining_since) / TICKS_PER_SECOND, _hero_table_seat() - avatar.position, drinking)
 
 
 func _process(delta: float) -> void:
@@ -1289,7 +1439,7 @@ func _process(delta: float) -> void:
 		party_downstairs = false
 		party_trail.add(ground_position)
 	if combat_label.visible and is_instance_valid(combat_actor):
-		combat_label.position = combat_actor.position + Vector3.UP * 2.38
+		_position_combat_label()
 	var step := avatar.position - previous
 	var speed := step.length() / maxf(delta, 0.0001)
 	if speed > 0.08:
@@ -1301,18 +1451,21 @@ func _process(delta: float) -> void:
 		var enemy_yaw := atan2(-facing.x, -facing.z)
 		combat_actor.rotation.y = lerp_angle(combat_actor.rotation.y, enemy_yaw, 1.0 - exp(-delta * 8.0))
 	idle_clock += delta
+	background_opponents.clear()
 	street_life.advance(delta)
-	var slime: Node3D = outdoor_mobs.get(_mob_key("forest", "forest", 0))
-	if slime != null and slime.visible:
-		slime.scale.y = 1.0 + sin(idle_clock * 4.0) * 0.07
-	for key in underground_mobs:
-		var mob: Node3D = underground_mobs[key]
-		if not mob.visible:
-			continue
-		if ":bat:" in key:
-			mob.flap(idle_clock)
-		elif mob is HeroAvatar and (not performance.round_active() or performance.opponent != mob):
-			mob.animate(delta, 0.0, 0.0, "idle", 1.0)
+	var pursuing: Array[Node3D] = []
+	var pursuer := _update_pursuit(pursuit, delta, pursuing)
+	if pursuer != null:
+		pursuing.append(pursuer)
+	for outing in solo_outings.values():
+		if outing.get("pursuit") is Dictionary:
+			pursuer = _update_pursuit(outing.pursuit, delta, pursuing)
+			if pursuer != null:
+				pursuing.append(pursuer)
+	for mobs in [outdoor_mobs, underground_mobs]:
+		for mob in mobs.values():
+			if mob.visible and mob not in pursuing and (not performance.round_active() or performance.opponent != mob):
+				mob.animate_pet(delta, 0.0, 0.0, 0.0)
 	_update_camera(delta, false)
 	for id in npcs:
 		var npc: Node3D = npcs[id]
@@ -1334,6 +1487,20 @@ func _process(delta: float) -> void:
 	elif dining:
 		_pose_at_table()
 	_update_adventurers(delta)
+	for id in civilian_attacks:
+		var injury: Dictionary = civilian_attacks[id]
+		var actor: Node3D = npcs[id]
+		if not actor.visible or render_tick > float(injury.flee):
+			continue
+		var phase := clampf((render_tick - float(injury.attacked)) /
+			(float(injury.flee) - float(injury.attacked)), 0.0, 1.0)
+		var foe := _background_opponent(injury.enemy, injury.site, actor, phase)
+		if foe != null:
+			var facing := foe.position - actor.position
+			actor.rotation.y = atan2(facing.x, facing.z)
+		actor.animate(delta, 0.0, 0.0, "defend", phase)
+	for foe: Node3D in background_opponents:
+		foe.animate_round(delta, background_opponents[foe], 0.0, background_opponents[foe])
 	if performance.talker != null and speed < 0.15:
 		performance.animate_talk(delta, avatar)
 	var kneeling: bool = praying and town != null and town.room_is_open("temple") and speed < 0.12
@@ -1348,6 +1515,9 @@ func _process(delta: float) -> void:
 	if performance.round_active():
 		performance.animate_round(delta, avatar)
 		if not performance.round_active():
+			if not round_shot.is_empty():
+				round_shot = {}
+				_show_hero_equipment()
 			if not deferred_defeat.is_empty():
 				var next := deferred_defeat
 				deferred_defeat = {}
