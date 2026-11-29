@@ -109,7 +109,7 @@ class FortressTest(unittest.TestCase):
         hunt_saved = False
         # Сценарий читает полную историю событий, поэтому лимит журнала поднят.
         with mock.patch("hero_remote.campaign.HISTORY_LIMIT", 1_000_000):
-            for tick in range(1, 55000):
+            for tick in range(1, 60000):
                 campaign.advance(tick * TICK_SECONDS)
                 if not hunt_saved and sum(campaign.fortress_hunt_kills.values()) == 1:
                     campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))

@@ -14,6 +14,34 @@ SCHEMA_VERSION = 1
 RULES_VERSION = "2026-11-27"
 CATALOG_VERSION = 1
 
+
+def _dump_journey(journey):
+    if journey is None:
+        return None
+    return {"goal": journey.goal, "stops": list(journey.stops), "reasons": dict(journey.reasons),
+            "transit": list(journey.transit), "length": journey.length, "ticks": journey.ticks,
+            "path": [list(point) for point in journey.path],
+            "exposed": journey.exposed, "crossings": [list(point) for point in journey.crossings],
+            "legs": [{"origin": leg.origin, "destination": leg.destination,
+                      "path": [list(point) for point in leg.path], "ticks": leg.ticks}
+                     for leg in journey.legs]}
+
+
+def _load_journey(data):
+    if not data:
+        return None
+    from .campaign_map import Journey, JourneyLeg
+
+    return Journey(data["goal"],
+                   tuple(JourneyLeg(leg["origin"], leg["destination"],
+                                    tuple(tuple(point) for point in leg["path"]), leg["ticks"])
+                         for leg in data["legs"]),
+                   tuple(data["stops"]), dict(data.get("reasons", {})),
+                   tuple(data.get("transit", ())),
+                   tuple(tuple(point) for point in data.get("path", ())),
+                   data.get("length", 0.0), data.get("ticks", 0), data.get("exposed", 0.0),
+                   tuple(tuple(point) for point in data.get("crossings", ())))
+
 _WORLD_FIELDS = (
     "tick", "location", "encounters", "boss_rewarded", "prana", "sign_ready_tick",
     "recovery_end_tick", "_class_offer_trip",
@@ -203,6 +231,7 @@ def dump_campaign(campaign):
         "world": dump_world(campaign.world),
         "minds": {key: dump_mind(mind) for key, mind in campaign.minds.items()},
         "travel": asdict(campaign.travel) if campaign.travel else None,
+        "journey": _dump_journey(campaign.journey),
         "quest": asdict(campaign.quest) if campaign.quest else None,
         "room_ready": campaign.room_ready,
         "tavern_quest": asdict(campaign.tavern_quest) if campaign.tavern_quest else None,
@@ -230,7 +259,8 @@ def dump_campaign(campaign):
 
 def load_campaign(data, *, personality_id=None, personality_seed=None):
     from .campaign import ADVENTURERS, NPCS, Campaign, Quest, Travel
-    from .campaign_map import CELLAR_ROOMS, FORTRESS_PORTALS, NEIGHBORS, UNDERGROUND, unlocked_surface_edges
+    from .campaign_map import (ARRIVALS, CELLAR_ROOMS, FORTRESS_PORTALS, NEIGHBORS, PLACES, SURFACE,
+                               SURFACE_ZONES, UNDERGROUND, unlocked_surface_edges)
     from .local_quests import CIVIC_QUESTS, FORTRESS_QUESTS, HUNT_PACK_SIZE
     from .flavor import PEER_TRADE_LINES
     from .inventory import Stack, item_rarity
@@ -336,21 +366,32 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
                                       for event in campaign.world.events)
     campaign.ambush = data.get("ambush")
     campaign.npc_injuries = data.get("npc_injuries", {}).copy()
+    campaign.journey = _load_journey(data.get("journey"))
     campaign.travel = Travel(**data["travel"]) if data["travel"] else None
     campaign.layout_id = data.get("layout_id", 0)
     campaign.cellar_visit_id = data.get("cellar_visit_id", 0)
     campaign.cellar_level = data.get("cellar_level", 1 if campaign.location in CELLAR_ROOMS else 0)
     if campaign.travel:
-        origin = campaign.travel.origin
+        trip = campaign.travel
+        origin, destination = trip.origin, trip.destination
         neighbors = campaign._dungeon_plan().neighbors.get(origin, NEIGHBORS[origin])
-        edge = {origin, campaign.travel.destination}
+        edge = {origin, destination}
         unlocked = any(set(route) == edge for route in (*unlocked_surface_edges(campaign.local_quests),
                                                         FORTRESS_PORTALS[0]))
         ambush_target = (campaign.ambush.get("destination") if campaign.ambush.get("fleeing")
                          else campaign.ambush.get("site")) if campaign.ambush else None
-        ambush_approach = campaign.travel.approach and campaign.travel.destination == ambush_target
-        if campaign.travel.destination not in neighbors and not unlocked and not ambush_approach:
+        ambush_approach = trip.approach and destination == ambush_target
+        if trip.journey:
+            path = trip.approach
+            valid = (edge <= PLACES.keys() and all(PLACES[place].zone in SURFACE_ZONES for place in edge)
+                     and len(path) >= 2 and tuple(path[0]) == ARRIVALS[origin]
+                     and tuple(path[-1]) == ARRIVALS[destination]
+                     and all(SURFACE.clear(a, b) for a, b in zip(path, path[1:])))
+        else:
+            valid = destination in neighbors or unlocked or ambush_approach
+        if not valid:
             campaign.travel = None
+            campaign.journey = None
     if "delve_level" not in data and campaign.world.combat:
         fight = campaign.world.combat
         enemy = campaign.world.actors[fight.enemy_id]

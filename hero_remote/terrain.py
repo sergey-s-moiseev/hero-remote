@@ -292,8 +292,6 @@ class Box:
 
 
 def _obstacles(positions, scenery, landmarks):
-    for name, (width, depth, yaw) in TOWN_BUILDINGS.items():
-        yield Box(*positions[name], width / 2 + 0.08, -0.7 - depth, -0.57, yaw)
     yield Box(*positions["old_cellar"], *CELLAR_FOOTPRINT, 0)
     yield Box(*positions["dungeon_entry"], *DUNGEON_LODGE, 0)
     if "fortress_gate" in positions:
@@ -318,15 +316,6 @@ def _obstacles(positions, scenery, landmarks):
             yield Circle(x, y, radius)
     for x, y, radius, *_ in (LAKE, GUILD, *MOUNTAINS):
         yield Circle(x, y, radius)
-    # Overlapping disks match the ribbon, except for the decks spanning it.
-    for a, b in zip(RIVER, RIVER[1:]):
-        steps = ceil(dist(a, b) / 0.36)
-        for i in range(steps + 1):
-            x, y = (a[j] + (b[j] - a[j]) * i / steps for j in range(2))
-            if any(abs(y - by) < BRIDGE_WIDTH / 2 + RIVER_RADIUS - 0.30 and abs(x - bx) < 1.2
-                   for bx, by in BRIDGES):
-                continue
-            yield Circle(x, y, RIVER_RADIUS)
 
 
 def coast_x(z):
@@ -356,6 +345,18 @@ def _coast_clear(a, b):
     return True
 
 
+def _river_disks():
+    # Overlapping disks match the ribbon, except for the decks spanning it.
+    for a, b in zip(RIVER, RIVER[1:]):
+        steps = ceil(dist(a, b) / 0.36)
+        for i in range(steps + 1):
+            x, y = (a[j] + (b[j] - a[j]) * i / steps for j in range(2))
+            if any(abs(y - by) < BRIDGE_WIDTH / 2 + RIVER_RADIUS - 0.30 and abs(x - bx) < 1.2
+                   for bx, by in BRIDGES):
+                continue
+            yield Circle(x, y, RIVER_RADIUS)
+
+
 class Surface:
     def __init__(self, positions):
         landmarks = tuple((kind, x, z, yaw, radius) for site, kind, x, z, yaw, radius in LANDMARKS
@@ -372,8 +373,38 @@ class Surface:
                        "cellar_opening": CELLAR_OPENING, "landmarks": landmarks}
         if "fortress_gate" in positions:
             self.layout["fortress_walls"] = (*positions["fortress_gate"], *FORTRESS_WALLS)
-        self.obstacles = tuple(_obstacles(positions, scenery, landmarks))
+        self.river_disks = tuple(_river_disks())
+        buildings = {name: Box(*positions[name], width / 2 + 0.08, -0.7 - depth, -0.57, yaw)
+                     for name, (width, depth, yaw) in TOWN_BUILDINGS.items()}
+        self.obstacles = (*buildings.values(), *_obstacles(positions, scenery, landmarks), *self.river_disks)
+        # A visit can cross its own building footprint along the authored door path.
+        self._door_segments = {}
+        visits = building_visits(positions)
+        for name, footprint in buildings.items():
+            for a, b in pairwise((positions[name], *visits[name])):
+                self._door_segments[a, b] = self._door_segments[b, a] = footprint
         self.layout["street_loops"] = self._street_paths()
+
+    def river_blocked(self, point):
+        return any(disk.hits(point, point) for disk in self.river_disks)
+
+    def shortcut(self, path, guard=None):
+        """Натянуть прямую через проходимые участки, сохранив концы пути.
+
+        guard(a, b) дополнительно отклоняет натянутый сегмент, например
+        слишком близкий к известным постам противника."""
+        if len(path) <= 2:
+            return tuple(path)
+        pulled = [path[0]]
+        index = 0
+        while index < len(path) - 1:
+            far = len(path) - 1
+            while far > index + 1 and not (
+                    self.clear(path[index], path[far]) and (guard is None or guard(path[index], path[far]))):
+                far -= 1
+            pulled.append(path[far])
+            index = far
+        return tuple(pulled)
 
     def _street_paths(self):
         paths = {}
@@ -510,8 +541,10 @@ class Surface:
         return tuple(reversed(route))
 
     def clear(self, a, b):
+        door = self._door_segments.get((tuple(a), tuple(b)))
         return (all(BOUNDS[0] <= x <= BOUNDS[2] and BOUNDS[1] <= y <= BOUNDS[3] for x, y in (a, b))
-                and _coast_clear(a, b) and not any(obstacle.hits(a, b) for obstacle in self.obstacles))
+                and _coast_clear(a, b) and not any(obstacle is not door and obstacle.hits(a, b)
+                                                  for obstacle in self.obstacles))
 
     @cache
     def _steps(self, point):
@@ -586,6 +619,7 @@ class BuildingInterior(Surface):
                          for dx, dy in ((-5, -4.7), (0, -7), (5, -4.7), (0, 5.8)))
         furniture.extend(Box(x, y, half_width, -depth, depth, 0) for x, y, half_width, depth in extra_boxes)
         self.obstacles = tuple(furniture)
+        self._door_segments = {}
 
     def clear(self, a, b):
         center = self.site[:2]

@@ -1,13 +1,14 @@
 """Карта поверхности и план текущей вылазки."""
 from collections import deque
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import cache, lru_cache
-from math import cos, hypot, sin
+from math import ceil, cos, dist, hypot, sin
 from random import Random
 
 from .local_quests import LOCAL_QUESTS
 from .terrain import (BuildingInterior, GUILD, GUILD_FURNISHINGS, HUNTING_GROUNDS, TOWN_BUILDINGS,
-                      Surface, _segment_distance, building_visits)
+                      RIVER, RIVER_RADIUS, Surface, _near_line, _segment_distance, building_visits)
+from .world import TICK_SECONDS
 
 
 @dataclass(frozen=True)
@@ -436,6 +437,10 @@ def travel_path(origin, destination, *, follow_roads=True):
     path = open_route(origin, destination, follow_roads=follow_roads)
     if not path:
         return ()
+    return with_visits(origin, destination, path)
+
+
+def with_visits(origin, destination, path):
     return (*reversed(VISITS.get(origin, ())), *path, *VISITS.get(destination, ()))
 
 
@@ -459,6 +464,153 @@ def next_hop(start, destination, plan=None, extra_edges=()):
                 visited.add(neighbor)
                 queue.append((neighbor, neighbor if node == start else first))
     return start
+
+
+SURFACE_ZONES = frozenset(("town", "outdoors"))
+# Натянутый обход не должен подходить к известному посту противника ближе,
+# чем зона его внимания: иначе быстрый путь несёт несопоставимый риск засады.
+RISK_POST_RADIUS = 3.85
+
+
+@dataclass(frozen=True)
+class JourneyLeg:
+    origin: str
+    destination: str
+    path: tuple
+    ticks: int
+
+
+@dataclass(frozen=True)
+class Journey:
+    """Проходимый план от текущего положения к конечной цели с остановками."""
+    goal: str
+    legs: tuple          # участки движения; транзитные места визитов не создают
+    stops: tuple         # обязательные остановки с визитом
+    reasons: dict        # причина каждой остановки: действие по цели, лечение, закупка, встреча, разведка, смена плана
+    transit: tuple       # места, пройденные насквозь без визита
+    path: tuple          # проходимая геометрия всех участков
+    length: float
+    ticks: int           # ожидаемое время без учёта эффектов
+    exposed: float       # доля пути вне укрытий
+    crossings: tuple     # точки переправ через реку
+
+
+def _surface_chain(origin, goal, extra_edges=(), blocked=frozenset()):
+    if origin == goal:
+        return (origin,)
+    queue = deque([origin])
+    previous = {origin: None}
+    while queue:
+        node = queue.popleft()
+        neighbors = NEIGHBORS[node] + tuple(b if a == node else a for a, b in extra_edges if node in (a, b))
+        for neighbor in neighbors:
+            if neighbor in previous or neighbor in blocked:
+                continue
+            if PLACES[neighbor].zone not in SURFACE_ZONES and neighbor != "guild_gate":
+                continue
+            previous[neighbor] = node
+            if neighbor == goal:
+                chain = [neighbor]
+                while chain[-1] != origin:
+                    chain.append(previous[chain[-1]])
+                return tuple(reversed(chain))
+            queue.append(neighbor)
+    return None
+
+
+def _run_ticks(a, b, length, tracking_speed):
+    if tracking_speed and all(PLACES[place].zone in ("outdoors", "guild") for place in (a, b)):
+        speed = tracking_speed
+    else:
+        speed = 3.5 if a in VISITS or b in VISITS else 4.6
+    return max(8, ceil(length / (speed * TICK_SECONDS)))
+
+
+def _risk_guard(posts, radius):
+    """Отклонить натянутый сегмент, выходящий вне укрытий к известному посту противника."""
+    if not posts:
+        return None
+
+    def guard(a, b):
+        leg = dist(a, b)
+        steps = max(1, ceil(leg / 0.5))
+        for index in range(steps + 1):
+            point = tuple(a[j] + (b[j] - a[j]) * index / steps for j in (0, 1))
+            if any(dist(point, post) <= radius for post in posts) and not SURFACE.sheltered(point):
+                return False
+        return True
+
+    return guard
+
+
+def _river_crossings(path):
+    samples = []
+    for a, b in zip(path, path[1:]):
+        leg = dist(a, b)
+        steps = max(1, ceil(leg / 0.25))
+        for index in range(steps + 1):
+            point = tuple(a[j] + (b[j] - a[j]) * index / steps for j in (0, 1))
+            if _near_line(point, RIVER, RIVER_RADIUS):
+                samples.append(point)
+    clusters = []
+    for point in samples:
+        if clusters and dist(clusters[-1][-1], point) <= 0.75:
+            clusters[-1].append(point)
+        else:
+            clusters.append([point])
+    return tuple(tuple(sum(p[j] for p in cluster) / len(cluster) for j in (0, 1)) for cluster in clusters)
+
+
+def plan_journey(origin, goal, *, via=(), extra_edges=(), blocked=frozenset(), risk_posts=(), tracking_speed=None):
+    """Построить проходимый путь от origin к goal через обязательные остановки.
+
+    Транзитные места проходятся насквозь. Вернуть None, если маршрут
+    по поверхности не прокладывается."""
+    requested = tuple(via.items()) if hasattr(via, "items") else tuple((place, "") for place in via)
+    stops = tuple(dict.fromkeys(place for place, _ in requested if place not in (origin, goal)))
+    journey = _plan_journey(origin, goal, stops, tuple(extra_edges), frozenset(blocked), tuple(risk_posts),
+                            tracking_speed)
+    return replace(journey, reasons=dict(requested)) if journey else None
+
+
+@lru_cache(maxsize=512)
+def _plan_journey(origin, goal, stops, extra_edges, blocked, risk_posts, tracking_speed):
+    places = (origin, *stops, goal)
+    if origin == goal or any(
+            place not in PLACES or PLACES[place].zone not in SURFACE_ZONES or place == "tavern_upper"
+            for place in places):
+        return None
+    guard = _risk_guard(risk_posts, RISK_POST_RADIUS)
+    legs, full_path, transit = [], [], []
+    for start, end in zip(places, places[1:]):
+        run = _surface_chain(start, end, extra_edges, blocked)
+        if run is None:
+            return None
+        transit.extend(run[1:-1])
+        path = []
+        for a, b in zip(run, run[1:]):
+            core = open_route(a, b)
+            if not core:
+                return None
+            path.extend(core if not path or path[-1] != core[0] else core[1:])
+        pulled = SURFACE.shortcut(tuple(path), guard)
+        visit_path = with_visits(start, end, pulled)
+        length = sum(dist(a, b) for a, b in zip(visit_path, visit_path[1:]))
+        legs.append(JourneyLeg(start, end, pulled, _run_ticks(start, end, length, tracking_speed)))
+        full_path.extend(visit_path if not full_path else visit_path[1:])
+    full_path = tuple(full_path)
+    crossings = _river_crossings(full_path)
+    if any(SURFACE.river_blocked(crossing) for crossing in crossings):
+        return None
+    exposed = 0.0
+    for a, b in zip(full_path, full_path[1:]):
+        leg = dist(a, b)
+        steps = max(1, ceil(leg / 0.5))
+        exposed += sum(leg / steps for index in range(steps)
+                       if not SURFACE.sheltered(tuple(a[j] + (b[j] - a[j]) * index / steps for j in (0, 1))))
+    length = sum(dist(a, b) for a, b in zip(full_path, full_path[1:]))
+    return Journey(goal, tuple(legs), stops, {}, tuple(transit), full_path, length,
+                   sum(leg.ticks for leg in legs), exposed / length if length else 0.0, crossings)
 
 
 def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=(), floor=None, fortress_locked=True):

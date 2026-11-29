@@ -10,8 +10,8 @@ from .actor_appearance import TOWN_LOOKS, adventurer_look, hero_look, npc_look, 
 from .campaign_map import (ARRIVALS, CELLAR_ROOMS, DUNGEON, FORTRESS_FLOORS, FORTRESS_GUARD_ROOMS, FORTRESS_PACK_ROOMS, FORTRESS_PORTALS,
                            FORTRESS_ROOMS, FORTRESS_SUPPLY_ROOMS, GUILD_INTERIOR, GUILD_PLACES, NEIGHBORS, SURFACE,
                            PLACES, PORTAL, PORTALS, POSITIONS, SAFE_ZONES, SIGHT_DISTANCE, TAVERN_FLOORS, UNDERGROUND,
-                           VISITS, cellar_plan, dungeon_plan, fortress_plan, map_snapshot, next_hop, tavern_stair_route, travel_path,
-                           unlocked_surface_edges, visible_path)
+                           VISITS, cellar_plan, dungeon_plan, fortress_plan, map_snapshot, next_hop, plan_journey,
+                           tavern_stair_route, travel_path, unlocked_surface_edges, visible_path, with_visits)
 from .decisions import PRIORITIES, SIGN_TRUST, Mind, choose, decision_options
 from .enemy_behavior import preferred_action as enemy_preferred_action, temperament as enemy_temperament
 from .equipment import AMMUNITION, CATALOG, FAMILIES_BY_SLOT, ammunition_for, item_id, random_equipment
@@ -275,6 +275,7 @@ class Travel:
     end_tick: int
     approach: tuple = ()
     reason: str = ""
+    journey: bool = False
 
 
 @dataclass
@@ -312,6 +313,7 @@ class Campaign:
         self.behavior_patterns = {}
         self._behavior_now = None
         self.route_selection = None
+        self.journey = None
         self.location = "square"
         self.travel = None
         self.quest = None
@@ -767,6 +769,7 @@ class Campaign:
         tick = world.tick
         self.retreating = True
         self.pastime = None
+        self.journey = None
         self.ambush = {"site": site, "destination": destination, "fleeing": True}
         if SURFACE.hostile_clear(ENCOUNTERS[site], point):
             safe_tick = tick + ceil(safe_distance * duration / max(0.001, length))
@@ -797,6 +800,9 @@ class Campaign:
             point = path[-1]
         night = bool(self.world.night_ticks_left)
         excluded = () if night else (trip.destination,)
+        if self.retreating and not night:
+            # An enemy at the site being abandoned must not pull the retreat back to it.
+            excluded += (trip.origin,)
         radius = NIGHT_NOTICE_RADIUS if night else ENEMY_NOTICE_RADIUS
         site = self._nearby_enemy(point, excluded=excluded, radius=radius)
         if site is None:
@@ -809,6 +815,7 @@ class Campaign:
         approach = (point, arrival)
         duration = max(2, ceil(dist(*approach) / (4.6 * TICK_SECONDS)))
         tick = self.world.tick
+        self.journey = None
         self.ambush = self._chase(site, arrival, tick + duration)
         self.ambush["destination"] = trip.destination
         self.travel = Travel(trip.origin, site, tick, tick + duration, approach)
@@ -1515,6 +1522,11 @@ class Campaign:
             return
         if self.pastime and self._run_pastime(now):
             return
+        if (self.journey and not self.travel and not fight and not world.recovery_end_tick
+                and not self.retreating and not world.night_ticks_left and not self.pastime):
+            # Возвращение к исходному делу после остановки по пути.
+            if self._start_journey_leg():
+                return
         if self._local_work(now):
             return
         if not self._fortress_pending() and self._consider_pastime():
@@ -2169,6 +2181,10 @@ class Campaign:
     def _move(self, destination):
         if self.solo_adventurer and destination == "tavern_upper":
             return
+        if self.journey and (self.retreating or destination != self.journey.goal and destination not in (
+                leg.destination for leg in self.journey.legs)):
+            # Смена плана вне маршрута отменяет незавершённую поездку.
+            self.journey = None
         origin = self.location
         plan = fortress_plan(self.seed, self.layout_id) if destination in FORTRESS_ROOMS else self._dungeon_plan()
         routes = (*unlocked_surface_edges(self.local_quests), FORTRESS_PORTALS[0])
@@ -2209,6 +2225,47 @@ class Campaign:
         if self._walking_underground():
             self._explore_dungeon()
 
+    def _travel_towards(self, destination, *, via=()):
+        """Идти к конечной цели по спланированному проходимому маршруту.
+
+        Транзитные места проходятся без визитов; остановки via посещаются с причиной."""
+        journey = self.journey
+        if (journey and journey.goal == destination and journey.legs
+                and journey.legs[0].origin == self.location):
+            self._start_journey_leg()
+            return
+        journey = plan_journey(self.location, destination, via=via,
+                               extra_edges=unlocked_surface_edges(self.local_quests),
+                               risk_posts=tuple(post for site, post in ENCOUNTERS.items() if site != "field"),
+                               tracking_speed=FORTRESS_TRACKING_SPEED if self._key_hunt() else None)
+        if journey is None:
+            self.journey = None
+            self._move(destination)
+            return
+        self.journey = journey
+        self._start_journey_leg()
+
+    def _start_journey_leg(self):
+        journey = self.journey
+        if journey is None or not journey.legs or journey.legs[0].origin != self.location:
+            self.journey = None
+            return False
+        leg = journey.legs[0]
+        world = self.world
+        duration = ceil(leg.ticks * (100 + world.effect_modifier("travel_time")) / 100)
+        tick = world.tick
+        # Проход мимо места не порождает визит: подход к двери только у остановок и цели.
+        approach = with_visits(leg.origin, leg.destination, leg.path)
+        self.travel = Travel(leg.origin, leg.destination, tick, tick + duration, approach, journey=True)
+        world.record("travel_started", "hero", origin=leg.origin, destination=leg.destination,
+                     goal=journey.goal, journey=True)
+        if (PLACES[leg.origin].zone in SAFE_ZONES and PLACES[leg.destination].zone not in SAFE_ZONES):
+            world.location = "training"
+            world.record("trip_started", "hero", trip=world.hero.trips + 1)
+        rest = journey.legs[1:]
+        self.journey = replace(journey, legs=rest) if rest else None
+        return True
+
     def _arrive(self):
         trip = self.travel
         self.travel = None
@@ -2219,14 +2276,22 @@ class Campaign:
             self.room_ready = False
         self.world.record("arrived", "hero", origin=trip.origin, destination=self.location,
                           start_tick=trip.start_tick, **({"approach": trip.approach} if trip.approach else {}))
+        if self.journey:
+            if trip.destination == self.journey.goal:
+                self.journey = None
+            elif trip.destination in self.journey.stops:
+                self.world.record("journey_stop", "hero", location=trip.destination,
+                                  goal=self.journey.goal, reason=self.journey.reasons.get(trip.destination, ""))
         if self.route_selection:
             self.policies["hero"].complete(self.route_selection, success=True)
             self.route_selection = None
         was_safe = PLACES[trip.origin].zone in SAFE_ZONES
         is_safe = PLACES[self.location].zone in SAFE_ZONES
         if was_safe and not is_safe:
-            self.world.location = "training"
-            self.world.record("trip_started", "hero", trip=self.world.hero.trips + 1)
+            if not trip.journey:
+                # Выход из безопасной зоны в пути путешествия учтён при старте участка.
+                self.world.location = "training"
+                self.world.record("trip_started", "hero", trip=self.world.hero.trips + 1)
         elif is_safe and (not was_safe or trip.reason == "night_escape"):
             self.world.return_to_town()
             self._finish_trip()
@@ -2305,6 +2370,8 @@ class Campaign:
 
     def _finish_trip(self, *, interrupted=False):
         abandon_local_goal = interrupted or self.retreating
+        if abandon_local_goal:
+            self.journey = None
         if self.delve_level:
             self.world.record("delve_finished", "hero", delve_id=self.delve_id)
         self.occupancies.clear()
@@ -2573,7 +2640,7 @@ class Campaign:
                 return True
         destination = self._local_destination()
         if self.location != destination:
-            self._move(destination)
+            self._travel_towards(destination)
             if not self.travel:
                 self.local_goal = self.local_detour = None
                 self.next_local_trip = hero.trips + 1
@@ -2706,7 +2773,10 @@ class Campaign:
                 self._move(CELLAR_ROOMS[0])
             return True
         if self.location != target:
-            self._move(target)
+            if action in HUNT_ACTIONS or action == "practice_ability":
+                self._travel_towards(target)
+            else:
+                self._move(target)
             if not self.travel:
                 self.pastime = None
             return True
