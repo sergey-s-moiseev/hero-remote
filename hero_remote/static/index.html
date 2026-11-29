@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=62">
-<script src="/play.js?v=62" defer></script>
+<link rel="stylesheet" href="/play.css?v=63">
+<script src="/play.js?v=63" defer></script>
 </head>
 <body>
 <main>
@@ -81,6 +81,7 @@
     <section class="stage" aria-label="Игровой мир">
       <iframe id="scene" title="Трёхмерная сцена" hidden></iframe>
       <canvas id="map" width="960" height="600" role="img" aria-label="Карта известных герою мест"></canvas>
+      <div id="hero-dream" class="hero-dream" aria-hidden="true"><div></div></div>
     </section>
     <section class="hero-hud" aria-label="Герой">
       <div id="hero-card" class="hero-card">
@@ -127,6 +128,9 @@
           <span class="sign-icon bolt" aria-hidden="true"></span>
         </button>
         <p id="sign-status" class="visually-hidden" role="status"></p>
+        <button id="possess" class="possession-toggle" type="button" aria-describedby="possession-status possession-timer">Вселиться</button>
+        <p id="possession-timer" class="possession-status" hidden></p>
+        <p id="possession-status" class="possession-status" role="status" hidden></p>
       </section>
       <section id="target-panel" class="target-panel hud-ink" aria-label="Цель боя" hidden>
         <div id="target-portrait" aria-hidden="true"><img alt="" hidden><span>◆</span></div>
@@ -240,6 +244,12 @@
           </div>
         </details>
       </div>
+      <section id="possession-pad" class="possession-pad" aria-label="Импульсы героя" hidden>
+        <button type="button" data-impulse="caution"><span>Осторожнее</span><small></small></button>
+        <button type="button" data-impulse="hurry"><span>Поторопись</span><small></small></button>
+        <button type="button" data-impulse="look"><span>Осмотрись</span><small></small></button>
+        <button type="button" data-impulse="rest"><span>Передохни</span><small></small></button>
+      </section>
       <ul id="active-effects" class="active-effects hud-ink" aria-label="Эффекты героя и навыки спутников" hidden></ul>
       <div id="effect-tooltip" class="effect-tooltip hud-ink" role="tooltip" hidden>
         <strong id="effect-tooltip-name" aria-hidden="true"></strong>

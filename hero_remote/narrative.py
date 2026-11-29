@@ -170,6 +170,27 @@ def scene_for(event) -> Scene | None:
         return Scene("Герой пришёл в себя.")
     if kind == "hospital_treatment":
         return Scene(f'Лекарь перевязала раны. Здоровье +{details["healed"]}. Золото −{details["cost"]}.')
+    if kind == "possession_ended":
+        reason = details["reason"]
+        if reason == "depleted":
+            return Scene(f'Прана иссякла. Герой ощутил вмешательство. Доверие −{details["trust_loss"]}.')
+        return Scene({
+            "voluntary": "Игрок вышел из тела героя.",
+            "connection": "Вселение закончилось после потери связи с вкладкой.",
+            "prayer": "Герой начал молиться. Вселение закончилось.",
+            "unavailable": "Герой больше недоступен для вселения.",
+        }[reason])
+    if kind == "possession_impulse":
+        action = {"caution": "Осторожнее", "hurry": "Поторопись",
+                  "look": "Осмотрись", "rest": "Передохни"}[details["impulse"]]
+        result = details["result"]
+        if result == "found":
+            fact = f'Герой нашёл тайник. Золото +{details["gold"]}.'
+        else:
+            fact = {"accepted": "Герой прислушался.", "refused": "Герой решил по-своему.",
+                    "empty": "Герой осмотрелся. Тайника не нашлось.",
+                    "expired": "Подходящий момент прошёл. Прана не списана."}[result]
+        return Scene(f'«{action}». {fact}')
     if kind == "divine_attitude":
         if details["outcome"] == "absence":
             fact = "Герой давно не ощущал присутствия божества."

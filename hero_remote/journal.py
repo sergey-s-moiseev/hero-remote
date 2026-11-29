@@ -16,6 +16,7 @@ FEED_EVENTS = frozenset((
     "local_quest_objective", "local_quest_reward", "journey_stop", "surface_ambush", "surface_escape",
     "victory", "defeat", "combat_lesson", "gear_broken", "gear_repaired", "gear_replaced",
     "sign", "hospital_treatment", "auction_sold", "hire_hunt_started", "delve_started", "smith_trade",
+    "possession_ended", "possession_impulse",
 ))
 BATTLE_BOUNDARIES = (BATTLE_EVENTS - {"combat_lesson", "loot_roll"}) | {"travel_started", "arrived", "chest_opened"}
 

@@ -16,11 +16,12 @@ from threading import RLock
 from .balance import Balance, DEFAULT_BALANCE
 from .journal import journal_event, recent_feed
 from .narrative import is_russian_line
+from .possession import IMPULSE_COSTS
 from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign, load_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 62
+CLIENT_VERSION = 63
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
 # один отставший мир не должен блокировать общий замок на десятки тысяч тиков.
@@ -283,6 +284,11 @@ class SessionStore:
 
     def _sync(self, key, session, now, *, before_command=False):
         campaign = session.campaign
+        possession = getattr(campaign, "possession", None)
+        controlled = possession.active if possession else None
+        controlled_tab = session.tabs.get(controlled.tab_id) if controlled else None
+        possession_until = controlled_tab.expires if controlled_tab else 0.0
+        impulse_used = controlled.used if controlled else False
         if hasattr(campaign, "playing_dialogues"):
             campaign.playing_dialogues = frozenset(
                 tab.dialogue_seq for tab in session.tabs.values()
@@ -299,6 +305,8 @@ class SessionStore:
         # актуальное состояние мира, а вмешательства редки и не создают нагрузки.
         remaining = None if before_command else MAX_SYNC_TICKS
         while session.next_tick <= upper_tick and (remaining is None or remaining > 0):
+            if controlled and session.next_tick >= possession_until:
+                possession.stop("connection")
             if observe_player is not None and session.next_tick < observed_until:
                 observe_player()
             campaign.advance(session.next_tick)
@@ -306,6 +314,11 @@ class SessionStore:
             session.dirty = True
             if remaining is not None:
                 remaining -= 1
+        if controlled and now >= possession_until and session.next_tick >= possession_until:
+            possession.stop("connection")
+        if controlled and (not possession.active or controlled.used != impulse_used):
+            session.dirty = True
+            self._save(key, session)
         neglect_player = getattr(campaign, "neglect_player", None)
         if neglect_player is not None:
             wall_now = self.wall_clock()
@@ -321,10 +334,12 @@ class SessionStore:
         if session.dirty and now >= session.save_at:
             self._save(key, session)
 
-    def _snapshot(self, session):
+    def _snapshot(self, session, tab_id=None):
         campaign = session.campaign
         events = campaign.world.events
+        possession = getattr(campaign, "possession", None)
         return {**campaign.snapshot(), "name": session.name, "gender": session.gender,
+                "possession": possession.snapshot(tab_id) if possession else None,
                 "paused": campaign.world.paused, "schema_version": SCHEMA_VERSION,
                 "client_version": CLIENT_VERSION, "revision": session.revision,
                 "event_seq": events[-1].seq if events else 0,
@@ -393,13 +408,13 @@ class SessionStore:
             self._sync(key, session, now)
             previous = session.tabs.get(tab_id)
             if previous is not None and seq <= previous.seq:
-                return self._snapshot(session)
+                return self._snapshot(session, tab_id)
             if visible_ready:
                 session.last_activity_at = self.wall_clock()
                 session.dirty = True
                 if not any(tab.expires > now for tab in session.tabs.values()):
                     self._save(key, session)
-            snapshot = self._snapshot(session)
+            snapshot = self._snapshot(session, tab_id)
             conversation = snapshot.get("conversation")
             active_seq = conversation["seq"] if visible_ready and conversation else None
             if dialogue_seq != active_seq:
@@ -416,6 +431,12 @@ class SessionStore:
                 stalest = min(session.tabs, key=lambda tid: session.tabs[tid].expires)
                 del session.tabs[stalest]
             session.tabs[tab_id] = Tab(seq, now + LEASE_SECONDS if visible_ready else 0.0, dialogue_seq)
+            possession = getattr(session.campaign, "possession", None)
+            controlled = possession.active if possession else None
+            if controlled and (controlled.tab_id not in session.tabs or controlled.tab_id == tab_id and not visible_ready):
+                possession.stop("connection")
+                self._save(key, session)
+                return self._snapshot(session, tab_id)
             if (not visible_ready and previous is not None and previous.expires > now
                     and not any(tab.expires > now for tab in session.tabs.values()) and session.dirty):
                 self._save(key, session)
@@ -437,6 +458,34 @@ class SessionStore:
                 session.last_activity_at = self.wall_clock()
                 self._save(key, session)
             return {**self._snapshot(session), "intervention": asdict(effect) if effect else None}
+
+    def control_possession(self, owner, tab_id, control_id, action, impulse=None):
+        if (any(not isinstance(value, str) or not 1 <= len(value) <= 64 or not value.isascii()
+                for value in (tab_id, control_id))
+                or action not in ("start", "stop", "impulse")
+                or (impulse not in IMPULSE_COSTS if action == "impulse" else impulse is not None)):
+            raise ValueError("Некорректная команда вселения")
+        with self._lock:
+            key = _owner_key(owner)
+            session = self._get(key)
+            now = self.clock()
+            self._sync(key, session, now, before_command=True)
+            possession = session.campaign.possession
+            if action == "start":
+                tab = session.tabs.get(tab_id)
+                if tab is None or tab.expires <= now:
+                    raise ValueError("Вселиться можно из активной вкладки")
+                possession.start(control_id, tab_id)
+            else:
+                current = possession.active
+                if not current or (current.control_id, current.tab_id) != (control_id, tab_id):
+                    raise ValueError("Вселение завершилось или открыто в другой вкладке")
+                if action == "stop":
+                    possession.stop("voluntary")
+                else:
+                    possession.suggest(impulse)
+            self._save(key, session)
+            return self._snapshot(session, tab_id)
 
     def step_all(self):
         with self._lock:

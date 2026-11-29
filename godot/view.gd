@@ -104,6 +104,9 @@ var party_downstairs := false
 var guild_open := false
 var solo_outings := {}
 var resting := false
+var first_person := false
+var eye_yaw := 0.0
+var previous_first_person := false
 var dining := false
 var drinking := false
 var dining_since := 0.0
@@ -1062,6 +1065,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var next_location: String = snapshot.get("location", "")
 	if not points.has(next_location):
 		return
+	var possession: Variant = snapshot.get("possession")
+	first_person = possession is Dictionary and possession.get("yours", false)
 	var defeated_here: bool = (
 		has_position and not paused and not snapshot.get("paused", false)
 		and combat_actor != null and location != next_location and int(snapshot.get("recovery_end_tick", 0)) > 0
@@ -1372,7 +1377,7 @@ func _update_camera(delta: float, snap: bool) -> void:
 		focus = ground_position.lerp(combat_actor.position, 0.48) + Vector3.UP * 0.32
 		distance_scale = minf(distance_scale, 0.67)
 	if has_position:
-		selection.visible = not performance.round_active() and not resting and not dining
+		selection.visible = not first_person and not performance.round_active() and not resting and not dining
 	for id in place_labels:
 		if id != "dungeon_entry" and id != "guild_gate":
 			place_labels[id].visible = (combat_actor == null or id != location) and (id != "guild_board" or not guild_open)
@@ -1383,8 +1388,26 @@ func _update_camera(delta: float, snap: bool) -> void:
 	camera_focus = focus if snap else camera_focus.lerp(focus, easing)
 	camera_scale = distance_scale if snap else lerpf(camera_scale, distance_scale, easing)
 	camera_offset = offset if snap else camera_offset.lerp(offset, easing)
-	camera.position = camera_focus + camera_offset * camera_scale
-	camera.look_at(camera_focus)
+	if avatar != null:
+		avatar.visible = not first_person
+	if first_person and avatar != null:
+		_update_eye_camera(delta, snap or not previous_first_person)
+	else:
+		camera.fov = 46.0
+		camera.position = camera_focus + camera_offset * camera_scale
+		camera.look_at(camera_focus)
+	previous_first_person = first_person
+
+
+func _update_eye_camera(delta: float, snap: bool) -> void:
+	eye_yaw = avatar.rotation.y if snap else lerp_angle(eye_yaw, avatar.rotation.y, 1.0 - exp(-delta * 8.0))
+	var forward := Vector3(sin(eye_yaw), 0.0, cos(eye_yaw))
+	var eye := avatar.global_position + Vector3.UP * 1.64
+	if dining:
+		eye = _hero_table_seat() + Vector3.UP * 1.08
+	camera.fov = 68.0
+	camera.position = eye
+	camera.look_at(eye + forward - Vector3.UP * 0.10)
 
 
 func _chest_fraction(tick: float) -> float:

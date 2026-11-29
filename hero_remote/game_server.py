@@ -98,6 +98,13 @@ class Intervention(Command):
     request_id: str
 
 
+class PossessionCommand(Command):
+    tab_id: str
+    control_id: str
+    action: Literal["start", "stop", "impulse"]
+    impulse: Literal["caution", "hurry", "look", "rest"] | None = None
+
+
 def _log_http_request(record):
     # Uvicorn supplies peer, method, request target, HTTP version, and status.
     if not isinstance(record.args, tuple) or len(record.args) != 5:
@@ -507,6 +514,14 @@ def create_app(path=None, *, postgres_dsn=None):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         result = invoke(request.app.state.store.intervene, hero_owner, command.kind, command.request_id)
+        return with_journal(request, hero_owner, result)
+
+    @app.post("/api/possession")
+    async def possession(command: PossessionCommand, request: Request, hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner:
+            raise HTTPException(404, "Мир не найден")
+        result = invoke(request.app.state.store.control_possession, hero_owner, command.tab_id, command.control_id,
+                        command.action, command.impulse)
         return with_journal(request, hero_owner, result)
 
     return app

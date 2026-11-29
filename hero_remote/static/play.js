@@ -9,6 +9,7 @@ const tab = randomId();
 const TICKS_PER_SECOND = 4;
 let version, state, seq = 0, requestBusy = false;
 let signFeedback = null;
+let possessionBusy = false, possessionFeedback = "", possessionEventSeq = 0;
 let frameTime = performance.now();
 const canvas = el("map");
 const ctx = canvas.getContext("2d");
@@ -1266,10 +1267,12 @@ function renderSignStatus(snapshot) {
   const cooling = Math.max(0, Math.ceil((snapshot.sign_ready_tick - tick) / TICKS_PER_SECOND));
   const cooldownText = cooling < 60 ? `${cooling} с` : `${Math.floor(cooling / 60)} мин ${cooling % 60} с`;
   const negativeUnavailable = hero.hp <= 1 && hero.gold === 0;
-  const blocked = requestBusy || paused || sign_pending || cooling > 0 || prana < 25 || divine_trust === 0;
+  const blocked = requestBusy || paused || sign_pending || cooling > 0 || prana < 25 ||
+    divine_trust === 0 || snapshot.possession?.active;
   el("positive").disabled = Boolean(blocked);
   el("negative").disabled = Boolean(blocked || negativeUnavailable);
   const [icon, text] = signFeedback ? ["!", signFeedback.text]
+    : snapshot.possession?.active ? ["◇", "Во время вселения знаки недоступны"]
     : requestBusy ? ["…", "Отправляем знак"]
     : paused ? ["Ⅱ", "Мир на паузе"]
     : divine_trust === 0 ? ["◇", "Наблюдайте за героем 30 секунд. Победа или сдача поручения вернёт доверие."]
@@ -1286,6 +1289,38 @@ function renderSignStatus(snapshot) {
   if (signStatus.textContent !== signText) signStatus.textContent = signText;
   signStatus.classList.toggle("visually-hidden", !signFeedback && divine_trust !== 0);
   statusBadgeContainer.toggleAttribute("data-alert", Boolean(signFeedback));
+}
+
+const possessionToggle = el("possess");
+const possessionButtons = [...el("possession-pad").querySelectorAll("[data-impulse]")];
+const pranaNumber = new Intl.NumberFormat("ru", {maximumFractionDigits: 2});
+
+function renderPossession(snapshot) {
+  const mode = snapshot.possession;
+  const yours = Boolean(mode?.yours);
+  const blocked = possessionBusy ? "Подождите" : yours ? ""
+    : mode?.active ? "Вселение открыто в другой вкладке"
+    : el("scene").hidden ? "Для вселения нужна трёхмерная сцена"
+    : mode?.entry_block || "";
+  possessionToggle.setAttribute("aria-pressed", yours);
+  possessionToggle.setAttribute("aria-disabled", Boolean(blocked));
+  possessionToggle.textContent = yours ? "Выйти из тела" : "Вселиться";
+  const message = possessionFeedback || blocked || (mode?.pending ? "Ждём подходящего решения героя" : "");
+  const status = el("possession-status");
+  status.hidden = !message;
+  if (status.textContent !== message) status.textContent = message;
+  const timer = el("possession-timer");
+  timer.hidden = !yours;
+  if (yours) timer.textContent = `${Math.ceil(mode.seconds)} с · ${mode.rate} праны/с${mode.sleeping ? " · Сон" : ""}`;
+  el("hero-dream").toggleAttribute("data-possessed", yours);
+  el("hero-dream").toggleAttribute("data-sleeping", yours && mode.sleeping);
+  el("possession-pad").hidden = !yours;
+  for (const button of possessionButtons) {
+    const offer = mode?.impulses?.[button.dataset.impulse];
+    button.setAttribute("aria-disabled", possessionBusy || !offer || Boolean(offer.blocked));
+    button.title = offer?.blocked || "";
+    button.querySelector("small").textContent = offer ? `${offer.cost} праны` : "";
+  }
 }
 
 function drawSignCooldown(now) {
@@ -1542,6 +1577,14 @@ function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
 
 function render(snapshot) {
   if (state && snapshot.revision < state.revision) return;
+  if (state?.possession?.yours || snapshot.possession?.yours) {
+    for (const event of snapshot.events || []) {
+      if (event.seq > possessionEventSeq && ["possession_impulse", "possession_ended"].includes(event.kind)) {
+        possessionEventSeq = event.seq;
+        possessionFeedback = event.text || "";
+      }
+    }
+  }
   frameTime = performance.now();
   playEventAudio(state, snapshot);
   state = snapshot;
@@ -1605,12 +1648,13 @@ function render(snapshot) {
   renderAmmunition(state.ammunition || []);
   renderShopStock(state.smith_stock || [], state.ammunition_stock || []);
   renderEquipment(state);
-  el("prana").textContent = state.prana;
+  el("prana").textContent = pranaNumber.format(state.prana);
   el("prana-meter").value = state.prana;
   const trust = state.divine_trust ?? 50;
   el("divine-trust").textContent = trust;
   el("divine-trust-meter").value = trust;
   renderSignStatus(state);
+  renderPossession(state);
   drawSignCooldown(frameTime);
   renderActiveEffects(state);
   const nodes = new Map((state.known_map?.nodes || []).map(n => [n.id, n]));
@@ -2416,6 +2460,37 @@ for (const kind of ["positive", "negative"]) {
   });
 }
 
+async function controlPossession(action, impulse) {
+  possessionBusy = true;
+  possessionFeedback = "";
+  if (action === "start") possessionEventSeq = state.event_seq;
+  renderPossession(state);
+  try {
+    const control_id = action === "start" ? randomId() : state.possession.id;
+    render(await api("/api/possession", {tab_id: tab, control_id, action, impulse}));
+  } catch (err) {
+    possessionFeedback = err.message;
+  } finally {
+    possessionBusy = false;
+    renderPossession(state);
+  }
+}
+
+possessionToggle.addEventListener("click", () => {
+  if (!state || possessionToggle.getAttribute("aria-disabled") === "true") return;
+  controlPossession(state.possession?.yours ? "stop" : "start");
+});
+for (const button of possessionButtons) {
+  button.addEventListener("click", () => {
+    if (button.getAttribute("aria-disabled") === "true") {
+      possessionFeedback = button.title;
+      renderPossession(state);
+      return;
+    }
+    controlPossession("impulse", button.dataset.impulse);
+  });
+}
+
 async function start() {
   try {
     version = (await api("/api/version")).client_version;
@@ -2432,6 +2507,7 @@ async function start() {
         if (event.data === "hero-remote-scene-ready") {
           scene.hidden = false;
           canvas.hidden = true;
+          if (state) renderPossession(state);
         } else if (event.data?.type === "hero-remote-target-preview" &&
                    typeof event.data.target === "string" && typeof event.data.image === "string" &&
                    event.data.image.startsWith("data:image/png;base64,")) {

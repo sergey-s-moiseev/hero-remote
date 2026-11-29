@@ -28,6 +28,7 @@ from .local_quests import (ARCHIVE_MAX_LEVEL, ARCHIVE_MIN_LEVEL, CIVIC_QUESTS, C
                           FORTRESS_MAX_LEVEL, FORTRESS_MIN_LEVEL, FORTRESS_QUESTS, HUNT_PACK_SIZE,
                           LOCAL_QUESTS, NPC_COMMISSIONS, REPEATABLE_QUESTS, SURFACE_QUESTS)
 from .policy import Context, DecisionPolicy
+from .possession import HeroInfluence
 from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, RESPEC_COST, RESPEC_SECONDS,
                           allocate_aptitudes, class_candidates, next_level_xp)
 from .solo_adventures import advance_outings, end_hire, independent_campaign, next_outing_tick, outing_snapshot
@@ -305,6 +306,7 @@ class Campaign:
         self._surface_actor = "hero"
         self.appearance = hero_look(seed)
         self.world = World(seed)
+        self.possession = HeroInfluence(self)
         self.minds = {actor_id: Mind.from_seed(actor_id, seed) for actor_id in ("hero", *NPCS, *ADVENTURERS)}
         self.world.hero.aptitudes = allocate_aptitudes(self.minds["hero"], self.world.hero.level)
         self.policies = {actor_id: DecisionPolicy(actor_id, seed=seed) for actor_id in self.minds}
@@ -1124,6 +1126,8 @@ class Campaign:
         if self.solo_adventurer:
             return None
         world = self.world
+        if self.possession.active:
+            return world._signs.get(request_id)
         previous = world.pending_sign
         hp_before = world.hero.hp
         event = world.intervene(kind, request_id, now, extra_effects=self._sign_effects(kind),
@@ -1392,6 +1396,7 @@ class Campaign:
         world = self.world
         if world.paused:
             return
+        self.possession.advance()
         if self._combat_observer:
             self._combat_observer.collect(world)
         self._behavior_now = now
@@ -1438,6 +1443,8 @@ class Campaign:
         if self.party and not world.combat and not self.travel and PLACES[self.location].zone in SAFE_ZONES:
             self._companion_field_treatment()
         if conversation or world.combat or world.recovery_end_tick:
+            if world.recovery_end_tick:
+                self.possession.stop("unavailable")
             return
         if self.location == "temple" and not self.travel and not self.rest_until:
             if world.tick < self.prayer_until:
@@ -1478,6 +1485,8 @@ class Campaign:
         if fight or world.tick < self.sign_wait_until:
             return
         if self._handle_ambush(now):
+            return
+        if self.possession.consider_rest():
             return
         if world.night_ticks_left:
             if self.pastime and self.pastime["action"] == CARDS_ACTION and self._run_pastime(now):
@@ -2205,7 +2214,9 @@ class Campaign:
         hop = next_hop(origin, destination, plan, routes)
         if hop == origin:
             return
-        compare_routes = compare_routes and self._behavior is not None and destination != "old_cellar"
+        compare_routes = destination != "old_cellar" and (
+            self.possession.route_pending() or compare_routes and self._behavior is not None
+        )
         if (origin in SURFACE_PLACES and destination in SURFACE_PLACES and (hop != destination or compare_routes)
                 and self._start_surface_journey(destination, compare_routes=compare_routes)):
             return
@@ -2265,7 +2276,8 @@ class Campaign:
             "tracking_speed": FORTRESS_TRACKING_SPEED if self._key_hunt() else None,
         }
         self.journey = plan_journey(self.location, destination, **options)
-        if (self.journey and compare_routes and self._behavior and self._behavior_now is not None
+        if (self.journey and compare_routes and (self._behavior or self.possession.route_pending())
+                and self._behavior_now is not None
                 and not self.retreating and not self.world.night_ticks_left):
             road = plan_journey(self.location, destination, keep_roads=True, **options)
             if (road and road.ticks - self.journey.ticks >= 6 and self.journey.exposed - road.exposed >= .10):
@@ -2277,6 +2289,9 @@ class Campaign:
         return self.journey is not None and self._start_journey_leg()
 
     def _choose_surface_route(self, shortcut, road):
+        suggested = self.possession.choose_route(shortcut, road)
+        if suggested is not None:
+            return suggested
         hero = self.world.hero
         routes = {"explore": shortcut, "familiar_route": road}
         estimates = {
@@ -2286,6 +2301,8 @@ class Campaign:
             for action, route in routes.items()
         }
         local = "familiar_route" if hero.hp * 4 < hero.max_hp * 3 else "explore"
+        if not self._behavior:
+            return routes[local]
         choice = self._decide_behavior("hero", "surface_route", "choose_surface_route",
                                        {"routes": estimates, "hp": hero.hp, "max_hp": hero.max_hp,
                                         "origin": PLACES[self.location].label},
@@ -2909,6 +2926,7 @@ class Campaign:
                 or (world.prana >= 100 and hero.hp >= hero.max_hp and not devotional)
                 or world.tick < self.prayer_until):
             return
+        self.possession.stop("prayer")
         gain = min(100 - world.prana, scale_divine_effect(PRAYER_GAIN, self.minds["hero"].trust))
         world.prana += gain
         self.prayer_until = world.tick + PRAYER_TICKS

@@ -207,6 +207,41 @@ main:has(#game:not([hidden])) #error:not(:empty) {
 .stage { position: absolute; inset: 0; overflow: hidden; background: #394637; }
 .stage iframe, .stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; }
 .stage canvas { object-fit: contain; }
+.hero-dream {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.hero-dream::before, .hero-dream::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 52%;
+  background: #120d20;
+  transition: transform 500ms ease-in-out;
+}
+.hero-dream::before { top: 0; transform: translateY(-101%); }
+.hero-dream::after { bottom: 0; transform: translateY(101%); }
+.hero-dream[data-sleeping]::before, .hero-dream[data-sleeping]::after { transform: translateY(0); }
+.hero-dream > div {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at 32% 48%, #674862 0, transparent 36%),
+              radial-gradient(ellipse at 71% 53%, #284653 0, #120d20 63%);
+  background-size: 130% 130%;
+}
+.hero-dream[data-sleeping] > div { opacity: 1; transition: opacity 350ms 500ms; animation: dream-background 4s ease-in-out infinite alternate; }
+.hero-dream[data-sleeping]::before, .hero-dream[data-sleeping]::after {
+  animation: dream-lids 350ms 500ms forwards;
+}
+@keyframes dream-lids { to { opacity: 0; } }
+@keyframes dream-background {
+  from { background-position: 20% 0%, 70% 100%; }
+  to { background-position: 80% 100%, 30% 0%; }
+}
+.hero-dream:not([data-possessed])::before, .hero-dream:not([data-possessed])::after { transition: none; }
 .hud-ink {
   color: #fff1d7;
   background: #26241eeb;
@@ -421,6 +456,58 @@ li[data-divine] { list-style: none; }
 }
 .influence-meters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 #sign-status:not(.visually-hidden) { grid-column: 1 / -1; font-size: .72rem; overflow-wrap: anywhere; }
+.possession-toggle, .possession-status { grid-column: 1 / -1; }
+.possession-toggle {
+  min-height: 44px;
+  border: 1px solid #8c7860;
+  border-radius: 8px;
+  color: #fff0d5;
+  background: #39342b;
+}
+.possession-toggle[aria-pressed="true"] { color: #e3fff4; border-color: #7ab4a5; background: #294940; }
+.possession-status { margin: 0; font-size: .72rem; color: #f3e1c3; }
+.possession-pad {
+  position: absolute;
+  z-index: 3;
+  right: max(var(--hud-edge), env(safe-area-inset-right));
+  bottom: max(var(--hud-edge), env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(2, 80px);
+  align-items: start;
+  gap: 8px;
+}
+.possession-pad button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #85b6a5;
+  color: #effff7;
+  background: radial-gradient(circle at 35% 25%, #395e52, #202b27 92%);
+  font-size: .72rem;
+}
+.possession-pad button:nth-child(odd) { transform: translateY(8px); }
+.possession-pad button[aria-disabled="true"], .possession-toggle[aria-disabled="true"] {
+  color: #dbcdb6;
+  border-color: #7f7866;
+  background: #33312a;
+  cursor: default;
+}
+.possession-toggle:focus-visible, .possession-pad button:focus-visible {
+  outline: 2px solid #ffe2a3;
+  outline-offset: 2px;
+}
+.possession-pad button:not([aria-disabled="true"]):hover { background: #426857; }
+@media (max-width: 760px) {
+  .possession-pad { bottom: calc(var(--hud-edge) + min(156px, 32dvh) + 16px); grid-template-columns: repeat(2, 72px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-dream::before, .hero-dream::after { transition: none; }
+  .hero-dream[data-sleeping] > div { animation: none; transition: none; }
+  .hero-dream[data-sleeping]::before, .hero-dream[data-sleeping]::after { animation: none; opacity: 0; }
+}
 .influence-meters label {
   display: flex;
   justify-content: space-between;

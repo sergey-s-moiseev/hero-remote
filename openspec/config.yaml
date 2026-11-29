@@ -7,12 +7,12 @@ context: |
   Clothing and parody equipment are separate assets fitted in Blender and equipped by the game.
   Validate rig, sockets, body-fit variants and clipping across supported animations.
   Visual baseline: chunky cartoon parody 3D, hand-painted matte materials, expressive adult heroes, crooked buildings and comic monsters.
-  Use cream/brown/teal HUD, elevated gameplay camera and only two divine controls.
+  Use cream/brown/teal HUD and elevated observation camera. Show two ordinary signs and possession in the intervention panel. Possession uses a first-person camera.
   Follow openspec/changes/hero-remote-mvp/specs/visual-direction/spec.md and openspec/changes/hero-remote-mvp/visual-guide.md.
   Follow openspec/changes/hero-remote-mvp/mvp-rules.md for initial rules; old realistic/Unity images are not binding.
   Jev is primary; DeepSeek is a bounded fallback. No routine dual-model arbitration.
   Decision and narrative requests are isolated; validate JSON choices in Python and do not use provider confidence as character confidence or compare it across providers.
-  Player chooses only name and sex; only good/bad divine interventions affect gameplay.
+  Player chooses only name and sex at creation. In play the player may send a good/bad sign or possess the hero temporarily.
   All characters autonomous. Saved worlds advance while the server is running, including without an open browser. No multiplayer or replay of server downtime.
   GPT and Kimi are development tools, not mandatory runtime dependencies.
   Distinguish accepted scope, proposed implementation and tunable experimental values.

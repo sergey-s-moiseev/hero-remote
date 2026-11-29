@@ -202,6 +202,7 @@ def dump_campaign(campaign):
         "sign_wait_until": campaign.sign_wait_until,
         "guild_rank": campaign.guild_rank, "completed_quests": campaign.completed_quests,
         "auction": campaign.auction, "prayer_until": campaign.prayer_until,
+        "searched_caches": sorted(campaign.possession.searched),
         "watched_ticks": campaign.watched_ticks, "reflected_sign": campaign.reflected_sign,
         "practice_ability": campaign.practice_ability,
         "pastime": campaign.pastime, "pastime_history": campaign.pastime_history,
@@ -351,6 +352,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.room_kills = data.get("room_kills", {})
     campaign.corpses = data.get("corpses", {})
     campaign.prayer_until = data.get("prayer_until", 0)
+    campaign.possession.searched = set(data.get("searched_caches", ()))
     campaign.watched_ticks = data.get("watched_ticks", 0)
     campaign.reflected_sign = data.get("reflected_sign", 0)
     # Старые сейвы без новых полей: состояние восстанавливаем сканом полной истории.
