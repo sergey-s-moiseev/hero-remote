@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=65">
-<script src="/play.js?v=65" defer></script>
+<link rel="stylesheet" href="/play.css?v=66">
+<script src="/play.js?v=66" defer></script>
 </head>
 <body>
 <main>
@@ -130,7 +130,7 @@
         <span class="possession-action"><button id="possess" class="sign-button possession-toggle" type="button" aria-label="Вселиться" title="Вселиться"
                 aria-pressed="false">
           <span class="sign-icon possession-eye" aria-hidden="true"></span>
-          <span class="possession-exit-label" aria-hidden="true" hidden>Выйти</span>
+          <svg class="sign-icon possession-exit-icon" aria-hidden="true" hidden><use href="/art/sheet-icons.svg?v=66#exit"/></svg>
         </button></span>
         <p id="sign-status" class="visually-hidden" role="status"></p>
       </section>
@@ -265,6 +265,9 @@
         </button></span>
         <span class="possession-action" data-petal="look"><button class="sign-button" type="button" data-impulse="look" data-label="Осмотрись" aria-label="Осмотрись">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#lantern"/></svg>
+        </button></span>
+        <span class="possession-action" data-petal="exit"><button id="possession-exit" class="sign-button" type="button" aria-label="Выйти из тела">
+          <svg class="sign-icon possession-exit-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=66#exit"/></svg>
         </button></span>
         <span class="possession-action" data-petal="hurry"><button class="sign-button" type="button" data-impulse="hurry" data-label="Поторопись" aria-label="Поторопись">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#dash"/></svg>

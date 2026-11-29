@@ -472,7 +472,7 @@ li[data-divine] { list-style: none; }
   display: grid;
   grid-template-columns: repeat(3, var(--sign-size));
   grid-template-rows: repeat(3, var(--sign-size));
-  grid-template-areas: ". caution ." "look . hurry" ". rest .";
+  grid-template-areas: ". caution ." "look exit hurry" ". rest .";
   place-items: center;
   gap: 8px;
 }
@@ -480,7 +480,7 @@ li[data-divine] { list-style: none; }
   pointer-events: auto;
 }
 .possession-action .sign-button:disabled { pointer-events: none; }
-.possession-pad .sign-icon {
+.possession-pad .sign-icon, .possession-exit-icon {
   width: 50%;
   height: 50%;
   fill: none;
@@ -491,12 +491,19 @@ li[data-divine] { list-style: none; }
 }
 .possession-pad [data-petal="caution"] { grid-area: caution; }
 .possession-pad [data-petal="look"] { grid-area: look; }
+.possession-pad [data-petal="exit"] { grid-area: exit; }
 .possession-pad [data-petal="hurry"] { grid-area: hurry; }
 .possession-pad [data-petal="rest"] { grid-area: rest; }
 .possession-pad [data-impulse="caution"] { --sign-accent: #bde0aa; --sign-tint: #456442; }
 .possession-pad [data-impulse="look"] { --sign-accent: #c7bdff; --sign-tint: #544675; }
 .possession-pad [data-impulse="hurry"] { --sign-accent: #ffc5a0; --sign-tint: #734f39; }
 .possession-pad [data-impulse="rest"] { --sign-accent: #ffdb8e; --sign-tint: #65502d; }
+#possession-exit {
+  --sign-accent: #ffd1c9;
+  --sign-tint: #813f39;
+  width: calc(var(--sign-size) + 8px);
+  height: calc(var(--sign-size) + 8px);
+}
 .possession-toggle:focus-visible, .possession-pad button:focus-visible {
   outline: 2px solid #ffe2a3;
   outline-offset: 2px;
@@ -553,7 +560,6 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 }
 .possession-toggle { --sign-accent: #b5e4d7; --sign-tint: #355e55; }
 .possession-toggle[aria-pressed="true"] { --sign-tint: #4a8276; box-shadow: inset 0 0 0 2px #242b22, 0 0 6px #94d7c583; }
-.possession-exit-label { font: 700 .5rem/1 var(--display); white-space: nowrap; }
 .possession-toggle::before {
   content: "";
   position: absolute;

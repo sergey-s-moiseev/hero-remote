@@ -1293,7 +1293,8 @@ function renderSignStatus(snapshot) {
 
 const possessionToggle = el("possess");
 const possessionEye = possessionToggle.querySelector(".possession-eye");
-const possessionExitLabel = possessionToggle.querySelector(".possession-exit-label");
+const possessionExitIcon = possessionToggle.querySelector(".possession-exit-icon");
+const possessionExit = el("possession-exit");
 const pranaMeter = el("prana-meter");
 const possessionPad = el("possession-pad");
 const possessionButtons = [...possessionPad.querySelectorAll("[data-impulse]")];
@@ -1303,9 +1304,9 @@ const impulseDescriptions = {
   hurry: "Предложить герою более быстрый путь.",
   rest: "Предложить герою восстановиться в безопасном месте.",
 };
-const possessionHints = new Map([possessionToggle, ...possessionButtons].map(button => [
+const possessionHints = new Map([possessionToggle, possessionExit, ...possessionButtons].map(button => [
   button, {button: button.parentElement, badge: button.parentElement, trigger: button,
-    above: button.dataset.impulse ? possessionPad : null, details: {}},
+    above: possessionPad.contains(button) ? possessionPad : null, details: {}},
 ]));
 
 function renderPossession(snapshot) {
@@ -1321,10 +1322,12 @@ function renderPossession(snapshot) {
   possessionToggle.setAttribute("aria-label", action);
   possessionToggle.removeAttribute("title");
   possessionEye.hidden = yours;
-  possessionExitLabel.hidden = !yours;
+  possessionExitIcon.toggleAttribute("hidden", !yours);
   possessionHints.get(possessionToggle).details = {
     name: action, description: blocked || (yours ? "Вернуться к внешней камере." : "Посмотреть глазами героя."),
   };
+  possessionExit.disabled = Boolean(blocked) || !yours;
+  if (yours) possessionHints.get(possessionExit).details = possessionHints.get(possessionToggle).details;
   pranaMeter.title = yours ? "Прана расходуется, пока вы в теле героя" : "Стоимость знака — 25 праны";
   el("hero-dream").toggleAttribute("data-possessed", yours);
   el("hero-dream").toggleAttribute("data-sleeping", yours && mode.sleeping);
@@ -2480,7 +2483,7 @@ for (const kind of ["positive", "negative"]) {
   });
 }
 
-async function controlPossession(action, impulse) {
+async function controlPossession(action, trigger, impulse) {
   possessionBusy = true;
   closeEffectTooltip();
   renderPossession(state);
@@ -2490,7 +2493,6 @@ async function controlPossession(action, impulse) {
     const request_id = action === "impulse" ? randomId() : undefined;
     render(await api("/api/possession", {tab_id: tab, control_id, action, impulse, request_id}));
   } catch (err) {
-    const trigger = impulse ? possessionButtons.find(button => button.dataset.impulse === impulse) : possessionToggle;
     const hint = possessionHints.get(trigger);
     possessionBusy = false;
     renderPossession(state);
@@ -2506,10 +2508,13 @@ async function controlPossession(action, impulse) {
 
 possessionToggle.addEventListener("click", () => {
   if (!state || possessionToggle.disabled) return;
-  controlPossession(state.possession?.yours ? "stop" : "start");
+  controlPossession(state.possession?.yours ? "stop" : "start", possessionToggle);
+});
+possessionExit.addEventListener("click", () => {
+  if (!possessionExit.disabled) controlPossession("stop", possessionExit);
 });
 for (const button of possessionButtons) {
-  button.addEventListener("click", () => controlPossession("impulse", button.dataset.impulse));
+  button.addEventListener("click", () => controlPossession("impulse", button, button.dataset.impulse));
 }
 for (const [button, hint] of possessionHints) {
   hint.button.addEventListener("pointerenter", event => {
