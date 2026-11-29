@@ -1293,7 +1293,6 @@ function renderSignStatus(snapshot) {
 
 const possessionToggle = el("possess");
 const possessionButtons = [...el("possession-pad").querySelectorAll("[data-impulse]")];
-const pranaNumber = new Intl.NumberFormat("ru", {maximumFractionDigits: 2});
 
 function renderPossession(snapshot) {
   const mode = snapshot.possession;
@@ -1304,8 +1303,10 @@ function renderPossession(snapshot) {
     : mode?.entry_block || "";
   possessionToggle.setAttribute("aria-pressed", yours);
   possessionToggle.setAttribute("aria-disabled", Boolean(blocked));
-  possessionToggle.textContent = yours ? "Выйти из тела" : "Вселиться";
-  const message = possessionFeedback || blocked || (mode?.pending ? "Ждём подходящего решения героя" : "");
+  const action = yours ? "Выйти из тела" : "Вселиться";
+  possessionToggle.setAttribute("aria-label", action);
+  possessionToggle.title = blocked ? `${action} · ${blocked}` : action;
+  const message = possessionFeedback || (mode?.pending ? "Ждём подходящего решения героя" : "");
   const status = el("possession-status");
   status.hidden = !message;
   if (status.textContent !== message) status.textContent = message;
@@ -1648,7 +1649,7 @@ function render(snapshot) {
   renderAmmunition(state.ammunition || []);
   renderShopStock(state.smith_stock || [], state.ammunition_stock || []);
   renderEquipment(state);
-  el("prana").textContent = pranaNumber.format(state.prana);
+  el("prana").textContent = Math.floor(state.prana);
   el("prana-meter").value = state.prana;
   const trust = state.divine_trust ?? 50;
   el("divine-trust").textContent = trust;
