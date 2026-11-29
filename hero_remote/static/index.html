@@ -263,10 +263,21 @@
         <p id="possession-status" role="status" hidden></p>
       </div>
       <section id="possession-pad" class="possession-pad" aria-label="Импульсы героя" hidden>
-        <button type="button" data-impulse="caution"><span>Осторожнее</span><small></small></button>
-        <button type="button" data-impulse="hurry"><span>Поторопись</span><small></small></button>
-        <button type="button" data-impulse="look"><span>Осмотрись</span><small></small></button>
-        <button type="button" data-impulse="rest"><span>Передохни</span><small></small></button>
+        <button class="sign-button" type="button" data-impulse="caution" data-label="Осторожнее" aria-label="Осторожнее">
+          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#shield"/></svg>
+        </button>
+        <button class="sign-button" type="button" data-impulse="look" data-label="Осмотрись" aria-label="Осмотрись">
+          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#lantern"/></svg>
+        </button>
+        <button id="possession-exit" class="sign-button" type="button" aria-label="Выйти из тела" title="Выйти из тела">
+          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+        <button class="sign-button" type="button" data-impulse="hurry" data-label="Поторопись" aria-label="Поторопись">
+          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#dash"/></svg>
+        </button>
+        <button class="sign-button" type="button" data-impulse="rest" data-label="Передохни" aria-label="Передохни">
+          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#potion"/></svg>
+        </button>
       </section>
     </div>
 

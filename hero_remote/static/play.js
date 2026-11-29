@@ -1292,6 +1292,7 @@ function renderSignStatus(snapshot) {
 }
 
 const possessionToggle = el("possess");
+const possessionExit = el("possession-exit");
 const possessionButtons = [...el("possession-pad").querySelectorAll("[data-impulse]")];
 
 function renderPossession(snapshot) {
@@ -1316,11 +1317,13 @@ function renderPossession(snapshot) {
   el("hero-dream").toggleAttribute("data-possessed", yours);
   el("hero-dream").toggleAttribute("data-sleeping", yours && mode.sleeping);
   el("possession-pad").hidden = !yours;
+  possessionExit.disabled = possessionBusy || requestBusy;
   for (const button of possessionButtons) {
     const offer = mode?.impulses?.[button.dataset.impulse];
     button.setAttribute("aria-disabled", possessionBusy || !offer || Boolean(offer.blocked));
-    button.title = offer?.blocked || "";
-    button.querySelector("small").textContent = offer ? `${offer.cost} праны` : "";
+    const label = offer ? `${button.dataset.label} · ${offer.cost} праны` : button.dataset.label;
+    button.setAttribute("aria-label", label);
+    button.title = offer?.blocked ? `${label} · ${offer.blocked}` : label;
   }
 }
 
@@ -2484,10 +2487,13 @@ possessionToggle.addEventListener("click", () => {
   if (!state || possessionToggle.getAttribute("aria-disabled") === "true") return;
   controlPossession(state.possession?.yours ? "stop" : "start");
 });
+possessionExit.addEventListener("click", () => {
+  if (state?.possession?.yours && !possessionExit.disabled) controlPossession("stop");
+});
 for (const button of possessionButtons) {
   button.addEventListener("click", () => {
     if (button.getAttribute("aria-disabled") === "true") {
-      possessionFeedback = button.title;
+      possessionFeedback = state?.possession?.impulses?.[button.dataset.impulse]?.blocked || "";
       renderPossession(state);
       return;
     }

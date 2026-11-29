@@ -476,42 +476,48 @@ li[data-divine] { list-style: none; }
 }
 .possession-readout:not(:has(p:not([hidden]))) { display: none; }
 .possession-pad {
+  --sign-size: 48px;
   display: grid;
-  grid-template-columns: repeat(2, 80px);
-  align-items: start;
+  grid-template-columns: repeat(3, var(--sign-size));
+  grid-template-rows: repeat(3, var(--sign-size));
+  grid-template-areas: ". caution ." "look exit hurry" ". rest .";
+  place-items: center;
   gap: 8px;
 }
-.possession-pad button {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 3px;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 1px solid #85b6a5;
-  color: #effff7;
-  background: radial-gradient(circle at 35% 25%, #395e52, #202b27 92%);
-  font-size: .72rem;
+.possession-pad .sign-button {
   pointer-events: auto;
 }
-.possession-pad button:nth-child(odd) { transform: translateY(8px); }
-.possession-pad button[aria-disabled="true"] {
-  color: #dbcdb6;
-  border-color: #7f7866;
-  background: #33312a;
-  cursor: default;
+.possession-pad .sign-icon {
+  width: 50%;
+  height: 50%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.possession-pad [data-impulse="caution"] { grid-area: caution; --sign-accent: #bde0aa; --sign-tint: #456442; }
+.possession-pad [data-impulse="look"] { grid-area: look; --sign-accent: #c7bdff; --sign-tint: #544675; }
+.possession-pad [data-impulse="hurry"] { grid-area: hurry; --sign-accent: #ffc5a0; --sign-tint: #734f39; }
+.possession-pad [data-impulse="rest"] { grid-area: rest; --sign-accent: #ffdb8e; --sign-tint: #65502d; }
+#possession-exit {
+  grid-area: exit;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  --sign-accent: #b5e4d7;
+  --sign-tint: #355e55;
 }
 .possession-toggle:focus-visible, .possession-pad button:focus-visible {
   outline: 2px solid #ffe2a3;
   outline-offset: 2px;
 }
-.possession-pad button:not([aria-disabled="true"]):hover { background: #426857; }
 @media (max-width: 800px) {
   .possession-overlay { bottom: calc(var(--hud-edge) + min(156px, 32dvh) + 16px); }
-  .possession-pad { grid-template-columns: repeat(2, 72px); }
 }
 @media (max-width: 800px) and (min-width: 540px) and (max-height: 470px) {
-  .possession-pad { grid-template-columns: repeat(4, 72px); }
+  .possession-overlay { bottom: max(var(--hud-edge), env(safe-area-inset-bottom)); }
+  .possession-pad { --sign-size: 44px; }
+  .layout:has(.possession-pad:not([hidden])) .hud-bottom { right: 172px; justify-content: start; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-dream::before, .hero-dream::after { transition: none; }
@@ -1222,7 +1228,8 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 
 @media (max-width: 350px) {
   .influence { --sign-size: 30px; column-gap: 2px; padding-inline: 3px; }
-  .influence-meters label { font-size: .55rem; line-height: .65rem; }
+  .influence-meters label { gap: 0; font-size: .55rem; line-height: .65rem; letter-spacing: -.015em; }
+  .influence-meters strong { font-size: .52rem; }
   .possession-toggle::before { left: -2px; }
 }
 @media (350px < width <= 430px) {
