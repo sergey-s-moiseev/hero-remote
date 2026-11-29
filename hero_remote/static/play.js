@@ -962,7 +962,6 @@ function journalItems(events) {
     const li = document.createElement("li");
     li.dataset.seq = event.seq;
     li.dataset.kind = event.kind;
-    li.toggleAttribute("data-important", importantEvents.has(importantEventKind(event)));
     const timestamp = Number.isFinite(event.occurred_at_ms) ? new Date(event.occurred_at_ms) : null;
     const time = document.createElement(timestamp ? "time" : "span");
     time.className = "event-time";
@@ -997,13 +996,6 @@ function journalItems(events) {
   });
 }
 
-const importantEvents = new Set([
-  "surface_ambush", "surface_escape", "encounter_started", "victory", "defeat", "flee", "enemy_flee",
-  "loot", "loot_roll", "quest_accepted", "quest_objective",
-  "local_quest_accepted", "local_quest_evidence", "local_quest_objective", "local_quest_reward",
-  "quest_reward", "sign", "gear_broken", "party_formed", "guild_cards", "hospital_treatment", "divine_attitude", "status_applied",
-]);
-const battleEvents = new Set(["encounter_started", "victory", "defeat", "round_resolved", "mimic_revealed", "loot_roll"]);
 const eventList = el("event-list");
 const journal = el("journal");
 const openJournal = el("open-journal");
@@ -1052,59 +1044,96 @@ for (const [index, tab] of heroSheetTabs.entries()) {
   });
 }
 
-let journalFilter = "all";
+let journalFilter = "hero";
 let journalBefore;
 let journalLoad = 0;
+const journalEpisodes = new Map();
+const terminalEvents = new Set([
+  "victory", "defeat", "quest_reward", "local_quest_reward", "adventurer_solo_reward",
+  "auction_sold", "trip_finished",
+]);
 
-function matchesJournal(entry) {
-  switch (journalFilter) {
-    case "battle": return battleEvents.has(entry.dataset.kind);
-    case "speech": return !entry.querySelector(".event-speech").hidden;
-    case "important": return entry.hasAttribute("data-important");
-    default: return true;
-  }
+function matchesJournal(group) {
+  if (journalFilter === "world") return group.scope === "world";
+  if (group.scope !== "hero") return false;
+  if (journalFilter === "battle") return group.category === "battle";
+  if (journalFilter === "speech") return [...group.events.values()].some(event => event.speech);
+  return true;
 }
 
 function filterJournal() {
-  for (const entry of journalLog.children) entry.hidden = !matchesJournal(entry);
+  for (const group of journalEpisodes.values()) group.node.hidden = !matchesJournal(group);
 }
 
-function updateEventFeed(events, previousSeq) {
-  const existingFeed = new Map([...eventList.children].map(entry => [+entry.dataset.seq, entry]));
+function summaryPriority(event) {
+  if (terminalEvents.has(event.kind) || event.details?.escaped?.length) return 3;
+  if (event.episode?.feed) return 2;
+  return event.episode?.detail ? 0 : 1;
+}
+
+function updateEpisode(group) {
+  const events = [...group.events.values()].sort((a, b) => a.seq - b.seq);
+  const ranked = events.filter(event => event.text || messages[event.kind]).reverse();
+  const fact = ranked.reduce((best, event) => !best || summaryPriority(event) > summaryPriority(best) ? event : best, null);
+  const overview = fact && summaryPriority(fact) > 0
+    ? {...fact, speech: null}
+    : {...events.at(-1), speech: null, text: ({battle: "Подробности боя", quest: "Путь по поручению",
+        smith: "Визит к кузнецу"})[group.category] || "Подробности события"};
+  const [summary] = journalItems([overview]);
+  group.summary.replaceChildren(...summary.childNodes);
+  group.body.replaceChildren(...journalItems(events));
+  group.latest = events.at(-1).seq;
+}
+
+function mergeJournal(events, refresh = false) {
+  const reading = journal.scrollTop > 12
+    ? [...journalLog.children].find(node => !node.hidden && node.getBoundingClientRect().bottom > journal.getBoundingClientRect().top)
+    : null;
+  const previousTop = reading?.getBoundingClientRect().top;
+  const changed = new Set();
   for (const event of events) {
-    const feedEvent = event.speech_nearby === false ? {...event, speech: null} : event;
-    const entry = existingFeed.get(event.seq);
-    if (entry) updateJournalText(entry, feedEvent);
-    else if (event.seq > (previousSeq ?? 0)) {
-      const [next] = journalItems([feedEvent]);
-      if (next) existingFeed.set(event.seq, next);
+    if (!event.text && !messages[event.kind] && !event.speech && !event.route_text) continue;
+    const episode = event.episode || {id: `event:${event.seq}`, scope: "hero", category: "event"};
+    let group = journalEpisodes.get(episode.id);
+    if (!group) {
+      const node = document.createElement("li");
+      const details = document.createElement("details");
+      details.className = "journal-episode";
+      const summary = document.createElement("summary");
+      const body = document.createElement("ol");
+      details.append(summary, body);
+      node.append(details);
+      group = {node, summary, body, scope: episode.scope, category: episode.category, events: new Map()};
+      journalEpisodes.set(episode.id, group);
+    }
+    const previous = group.events.get(event.seq);
+    const decorated = event.route_text ? {...event, text: event.route_text} : event;
+    if (previous && (!refresh || JSON.stringify(previous) === JSON.stringify(decorated))) continue;
+    group.events.set(event.seq, decorated);
+    changed.add(group);
+  }
+  for (const group of changed) updateEpisode(group);
+  if (changed.size) {
+    const ordered = [...journalEpisodes.values()].sort((a, b) => b.latest - a.latest);
+    for (const [index, group] of ordered.entries()) {
+      const at = journalLog.children[index];
+      if (at !== group.node) journalLog.insertBefore(group.node, at || null);
+    }
+    filterJournal();
+    if (reading?.isConnected && !reading.hidden) {
+      journal.scrollTop += reading.getBoundingClientRect().top - previousTop;
     }
   }
-  const latest = [...existingFeed.values()].sort((a, b) => b.dataset.seq - a.dataset.seq).slice(0, 5);
-  if (latest.length !== eventList.children.length || latest.some((entry, index) => entry !== eventList.children[index])) {
-    eventList.replaceChildren(...latest);
-  }
-  el("event-empty").hidden = latest.length > 0;
-
-  if (journal.hidden) return;
-  const priorHeight = journal.scrollHeight;
-  const priorScroll = journal.scrollTop;
-  const existing = new Map([...journalLog.children].map(entry => [+entry.dataset.seq, entry]));
-  const fresh = [];
-  for (const event of events) {
-    const entry = existing.get(event.seq);
-    if (entry) updateJournalText(entry, event);
-    else if (event.seq > (previousSeq ?? 0)) fresh.push(...journalItems([event]));
-  }
-  journalLog.prepend(...fresh.reverse());
-  filterJournal();
-  if (priorScroll > 12) journal.scrollTop = priorScroll + journal.scrollHeight - priorHeight;
-  if (fresh.some(matchesJournal)) el("journal-status").textContent = "";
+  return [...journalEpisodes.values()].some(matchesJournal);
 }
 
-function importantEventKind(event) {
-  const escaped = event.kind === "round_resolved" ? event.details?.escaped : null;
-  return escaped?.length ? (escaped.includes("hero") ? "flee" : "enemy_flee") : event.kind;
+function updateEventFeed(feed, events) {
+  const rows = journalItems(feed.map(event => ({...event, speech: null})));
+  const existing = [...eventList.children];
+  const unchanged = rows.length === existing.length && rows.every((row, index) => row.isEqualNode(existing[index]));
+  if (!unchanged) eventList.replaceChildren(...rows);
+  el("event-empty").hidden = rows.length > 0;
+  if (!journal.hidden && mergeJournal(events, true)) el("journal-status").textContent = "";
 }
 
 async function loadJournal() {
@@ -1113,22 +1142,14 @@ async function loadJournal() {
   const feedback = el("journal-status");
   feedback.textContent = "Загружаем дневник…";
   try {
-    let entries;
+    let found;
     do {
       const page = await api(journalBefore ? `/api/journal?before=${journalBefore}` : "/api/journal");
       if (journal.hidden || load !== journalLoad) return;
       journalBefore = page.before;
-      const existing = new Set([...journalLog.children].map(entry => entry.dataset.seq));
-      entries = journalItems(page.events).filter(entry => !existing.has(entry.dataset.seq));
-      if (journalLog.firstElementChild && entries.some(entry => +entry.dataset.seq > +journalLog.firstElementChild.dataset.seq)) {
-        const ordered = [...journalLog.children, ...entries].sort((a, b) => b.dataset.seq - a.dataset.seq);
-        journalLog.replaceChildren(...ordered);
-      } else {
-        journalLog.append(...entries);
-      }
-    } while (!entries.some(matchesJournal) && journalBefore);
-    filterJournal();
-    feedback.textContent = [...journalLog.children].some(matchesJournal) ? "" : "Записей этого типа пока нет.";
+      found = mergeJournal(page.events);
+    } while (!found && journalBefore);
+    feedback.textContent = found ? "" : "Записей этого типа пока нет.";
     olderJournal.hidden = !journalBefore;
   } catch (err) {
     if (journal.hidden || load !== journalLoad) return;
@@ -1155,6 +1176,7 @@ openJournal.addEventListener("click", () => {
   }
   for (const panel of hudPanels) panel.open = false;
   journalBefore = null;
+  journalEpisodes.clear();
   journalLog.replaceChildren();
   filterJournal();
   olderJournal.hidden = true;
@@ -1197,7 +1219,7 @@ function selectJournalTab(tab) {
   el("journal-content").setAttribute("aria-labelledby", tab.id);
   filterJournal();
   journal.scrollTop = 0;
-  if ([...journalLog.children].some(matchesJournal)) el("journal-status").textContent = "";
+  if ([...journalEpisodes.values()].some(matchesJournal)) el("journal-status").textContent = "";
   else if (!olderJournal.disabled && journalBefore) loadJournal();
   else if (!olderJournal.disabled) el("journal-status").textContent = "Записей этого типа пока нет.";
 }
@@ -1521,7 +1543,6 @@ function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
 function render(snapshot) {
   if (state && snapshot.revision < state.revision) return;
   frameTime = performance.now();
-  const previousEventSeq = state?.event_seq;
   playEventAudio(state, snapshot);
   state = snapshot;
   syncDialogue();
@@ -1530,7 +1551,7 @@ function render(snapshot) {
   el("game").hidden = false;
   usage.hidden = false;
   el("sound-settings").hidden = false;
-  updateEventFeed(state.events || [], previousEventSeq);
+  updateEventFeed(state.feed || [], state.events || []);
   status(state.paused ? "Пауза" : "Мир активен", state.paused ? "idle" : "live");
   const hero = state.hero;
   renderCharacterFrame(el("hero-card"), {
@@ -1652,7 +1673,7 @@ function render(snapshot) {
         enter: "Входит в подземелье"}[state.travel.portal_direction] ?? "Идёт через переход")
     : fight
     ? `Бой · раунд ${fight.round_id}${fight.night_empowered ? " · Ночное усиление врага" : ""}${threat}${skill ? ` · ${skill}` : ""}${aid}`
-    : destination ? "В пути"
+    : state.travel ? state.travel.purpose || "В пути"
     : state.chest_visit?.phase === "approach" ? "Осматривает сундук"
     : state.praying ? "Молится в храме"
     : pastime ? pastime

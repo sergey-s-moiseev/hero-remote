@@ -36,6 +36,31 @@ class CastPersonalityTest(unittest.TestCase):
         campaign._cast_visit(repeated)
         self.assertNotIn("_reaction", repeated.details)
 
+    def test_blacksmith_does_not_repeat_the_same_repairs_memory_on_another_trip(self):
+        campaign = Campaign(42)
+        campaign.location = "smithy"
+        campaign.npc_jobs["blacksmith"] = "work"
+        campaign.minds["blacksmith"].remember("repair-1", "gear_repaired", ("hero", "smithy"))
+        first = campaign.world.record("arrived", "hero", destination="smithy")
+        campaign._cast_visit(first)
+        self.assertIn("_reaction", first.details)
+        campaign.world.hero.trips += 1
+        second = campaign.world.record("arrived", "hero", destination="smithy")
+        campaign._cast_visit(second)
+        self.assertNotIn("_reaction", second.details)
+
+    def test_coal_sack_reward_uses_the_same_contract_and_omits_unrelated_quirk(self):
+        campaign = Campaign(42)
+        campaign.location = "charcoal_camp"
+        campaign.minds["charcoal_burner"].quirk = "spoon_collector"
+        world = campaign.world
+        accepted = world.record("local_quest_accepted", "charcoal_burner", target="charcoal_sacks", quest_id="sacks:1")
+        reward = world.record("local_quest_reward", "charcoal_burner", target="charcoal_sacks", quest_id="sacks:1")
+        context = campaign._voice_context("charcoal_burner", reward)
+        self.assertIn("дно", context["quest"]["earlier_line"])
+        self.assertIn("Дно целое", campaign._dialogue_line(reward)["line"])
+        self.assertNotIn("quirk", campaign._voice_context("charcoal_burner", accepted))
+
     def test_covered_ally_and_hard_victory_change_each_companion_differently(self):
         campaign = Campaign(42)
         vara, miron = "party_vara", "party_miron"

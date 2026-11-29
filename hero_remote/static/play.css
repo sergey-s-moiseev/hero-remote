@@ -1579,3 +1579,15 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   color: #2a1b11;
   line-height: 1;
 }
+
+.journal-episode > summary {
+  cursor: pointer;
+  padding: .3em 0;
+}
+.journal-episode > ol {
+  list-style: none;
+  margin: .2em 0 .45em;
+  padding-inline-start: .85em;
+  border-inline-start: 1px solid #ad9477;
+}
+.journal-episode > ol > li + li { margin-block-start: .35em; }

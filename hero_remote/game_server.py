@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .balance import Balance
 from .credentials import load_credential
 from .ledger import LedgerError, PostgresLedger, SQLiteBudget, campaign_usage, daily_campaign_usage
-from .narrative import NarrativeJournal, is_russian_line
+from .narrative import NarrativeJournal, is_russian_line, journal_items
 from .postgres import configured_dsn
 from .session import CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
 from .world import TICK_SECONDS
@@ -374,16 +374,30 @@ def create_app(path=None, *, postgres_dsn=None):
         for event in snapshot["events"]:
             if not any(event["details"].get(key) for key in ("speech", "_reaction", "silent_turn_in")):
                 journal.offer(event, world_id, generate=visible and snapshot["tick"] - event["tick"] < 12 / TICK_SECONDS)
-            entry = journal.entry(event, world_id, hero_name=snapshot["name"])
             reaction = event["details"].get("_reaction")
             if reaction and not event["details"].get("speech") and not reaction_is_nearby(snapshot, reaction):
-                entry["speech_nearby"] = False
-            event.update(entry)
-            event["details"].pop("_voice", None)
-            event["details"].pop("_reaction", None)
-            event["details"].pop("_generated_speech", None)
-            event["details"].pop("_selected_narration", None)
+                event["speech_nearby"] = False
+            present_journal_event(journal, event, world_id, snapshot["name"])
+        recent = {event["seq"]: event for event in snapshot["events"]}
+        for index, event in enumerate(snapshot.get("feed", ())):
+            loot = event.pop("loot_summary", ())
+            if decorated := recent.get(event["seq"]):
+                event = snapshot["feed"][index] = decorated.copy()
+            else:
+                present_journal_event(journal, event, world_id, snapshot["name"])
+            if escapees := event["details"].get("escaped"):
+                event["text"] = "Герой отступил." if "hero" in escapees else "Противник сбежал."
+            for item in loot:
+                pickup = {"kind": "loot", "seq": event["seq"], "details": item}
+                event["items"] = [*event["items"], *journal_items(pickup)]
         return snapshot
+
+    def present_journal_event(journal, event, world_id, hero_name):
+        event.update(journal.entry(event, world_id, hero_name=hero_name))
+        if event.get("route_text"):
+            event["text"] = event.pop("route_text")
+        for private in ("_voice", "_reaction", "_generated_speech", "_selected_narration"):
+            event["details"].pop(private, None)
 
     @app.get("/")
     async def index():
@@ -466,11 +480,7 @@ def create_app(path=None, *, postgres_dsn=None):
         page = invoke(request.app.state.store.journal_page, hero_owner, before)
         world_id = _owner_key(hero_owner)
         for event in page["events"]:
-            event.update(request.app.state.journal.entry(event, world_id, hero_name=page["name"]))
-            event["details"].pop("_voice", None)
-            event["details"].pop("_reaction", None)
-            event["details"].pop("_generated_speech", None)
-            event["details"].pop("_selected_narration", None)
+            present_journal_event(request.app.state.journal, event, world_id, page["name"])
         del page["name"]
         return page
 

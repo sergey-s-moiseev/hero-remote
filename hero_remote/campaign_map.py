@@ -564,7 +564,8 @@ def _river_crossings(path):
     return tuple(tuple(sum(p[j] for p in cluster) / len(cluster) for j in (0, 1)) for cluster in clusters)
 
 
-def plan_journey(origin, goal, *, via=(), extra_edges=(), blocked=frozenset(), risk_posts=(), tracking_speed=None):
+def plan_journey(origin, goal, *, via=(), extra_edges=(), blocked=frozenset(), risk_posts=(),
+                 tracking_speed=None, keep_roads=False):
     """Построить проходимый путь от origin к goal через обязательные остановки.
 
     Транзитные места проходятся насквозь. Вернуть None, если маршрут
@@ -572,12 +573,12 @@ def plan_journey(origin, goal, *, via=(), extra_edges=(), blocked=frozenset(), r
     requested = tuple(via.items()) if hasattr(via, "items") else tuple((place, "") for place in via)
     stops = tuple(dict.fromkeys(place for place, _ in requested if place not in (origin, goal)))
     journey = _plan_journey(origin, goal, stops, tuple(extra_edges), frozenset(blocked), tuple(risk_posts),
-                            tracking_speed)
+                            tracking_speed, keep_roads)
     return replace(journey, reasons=dict(requested)) if journey else None
 
 
 @lru_cache(maxsize=512)
-def _plan_journey(origin, goal, stops, extra_edges, blocked, risk_posts, tracking_speed):
+def _plan_journey(origin, goal, stops, extra_edges, blocked, risk_posts, tracking_speed, keep_roads):
     places = (origin, *stops, goal)
     if origin == goal or any(place not in SURFACE_PLACES for place in places):
         return None
@@ -594,7 +595,7 @@ def _plan_journey(origin, goal, stops, extra_edges, blocked, risk_posts, trackin
             if not core:
                 return None
             path.extend(core if not path or path[-1] != core[0] else core[1:])
-        pulled = SURFACE.shortcut(tuple(path), guard)
+        pulled = tuple(path) if keep_roads else SURFACE.shortcut(tuple(path), guard)
         visit_path = with_visits(start, end, pulled)
         length = sum(dist(a, b) for a, b in zip(visit_path, visit_path[1:]))
         legs.append(JourneyLeg(start, end, pulled, _run_ticks(start, end, length, tracking_speed)))

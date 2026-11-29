@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=59">
-<script src="/play.js?v=61" defer></script>
+<link rel="stylesheet" href="/play.css?v=62">
+<script src="/play.js?v=62" defer></script>
 </head>
 <body>
 <main>
@@ -260,12 +260,12 @@
             <button id="close-journal" type="button">Свернуть</button>
           </div>
           <div id="journal-tabs" class="journal-tabs" role="tablist" aria-label="Записи дневника">
-            <button id="journal-all" type="button" role="tab" data-filter="all" aria-selected="true" aria-controls="journal-content">Все</button>
-            <button id="journal-important" type="button" role="tab" data-filter="important" aria-selected="false" aria-controls="journal-content" tabindex="-1">Важное</button>
+            <button id="journal-hero" type="button" role="tab" data-filter="hero" aria-selected="true" aria-controls="journal-content">Герой</button>
+            <button id="journal-world" type="button" role="tab" data-filter="world" aria-selected="false" aria-controls="journal-content" tabindex="-1">Мир</button>
             <button id="journal-battle" type="button" role="tab" data-filter="battle" aria-selected="false" aria-controls="journal-content" tabindex="-1">Бой</button>
             <button id="journal-speech" type="button" role="tab" data-filter="speech" aria-selected="false" aria-controls="journal-content" tabindex="-1">Реплики</button>
           </div>
-          <div id="journal-content" class="journal-content" role="tabpanel" aria-labelledby="journal-all">
+          <div id="journal-content" class="journal-content" role="tabpanel" aria-labelledby="journal-hero">
             <ol id="journal-log" class="journal-log"></ol>
             <p id="journal-status" role="status"></p>
             <button id="older-journal" type="button" hidden>Показать более ранние записи</button>

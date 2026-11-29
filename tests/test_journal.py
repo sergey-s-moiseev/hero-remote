@@ -4,6 +4,7 @@ from unittest import mock
 
 from hero_remote import campaign as campaign_module
 from hero_remote.campaign import Campaign, _trim_events
+from hero_remote.journal import episode_ref, journal_event, recent_feed
 from hero_remote.narrative import NarrativeJournal
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
@@ -46,6 +47,54 @@ class JournalTrimTest(unittest.TestCase):
         for event in quiet:
             self.assertIsNone(journal.entry(event, "world")["text"])
         self.assertIn("ремонт", journal.entry(stop, "world")["text"])
+
+    def test_quest_episode_spans_route_and_multiple_trips(self):
+        campaign = Campaign(42)
+        world = campaign.world
+        key = "charcoal_sacks:4"
+        world.record("local_quest_accepted", "charcoal_burner", quest_id=key, target="charcoal_sacks")
+        world.record("travel_started", "hero", origin="charcoal_camp", destination="trade_port", quest_id=key,
+                     purpose="Забирает мешки")
+        world.record("trip_finished", "hero", trips=1)
+        world.record("local_quest_evidence", "hero", quest_id=key, target="charcoal_sacks", finding="Мешки найдены")
+        world.record("adventurer_solo_victory", "party_miron", enemy="fungus", location="quarry")
+        world.record("local_quest_reward", "charcoal_burner", quest_id=key, target="charcoal_sacks", xp=20, gold=8)
+        rows = [journal_event(world.events, index) for index in range(len(world.events))]
+        quest = [row for row in rows if row["episode"]["id"] == f"quest:{key}"]
+        self.assertEqual([row["kind"] for row in quest], [
+            "local_quest_accepted", "travel_started", "local_quest_evidence", "local_quest_reward",
+        ])
+        self.assertIn("Забирает мешки", quest[1]["route_text"])
+        self.assertEqual(rows[-2]["episode"]["scope"], "world")
+        self.assertEqual([row["kind"] for row in recent_feed(world.events)], ["local_quest_reward"])
+
+    def test_battle_feed_shows_one_outcome_and_collected_loot(self):
+        campaign = Campaign(42)
+        world = campaign.world
+        world.record("encounter_started", "fungus-1", encounter_id=7, level=2)
+        world.record("round_resolved", "hero", encounter_id=7, round_id=1)
+        world.record("round_resolved", "hero", encounter_id=7, round_id=2)
+        world.record("victory", "hero", enemy="fungus-1", xp=5, gold=0)
+        world.record("loot", "hero", item="junk", quantity=2)
+        world.record("loot", "hero", item="junk")
+        self.assertEqual({episode_ref(world.events, index)["id"] for index in range(len(world.events))}, {"battle:7"})
+        summary, = recent_feed(world.events)
+        self.assertEqual(summary["kind"], "victory")
+        self.assertEqual(summary["loot_summary"], [{"item": "junk", "rarity": None, "quantity": 3}])
+
+    def test_smith_repairs_and_sales_share_one_visit_across_pages(self):
+        campaign = Campaign(42)
+        world = campaign.world
+        for _ in range(2):
+            world.record("travel_started", "hero", origin="market", destination="smithy")
+            world.record("arrived", "hero", origin="market", destination="smithy")
+            world.record("gear_repaired", "hero", items=[], cost=0, restored=0)
+            world.record("smith_trade", "hero", action="sell_gear", items=[], price=0, gold=0)
+            world.record("travel_started", "hero", origin="smithy", destination="market")
+        rows = [journal_event(world.events, index) for index in (2, 3, 7, 8)]
+        keys = [row["episode"]["id"] for row in rows]
+        self.assertEqual(keys, ["smith:1", "smith:1", "smith:6", "smith:6"])
+        self.assertEqual([row["kind"] for row in recent_feed(world.events)], ["smith_trade", "smith_trade"])
 
     def test_trimmed_journal_behaves_like_full_journal(self):
         trimmed = _run_scenario(60, 1200)

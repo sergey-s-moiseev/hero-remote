@@ -584,7 +584,10 @@ def journal_items(event):
         elif kind == "sign" and details.get("effect") == "gift_gear":
             rarity = rarity or "green"
         description = describe_item(item)
-        items.append({"name": description["name"], "level": description["level"], "rarity": rarity})
+        item_details = {"name": description["name"], "level": description["level"], "rarity": rarity}
+        if kind == "loot":
+            item_details["quantity"] = details.get("quantity", 1)
+        items.append(item_details)
     return items
 
 
@@ -623,7 +626,8 @@ class DeepSeekNarrator:
                         'Можно обойтись без шутки, если естественнее. '
                         'Никаких указаний герою, вопросов о его действиях, новых условий, обещаний, '
                         'чисел или ремарок. Не описывай будущих действий и не пересказывай условия задания. '
-                        'Избегай недавних реплик, мемов и современных реалий. '
+                        'Не повторяй и не перефразируй недавние реплики и их шутки. Избегай мемов и современных реалий. '
+                        'Если есть этап поручения и более ранняя реплика, можно кратко связать их через подтверждённый результат. '
                         'Не подписывай говорящего. Верни только JSON вида {"line":"Сюда, у окна теплее."}.')
         state = {"fact": scene.fact, "speaker": speaker,
                  "voice": NPC_VOICES.get(npc, "Герой говорит от первого лица."),

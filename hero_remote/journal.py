@@ -1,0 +1,124 @@
+"""Связь событий симуляции с эпизодами ленты и дневника."""
+from dataclasses import asdict
+
+from .campaign_map import PLACES
+
+
+QUEST_EVENTS = frozenset((
+    "quest_available", "quest_accepted", "quest_objective", "quest_reward", "quest_token",
+    "local_goal_chosen", "local_quest_clue", "local_quest_accepted", "local_quest_evidence",
+    "local_quest_objective", "local_quest_reward",
+))
+SMITH_EVENTS = frozenset(("smith_trade", "gear_repaired", "gear_replaced", "ammunition_bought"))
+BATTLE_EVENTS = frozenset(("encounter_started", "round_resolved", "victory", "defeat", "combat_lesson", "loot_roll"))
+FEED_EVENTS = frozenset((
+    "quest_accepted", "quest_objective", "quest_reward", "local_goal_chosen", "local_quest_accepted", "local_quest_evidence",
+    "local_quest_objective", "local_quest_reward", "journey_stop", "surface_ambush", "surface_escape",
+    "victory", "defeat", "combat_lesson", "gear_broken", "gear_repaired", "gear_replaced",
+    "sign", "hospital_treatment", "auction_sold", "hire_hunt_started", "delve_started", "smith_trade",
+))
+BATTLE_BOUNDARIES = (BATTLE_EVENTS - {"combat_lesson", "loot_roll"}) | {"travel_started", "arrived", "chest_opened"}
+
+
+def _previous(events, index, kinds):
+    for previous in range(index - 1, -1, -1):
+        event = events[previous]
+        if event.kind in kinds:
+            return event
+    return None
+
+
+def episode_ref(events, index):
+    event = events[index]
+    kind, details, seq = event.kind, event.details, event.seq
+    scope = "world" if kind.startswith("adventurer_solo_") or kind == "npc_routine" else "hero"
+    category, key = "event", f"event:{seq}"
+    if (quest_id := details.get("quest_id")) is not None and (
+            kind in QUEST_EVENTS or kind in ("travel_started", "adventurer_solo_accepted", "adventurer_solo_reward")):
+        category = "quest"
+        key = f"solo:{event.actor_id}:{quest_id}" if scope == "world" else f"quest:{quest_id}"
+    elif kind in BATTLE_EVENTS or kind in ("loot", "potion_used"):
+        encounter = details.get("encounter_id")
+        if encounter is None:
+            boundary = _previous(events, index, BATTLE_BOUNDARIES)
+            if boundary and boundary.kind in BATTLE_EVENTS:
+                if kind in ("victory", "defeat") and boundary.tick != event.tick:
+                    boundary = None
+                if boundary:
+                    encounter = boundary.details.get("encounter_id")
+                    if encounter is None and boundary.kind in ("victory", "defeat"):
+                        round_event = _previous(events, index, {"round_resolved", "travel_started", "arrived"})
+                        if round_event and round_event.kind == "round_resolved" and round_event.tick == boundary.tick:
+                            encounter = round_event.details.get("encounter_id")
+        if encounter is not None or kind in BATTLE_EVENTS:
+            category = "battle"
+            key = f"battle:{encounter if encounter is not None else seq}"
+        elif kind == "loot" and boundary and boundary.kind == "chest_opened":
+            category, key = "chest", f"chest:{boundary.seq}"
+    elif kind == "chest_opened":
+        category, key = "chest", f"chest:{seq}"
+    elif kind in SMITH_EVENTS or (kind in ("travel_started", "arrived") and details.get("destination") == "smithy"):
+        category = "smith"
+        if kind == "travel_started":
+            key = f"smith:{seq}"
+        else:
+            departure = _previous(events, index, {"travel_started", "defeat"})
+            key = f"smith:{departure.seq}" if departure and departure.details.get("destination") == "smithy" else f"smith:{seq}"
+    elif kind in ("auction_opened", "auction_bid", "auction_sold"):
+        category = "auction"
+        opening = event if kind == "auction_opened" else _previous(events, index, {"auction_opened", "auction_sold"})
+        key = f"auction:{opening.seq}" if opening and opening.kind == "auction_opened" else f"auction:{seq}"
+    elif kind in ("trip_started", "trip_finished"):
+        category = "trip"
+        key = f"trip:{details.get('trip', details.get('trips', seq))}"
+
+    escape = kind == "round_resolved" and bool(details.get("escaped"))
+    feed = _in_feed(event)
+    detail = kind in ("round_resolved", "travel_started", "arrived", "loot", "loot_roll", "auction_bid")
+    return {"id": key, "category": category, "scope": scope, "feed": feed, "detail": detail and not escape}
+
+
+def _in_feed(event):
+    return (event.kind in FEED_EVENTS
+            or event.kind == "round_resolved" and bool(event.details.get("escaped"))
+            or event.kind == "hunt_started" and event.details.get("reason") not in (None, "free_hunt"))
+
+
+def journal_event(events, index, episode=None):
+    event = events[index]
+    episode = episode or episode_ref(events, index)
+    row = asdict(event)
+    row["episode"] = episode
+    if event.kind == "travel_started" and episode["category"] in ("quest", "smith"):
+        origin = PLACES.get(event.details.get("origin"))
+        destination = PLACES.get(event.details.get("destination"))
+        if origin and destination:
+            reason = event.details.get("purpose")
+            row["route_text"] = f"{origin.label} → {destination.label}" + (f" · {reason}." if reason else ".")
+    return row
+
+
+def recent_feed(events, limit=5):
+    chosen = {}
+    loot = {}
+    for index in range(len(events) - 1, max(-1, len(events) - 601), -1):
+        event = events[index]
+        if event.kind not in ("loot", "chest_opened") and not _in_feed(event):
+            continue
+        episode = episode_ref(events, index)
+        key = episode["id"]
+        if event.kind == "loot":
+            item = (event.details.get("item"), event.details.get("rarity"))
+            items = loot.setdefault(key, {})
+            items[item] = items.get(item, 0) + event.details.get("quantity", 1)
+        if key not in chosen and len(chosen) < limit and (
+                episode["feed"] or event.kind == "loot" and episode["category"] == "event"
+                or event.kind == "chest_opened" and key in loot):
+            chosen[key] = journal_event(events, index, episode)
+            if len(chosen) == limit:
+                break
+    for key, row in chosen.items():
+        if key in loot and row["kind"] != "loot":
+            row["loot_summary"] = [{"item": item, "rarity": rarity, "quantity": quantity}
+                                   for (item, rarity), quantity in loot[key].items()]
+    return list(chosen.values())

@@ -277,6 +277,7 @@ class Travel:
     approach: tuple = ()
     reason: str = ""
     journey: bool = False
+    purpose: str = ""
 
 
 @dataclass
@@ -1045,9 +1046,23 @@ class Campaign:
         memories = mind.recollections(tags, limit=3, related_only=True)
         if memory:
             memories = (memory, *(episode for episode in memories if episode.event_id != memory.event_id))[:3]
+        quirk_context = {"spoon_collector": "spoon", "map_collector": "map"}
+        relevance = quirk_context.get(mind.quirk)
+        quest_context = {}
+        if event.kind in ("local_quest_accepted", "local_quest_reward") and target in SURFACE_QUESTS:
+            quest = SURFACE_QUESTS[target]
+            quest_context = {"title": quest.title, "stage": event.kind}
+            if event.kind == "local_quest_reward":
+                earlier = next((item for item in reversed(self.world.events)
+                                if item.seq < event.seq and item.kind == "local_quest_accepted"
+                                and item.details.get("quest_id") == event.details.get("quest_id")), None)
+                if earlier:
+                    quest_context["earlier_line"] = (earlier.details.get("speech") or {}).get("line", quest.accepted_line)
         return {
             **self._voice_genders(actor_id),
-            "traits": asdict(mind.traits), "quirk": mind.quirk,
+            "traits": asdict(mind.traits),
+            **({"quirk": mind.quirk} if not relevance or relevance in tags else {}),
+            **({"quest": quest_context} if quest_context else {}),
             "outlook": {**asdict(mind.outlook), "value": PRIORITIES[mind.outlook.priority]},
             "state": {"fear": mind.fear, "confidence": mind.confidence, "divine_trust": mind.trust},
             "toward_other": mind.relationships.get(other, 50) if other else None,
@@ -1089,10 +1104,15 @@ class Campaign:
         mind = self._mind(npc)
         opening, outcomes, recollection = NPC_ENCOUNTERS[npc]
         episodes = mind.recollections((visitor, destination), limit=12, related_only=True)
+        recalled = {tag for episode in mind.recent if episode.outcome == "visit_recollection"
+                    and visitor in episode.tags for tag in episode.tags}
         previous_event = next((episode for episode in episodes if episode.outcome in outcomes
-                               and (visitor in episode.tags or episode.outcome == "ambushed")), None)
+                               and (visitor in episode.tags or episode.outcome == "ambushed")
+                               and f"memory:{episode.event_id}" not in recalled), None)
         if previous_event:
             self._set_reaction(event, npc, recollection, memory=previous_event)
+            mind.remember(f"recalled:{event.seq}", "visit_recollection",
+                          (visitor, f"memory:{previous_event.event_id}"))
         elif not last:
             self._set_reaction(event, npc, opening)
         mind.remember(event.seq, "workplace_visit", (visitor, destination, outing))
@@ -1256,16 +1276,9 @@ class Campaign:
 
     def _policy_select(self, actor_id, situation, goal, facts, actions, context, tags, *, now=None):
         observation = self._observation(actor_id, situation, goal, facts, actions, tags)
-        provider = self.decide
-        behavior_source = None
-        if self._behavior and situation == "route":
-            def provider(obs):
-                nonlocal behavior_source
-                choice, behavior_source = self._behavior_choice(obs, scope=context)
-                return choice
-        selection = self.policies[actor_id].select(observation, context, provider)
+        selection = self.policies[actor_id].select(observation, context, self.decide)
         if selection:
-            self._record_choice(actor_id, situation, selection.decision, behavior_source or selection.source)
+            self._record_choice(actor_id, situation, selection.decision, selection.source)
             if self._combat_observer and situation == "combat" and actor_id == "hero":
                 comparison = replace(observation, facts={key: value for key, value in observation.facts.items()
                                                         if key != "preferred_tactic"})
@@ -2179,7 +2192,7 @@ class Campaign:
         if length - distance <= SIGHT_DISTANCE:
             self._discover_room(self.travel.destination)
 
-    def _move(self, destination):
+    def _move(self, destination, *, compare_routes=False):
         if self.solo_adventurer and destination == "tavern_upper":
             return
         if self.journey and (self.retreating or destination != self.journey.goal and destination not in (
@@ -2192,8 +2205,9 @@ class Campaign:
         hop = next_hop(origin, destination, plan, routes)
         if hop == origin:
             return
-        if (origin in SURFACE_PLACES and destination in SURFACE_PLACES and hop != destination
-                and self._start_surface_journey(destination)):
+        compare_routes = compare_routes and self._behavior is not None and destination != "old_cellar"
+        if (origin in SURFACE_PLACES and destination in SURFACE_PLACES and (hop != destination or compare_routes)
+                and self._start_surface_journey(destination, compare_routes=compare_routes)):
             return
         leg = {origin, hop}
         if ((origin == "dungeon_entry" and leg == PORTAL and not self._archive_level_eligible())
@@ -2224,8 +2238,10 @@ class Campaign:
                      FORTRESS_TRACKING_SPEED if tracking else 3.5 if origin in VISITS or hop in VISITS else 4.6)
             duration = max(duration, ceil(length / (speed * TICK_SECONDS)))
         duration = ceil(duration * (100 + self.world.effect_modifier("travel_time")) / 100)
-        self.travel = Travel(origin, hop, self.world.tick, self.world.tick + duration)
-        self.world.record("travel_started", "hero", origin=origin, destination=hop)
+        departure = self._departure_details(destination)
+        self.travel = Travel(origin, hop, self.world.tick, self.world.tick + duration,
+                             purpose=departure.get("purpose", ""))
+        self.world.record("travel_started", "hero", origin=origin, destination=hop, **departure)
         if self._walking_underground():
             self._explore_dungeon()
 
@@ -2236,17 +2252,64 @@ class Campaign:
         journey = self.journey
         if (journey and journey.goal == destination and journey.legs
                 and journey.legs[0].origin == self.location):
-            self._start_journey_leg()
-            return
-        if not self._start_surface_journey(destination, via=via):
+            return self._start_journey_leg()
+        if not self._start_surface_journey(destination, via=via, compare_routes=True):
             self._move(destination)
+            return self.travel is not None
+        return True
 
-    def _start_surface_journey(self, destination, *, via=()):
-        self.journey = plan_journey(self.location, destination, via=via,
-                                    extra_edges=unlocked_surface_edges(self.local_quests),
-                                    risk_posts=tuple(post for site, post in ENCOUNTERS.items() if site != "field"),
-                                    tracking_speed=FORTRESS_TRACKING_SPEED if self._key_hunt() else None)
+    def _start_surface_journey(self, destination, *, via=(), compare_routes=False):
+        options = {
+            "via": via, "extra_edges": unlocked_surface_edges(self.local_quests),
+            "risk_posts": tuple(post for site, post in ENCOUNTERS.items() if site != "field"),
+            "tracking_speed": FORTRESS_TRACKING_SPEED if self._key_hunt() else None,
+        }
+        self.journey = plan_journey(self.location, destination, **options)
+        if (self.journey and compare_routes and self._behavior and self._behavior_now is not None
+                and not self.retreating and not self.world.night_ticks_left):
+            road = plan_journey(self.location, destination, keep_roads=True, **options)
+            if (road and road.ticks - self.journey.ticks >= 6 and self.journey.exposed - road.exposed >= .10):
+                choice = self._choose_surface_route(self.journey, road)
+                if choice is None:
+                    self.journey = None
+                    return True
+                self.journey = choice
         return self.journey is not None and self._start_journey_leg()
+
+    def _choose_surface_route(self, shortcut, road):
+        hero = self.world.hero
+        routes = {"explore": shortcut, "familiar_route": road}
+        estimates = {
+            action: {"destination": PLACES[route.goal].label, "ticks": route.ticks,
+                     "exposed_percent": round(100 * route.exposed), "stops": {
+                         PLACES[stop].label: route.reasons.get(stop, "") for stop in route.stops}}
+            for action, route in routes.items()
+        }
+        local = "familiar_route" if hero.hp * 4 < hero.max_hp * 3 else "explore"
+        choice = self._decide_behavior("hero", "surface_route", "choose_surface_route",
+                                       {"routes": estimates, "hp": hero.hp, "max_hp": hero.max_hp,
+                                        "origin": PLACES[self.location].label},
+                                       tuple(routes), (self.location, shortcut.goal), local_actions=(local,))
+        return routes[choice.action_id] if choice else None
+
+    def _departure_details(self, destination):
+        if self.retreating:
+            return {"purpose": "Возвращается в укрытие"}
+        if self.local_goal and destination == self._local_destination():
+            key = self.local_goal
+            status = self.local_quests.get(key)
+            phase = {"accepted": "Выполняет поручение", "objective_complete": "Сдаёт поручение"}
+            return {"quest_id": self._local_quest_id(key),
+                    "purpose": f"{phase.get(status, 'Идёт за поручением')} «{SURFACE_QUESTS[key].title}»"}
+        if self.quest and self.quest.status == "accepted" and destination == self.quest.template:
+            return {"quest_id": self.quest.quest_id, "purpose": "Выполняет поручение"}
+        if destination == "smithy":
+            return {"purpose": "Идёт к кузнецу за снаряжением или ремонтом"}
+        if destination == "hospital":
+            return {"purpose": "Идёт за лечением"}
+        if self.pastime and self.pastime.get("target") == destination and self.pastime["action"] in HUNT_ACTIONS:
+            return {"purpose": "Идёт на охоту"}
+        return {}
 
     def _start_journey_leg(self):
         journey = self.journey
@@ -2259,9 +2322,13 @@ class Campaign:
         tick = world.tick
         # Проход мимо места не порождает визит: подход к двери только у остановок и цели.
         approach = with_visits(leg.origin, leg.destination, leg.path)
-        self.travel = Travel(leg.origin, leg.destination, tick, tick + duration, approach, journey=True)
+        departure = self._departure_details(journey.goal)
+        if reason := journey.reasons.get(leg.destination):
+            departure["purpose"] = reason
+        self.travel = Travel(leg.origin, leg.destination, tick, tick + duration, approach, journey=True,
+                             purpose=departure.get("purpose", ""))
         world.record("travel_started", "hero", origin=leg.origin, destination=leg.destination,
-                     goal=journey.goal, journey=True)
+                     goal=journey.goal, journey=True, **departure)
         if (PLACES[leg.origin].zone in SAFE_ZONES and PLACES[leg.destination].zone not in SAFE_ZONES):
             world.location = "training"
             world.record("trip_started", "hero", trip=world.hero.trips + 1)
@@ -2643,8 +2710,7 @@ class Campaign:
                 return True
         destination = self._local_destination()
         if self.location != destination:
-            self._travel_towards(destination)
-            if not self.travel:
+            if not self._travel_towards(destination):
                 self.local_goal = self.local_detour = None
                 self.next_local_trip = hero.trips + 1
                 self.retreating = not safe
@@ -2777,10 +2843,11 @@ class Campaign:
             return True
         if self.location != target:
             if action in HUNT_ACTIONS or action == "practice_ability":
-                self._travel_towards(target)
+                moving = self._travel_towards(target)
             else:
                 self._move(target)
-            if not self.travel:
+                moving = self.travel is not None
+            if not moving:
                 self.pastime = None
             return True
         if action in HUNT_ACTIONS or action == "practice_ability":
@@ -3016,7 +3083,7 @@ class Campaign:
         _, _, _, target = min(candidates, key=lambda entry: ((entry[3] == "old_cellar") != prefer_cellar, entry))
         self.pastime = {"action": "hunt_supplies", "target": target, "until": 0, "dungeon_prep": True}
         world.record("hunt_started", "hero", target=target, reason=reason, needs=reasons)
-        self._move(target)
+        self._move(target, compare_routes=True)
         return True
 
     def _reserved_hunting_sites(self):
@@ -3092,7 +3159,7 @@ class Campaign:
         target = HUNT_LOCATIONS[action]
         self.pastime = {"action": action, "target": target, "until": 0}
         self.world.record("hunt_started", "hero", target=target, reason="free_hunt")
-        self._move(target)
+        self._move(target, compare_routes=True)
         return True
 
     def _depart(self):
@@ -3276,7 +3343,7 @@ class Campaign:
         target = HUNT_LOCATIONS[action]
         self.pastime = {"action": action, "target": target, "until": 0, "hire_fund": True}
         self.world.record("hire_hunt_started", "hero", target=target, gold=hero.gold, hire_price=self._hire_fee())
-        self._move(target)
+        self._move(target, compare_routes=True)
 
     def _requires_party(self):
         return not self.solo_adventurer and (bool(self._key_hunt()) or self._fortress_pending() or any(

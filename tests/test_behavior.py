@@ -143,16 +143,52 @@ class BehaviorTest(unittest.TestCase):
         self.assertEqual(campaign.world.hero.potions, 1)
         self.assertFalse(campaign._trade())
 
-    def test_route_uses_jev_and_stays_inside_the_map(self):
+    def test_surface_route_uses_jev_only_for_a_valid_tradeoff(self):
         campaign = self.campaign
-        campaign.location = "tavern"
-        campaign._choose_route("market", "square", "trip-0")
+        campaign.location = "field"
+        self.assertTrue(campaign._travel_towards("creek"))
         self.assertIsNone(campaign.travel)
+        self.assertTrue(campaign._travel_towards("creek"))
+        self.assertEqual(len(self.provider.calls), 1)
+        observation, _ = self.provider.calls[0]
+        shortcut, road = (observation.facts["routes"][action] for action in observation.actions)
+        self.assertLess(shortcut["ticks"], road["ticks"])
+        self.assertGreater(shortcut["exposed_percent"], road["exposed_percent"])
         self.provider.reply("familiar_route")
-        campaign._choose_route("market", "square", "trip-0")
-        self.assertEqual(campaign.travel.destination, "square")
+        self.assertTrue(campaign._travel_towards("creek"))
+        self.assertEqual(campaign.travel.destination, "creek")
+        self.assertEqual(campaign.travel.end_tick - campaign.travel.start_tick, road["ticks"])
         decision = campaign.world.events[-2]
         self.assertEqual(decision.details["source"], "jev")
+
+    def test_surface_route_recovers_from_deadline_or_invalid_reply(self):
+        for failure in ("deadline", "invalid"):
+            with self.subTest(failure=failure):
+                campaign = Campaign(42)
+                provider = BehaviorProvider()
+                campaign.attach_behavior_provider(provider, failure)
+                campaign.location = "field"
+                campaign._behavior_now = 1
+                self.assertTrue(campaign._travel_towards("creek"))
+                if failure == "invalid":
+                    provider.reply("teleport")
+                else:
+                    campaign._behavior_now = 4
+                self.assertTrue(campaign._travel_towards("creek"))
+                self.assertEqual(campaign.travel.destination, "creek")
+                self.assertEqual(len(provider.calls), 1)
+                self.assertEqual(campaign.world.events[-2].details["source"], "local")
+
+    def test_obvious_surface_route_and_ordinary_fork_are_local(self):
+        campaign = self.campaign
+        campaign.location = "charcoal_camp"
+        self.assertTrue(campaign._travel_towards("trade_port"))
+        self.assertEqual(campaign.travel.destination, "trade_port")
+        campaign.travel = None
+        campaign.location = "tavern"
+        campaign._choose_route("market", "square", "trip-0")
+        self.assertIn(campaign.travel.destination, {"market", "square"})
+        self.assertEqual(self.provider.calls, [])
 
     def test_jev_can_skip_prayer_for_this_trip(self):
         campaign = self.campaign

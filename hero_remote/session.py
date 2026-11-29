@@ -14,12 +14,13 @@ from pathlib import Path
 from threading import RLock
 
 from .balance import Balance, DEFAULT_BALANCE
+from .journal import journal_event, recent_feed
 from .narrative import is_russian_line
 from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign, load_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 61
+CLIENT_VERSION = 62
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
 # один отставший мир не должен блокировать общий замок на десятки тысяч тиков.
@@ -327,7 +328,8 @@ class SessionStore:
                 "paused": campaign.world.paused, "schema_version": SCHEMA_VERSION,
                 "client_version": CLIENT_VERSION, "revision": session.revision,
                 "event_seq": events[-1].seq if events else 0,
-                "events": [asdict(event) for event in events[-30:]]}
+                "events": [journal_event(events, index) for index in range(max(0, len(events) - 30), len(events))],
+                "feed": recent_feed(events)}
 
     def read(self, owner):
         with self._lock:
@@ -345,7 +347,8 @@ class SessionStore:
             # на уже обрезанное событие, даёт пустую страницу без исключений.
             end = len(events) if before is None else max(0, min(len(events), before - offset - 1))
             start = max(0, end - 60)
-            return {"name": session.name, "events": [asdict(event) for event in reversed(events[start:end])],
+            return {"name": session.name, "events": [journal_event(events, index)
+                                                     for index in range(end - 1, start - 1, -1)],
                     "before": events[start].seq if start else None}
 
     def save_generated_line(self, world_id, seq, npc, speaker, line):
