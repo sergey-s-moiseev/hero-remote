@@ -17,7 +17,7 @@ from .decisions import PRIORITIES, SIGN_TRUST, Mind, choose, decision_options, p
 from .enemy_behavior import preferred_action as enemy_preferred_action, temperament as enemy_temperament
 from .equipment import AMMUNITION, CATALOG, FAMILIES_BY_SLOT, ammunition_for, item_id, random_equipment
 from .flavor import (ADVENTURER_REACTIONS, ENEMY_NAMES, NPC_ENCOUNTERS, NPC_LINES, REPEAT_QUEST_LINES,
-                     TAVERN_QUEST_LINES, match_hero_gender)
+                     TAVERN_QUEST_LINES, is_guild_contract_speech, match_hero_gender)
 from .guild_cards import ACTION as CARDS_ACTION, plan_card_visit, start_game as start_card_game
 from .hero_tactics import PendingCombatDecision, combat_prior, observed_lessons, preferred_action as hero_preferred_action
 from .inventory import (BUY_PRICE, GEAR, MAX_DURABILITY, OUTFIT_ARMOR, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
@@ -1116,7 +1116,10 @@ class Campaign:
         for tag in (other, target, event.details.get("location")):
             if isinstance(tag, str):
                 tags.add(tag)
-        memories = mind.recollections(tags, limit=3, related_only=True)
+        memory_tags = tags
+        if is_guild_contract_speech(actor_id, event.kind):
+            memory_tags = {target} if isinstance(target, str) else set()
+        memories = mind.recollections(memory_tags, limit=3, related_only=True)
         if memory:
             memories = (memory, *(episode for episode in memories if episode.event_id != memory.event_id))[:3]
         quirk_context = {"spoon_collector": "spoon", "map_collector": "map"}

@@ -5,11 +5,11 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 from time import monotonic
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from hero_remote.campaign import QUESTS
 from hero_remote.ledger import SQLiteBudget
-from hero_remote.narrative import DeepSeekNarrator, NarrativeJournal, scene_for
+from hero_remote.narrative import DeepSeekNarrator, NarrativeJournal, scene_for, valid_generated_line
 from hero_remote.routing import Budget, Rate
 
 
@@ -81,6 +81,38 @@ class NarrativeTest(unittest.TestCase):
         content = '{"line":"К награде прибавят 50 золотых."}'
         self.assertIsNone(provider.speak(scene_for(event), speaker, conversation["npc"], "сухой тон",
                                          (), "one", monotonic() + 5))
+
+    def test_guild_registrar_drops_repeated_boundary_motif_from_new_and_saved_lines(self):
+        speaker = "Фрол · писарь гильдии"
+        authored = "Печать я поставил. Трудную часть делайте сами."
+        old_line = "Бланк цел, а межа — нет; печать не размокла от сырости."
+        echoed = "Печать уже стоит. Теперь бы межевой знак осмотреть, пока сырость не взяла верх."
+        history = (old_line, "Чернила опять на рукаве.")
+        event = {"kind": "quest_accepted", "seq": 4, "details": {
+            "target": "pump_room", "location": "guild_reception",
+            "speech": {"npc": "guild_registrar", "speaker": speaker, "line": authored},
+            "_generated_speech": {"npc": "guild_registrar", "speaker": speaker,
+                                  "line": old_line, "source": "deepseek"},
+        }}
+        conversation = {**event["details"]["speech"], "seq": 4}
+        provider = Mock()
+        provider.speak.return_value = echoed
+        save_line = Mock()
+        journal = NarrativeJournal(provider, save_line=save_line)
+        with patch("hero_remote.narrative.Thread") as worker:
+            self.assertIsNone(journal.dialogue(conversation, event, "one", recent_lines=history))
+            call = worker.call_args.kwargs
+            call["target"](*call["args"])
+
+        self.assertEqual(provider.speak.call_args.args[4], ())
+        save_line.assert_not_called()
+        self.assertIsNone(journal.dialogue(conversation, event, "one"))
+        self.assertEqual(journal.entry(event, "one")["speech"]["line"], authored)
+        for bad_line in (old_line, echoed):
+            self.assertFalse(journal.use_dialogue(conversation, "one", bad_line, event))
+        self.assertTrue(journal.use_dialogue(conversation, "one", authored, event))
+        self.assertTrue(valid_generated_line("Поручение о Лесной меже принято.", "guild_registrar", "quest_accepted"))
+        self.assertTrue(valid_generated_line("Возле брода осмотрите межевой знак.", "ferryman", "local_quest_accepted"))
 
     def test_chinese_reply_from_deepseek_is_rejected(self):
         event = {"kind": "local_quest_accepted", "seq": 7, "details": {

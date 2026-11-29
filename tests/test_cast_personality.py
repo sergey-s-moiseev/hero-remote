@@ -49,6 +49,19 @@ class CastPersonalityTest(unittest.TestCase):
         campaign._cast_visit(second)
         self.assertNotIn("_reaction", second.details)
 
+    def test_registrar_contract_context_keeps_only_memories_of_its_target(self):
+        campaign = Campaign(42)
+        campaign.location = "guild_reception"
+        mind = campaign.minds["guild_registrar"]
+        mind.remember("earlier", "quest_reward", ("hero", "guild_reception", "forest"))
+        mind.remember("current", "quest_reward", ("hero", "guild_reception", "pump_room"))
+        event = campaign.world.record("quest_available", "guild_registrar", target="pump_room")
+
+        context = campaign._voice_context("guild_registrar", event)
+        self.assertEqual(context["memories"], [
+            {"outcome": "quest_reward", "tags": ["hero", "guild_reception", "pump_room"]},
+        ])
+
     def test_coal_sack_reward_uses_the_same_contract_and_omits_unrelated_quirk(self):
         campaign = Campaign(42)
         campaign.location = "charcoal_camp"

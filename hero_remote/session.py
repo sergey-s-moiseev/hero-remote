@@ -15,7 +15,7 @@ from threading import RLock
 
 from .balance import Balance, DEFAULT_BALANCE
 from .journal import journal_event, recent_feed
-from .narrative import is_russian_line
+from .narrative import saved_generated_speech, valid_generated_line
 from .possession import IMPULSES
 from .shared_world import SharedWorld
 from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign, load_campaign
@@ -480,7 +480,7 @@ class SessionStore:
             if event.seq != seq:
                 return
             if npc:
-                if "_generated_speech" in event.details or not is_russian_line(line):
+                if saved_generated_speech(event) or not valid_generated_line(line, npc, event.kind):
                     return
                 event.details["_generated_speech"] = {"npc": npc, "speaker": speaker, "line": line,
                                                        "source": "deepseek"}

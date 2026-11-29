@@ -143,6 +143,10 @@ PEER_TRADE_LINES = {
 }
 
 
+def is_guild_contract_speech(actor, kind):
+    return actor == "guild_registrar" and kind in ("quest_available", "quest_accepted", "quest_reward")
+
+
 NPC_LINES = {
     "dock_manifest": ("Пломба перевёрнута. Я тоже поначалу думал, что мешок надо перевесить.",
                       "Вот она, лишняя отметка. У мешка цифры есть, а права на ошибку нет."),

@@ -2,6 +2,7 @@
 from collections import OrderedDict
 from dataclasses import dataclass
 import json
+import re
 from logging import getLogger
 from random import Random
 from sqlite3 import Error as SQLiteError
@@ -11,7 +12,7 @@ from time import monotonic, time
 from .campaign import ADVENTURERS, NPCS, QUESTS
 from .campaign_map import PLACES
 from .equipment import AMMUNITION
-from .flavor import DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES
+from .flavor import DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES, is_guild_contract_speech
 from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
 from .inventory import GEAR, ITEM_NAMES, describe_item, item_rarity
 from .ledger import LedgerError
@@ -59,6 +60,31 @@ def is_russian_line(line) -> bool:
         return False
     return not any(any(start <= ord(char) <= end for start, end in _NON_RUSSIAN_RANGES)
                    for char in line)
+
+
+def valid_generated_line(line, actor, kind):
+    if not is_russian_line(line):
+        return False
+    if not is_guild_contract_speech(actor, kind):
+        return True
+    # A survey marker is a local commission, not part of the registrar's combat contracts.
+    text = line.casefold()
+    if re.search(r"\bмежев[а-яё]*\W+знак[а-яё]*\b|\bсырость не взяла верх\b", text):
+        return False
+    damp = re.search(r"\bсырост[а-яё]*\b", text)
+    boundary = re.search(r"\bмеж(?:а|е|и|у|ой|ою|ам|ах)\b", text)
+    return not (damp and boundary)
+
+
+def saved_generated_speech(event):
+    if event is None:
+        return None
+    kind = event["kind"] if isinstance(event, dict) else event.kind
+    details = event["details"] if isinstance(event, dict) else event.details
+    saved = details.get("_generated_speech")
+    if saved and valid_generated_line(saved.get("line"), saved.get("npc"), kind):
+        return saved
+    return None
 
 
 def _actor_label(actor):
@@ -780,10 +806,7 @@ class NarrativeJournal:
         """Возвращает уточнённую реплику, если она уже готова."""
         npc, seq, speaker = (conversation[key] for key in ("npc", "seq", "speaker"))
         kind = event.get("kind") if isinstance(event, dict) else event.kind if event else None
-        details = event.get("details", {}) if isinstance(event, dict) else event.details if event else {}
-        saved = details.get("_generated_speech")
-        if saved and not is_russian_line(saved.get("line", "")):
-            saved = None
+        saved = saved_generated_speech(event)
         with self._lock:
             spoken = self._spoken.get(world_id, {}).get(seq)
             if spoken or saved:
@@ -807,7 +830,7 @@ class NarrativeJournal:
                 spoken_recent = tuple(line for _, (actor, _, line) in sorted(spoken_lines.items(), reverse=True)
                                       if actor == npc)[:4]
                 recent = tuple(dict.fromkeys((*spoken_recent, *recent_lines)))[:4]
-                args = (world_id, seq, scene, speaker, npc, tone, recent, monotonic() + 5,
+                args = (world_id, seq, scene, speaker, npc, kind, tone, recent, monotonic() + 5,
                         conversation.get("_voice"))
                 self._last_dialogue[world_id] = seq
                 self._pending = (world_id, seq)
@@ -827,9 +850,7 @@ class NarrativeJournal:
             if spoken:
                 return spoken[2] == line
             generated = self._dialogue.get(world_id, {}).get(seq)
-            saved = event["details"].get("_generated_speech") if event else None
-            if saved and not is_russian_line(saved.get("line", "")):
-                saved = None
+            saved = saved_generated_speech(event)
             if line not in (conversation["line"], generated[2] if generated else None,
                             saved["line"] if saved else None):
                 return False
@@ -854,11 +875,14 @@ class NarrativeJournal:
             return NPCS[actor][0]
         return _actor_label(actor)
 
-    def _run_dialogue(self, world_id, seq, scene, speaker, npc, tone, recent, deadline, personality):
+    def _run_dialogue(self, world_id, seq, scene, speaker, npc, kind, tone, recent, deadline, personality):
         try:
-            line = self._provider.speak(scene, speaker, npc, tone, recent, world_id, deadline,
+            # Old contracts provide no wording for a new offer or turn-in. Keep their lines for deduplication.
+            prompt_history = () if is_guild_contract_speech(npc, kind) else recent
+            line = self._provider.speak(scene, speaker, npc, tone, prompt_history, world_id, deadline,
                                         personality=personality)
-            if line and monotonic() < deadline and all(line.casefold() != old.casefold() for old in recent):
+            if (monotonic() < deadline and valid_generated_line(line, npc, kind)
+                    and all(line.casefold() != old.casefold() for old in recent)):
                 with self._lock:
                     self._remember(self._dialogue, world_id, seq, (npc, speaker, line))
                 if self._save_line:
@@ -941,10 +965,7 @@ class NarrativeJournal:
             line = details.get("_selected_narration") or self._published.get(world_id, {}).get(seq)
             generated = self._dialogue.get(world_id, {}).get(seq)
             speech = generated or self._spoken.get(world_id, {}).get(seq)
-        saved = details.get("_generated_speech")
-        if saved and not is_russian_line(saved.get("line", "")):
-            saved = None
-        if saved:
+        if saved := saved_generated_speech(event):
             dialogue = {"speaker": saved["speaker"], "line": saved["line"], "source": saved["source"]}
         elif speech:
             _, speaker, quote = speech
