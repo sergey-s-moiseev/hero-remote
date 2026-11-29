@@ -4,6 +4,7 @@ from unittest import mock
 
 from hero_remote import campaign as campaign_module
 from hero_remote.campaign import Campaign, _trim_events
+from hero_remote.narrative import NarrativeJournal
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
 
@@ -32,6 +33,20 @@ def _campaign_with_sign():
 
 
 class JournalTrimTest(unittest.TestCase):
+    def test_routine_events_do_not_displace_meaningful_road_entries(self):
+        campaign = Campaign(42)
+        world = campaign.world
+        quiet = (
+            world.record("travel_started", "hero", destination="crossroads"),
+            world.record("arrived", "hero", destination="crossroads"),
+            world.record("npc_routine", "clerk", job="work"),
+        )
+        stop = world.record("journey_stop", "hero", location="smithy", reason="ремонт")
+        journal = NarrativeJournal()
+        for event in quiet:
+            self.assertIsNone(journal.entry(event, "world")["text"])
+        self.assertIn("ремонт", journal.entry(stop, "world")["text"])
+
     def test_trimmed_journal_behaves_like_full_journal(self):
         trimmed = _run_scenario(60, 1200)
         full = _run_scenario(1_000_000, 1200)

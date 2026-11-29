@@ -466,7 +466,10 @@ def next_hop(start, destination, plan=None, extra_edges=()):
     return start
 
 
-SURFACE_ZONES = frozenset(("town", "outdoors"))
+SURFACE_PLACES = frozenset(
+    place.id for place in PLACES.values()
+    if place.zone in ("town", "outdoors") and place.id != "tavern_upper"
+) | {"guild_gate", "dungeon_entry"}
 # Натянутый обход не должен подходить к известному посту противника ближе,
 # чем зона его внимания: иначе быстрый путь несёт несопоставимый риск засады.
 RISK_POST_RADIUS = 3.85
@@ -506,7 +509,7 @@ def _surface_chain(origin, goal, extra_edges=(), blocked=frozenset()):
         for neighbor in neighbors:
             if neighbor in previous or neighbor in blocked:
                 continue
-            if PLACES[neighbor].zone not in SURFACE_ZONES and neighbor != "guild_gate":
+            if neighbor not in SURFACE_PLACES:
                 continue
             previous[neighbor] = node
             if neighbor == goal:
@@ -576,9 +579,7 @@ def plan_journey(origin, goal, *, via=(), extra_edges=(), blocked=frozenset(), r
 @lru_cache(maxsize=512)
 def _plan_journey(origin, goal, stops, extra_edges, blocked, risk_posts, tracking_speed):
     places = (origin, *stops, goal)
-    if origin == goal or any(
-            place not in PLACES or PLACES[place].zone not in SURFACE_ZONES or place == "tavern_upper"
-            for place in places):
+    if origin == goal or any(place not in SURFACE_PLACES for place in places):
         return None
     guard = _risk_guard(risk_posts, RISK_POST_RADIUS)
     legs, full_path, transit = [], [], []

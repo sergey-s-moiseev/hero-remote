@@ -259,8 +259,8 @@ def dump_campaign(campaign):
 
 def load_campaign(data, *, personality_id=None, personality_seed=None):
     from .campaign import ADVENTURERS, NPCS, Campaign, Quest, Travel
-    from .campaign_map import (ARRIVALS, CELLAR_ROOMS, FORTRESS_PORTALS, NEIGHBORS, PLACES, SURFACE,
-                               SURFACE_ZONES, UNDERGROUND, unlocked_surface_edges)
+    from .campaign_map import (ARRIVALS, CELLAR_ROOMS, FORTRESS_PORTALS, NEIGHBORS, SURFACE,
+                               SURFACE_PLACES, UNDERGROUND, unlocked_surface_edges)
     from .local_quests import CIVIC_QUESTS, FORTRESS_QUESTS, HUNT_PACK_SIZE
     from .flavor import PEER_TRADE_LINES
     from .inventory import Stack, item_rarity
@@ -383,8 +383,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
         ambush_approach = trip.approach and destination == ambush_target
         if trip.journey:
             path = trip.approach
-            valid = (edge <= PLACES.keys() and all(PLACES[place].zone in SURFACE_ZONES for place in edge)
-                     and len(path) >= 2 and tuple(path[0]) == ARRIVALS[origin]
+            valid = (edge <= SURFACE_PLACES and len(path) >= 2 and tuple(path[0]) == ARRIVALS[origin]
                      and tuple(path[-1]) == ARRIVALS[destination]
                      and all(SURFACE.clear(a, b) for a, b in zip(path, path[1:])))
         else:

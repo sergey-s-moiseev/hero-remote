@@ -56,7 +56,7 @@ class TavernTest(unittest.TestCase):
         hero.hp = 55
         campaign.world.tick = campaign.world.healing_ready_tick
         self.assertTrue(campaign._rest())
-        self.assertEqual(campaign.travel.destination, "square")
+        self.assertEqual(campaign.travel.destination, "hospital")
         self.assertEqual(hero.gold, 20)
         campaign.travel = None
         campaign.location = "hospital"

@@ -1,8 +1,9 @@
 import asyncio
 import unittest
+from logging import INFO, LogRecord
 from types import SimpleNamespace
 
-from hero_remote.game_server import accepted_encodings, create_app
+from hero_remote.game_server import _log_http_request, accepted_encodings, create_app
 from hero_remote.session import CLIENT_VERSION
 
 
@@ -34,6 +35,20 @@ def asgi_get(app, path):
         return start["status"], {key.decode(): value.decode() for key, value in start["headers"]}
 
     return asyncio.run(main())
+
+
+class AccessLogTests(unittest.TestCase):
+    def test_keeps_failed_polls_and_nonroutine_requests(self):
+        for method, target, status, expected in (
+                ("GET", "/health", 200, False),
+                ("POST", "/api/heartbeat", 200, False),
+                ("GET", "/health", 503, True),
+                ("POST", "/api/heartbeat", 422, True),
+                ("GET", "/api/version", 200, True)):
+            with self.subTest(method=method, target=target, status=status):
+                record = LogRecord("uvicorn.access", INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                                   ("localhost", method, target, "1.1", status), None)
+                self.assertEqual(_log_http_request(record), expected)
 
 
 class AcceptEncodingTests(unittest.TestCase):

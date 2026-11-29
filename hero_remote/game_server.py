@@ -98,6 +98,16 @@ class Intervention(Command):
     request_id: str
 
 
+def _log_http_request(record):
+    # Uvicorn supplies peer, method, request target, HTTP version, and status.
+    if not isinstance(record.args, tuple) or len(record.args) != 5:
+        return True
+    _, method, target, _, status = record.args
+    return status != 200 or (method, target.split("?", 1)[0]) not in {
+        ("GET", "/health"), ("POST", "/api/heartbeat"),
+    }
+
+
 def create_app(path=None, *, postgres_dsn=None):
     path = path or Path(__file__).resolve().parents[1] / ".bench" / "worlds.sqlite3"
 
@@ -191,9 +201,12 @@ def create_app(path=None, *, postgres_dsn=None):
                     await asyncio.to_thread(app.state.store.step_all)
 
         task = asyncio.create_task(tick())
+        access_log = getLogger("uvicorn.access")
+        access_log.addFilter(_log_http_request)
         try:
             yield
         finally:
+            access_log.removeFilter(_log_http_request)
             stopped.set()
             try:
                 await task

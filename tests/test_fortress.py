@@ -99,7 +99,8 @@ class FortressTest(unittest.TestCase):
         campaign.location = "watch_oak"
         self.assertTrue(campaign._local_work(0))
         self.assertIsNone(campaign.world.combat)
-        self.assertEqual(campaign.travel.destination, "west_post")
+        self.assertEqual(campaign.travel.destination, "square")
+        self.assertTrue(campaign.travel.journey)
 
     def test_autonomous_hero_assembles_key_and_clears_fortress_across_save(self):
         campaign = Campaign(42)

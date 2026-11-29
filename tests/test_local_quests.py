@@ -183,7 +183,7 @@ class LocalQuestsTest(unittest.TestCase):
         restored = False
         for tick in range(1, 6000):
             campaign.advance(tick * TICK_SECONDS)
-            if not restored and campaign.travel and campaign.local_goal and campaign.location == "crossroads":
+            if not restored and campaign.travel and campaign.travel.journey and campaign.local_goal:
                 goal = campaign.local_goal
                 destination = campaign.snapshot()["goal_destination"]
                 campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))

@@ -3,7 +3,7 @@ import json
 import unittest
 from math import dist
 
-from hero_remote.campaign import ADVENTURERS, Campaign
+from hero_remote.campaign import ADVENTURERS, Campaign, Quest
 from hero_remote.campaign_map import ARRIVALS, SURFACE, next_hop, plan_journey, travel_path
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
@@ -172,6 +172,30 @@ class JourneyTest(unittest.TestCase):
         arrivals = [event.details["destination"] for event in campaign.world.events if event.kind == "arrived"]
         self.assertEqual(arrivals, ["trade_port"])
         self.assertIsNone(campaign.journey)
+
+    def test_return_from_the_cellar_entrance_skips_the_west_post(self):
+        campaign = Campaign(42)
+        campaign.location = "old_cellar"
+        campaign.retreating = True
+        campaign._move("square")
+
+        self.assertEqual(campaign.travel.destination, "square")
+        self.assertTrue(campaign.travel.journey)
+        run_to_end(campaign)
+        arrivals = [event.details["destination"] for event in campaign.world.events if event.kind == "arrived"]
+        self.assertEqual(arrivals, ["square"])
+
+    def test_departure_from_the_market_goes_straight_to_training(self):
+        campaign = Campaign(42)
+        campaign.location = "market"
+        campaign.quest = Quest(1, "field", "accepted")
+        hero = campaign.world.hero
+        hero.guild_training, hero.gold, hero.aptitudes = 2, 0, {"brawn": 1}
+
+        campaign._town()
+
+        self.assertEqual(campaign.travel.destination, "field")
+        self.assertTrue(campaign.travel.journey)
 
     def test_solo_adventurer_travels_by_journey(self):
         host = Campaign(42)

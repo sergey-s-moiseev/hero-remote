@@ -9,7 +9,8 @@ from time import time
 from .actor_appearance import TOWN_LOOKS, adventurer_look, hero_look, npc_look, street_looks
 from .campaign_map import (ARRIVALS, CELLAR_ROOMS, DUNGEON, FORTRESS_FLOORS, FORTRESS_GUARD_ROOMS, FORTRESS_PACK_ROOMS, FORTRESS_PORTALS,
                            FORTRESS_ROOMS, FORTRESS_SUPPLY_ROOMS, GUILD_INTERIOR, GUILD_PLACES, NEIGHBORS, SURFACE,
-                           PLACES, PORTAL, PORTALS, POSITIONS, SAFE_ZONES, SIGHT_DISTANCE, TAVERN_FLOORS, UNDERGROUND,
+                           PLACES, PORTAL, PORTALS, POSITIONS, SAFE_ZONES, SIGHT_DISTANCE, SURFACE_PLACES,
+                           TAVERN_FLOORS, UNDERGROUND,
                            VISITS, cellar_plan, dungeon_plan, fortress_plan, map_snapshot, next_hop, plan_journey,
                            tavern_stair_route, travel_path, unlocked_surface_edges, visible_path, with_visits)
 from .decisions import PRIORITIES, SIGN_TRUST, Mind, choose, decision_options
@@ -783,7 +784,7 @@ class Campaign:
         if (self.ambush or self.world.tick <= trip.start_tick or
                 {trip.origin, trip.destination} & UNDERGROUND or
                 {trip.origin, trip.destination} == TAVERN_FLOORS or
-                all(PLACES[place].zone != "outdoors" for place in (trip.origin, trip.destination))):
+                (not trip.journey and all(PLACES[place].zone != "outdoors" for place in (trip.origin, trip.destination)))):
             return False
         path = trip.approach or self._travel_path(trip.origin, trip.destination)
         if not path:
@@ -2191,6 +2192,9 @@ class Campaign:
         hop = next_hop(origin, destination, plan, routes)
         if hop == origin:
             return
+        if (origin in SURFACE_PLACES and destination in SURFACE_PLACES and hop != destination
+                and self._start_surface_journey(destination)):
+            return
         leg = {origin, hop}
         if ((origin == "dungeon_entry" and leg == PORTAL and not self._archive_level_eligible())
                 or (origin == "fortress_gate" and hop == "fortress_entry" and not self._fortress_can_enter())
@@ -2234,16 +2238,15 @@ class Campaign:
                 and journey.legs[0].origin == self.location):
             self._start_journey_leg()
             return
-        journey = plan_journey(self.location, destination, via=via,
-                               extra_edges=unlocked_surface_edges(self.local_quests),
-                               risk_posts=tuple(post for site, post in ENCOUNTERS.items() if site != "field"),
-                               tracking_speed=FORTRESS_TRACKING_SPEED if self._key_hunt() else None)
-        if journey is None:
-            self.journey = None
+        if not self._start_surface_journey(destination, via=via):
             self._move(destination)
-            return
-        self.journey = journey
-        self._start_journey_leg()
+
+    def _start_surface_journey(self, destination, *, via=()):
+        self.journey = plan_journey(self.location, destination, via=via,
+                                    extra_edges=unlocked_surface_edges(self.local_quests),
+                                    risk_posts=tuple(post for site, post in ENCOUNTERS.items() if site != "field"),
+                                    tracking_speed=FORTRESS_TRACKING_SPEED if self._key_hunt() else None)
+        return self.journey is not None and self._start_journey_leg()
 
     def _start_journey_leg(self):
         journey = self.journey
@@ -3062,7 +3065,7 @@ class Campaign:
         if self._major_delve_due() and self._can_check_party():
             self._move("guild_board")
             return
-        if self.location != "square":
+        if self.location not in ("square", "market"):
             if self.location == "tavern":
                 self._choose_route("market", "square", f"trip-{hero.trips}")
             else:

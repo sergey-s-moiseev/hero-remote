@@ -9,7 +9,7 @@ from threading import Lock, Thread
 from time import monotonic, time
 
 from .campaign import ADVENTURERS, NPCS, QUESTS
-from .campaign_map import DUNGEON, PLACES
+from .campaign_map import PLACES
 from .equipment import AMMUNITION
 from .flavor import DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES
 from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
@@ -525,13 +525,10 @@ def scene_for(event) -> Scene | None:
         name = CLASS_NAMES.get(details["action"])
         return Scene(f"В личном деле появилась специализация «{name}»." if name else
                      "Герой оставил графу «Специализация» на потом.")
-    if kind in ("travel_started", "arrived"):
-        if kind == "travel_started" and details.get("destination") in DUNGEON:
-            return Scene("Герой идёт по подземелью.")
-        place = PLACES.get(details.get("destination"))
-        if place:
-            action = "Герой направляется" if kind == "travel_started" else "Герой на месте"
-            return Scene(f"{action} · {place.label}.")
+    if kind == "journey_stop":
+        place = PLACES[details["location"]].label
+        reason = details["reason"]
+        return Scene(f"Остановка · {place}" + (f" ({reason})." if reason else "."))
     if kind == "rest_interrupted":
         return Scene(f'Герой прервал отдых. Возврат платы: {details["refund"]} золота.')
     if kind == "quest_token":
@@ -874,7 +871,8 @@ class NarrativeJournal:
         return entry["text"]
 
     def entry(self, event, world_id, *, hero_name="Герой"):
-        fact = template(event)
+        kind = event["kind"] if isinstance(event, dict) else event.kind
+        fact = None if kind == "npc_routine" else template(event)
         seq = event["seq"] if isinstance(event, dict) else event.seq
         details = event["details"] if isinstance(event, dict) else event.details
         with self._lock:
@@ -898,6 +896,6 @@ class NarrativeJournal:
             dialogue = {"speaker": self._speaker(reaction["actor"], hero_name), "line": reaction["line"]}
         else:
             dialogue = None
-        text = f"{fact} {line}" if line and not dialogue else fact
+        text = f"{fact} {line}" if fact and line and not dialogue else fact
         names = [name for name in JOURNAL_NAMES if name in text] if text else []
         return {"text": text, "speech": dialogue, "items": journal_items(event) if fact else [], "names": names}
