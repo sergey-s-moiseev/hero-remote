@@ -160,7 +160,8 @@ HUNTING_GROUNDS = {
     "birch_edge": HuntingGround("Берёзовая опушка", "crossroads", (26.0, 1.6), (27.4, 0.8), "sporeling", 2, 18, 3),
     "river_stones": HuntingGround("Прибрежные камни", "birch_edge", (28.78, 9.60), (28.6, 10.8), "crawler", 2, 20, 4),
 }
-BASE_ENCOUNTERS = {"field": (19, 0.9), "forest": (45.7, -12.7), "creek": (26.8, -11.2), "quarry": (28.45, 17.77)}
+# The forest lair keeps its distance to the node but sits north of it, outside the forester camp's notice radius.
+BASE_ENCOUNTERS = {"field": (19, 0.9), "forest": (44.0, -8.93), "creek": (26.8, -11.2), "quarry": (28.45, 17.77)}
 ENCOUNTERS = {**BASE_ENCOUNTERS,
               **{key: ground.encounter for key, ground in HUNTING_GROUNDS.items() if key != "old_cellar"}}
 

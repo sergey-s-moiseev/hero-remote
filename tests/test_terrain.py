@@ -194,6 +194,11 @@ class TerrainTest(unittest.TestCase):
         campaign = Campaign(42)
         campaign.world.hero.level = FORTRESS_MIN_LEVEL
         campaign._attack_exposed_civilians()
+        forester = next(row for row in campaign.snapshot()["npcs"] if row["id"] == "forest_keeper")
+        self.assertNotIn("injury", forester)
+        # Park the forest lair at its old spot beside the camp to expose the forester.
+        with patch.dict(ENCOUNTERS, {"forest": (45.7, -12.7)}):
+            campaign._attack_exposed_civilians()
         attacked = next(row for row in campaign.snapshot()["npcs"] if row["id"] == "forest_keeper")
         self.assertEqual(attacked["location"], "forest_camp")
         self.assertGreater(attacked["injury"]["damage"], 0)
