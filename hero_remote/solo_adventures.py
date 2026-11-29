@@ -1,12 +1,11 @@
 """Run the guild adventurers through their own campaigns."""
 
-from dataclasses import replace
 from random import Random
 
 from .campaign_map import ARRIVALS, PLACES, SAFE_ZONES, UNDERGROUND
-from .equipment import item_id
+from .equipment import ammunition_for, item_id
 from .inventory import GEAR, add, count, gear_allowed, remove
-from .progression import allocate_aptitudes, next_level_xp
+from .progression import allocate_aptitudes, next_level_xp, preferred_adventurer_class
 from .world import RECOVERY_DESTINATION, RECOVERY_TICKS
 
 
@@ -32,12 +31,14 @@ def _start(campaign, member, adventurer, stock):
     solo = type(campaign)(seed, solo_adventurer=True)
     solo._surface_host, solo._surface_actor = campaign, member
     solo.world.phase_clock = campaign.world
-    solo.minds["hero"] = replace(campaign.minds[member], actor_id="hero")
-    if campaign._behavior:
-        solo.attach_behavior_provider(campaign._behavior.provider, f"{campaign._behavior.world_id}:solo:{member}")
+    if shared := getattr(campaign, "shared_world", None):
+        solo.shared_world, solo.shared_actor_id = shared, member
+        solo._surface_host = shared.host
+        solo.world.phase_clock = shared.phase
+    solo.minds["hero"] = campaign.minds[member]
     solo.location = BOARD
     hero = solo.world.hero
-    hero.specialization = adventurer.specialization
+    hero.specialization = preferred_adventurer_class(solo.minds["hero"], adventurer.specialization)
     hero.level = stock["level"]
     hero.hp = hero.max_hp = 100 + 5 * (hero.level - 1)
     hero.aptitudes = allocate_aptitudes(solo.minds["hero"], hero.level)
@@ -46,7 +47,13 @@ def _start(campaign, member, adventurer, stock):
             item = item_id(STARTER_FAMILIES[item], 1, 2)
         if item in GEAR and gear_allowed(item, hero.specialization):
             solo._equip_upgrade(item)
+    if hero.specialization == "class_hunter":
+        ammunition = ammunition_for(solo.equipment["main_hand"])
+        solo.ammunition[ammunition or "arrow"] = 8
+        if ammunition is None:
+            solo._equip_upgrade(item_id("bow", 1, 2))
     solo.backpack.clear()
+    hero.potions = 0
     return solo
 
 
@@ -117,6 +124,8 @@ def _record_progress(campaign, member, solo, stock, previous, level, xp, potions
                                   location=solo.location)
         elif event.kind == "defeat":
             campaign.world.record("adventurer_solo_defeat", member, lost_gold=details["lost_gold"])
+        elif event.kind == "combat_practice":
+            campaign.world.record("adventurer_solo_practice", member, **details)
         elif event.kind == "prayer":
             campaign.world.record("adventurer_solo_prayer", member, patron=PATRONS[member])
         elif event.kind == "tavern_drink":
@@ -128,7 +137,7 @@ def _record_progress(campaign, member, solo, stock, previous, level, xp, potions
 
 
 def advance_outings(campaign, roster, now):
-    tick = campaign.world.tick
+    tick = campaign._surface_tick()
     night = bool(campaign.world.night_ticks_left)
     for member, adventurer in roster.items():
         if member in campaign.party:
@@ -156,7 +165,9 @@ def advance_outings(campaign, roster, now):
         solo.world.set_paused(False, now)
         hero = solo.world.hero
         # Новый отрезок отсчитываем по seq: за время advance история могла обрезаться.
-        previous, level, xp, trips, potions = solo.world.event_offset + len(solo.world.events), hero.level, hero.xp, hero.trips, hero.potions
+        previous = solo.world.event_offset + len(solo.world.events)
+        level, xp, trips = hero.level, hero.xp, hero.trips
+        potions = count(solo.backpack, "potion")
         if (not night and stock.get("return_to_board") and not solo.world.recovery_end_tick and not solo.rest_until
                 and not solo.travel and not solo.world.combat and PLACES[solo.location].zone in SAFE_ZONES):
             if solo.location == BOARD:
@@ -168,6 +179,8 @@ def advance_outings(campaign, roster, now):
         solo.advance(now)
         if hero.trips > trips:
             stock["return_to_board"] = True
+            if stock.get("pet"):
+                stock["pet_expeditions"] = stock.get("pet_expeditions", 0) + hero.trips - trips
         _record_progress(campaign, member, solo, stock, previous, level, xp, potions)
 
 
@@ -197,5 +210,6 @@ def outing_snapshot(solo):
     return {"location": location, "position": ARRIVALS[location], "travel": travel,
             "pursuit": solo._pursuit(), "opponent": opponent,
             "completed": list(reversed(completed)), "tick": solo.world.tick,
-            "pastime": solo.pastime.copy() if solo.pastime else None,
+            "pastime": {key: value for key, value in solo.pastime.items() if key != "social_contact"}
+            if solo.pastime else None,
             "fighting": solo.world.combat is not None, "praying": solo.world.tick < solo.prayer_until}

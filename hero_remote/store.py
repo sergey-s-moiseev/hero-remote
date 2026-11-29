@@ -187,16 +187,22 @@ _CAMPAIGN_FIELDS = (
 )
 
 
-def dump_campaign(campaign):
+def dump_campaign(campaign, *, include_roster=True):
+    if include_roster:
+        private_minds = campaign.minds
+    else:
+        from .campaign import ADVENTURERS, NPCS
+
+        private_minds = {key: mind for key, mind in campaign.minds.items() if key not in NPCS and key not in ADVENTURERS}
     return {
         **{name: getattr(campaign, name) for name in _CAMPAIGN_FIELDS},
         "seed": campaign.seed,
         "hero_gender": campaign.hero_gender,
         "solo_adventurer": campaign.solo_adventurer,
-        "solo_worlds": {member: dump_campaign(solo) for member, solo in campaign.solo_worlds.items()},
-        "surface_claims": campaign.surface_claims,
+        **({"solo_worlds": {member: dump_campaign(solo) for member, solo in campaign.solo_worlds.items()},
+            "surface_claims": campaign.surface_claims, "npc_injuries": campaign.npc_injuries,
+            "adventurer_stock": campaign.adventurer_stock} if include_roster else {}),
         "ambush": campaign.ambush,
-        "npc_injuries": campaign.npc_injuries,
         "appearance": campaign.appearance.copy(),
         "guild_rotation": campaign.guild_rotation,
         "sign_wait_until": campaign.sign_wait_until,
@@ -231,7 +237,9 @@ def dump_campaign(campaign):
         "room_kills": campaign.room_kills,
         "corpses": campaign.corpses,
         "world": dump_world(campaign.world),
-        "minds": {key: dump_mind(mind) for key, mind in campaign.minds.items()},
+        "minds": {key: dump_mind(mind) for key, mind in private_minds.items()},
+        "learning": {key: state.to_dict() for key, state in campaign.learning.characters.items()
+                     if include_roster or key == "hero"},
         "travel": asdict(campaign.travel) if campaign.travel else None,
         "journey": _dump_journey(campaign.journey),
         "quest": asdict(campaign.quest) if campaign.quest else None,
@@ -239,7 +247,6 @@ def dump_campaign(campaign):
         "tavern_quest": asdict(campaign.tavern_quest) if campaign.tavern_quest else None,
         "side_quest": asdict(campaign.side_quest) if campaign.side_quest else None,
         "party": campaign.party,
-        "adventurer_stock": campaign.adventurer_stock,
         "durability": campaign.durability,
         "equipment_rarity": campaign.equipment_rarity,
         "quest_history": [asdict(quest) for quest in campaign.quest_history],
@@ -249,8 +256,6 @@ def dump_campaign(campaign):
         "known_corridors": sorted(campaign.known_corridors),
         "layout_id": campaign.layout_id,
         "policies": {key: dump_policy(policy) for key, policy in campaign.policies.items()},
-        "combat_patterns": campaign.combat_patterns,
-        "behavior_patterns": campaign.behavior_patterns,
         "combat_selections": {key: [asdict(selection) for selection in selections]
                               for key, selections in campaign.combat_selections.items()},
         "route_selection": asdict(campaign.route_selection) if campaign.route_selection else None,
@@ -313,11 +318,11 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.guild_rotation = data.get("guild_rotation", campaign.quest_cursor)
     campaign.sign_wait_until = data.get("sign_wait_until", 0)
     campaign.world = load_world(data["world"])
-    campaign.combat_patterns = data.get("combat_patterns", {}).copy()
-    campaign.behavior_patterns = data.get("behavior_patterns", {}).copy()
+    campaign.learning.load(data.get("learning", {}), ("hero", *ADVENTURERS),
+                           roster_seed=data.get("shared_roster_seed"))
     if campaign._fortress_parts() == len(FORTRESS_QUESTS):
         campaign.world.apply_status(FORTRESS_KEY_EFFECT, FORTRESS_KEY_EFFECT, "hero")
-    if campaign.world.combat:
+    if campaign.world.combat and campaign.world.combat.reward_level_cap != 0:
         campaign.world.combat.reward_level_cap = campaign._dungeon_reward_cap(campaign.location)
     if campaign.location == "temple" and campaign.world.recovery_end_tick:
         campaign.location = RECOVERY_DESTINATION
@@ -486,7 +491,8 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     for member, solo in campaign.solo_worlds.items():
         solo._surface_host, solo._surface_actor = campaign, member
         solo.world.phase_clock = campaign.world
-        campaign.minds[member].combat_lessons = solo.minds["hero"].combat_lessons
+        solo.minds["hero"].actor_id = member
+        campaign.minds[member] = solo.minds["hero"]
         if "outlook" not in data["minds"]["hero"]:
             for actor_id in NPCS:
                 old_mind = solo.minds[actor_id]

@@ -9,7 +9,8 @@ from uuid import uuid4
 from .routing import Charge, allowed
 
 
-CAMPAIGN_RUNS = ("live-combat", "campaign-narrative", "campaign-behavior")
+CAMPAIGN_RUNS = ("live-combat", "campaign-narrative", "campaign-behavior", "campaign-teacher")
+_CAMPAIGN_PLACEHOLDERS = ", ".join("?" for _ in CAMPAIGN_RUNS)
 USAGE_PATH = Path(__file__).resolve().parents[1] / ".bench" / "usage.sqlite3"
 _LEDGER_LOCK = 0x4865726F41494C
 
@@ -52,7 +53,7 @@ def campaign_usage(world_id, path=USAGE_PATH):
                 token_fields = "input_tokens, output_tokens" if {"input_tokens", "output_tokens"} <= columns else "NULL, NULL"
                 rows = db.execute(
                     f"SELECT provider, amount, settled, {token_fields} FROM charges "
-                    "WHERE world=? AND run IN (?, ?, ?)",
+                    f"WHERE world=? AND run IN ({_CAMPAIGN_PLACEHOLDERS})",
                     (world_id, *CAMPAIGN_RUNS),
                 )
                 return _campaign_usage(rows)
@@ -84,7 +85,7 @@ def daily_campaign_usage(path=None, *, now=None, days=30):
                 token_fields = "input_tokens, output_tokens" if {"input_tokens", "output_tokens"} <= columns else "NULL, NULL"
                 rows = db.execute(
                     f"SELECT at, amount, settled, {token_fields} FROM charges "
-                    "WHERE at >= ? AND at < ? AND run IN (?, ?, ?)",
+                    f"WHERE at >= ? AND at < ? AND run IN ({_CAMPAIGN_PLACEHOLDERS})",
                     (first.timestamp(), end.timestamp(), *CAMPAIGN_RUNS),
                 )
                 return _daily_campaign_usage(((datetime.fromtimestamp(at, timezone.utc), *details)
@@ -100,9 +101,10 @@ def _run_limit(value):
 
 
 class SQLiteBudget:
-    def __init__(self, run_limit_usd, path=None, *, run_id=None):
+    def __init__(self, run_limit_usd, path=None, *, run_id=None, daily=False):
         self.run_limit_usd = _run_limit(run_limit_usd)
         self.run_id = run_id if run_id is not None else uuid4().hex
+        self.daily = daily
         self.path = Path(path) if path else USAGE_PATH
         self.path.parent.mkdir(exist_ok=True, parents=True)
         with self._transaction() as db:
@@ -129,8 +131,12 @@ class SQLiteBudget:
             db.execute("BEGIN IMMEDIATE")
             yield db
 
-    def _run_total(self, db):
-        rows = db.execute("SELECT amount FROM charges WHERE run=?", (self.run_id,))
+    def _run_total(self, db, day_start=None):
+        if day_start is None:
+            rows = db.execute("SELECT amount FROM charges WHERE run=?", (self.run_id,))
+        else:
+            rows = db.execute("SELECT amount FROM charges WHERE run=? AND at>=? AND at<?",
+                              (self.run_id, day_start, day_start + 86400))
         return sum((Decimal(amount) for amount, in rows), Decimal(0))
 
     @property
@@ -139,16 +145,18 @@ class SQLiteBudget:
             return self._run_total(db)
 
     def offer(self, provider, world_id, amount, now, exploratory=False, *, role="decision"):
+        day_start = (now // 86400) * 86400
         with self._transaction() as db:
             rows = db.execute(
                 "SELECT provider, world, amount, at, role FROM charges WHERE at >= ?",
-                (min(now - 3600, (now // 86400) * 86400),),
+                (min(now - 3600, day_start),),
             )
             entries = [Charge(p, w, Decimal(cost), at, r) for p, w, cost, at, r in rows]
             provider_total = sum((Decimal(cost) for cost, in db.execute(
                 "SELECT amount FROM charges WHERE provider=?", (provider,))), Decimal(0))
+            run_spent = self._run_total(db, day_start if self.daily else None)
             if not allowed(entries, provider, world_id, amount, now, exploratory,
-                           self._run_total(db), self.run_limit_usd, role, provider_spent=provider_total):
+                           run_spent, self.run_limit_usd, role, provider_spent=provider_total):
                 return None
             cursor = db.execute(
                 "INSERT INTO charges (run,provider,world,amount,at,role) VALUES (?,?,?,?,?,?)",
@@ -206,8 +214,8 @@ class PostgresLedger:
         except self._driver.Error:
             raise LedgerError("Не удалось обновить журнал расходов PostgreSQL") from None
 
-    def budget(self, run_limit_usd, *, run_id=None):
-        return PostgresBudget(self, run_limit_usd, run_id=run_id)
+    def budget(self, run_limit_usd, *, run_id=None, daily=False):
+        return PostgresBudget(self, run_limit_usd, run_id=run_id, daily=daily)
 
     def campaign_usage(self, world_id):
         with self._transaction() as db:
@@ -228,15 +236,21 @@ class PostgresLedger:
 
 
 class PostgresBudget:
-    def __init__(self, ledger, run_limit_usd, *, run_id=None):
+    def __init__(self, ledger, run_limit_usd, *, run_id=None, daily=False):
         self._ledger = ledger
         self.run_limit_usd = _run_limit(run_limit_usd)
         self.run_id = uuid4().hex if run_id is None else run_id
+        self.daily = daily
 
-    def _run_total(self, db):
-        (total,) = db.execute(
-            "SELECT COALESCE(SUM(amount), 0) FROM ai_charges WHERE run=%s", (self.run_id,),
-        ).fetchone()
+    def _run_total(self, db, day_start=None):
+        if day_start is None:
+            row = db.execute("SELECT COALESCE(SUM(amount), 0) FROM ai_charges WHERE run=%s", (self.run_id,))
+        else:
+            row = db.execute(
+                "SELECT COALESCE(SUM(amount), 0) FROM ai_charges WHERE run=%s AND at>=%s AND at<%s",
+                (self.run_id, day_start, day_start + timedelta(days=1)),
+            )
+        (total,) = row.fetchone()
         return total
 
     @property
@@ -245,7 +259,8 @@ class PostgresBudget:
             return self._run_total(db)
 
     def offer(self, provider, world_id, amount, now, exploratory=False, *, role="decision"):
-        since = datetime.fromtimestamp(min(now - 3600, (now // 86400) * 86400), timezone.utc)
+        day_start = datetime.fromtimestamp((now // 86400) * 86400, timezone.utc)
+        since = min(datetime.fromtimestamp(now - 3600, timezone.utc), day_start)
         with self._ledger._transaction(write=True) as db:
             rows = db.execute(
                 "SELECT provider, world, amount, at, role FROM ai_charges WHERE at >= %s", (since,),
@@ -254,7 +269,8 @@ class PostgresBudget:
             (provider_total,) = db.execute(
                 "SELECT COALESCE(SUM(amount), 0) FROM ai_charges WHERE provider=%s", (provider,),
             ).fetchone()
-            if not allowed(entries, provider, world_id, amount, now, exploratory, self._run_total(db),
+            run_spent = self._run_total(db, day_start if self.daily else None)
+            if not allowed(entries, provider, world_id, amount, now, exploratory, run_spent,
                            self.run_limit_usd, role, provider_spent=provider_total):
                 return None
             (reservation_id,) = db.execute(

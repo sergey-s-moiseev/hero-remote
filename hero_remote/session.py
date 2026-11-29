@@ -17,11 +17,12 @@ from .balance import Balance, DEFAULT_BALANCE
 from .journal import journal_event, recent_feed
 from .narrative import is_russian_line
 from .possession import IMPULSES
+from .shared_world import SharedWorld
 from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign, load_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 66
+CLIENT_VERSION = 67
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
 # один отставший мир не должен блокировать общий замок на десятки тысяч тиков.
@@ -72,6 +73,7 @@ class Session:
     tabs: dict[str, Tab] = field(default_factory=dict)
     last_activity_at: float | None = None
     dirty: bool = False
+    shared_meta: dict | None = None
 
 
 def _default_campaign(seed):
@@ -98,17 +100,28 @@ def _owner_key(owner):
 
 
 def _envelope(session, dump):
-    return json.dumps({"schema": SCHEMA_VERSION, "rules": RULES_VERSION, "catalog": CATALOG_VERSION,
-                       "state": dump(session.campaign), "last_activity_at": session.last_activity_at},
-                      ensure_ascii=False, allow_nan=False)
+    campaign = session.campaign
+    realm = getattr(campaign, "shared_world", None)
+    host = not realm or realm.is_host(campaign)
+    state = dump(campaign, include_roster=host) if dump is dump_campaign else dump(campaign)
+    envelope = {"schema": SCHEMA_VERSION, "rules": RULES_VERSION, "catalog": CATALOG_VERSION,
+                "state": state, "last_activity_at": session.last_activity_at}
+    if realm:
+        actor = campaign.shared_actor_id
+        envelope["shared"] = {"tick": realm.phase.tick, "roster": host, "roster_seed": realm.roster_seed}
+        if host:
+            state["shared_roster_seed"] = realm.roster_seed
+        if expedition := realm.expeditions.get(actor):
+            envelope["shared"]["expedition"] = asdict(expedition)
+    return json.dumps(envelope, ensure_ascii=False, allow_nan=False)
 
 
 class SessionStore:
-    """Одна симуляция на владельца внутри одного серверного процесса."""
+    """Серверный мир с отдельным состоянием каждого героя."""
 
     def __init__(self, path=None, *, postgres_dsn=None, clock=time.monotonic, wall_clock=time.time,
                  create=_default_campaign, restore=load_campaign, dump=dump_campaign,
-                 combat_provider=None, behavior_provider=None):
+                 submit_teacher=None):
         self.path = None
         self._postgres = None
         if postgres_dsn:
@@ -120,14 +133,14 @@ class SessionStore:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         self.clock = clock
         self.wall_clock = wall_clock
-        self._combat_provider = combat_provider
-        self._behavior_provider = behavior_provider
+        self._submit_teacher = submit_teacher
         self._create = create
         self._restore = restore
         self._dump = dump
         self._lock = RLock()
         self._sessions: dict[str, Session | None] = {}
         self._closed = False
+        self._realm = SharedWorld()
         try:
             with self._db() as db:
                 if not self._postgres:
@@ -136,13 +149,15 @@ class SessionStore:
                 db.execute(_BALANCE_TABLE)
                 row = db.execute("SELECT data FROM game_balance WHERE id=1").fetchone()
                 self.balance = Balance(**json.loads(row[0])) if row else DEFAULT_BALANCE
-                worlds = db.execute("SELECT owner,name,gender,revision,data FROM worlds").fetchall()
+                worlds = db.execute("SELECT owner,name,gender,revision,data FROM worlds ORDER BY owner").fetchall()
             now = self.clock()
             for key, *row in worlds:
                 try:
-                    self._sessions[key] = self._restore_session(key, row, now)
+                    session = self._sessions[key] = self._restore_session(key, row, now)
+                    self._realm.attach(key, session, saved=session.shared_meta)
                 except IncompatibleSave:
                     LOG.warning("Несовместимое сохранение пропущено планировщиком")
+            self._realm.bind()
         except BaseException:
             if self._postgres:
                 self._postgres.close()
@@ -160,9 +175,9 @@ class SessionStore:
                     self._postgres.close()
 
     def _checkpoint(self):
-        for key, session in tuple(self._sessions.items()):
-            if session is not None and session.dirty:
-                self._save(key, session)
+        dirty = [(key, session) for key, session in self._sessions.items() if session and session.dirty]
+        if dirty:
+            self._save_many(dirty)
 
     @contextmanager
     def _db(self):
@@ -188,7 +203,15 @@ class SessionStore:
                 deleted = db.execute("DELETE FROM worlds WHERE owner=?", (key,)).rowcount
                 if not deleted:
                     raise SessionNotFound("Гостевой мир не найден")
+                if self._realm.detach(key):
+                    for owner, session in self._sessions.items():
+                        if owner != key and session is not None and session.dirty:
+                            self._write_save(db, owner, session)
             self._sessions.pop(key, None)
+            if self._realm.host:
+                for session in self._realm.players.values():
+                    if session.dirty:
+                        self._mark_saved(session)
 
     def update_balance(self, balance):
         with self._lock:
@@ -221,13 +244,18 @@ class SessionStore:
             campaign.world.balance = self.balance
             campaign.world.hero.gold += self.balance.starting_gold - DEFAULT_BALANCE.starting_gold
             campaign.world.event_clock = self.wall_clock
-            if self._combat_provider:
-                campaign.attach_combat_provider(self._combat_provider, key)
-            if self._behavior_provider:
-                campaign.attach_behavior_provider(self._behavior_provider, key)
+            if hasattr(campaign, "learning"):
+                campaign.learning.submit = self._submit_teacher
+                campaign.learning.world_id = key
             now = self.clock()
-            session = Session(name, gender, campaign, now + TICK_SECONDS, now + SAVE_INTERVAL,
+            next_tick = now + TICK_SECONDS
+            if self._realm.host and self._realm.compatible(campaign):
+                self._sync_shared(now)
+                next_tick = min(item.next_tick for item in self._realm.players.values())
+            session = Session(name, gender, campaign, next_tick, now + SAVE_INTERVAL,
                               last_activity_at=self.wall_clock())
+            self._realm.attach(key, session)
+            self._realm.bind()
             with self._db() as db:
                 db.execute("INSERT INTO worlds VALUES (?, ?, ?, ?, ?)",
                            (key, name, gender, session.revision, _envelope(session, self._dump)))
@@ -242,6 +270,10 @@ class SessionStore:
             if row is None:
                 raise SessionNotFound("Гостевой мир не найден")
             session = self._sessions[key] = self._restore_session(key, row, self.clock())
+            if self._realm.host and self._realm.compatible(session.campaign):
+                session.next_tick = min(other.next_tick for other in self._realm.players.values())
+            self._realm.attach(key, session, saved=session.shared_meta)
+            self._realm.bind()
         return session
 
     def _restore_session(self, key, row, now):
@@ -255,68 +287,119 @@ class SessionStore:
             campaign.hero_gender = gender
             campaign.world.balance = self.balance
             campaign.world.event_clock = self.wall_clock
-            if self._combat_provider:
-                campaign.attach_combat_provider(self._combat_provider, key)
-            if self._behavior_provider:
-                campaign.attach_behavior_provider(self._behavior_provider, key)
+            if hasattr(campaign, "learning"):
+                campaign.learning.submit = self._submit_teacher
+                campaign.learning.world_id = key
             campaign.world.set_paused(False, now)
         except (KeyError, ValueError, TypeError, IndexError, OverflowError) as error:
             if isinstance(error, IncompatibleSave):
                 raise
             raise IncompatibleSave("Сохранение несовместимо или повреждено") from None
         return Session(name, gender, campaign, now + TICK_SECONDS, now + SAVE_INTERVAL, revision,
-                       last_activity_at=envelope.get("last_activity_at"))
+                       last_activity_at=envelope.get("last_activity_at"), shared_meta=envelope.get("shared"))
 
-    def _save(self, key, session):
-        try:
-            with self._db() as db:
-                cursor = db.execute("UPDATE worlds SET revision=revision+1,data=? WHERE owner=? AND revision=?",
-                                    (_envelope(session, self._dump), key, session.revision))
-                if cursor.rowcount != 1:
-                    raise SessionBusy("Мир уже обновился в другом процессе")
-        except Exception:
-            # Следующий запрос перечитывает последнее зафиксированное состояние.
-            self._sessions[key] = None
-            raise
+    def _write_save(self, db, key, session):
+        cursor = db.execute("UPDATE worlds SET revision=revision+1,data=? WHERE owner=? AND revision=?",
+                            (_envelope(session, self._dump), key, session.revision))
+        if cursor.rowcount != 1:
+            raise SessionBusy("Мир уже обновился в другом процессе")
+
+    def _mark_saved(self, session):
         session.revision += 1
         session.dirty = False
         session.save_at = self.clock() + SAVE_INTERVAL
 
+    def _save_many(self, items):
+        with self._db() as db:
+            for key, session in items:
+                self._write_save(db, key, session)
+        for _, session in items:
+            self._mark_saved(session)
+
+    def _save(self, key, session):
+        realm = getattr(session.campaign, "shared_world", None)
+        if realm is None:
+            self._save_many([(key, session)])
+            return
+        items = [(other_key, other) for other_key, other in self._sessions.items()
+                 if other is not None and (other is session or other.dirty)
+                 and getattr(other.campaign, "shared_world", None) is realm]
+        self._save_many(items)
+
     def _sync(self, key, session, now, *, before_command=False):
+        if getattr(session.campaign, "shared_world", None):
+            self._sync_shared(now, before_command=before_command)
+        else:
+            self._advance_sessions(((key, session),), now, before_command=before_command)
+
+    def _sync_shared(self, now, *, before_command=False):
+        items = tuple((key, session) for key, session in self._sessions.items()
+                      if session is not None and getattr(session.campaign, "shared_world", None))
+        self._advance_sessions(items, now, realm=self._realm, before_command=before_command)
+
+    def _advance_sessions(self, items, now, *, realm=None, before_command=False):
+        if not items:
+            return
+        upper_tick = math.nextafter(now, -math.inf) if before_command else now
+        control = {id(session): self._prepare_sync(session, now) for _, session in items}
+        sessions = [session for _, session in items]
+        remaining = None if before_command else MAX_SYNC_TICKS
+        while remaining is None or remaining > 0:
+            tick = min(session.next_tick for session in sessions)
+            if tick > upper_tick:
+                break
+            if realm:
+                realm.phase.tick += 1
+            for session in (realm.ordered() if realm else sessions):
+                if session.next_tick == tick:
+                    self._advance_session(session, control[id(session)])
+            if realm:
+                realm.interact()
+            if remaining is not None:
+                remaining -= 1
+        due = []
+        for key, session in items:
+            changed = self._finish_sync(session, control[id(session)], now)
+            if changed or (session.dirty and now >= session.save_at):
+                due.append((key, session))
+        if due:
+            if realm:
+                # One checkpoint for every dirty participant in a shared interaction.
+                due = [(key, session) for key, session in items if session.dirty or (key, session) in due]
+            self._save_many(due)
+
+    @staticmethod
+    def _prepare_sync(session, now):
         campaign = session.campaign
         possession = getattr(campaign, "possession", None)
         controlled = possession.active if possession else None
         controlled_tab = session.tabs.get(controlled.tab_id) if controlled else None
-        possession_until = controlled_tab.expires if controlled_tab else 0.0
-        pending_impulse = controlled.pending if controlled else None
         if hasattr(campaign, "playing_dialogues"):
             campaign.playing_dialogues = frozenset(
                 tab.dialogue_seq for tab in session.tabs.values()
                 if tab.expires > now and tab.dialogue_seq is not None
             )
-        # Команда, принятая на границе тика, обрабатывается перед фазами мира.
-        upper_tick = math.nextafter(now, -math.inf) if before_command else now
-        observed_until = max((tab.expires for tab in session.tabs.values()), default=0.0)
-        observe_player = getattr(campaign, "observe_player", None)
-        # Догон после простоя ограничен: недогнанный мир продолжит с того же
-        # монотонного next_tick при следующем read/heartbeat/step_all, а сохранение
-        # промежуточного состояния по save_at корректно, так как next_tick не отматывается.
-        # Для intervene (before_command) лимит не применяется: команда должна лечь на
-        # актуальное состояние мира, а вмешательства редки и не создают нагрузки.
-        remaining = None if before_command else MAX_SYNC_TICKS
-        while session.next_tick <= upper_tick and (remaining is None or remaining > 0):
-            if controlled and session.next_tick >= possession_until:
-                possession.stop("connection")
-            if observe_player is not None and session.next_tick < observed_until:
-                observe_player()
-            campaign.advance(session.next_tick)
-            session.next_tick += TICK_SECONDS
-            session.dirty = True
-            if remaining is not None:
-                remaining -= 1
+        return (possession, controlled, controlled_tab.expires if controlled_tab else 0.,
+                controlled.pending if controlled else None,
+                max((tab.expires for tab in session.tabs.values()), default=0.))
+
+    @staticmethod
+    def _advance_session(session, control):
+        possession, controlled, possession_until, _, observed_until = control
+        if controlled and session.next_tick >= possession_until:
+            possession.stop("connection")
+        observe_player = getattr(session.campaign, "observe_player", None)
+        if observe_player is not None and session.next_tick < observed_until:
+            observe_player()
+        session.campaign.advance(session.next_tick)
+        session.next_tick += TICK_SECONDS
+        session.dirty = True
+
+    def _finish_sync(self, session, control, now):
+        possession, controlled, possession_until, pending_impulse, observed_until = control
         if controlled and now >= possession_until and session.next_tick >= possession_until:
             possession.stop("connection")
-        neglect_player = getattr(campaign, "neglect_player", None)
+        neglect_player = getattr(session.campaign, "neglect_player", None)
         if neglect_player is not None:
             wall_now = self.wall_clock()
             if session.last_activity_at is None:
@@ -328,15 +411,21 @@ class SessionStore:
                     session.last_activity_at += days * TRUST_DECAY_SECONDS
                     session.dirty = True
                     neglect_player(days)
-        possession_changed = controlled and (not possession.active or controlled.pending != pending_impulse)
-        if possession_changed or (session.dirty and now >= session.save_at):
-            self._save(key, session)
+        return controlled and (not possession.active or controlled.pending != pending_impulse)
 
     def _snapshot(self, session, tab_id=None):
         campaign = session.campaign
         events = campaign.world.events
         possession = getattr(campaign, "possession", None)
-        return {**campaign.snapshot(), "name": session.name, "gender": session.gender,
+        realm = getattr(campaign, "shared_world", None)
+        snapshot = campaign.snapshot()
+        if realm:
+            visible = realm.public_presence(campaign)
+            snapshot["shared_actors"] = visible
+            snapshot["phase_tick"] = realm.phase.tick
+            snapshot["shared_expedition"] = realm.expedition_snapshot(campaign)
+            snapshot["audible_speakers"].extend(actor["id"] for actor in visible if realm.can_meet(campaign, actor["id"]))
+        return {**snapshot, "name": session.name, "gender": session.gender,
                 "possession": possession.snapshot(tab_id) if possession else None,
                 "paused": campaign.world.paused, "schema_version": SCHEMA_VERSION,
                 "client_version": CLIENT_VERSION, "revision": session.revision,
@@ -349,6 +438,17 @@ class SessionStore:
             key = _owner_key(owner)
             session = self._get(key)
             self._sync(key, session, self.clock())
+            return self._snapshot(session)
+
+    def invite_expedition(self, owner, partner_id):
+        with self._lock:
+            key = _owner_key(owner)
+            session = self._get(key)
+            self._sync(key, session, self.clock(), before_command=True)
+            partner = self._realm.players.get(partner_id)
+            if not partner or not self._realm.invite(session.campaign, partner.campaign):
+                raise ValueError("Для похода оба героя должны находиться рядом и согласиться")
+            self._save(key, session)
             return self._snapshot(session)
 
     def journal_page(self, owner, before=None):
@@ -498,20 +598,42 @@ class SessionStore:
 
     def step_all(self):
         with self._lock:
-            keys = tuple(self._sessions)
+            if self._closed:
+                return
             now = self.clock()
-        for key in keys:
-            with self._lock:
-                if self._closed or key not in self._sessions:
-                    continue
+            try:
+                self._sync_shared(now)
+            except Exception:
+                LOG.exception("Не удалось продвинуть общий мир")
+            for key in tuple(self._sessions):
                 try:
-                    self._sync(key, self._get(key), now)
+                    session = self._get(key)
+                    if getattr(session.campaign, "shared_world", None) is None:
+                        self._sync(key, session, now)
                 except (IncompatibleSave, SessionNotFound):
                     self._sessions.pop(key, None)
                     LOG.warning("Недоступное сохранение пропущено планировщиком")
                 except Exception:
                     self._sessions[key] = None
                     LOG.exception("Не удалось продвинуть мир")
+
+    def learning_metrics(self):
+        with self._lock:
+            results = []
+            for session in self._sessions.values():
+                if session is None or not hasattr(session.campaign, "learning"):
+                    continue
+                campaign = session.campaign
+                metrics = campaign.learning.metrics()
+                if campaign.shared_world and not self._realm.is_host(campaign):
+                    hero = metrics["characters"].get("hero")
+                    metrics["characters"] = {"hero": hero} if hero else {}
+                    calls = hero.get("jev_calls", 0) if hero else 0
+                    seconds = metrics["active_seconds"]
+                    metrics["jev_calls"] = calls
+                    metrics["jev_calls_per_active_hour"] = round(calls * 3600 / seconds, 3) if seconds else 0.
+                results.append(metrics)
+            return results
 
     def backup(self, destination):
         """Создаёт совместимую с SQLite копию сохранений."""

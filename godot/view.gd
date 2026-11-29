@@ -120,6 +120,7 @@ var dungeon_open := false
 var dungeon_biome := ""
 var daylight_ticks := 1800.0
 var day_cycle_ticks := 2400.0
+var phase_offset := 0.0
 var lighting_mode := -1
 var surface_floor: MeshInstance3D
 var praying := false
@@ -655,6 +656,15 @@ func _update_table_service(delta: float) -> void:
 
 
 func _set_adventurers(members: Array, waiting: Array) -> void:
+	var present := {}
+	for member: Dictionary in waiting:
+		present[member.id] = true
+	for id: String in adventurers.keys():
+		if not id.begins_with("traveler-") or present.has(id):
+			continue
+		adventurers[id].queue_free()
+		adventurers.erase(id)
+		adventurer_walkers.erase(id)
 	var previous := party_members
 	party_members = {}
 	guild_waiting.clear()
@@ -1100,6 +1110,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	paused = snapshot.get("paused", false)
 	daylight_ticks = float(snapshot.get("daylight_ticks", daylight_ticks))
 	day_cycle_ticks = float(snapshot.get("day_cycle_ticks", day_cycle_ticks))
+	phase_offset = float(snapshot.get("phase_tick", snapshot.get("tick", 0))) - float(snapshot.get("tick", 0))
 	praying = snapshot.get("praying", false)
 	snapshot_tick = float(snapshot.get("tick", 0))
 	snapshot_age = 0.0
@@ -1151,7 +1162,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	position_mobs(encounters, visible_combat)
 	position_chests(snapshot.get("chests", []))
 	position_npcs(snapshot.get("npcs", []))
-	_set_adventurers(snapshot.get("party", []), snapshot.get("guild_adventurers", []))
+	_set_adventurers(snapshot.get("party", []), snapshot.get("guild_adventurers", []) + snapshot.get("shared_actors", []))
 	_set_guild_cards(activity if dining else null)
 	places.update_board(snapshot.get("quest"), snapshot.get("guild_adventurers", []))
 	if combat_actor != null and not recent.is_empty():
@@ -1488,15 +1499,16 @@ func _hero_guild_table() -> int:
 
 func _update_lighting(interior: bool) -> void:
 	var next_mode := Lighting.DUNGEON if dungeon_open else Lighting.INTERIOR if interior else Lighting.SURFACE
-	var cycle_tick := fposmod(render_tick, day_cycle_ticks)
+	var phase_tick := render_tick + phase_offset
+	var cycle_tick := fposmod(phase_tick, day_cycle_ticks)
 	var strength := smoothstep(daylight_ticks, daylight_ticks + LIGHT_TRANSITION_TICKS, cycle_tick)
-	if render_tick >= day_cycle_ticks and cycle_tick < LIGHT_TRANSITION_TICKS:
+	if phase_tick >= day_cycle_ticks and cycle_tick < LIGHT_TRANSITION_TICKS:
 		strength = 1.0 - smoothstep(0.0, LIGHT_TRANSITION_TICKS, cycle_tick)
 	if town != null:
 		town.set_night_lighting(strength)
 	if next_mode == Lighting.SURFACE:
 		sun.show()
-		atmosphere.update_surface(environment, sun, render_tick, cycle_tick, daylight_ticks, strength)
+		atmosphere.update_surface(environment, sun, phase_tick, cycle_tick, daylight_ticks, strength)
 		lighting_mode = next_mode
 		return
 	if lighting_mode == next_mode:

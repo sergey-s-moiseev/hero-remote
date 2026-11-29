@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from random import Random
 
 from .balance import DEFAULT_BALANCE
-from .progression import CLASSES, class_candidates, next_level_xp
+from .progression import CLASSES, class_candidates, next_level_xp, skill_rank
 from .status_effects import ActiveEffect, BOSS_CURSES, EFFECTS, PARTY_BLESSINGS
 
 TICK_SECONDS = 0.25
@@ -72,6 +72,10 @@ class Actor:
     skill_bonuses: dict = field(default_factory=dict)
     aptitudes: dict = field(default_factory=dict)
     last_respec_at: float | None = None
+    skill_experience: dict[str, int] = field(default_factory=dict)
+    pet: str | None = None
+    pet_rank: int = 0
+    pet_training_trip: int | None = None
 
     @property
     def next_level_xp(self) -> int | None:
@@ -303,7 +307,7 @@ class World:
             strength = (12 if actor.specialization else 8) + actor.aptitudes.get("brawn", 0)
         elif action == "magic":
             strength = (10 if actor.specialization else 6) + actor.aptitudes.get("magic", 0)
-        strength += actor.skill_bonuses.get(action, 0)
+        strength += actor.skill_bonuses.get(action, 0) + skill_rank(actor.skill_experience.get(action, 0))
         if actor is self.hero:
             strength += self.effect_modifier("damage")
             strength += self.effect_modifier("magic" if action == "magic" else "physical")
@@ -360,7 +364,8 @@ class World:
             if action == "first_aid":
                 first_aid = self._apply_healing(actor, self.first_aid_health())
             if action in (*DIRECTIONS, "first_aid"):
-                actor.next_ability_round = fight.round_id + 4 + self.effect_modifier("ability_wait")
+                practiced = action == "distract" and skill_rank(actor.skill_experience.get(action, 0)) >= 2
+                actor.next_ability_round = fight.round_id + 4 - practiced + self.effect_modifier("ability_wait")
                 if action == "distract":
                     actor.distraction = 1.0 if actor.specialization else 0.8
             if action == "flee":
@@ -372,6 +377,7 @@ class World:
         damage = {}
         skill = None
         party_healing = 0
+        uncovered_damage = 0
         opening_exploited = False
         if not escaped:
             for actor in participants:
@@ -395,8 +401,16 @@ class World:
                 pet_damage = fight.pet_support.get("rat", 0) + (fight.pet_support.get("bat", 0) if guarded else 0)
                 damage[fight.enemy_id] = damage.get(fight.enemy_id, 0) + pet_damage + (
                     max(1, attacks // 2) if guarded else attacks)
+            elif choices["hero"] in ATTACKS:
+                pet_damage = fight.pet_support.get("rat", 0)
+                if choices[fight.enemy_id] == "defend":
+                    pet_damage += fight.pet_support.get("bat", 0)
+                if pet_damage:
+                    damage[fight.enemy_id] += pet_damage
             if "hero" in damage:
-                damage["hero"] = max(1, damage["hero"] - guards - fight.pet_support.get("boar", 0))
+                pet_guard = fight.pet_support.get("boar", 0)
+                uncovered_damage = max(1, damage["hero"] - pet_guard)
+                damage["hero"] = max(1, damage["hero"] - guards - pet_guard)
             party_healing = self.restore_health(self.hero, amount=3 * healing)
             enemy = participants[1]
             # Elite wards need a companion's intervention to break each round.
@@ -406,6 +420,7 @@ class World:
             skill = self.elite_skill()
             if skill == "quake":
                 burst = self.quake_damage(enemy)
+                uncovered_damage += burst // 3 if choices["hero"] == "defend" else burst
                 if guards or choices["hero"] == "defend":
                     burst //= 3
                 damage["hero"] = damage.get("hero", 0) + burst
@@ -416,6 +431,9 @@ class World:
                     enemy.hp = min(enemy.max_hp, enemy.hp + 7 + 2 * enemy.level)
         if "hero" in damage:
             damage["hero"] = self.hero_damage_taken(damage["hero"])
+        if uncovered_damage:
+            uncovered_damage = max(1, self.hero_damage_taken(uncovered_damage)
+                                   + sum(effect["modifier"] for effect in self.sign_effects.values()))
         self._apply_sign_damage(damage, "hero", self.sign_effects)
         self._apply_sign_damage(damage, fight.enemy_id, fight.sign_effects)
         companion_damage = {}
@@ -425,8 +443,11 @@ class World:
             amount = max(1, damage["hero"] // 2)
             companion_damage[member] = self.fatigue_damage_taken(amount)
             damage["hero"] = max(0, damage["hero"] - amount)
+            uncovered_damage -= max(1, uncovered_damage // 2)
         if "hero" in damage:
             damage["hero"] = self.fatigue_damage_taken(damage["hero"])
+        party_guard = max(0, min(self.hero.hp, self.fatigue_damage_taken(uncovered_damage))
+                          - min(self.hero.hp, damage.get("hero", 0)))
         for actor_id, amount in damage.items():
             target = self.actors[actor_id]
             target.hp = max(0, target.hp - amount)
@@ -445,6 +466,7 @@ class World:
                     **({"opening_exploited": True} if opening_exploited else {}),
                     **({"companion_damage": companion_damage} if companion_damage else {}),
                     **({"party_healing": party_healing} if party_healing else {}),
+                    **({"party_guard": party_guard} if party_guard else {}),
                     **({"first_aid": first_aid} if first_aid else {}))
         if escaped or self.hero.hp == 0 or enemy.hp == 0:
             self.combat = None
@@ -542,16 +564,16 @@ class World:
             self.location = "town"
             self.record("trip_finished", "hero", trips=self.hero.trips)
 
-    def class_options(self):
+    def class_options(self, *, animals=0):
         hero = self.hero
         if (self.paused or self.combat or self.recovery_end_tick or self.location != "town"
                 or hero.specialization or hero.trips < self._class_offer_trip
                 or (hero.level < 3 and hero.trips < 3)):
             return ()
-        return class_candidates(hero.aptitudes) + (("defer_class",) if hero.class_deferrals < 2 else ())
+        return class_candidates(hero.aptitudes, animals=animals) + (("defer_class",) if hero.class_deferrals < 2 else ())
 
-    def select_class(self, action):
-        if action not in self.class_options():
+    def select_class(self, action, *, animals=0):
+        if action not in self.class_options(animals=animals):
             return False
         if action == "defer_class":
             self.hero.class_deferrals += 1
@@ -563,7 +585,8 @@ class World:
 
     def first_aid_health(self):
         hero = self.hero
-        medicine = 5 + hero.aptitudes.get("care", 0) + hero.skill_bonuses.get("healing", 0)
+        medicine = (5 + hero.aptitudes.get("care", 0) + hero.skill_bonuses.get("healing", 0)
+                    + skill_rank(hero.skill_experience.get("first_aid", 0)))
         return self._healing_gain(hero, 10, medicine)
 
     def drink_potion(self, actor):

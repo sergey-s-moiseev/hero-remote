@@ -1,5 +1,33 @@
 """Тактические реакции героев на наблюдаемые приёмы противника."""
 
+from dataclasses import dataclass
+
+from .decisions import prior_scores
+from .learning import MAX_DELTA, PRIOR_SCORE_SCALE
+
+
+@dataclass(frozen=True)
+class PendingCombatDecision:
+    row_id: tuple[str, int]
+    token: tuple[int, int, int]
+    action: str
+    practice: bool
+
+
+def combat_prior(observation, baseline):
+    scores = prior_scores(observation)
+    action = baseline.action_id
+    # Plans and learned tactics may select a different action from the linear scores.
+    scores[action] = max(scores[action], max(scores.values()) + .01)
+    attacks = observation.facts.get("attack_damage", {})
+    if action in attacks:
+        # A demonstrably weaker strike must not displace a tactical upgrade.
+        safe_margin = 2 * MAX_DELTA * PRIOR_SCORE_SCALE + .01
+        for alternative, damage in attacks.items():
+            if alternative in scores and attacks[action] > damage:
+                scores[alternative] = min(scores[alternative], scores[action] - safe_margin)
+    return scores
+
 
 def preferred_action(facts, actions, lessons):
     own_health = facts["hp"]

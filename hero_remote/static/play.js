@@ -762,6 +762,7 @@ const classAbilities = {
   class_mage: ["spark", "Атакующее заклинание. Урон растёт с магией."],
   class_trickster: ["dash", "Отвлекает противника. Если герой отступит в следующем раунде, побег удастся."],
   class_healer: ["heal", "Восстанавливает здоровье в бою. Лечение растёт с заботой и ограничено 10% максимального здоровья."],
+  class_hunter: ["bow", "Отвлекает противника и может приручать зверей."],
 };
 const lessonEffects = [
   ["sword", "+1 к урону обычной атаки за каждый освоенный урок гильдии."],
@@ -777,18 +778,26 @@ const aptitudeEffects = [
 
 let skillsKey;
 function renderHeroSkills(snapshot) {
-  const {class_rules: rules, guild_rank: rank, guild_skills: lessons = [], aptitudes = []} = snapshot;
-  const specialization = snapshot.hero.specialization;
-  const key = JSON.stringify([specialization, rules, rank, lessons, aptitudes]);
+  const {class_rules: rules, guild_rank: rank, guild_skills: lessons = [], skill_mastery: mastery = [], aptitudes = []} = snapshot;
+  const {specialization, pet, pet_rank: petRank} = snapshot.hero;
+  const key = JSON.stringify([specialization, rules, rank, lessons, mastery, aptitudes, pet, petRank]);
   if (skillsKey === key) return;
   skillsKey = key;
   el("class-rules").hidden = !rules;
   el("class-rules").textContent = rules ? `Допуск класса · ${rules.equipment}` : "";
   el("no-class-ability").hidden = Boolean(rules);
   const [icon, effect] = classAbilities[specialization] || ["spark", ""];
-  el("class-ability").replaceChildren(...(rules ? [sheetRow(icon, rules.ability, {
-    detail: [effect, "Можно применить раз в 4 раунда."].filter(Boolean).join(" "),
-  })] : []));
+  const expertise = mastery.find(({name}) => name === rules?.ability)?.rank || 0;
+  const delay = mastery.some(({id, rank}) => id === "distract" && rank >= 2) &&
+    ["class_trickster", "class_hunter"].includes(specialization) ? 3 : 4;
+  const abilities = rules ? [sheetRow(icon, rules.ability, {
+    detail: [effect, `Можно применить раз в ${delay} раунда.`, expertise ? `Мастерство ${expertise} из 3.` : ""]
+      .filter(Boolean).join(" "),
+  })] : [];
+  if (pet) abilities.push(sheetRow("bow", snapshot.enemy_names?.[pet] || pet, {
+    detail: petRank ? `Питомец · подготовка ${petRank} из 3.` : "Питомец · ждёт тренировки.",
+  }));
+  el("class-ability").replaceChildren(...abilities);
   el("guild-rank").textContent = rank ? `Ранг · ${rank}` : "";
   el("guild-rank").hidden = !rank;
   el("no-guild-skills").hidden = lessons.length > 0;

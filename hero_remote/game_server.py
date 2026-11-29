@@ -1,11 +1,13 @@
 """HTTP interface for the authoritative local game."""
 import asyncio
 import os
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import asdict, fields
 from logging import getLogger
 from pathlib import Path
 from secrets import compare_digest
+from threading import BoundedSemaphore
 from typing import Annotated, Literal
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response
@@ -78,6 +80,10 @@ class ResetWorld(Command):
     pass
 
 
+class ExpeditionCommand(Command):
+    partner_id: str = Field(pattern=r"^traveler-[a-f0-9]{24}$")
+
+
 class Heartbeat(Command):
     tab_id: str
     seq: int
@@ -145,11 +151,9 @@ def create_app(path=None, *, postgres_dsn=None):
                 app.state.speech = await asyncio.to_thread(SileroSpeech, SILERO_MODEL)
             except Exception:
                 LOG.exception("Не удалось загрузить голоса Silero")
-        limit = os.environ.get("HERO_REMOTE_LIVE_COMBAT_BUDGET_USD")
-        provider = None
-        behavior = None
+        teacher_pool = None
+        submit_teacher = None
         narrator = None
-        deepseek_key = narrative_budget = None
         narrative_limit = os.environ.get("HERO_REMOTE_NARRATIVE_BUDGET_USD")
         if narrative_limit is not None:
             from .narrative import DeepSeekNarrator
@@ -166,37 +170,41 @@ def create_app(path=None, *, postgres_dsn=None):
             else:
                 LOG.warning("DeepSeek недоступен, используются авторские реплики")
         try:
-            behavior_limit = os.environ.get("HERO_REMOTE_JEV_BEHAVIOR_BUDGET_USD")
-            if behavior_limit is not None:
-                from .behavior import configured_behavior
+            teacher_limit = os.environ.get("HERO_REMOTE_JEV_TEACHER_BUDGET_USD")
+            if teacher_limit is not None:
+                from .learning_teacher import JevTeacher, LessonResult
+                from .probe import RATES
 
                 try:
                     jev_key = load_credential("jev")
                 except ValueError as error:
                     LOG.warning("%s", error)
                     jev_key = None
-                if jev_key or deepseek_key:
-                    budget = make_budget(behavior_limit, run_id="campaign-behavior")
-                    behavior = configured_behavior(behavior_limit, jev_key, budget=budget,
-                                                   deepseek_key=deepseek_key, deepseek_budget=narrative_budget)
-                else:
-                    LOG.warning("Jev недоступен, используется локальная политика поведения")
-            if limit is not None:
-                from .live_combat import configured_provider
+                if jev_key:
+                    teacher = JevTeacher(jev_key, budget=make_budget(teacher_limit, run_id="campaign-teacher", daily=True),
+                                         rate=RATES["jev"])
+                    teacher_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="jev-lesson")
+                    slots = BoundedSemaphore(8)
 
-                budget = make_budget(limit, run_id="live-combat")
-                try:
-                    provider = configured_provider(limit, budget=budget)
-                except ValueError as error:
-                    LOG.warning("%s", error)
-            app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, combat_provider=provider,
-                                           behavior_provider=behavior)
+                    def submit_teacher(world_id, actor_id, digest):
+                        if not slots.acquire(blocking=False):
+                            skipped = Future()
+                            skipped.set_result(LessonResult(status="busy"))
+                            return skipped
+                        try:
+                            future = teacher_pool.submit(teacher.teach, world_id, actor_id, digest)
+                        except RuntimeError:
+                            slots.release()
+                            raise
+                        future.add_done_callback(lambda _: slots.release())
+                        return future
+                else:
+                    LOG.warning("Jev недоступен, персонажи учатся на исходах")
+            app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, submit_teacher=submit_teacher)
             app.state.journal = NarrativeJournal(narrator, save_line=app.state.store.save_generated_line)
         except BaseException:
-            if provider:
-                provider.close()
-            if behavior:
-                behavior.close()
+            if teacher_pool:
+                teacher_pool.shutdown(wait=True, cancel_futures=True)
             raise
 
         stopped = asyncio.Event()
@@ -225,10 +233,8 @@ def create_app(path=None, *, postgres_dsn=None):
                     try:
                         app.state.store.close()
                     finally:
-                        if provider:
-                            provider.close()
-                        if behavior:
-                            behavior.close()
+                        if teacher_pool:
+                            teacher_pool.shutdown(wait=True, cancel_futures=True)
 
     app = FastAPI(lifespan=lifespan)
     app.mount("/art", StaticFiles(directory=STATIC / "art"), name="art")
@@ -310,6 +316,10 @@ def create_app(path=None, *, postgres_dsn=None):
         ledger = request.app.state.ai_ledger
         report = ledger.daily_campaign_usage if ledger else daily_campaign_usage
         return {"days": invoke(report), "timezone": "UTC"}
+
+    @app.get("/api/admin/learning", dependencies=[Depends(require_admin)])
+    def admin_learning(request: Request):
+        return {"worlds": request.app.state.store.learning_metrics()}
 
     @app.get("/api/admin/heroes", dependencies=[Depends(require_admin)])
     def admin_heroes(request: Request):
@@ -434,6 +444,11 @@ def create_app(path=None, *, postgres_dsn=None):
         actor = conversation["npc"]
         if actor == "hero":
             actor = f'hero_{snapshot["gender"]}'
+        elif actor.startswith("traveler-"):
+            peer = next((item for item in snapshot.get("shared_actors", ()) if item["id"] == actor), None)
+            if not peer:
+                raise HTTPException(404)
+            actor = f'hero_{peer["gender"]}'
         try:
             audio = speech.synthesize(actor, command.line, event_kind=event["kind"] if event else None)
         except TimeoutError:
@@ -479,6 +494,14 @@ def create_app(path=None, *, postgres_dsn=None):
     async def reset_world(command: ResetWorld, request: Request, response: Response):
         response.delete_cookie(COOKIE, httponly=True, samesite="strict", secure=request.url.scheme == "https")
         return {"reset": True}
+
+    @app.post("/api/world/expedition")
+    async def invite_expedition(command: ExpeditionCommand, request: Request,
+                                hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner:
+            raise HTTPException(404, "Мир не найден")
+        result = invoke(request.app.state.store.invite_expedition, hero_owner, command.partner_id)
+        return with_journal(request, hero_owner, result)
 
     @app.get("/api/journal")
     async def read_journal(request: Request, before: Annotated[int | None, Query(ge=1)] = None,

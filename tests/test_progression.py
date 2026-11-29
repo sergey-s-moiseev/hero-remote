@@ -1,11 +1,12 @@
 import json
 import unittest
 
-from hero_remote.campaign import Campaign
+from hero_remote.campaign import ADVENTURERS, Campaign
 from hero_remote.decisions import Traits, decision_options
 from hero_remote.flavor import PEER_TRADE_LINES
 from hero_remote.inventory import Stack, gear_allowed
-from hero_remote.progression import RESPEC_COST, RESPEC_SECONDS
+from hero_remote.progression import MASTERY_THRESHOLDS, RESPEC_COST, RESPEC_SECONDS
+from hero_remote.solo_adventures import advance_outings, independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import ROUND_TICKS, TICK_SECONDS
 
@@ -15,6 +16,107 @@ def copy_save(campaign):
 
 
 class ProgressionTest(unittest.TestCase):
+    def test_personal_preferences_change_class_in_same_guild_situation(self):
+        paths = {
+            "class_knight": {"melee": 100},
+            "class_mage": {"magic": 100},
+            "class_trickster": {"cunning": 100},
+            "class_hunter": {"cunning": 90, "animals": 95},
+        }
+        for specialization, preferences in paths.items():
+            with self.subTest(specialization=specialization):
+                campaign = Campaign(4)
+                campaign.location = "guild_training"
+                mind = campaign.minds["hero"]
+                mind.preferences.update(preferences)
+                hero = campaign.world.hero
+                hero.level, hero.aptitudes = 3, {}
+                campaign._guild()
+                campaign._guild()
+                self.assertEqual(hero.specialization, specialization)
+                restored = load_campaign(copy_save(campaign))
+                self.assertEqual(restored.world.hero.specialization, specialization)
+                self.assertEqual(restored.minds["hero"].preferences, preferences)
+
+    def test_animal_affinity_can_change_adventurer_initial_class_and_gear(self):
+        host = Campaign(0)
+        member = "party_vara"
+        host.minds[member].preferences.update(cunning=100, animals=95)
+        solo = independent_campaign(host, member, ADVENTURERS[member])
+        self.assertEqual(solo.world.hero.specialization, "class_hunter")
+        self.assertEqual(solo._usable_weapon(), "bow.1.2")
+        self.assertTrue(all(gear_allowed(item, "class_hunter") for item in solo._smith_stock().values()))
+        self.assertTrue(solo._tame_enemy("rat"))
+        self.assertEqual(host.adventurer_stock[member]["pet"], "rat")
+        restored = load_campaign(copy_save(host))
+        self.assertEqual(restored.solo_worlds[member].world.hero.specialization, "class_hunter")
+        self.assertEqual(restored.adventurer_stock[member]["pet"], "rat")
+
+    def test_hero_hunter_adopts_and_trains_own_pet_once_per_trip(self):
+        campaign = Campaign(6)
+        hero = campaign.world.hero
+        hero.specialization, hero.gold = "class_hunter", 90
+        campaign.minds["hero"].preferences["animals"] = 95
+        self.assertTrue(campaign._tame_enemy("bat"))
+        self.assertFalse(campaign._tame_enemy("rat"))
+        self.assertEqual(campaign._guild_target(), "guild_kennel")
+        campaign.location = "guild_kennel"
+        campaign._guild()
+        self.assertEqual((hero.pet, hero.pet_rank, hero.gold), ("bat", 1, 82))
+        restored = load_campaign(copy_save(campaign))
+        restored._train_own_pet()
+        self.assertEqual((restored.world.hero.pet_rank, restored.world.hero.gold), (1, 82))
+
+    def test_adventurer_pet_experience_can_lead_to_hunter_class(self):
+        host = Campaign(0)
+        member = "party_lada"
+        solo = independent_campaign(host, member, ADVENTURERS[member])
+        self.assertEqual(solo.world.hero.specialization, "class_trickster")
+        solo.location = "creek"
+        self.assertTrue(solo._tame_enemy("rat"))
+        self.assertEqual(solo.minds["hero"].preferences["animals"], 70)
+        solo.location = "guild_training"
+        solo.world.hero.gold = 90
+        solo._guild()
+        self.assertEqual(solo.world.hero.specialization, "class_hunter")
+        self.assertEqual(host.adventurer_stock[member]["pet"], "rat")
+
+    def test_completed_solo_outing_also_earns_pet_training_progress(self):
+        host = Campaign(0)
+        member = "party_lada"
+        adventurer = ADVENTURERS[member]
+        solo = independent_campaign(host, member, adventurer)
+        stock = host.adventurer_stock[member]
+        stock.update(pet="rat", outing=True)
+        solo.location, solo.world.location, solo.retreating = "forest", "outside", True
+        solo._move("square")
+        for tick in range(1, 100):
+            host.world.tick = tick
+            advance_outings(host, {member: adventurer}, tick * TICK_SECONDS)
+            if stock.get("pet_expeditions"):
+                break
+        self.assertEqual((stock["pet_expeditions"], solo.world.hero.trips), (1, 1))
+        self.assertEqual(stock["potions"], 1)
+
+    def test_successful_practice_updates_and_persists_skill_mastery(self):
+        campaign = Campaign(42)
+        campaign.location = "field"
+        hero = campaign.world.hero
+        hero.specialization = "class_mage"
+        hero.skill_experience["magic"] = MASTERY_THRESHOLDS[0] - 1
+        campaign.practice_ability = "magic"
+        campaign._start_combat("training", 0.)
+        target = campaign.world.actors[campaign.world.combat.enemy_id]
+        damage = campaign.world.attack_damage(hero, target, "magic")
+        for tick in range(1, ROUND_TICKS + 1):
+            campaign.advance(tick * TICK_SECONDS)
+        self.assertEqual(hero.skill_experience["magic"], MASTERY_THRESHOLDS[0])
+        self.assertEqual(campaign.world.attack_damage(hero, target, "magic"), damage + 1)
+        restored = load_campaign(copy_save(campaign))
+        [skill] = restored.snapshot()["skill_mastery"]
+        self.assertEqual((skill["id"], skill["rank"]), ("magic", 1))
+        self.assertEqual(restored.minds["hero"].preferences["magic"], 52)
+
     def test_backpack_replaces_worn_gear_with_best_compatible_copy(self):
         campaign = Campaign()
         campaign.world.hero.specialization = "class_knight"

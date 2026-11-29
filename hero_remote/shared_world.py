@@ -1,0 +1,534 @@
+"""One outdoor world, cast and scheduler for independent player characters."""
+
+from dataclasses import dataclass, replace
+from hashlib import sha256
+from itertools import combinations
+from math import dist
+from types import SimpleNamespace
+
+from .campaign_map import ARRIVALS, SURFACE_PLACES, UNDERGROUND
+from .decisions import decision_options, prior_scores
+from .terrain import ENCOUNTERS
+
+SOCIAL_DISTANCE = 6
+SOCIAL_INTERVAL_TICKS = 240
+EXPEDITION_LIMIT_TICKS = 360
+
+
+def public_actor(owner):
+    return "traveler-" + sha256(f"world-avatar:{owner}".encode()).hexdigest()[:24]
+
+
+@dataclass(frozen=True)
+class Expedition:
+    leader: str
+    follower: str
+    started: int
+    origin: str
+    leader_receipt: tuple | None = None
+    follower_receipt: tuple | None = None
+    participated: bool = False
+
+    @property
+    def id(self):
+        return f"expedition:{self.leader}:{self.follower}:{self.started}"
+
+
+class SharedWorld:
+    """Owns the outdoor phase, cast and cross-owner updates under SessionStore's lock."""
+
+    def __init__(self):
+        self.players = {}
+        self.host = None
+        self.phase = SimpleNamespace(tick=0)
+        self.roster_seed = None
+        self.expeditions = {}
+        self.support = {}
+        self._previous_contacts = {}
+        self._restored_rosters = {}
+
+    @staticmethod
+    def compatible(campaign):
+        from .campaign import Campaign
+
+        return isinstance(campaign, Campaign)
+
+    def attach(self, owner, session, *, saved=None):
+        campaign = session.campaign
+        if not self.compatible(campaign):
+            return
+        actor = public_actor(owner)
+        self.players[actor] = session
+        campaign.shared_world, campaign.shared_actor_id = self, actor
+        self.phase.tick = max(self.phase.tick, (saved or {}).get("tick", campaign.world.tick))
+        if self.host is None or saved and saved.get("roster"):
+            self.host = campaign
+            self.roster_seed = (saved or {}).get("roster_seed", campaign.seed)
+        if saved and isinstance(record := saved.get("expedition"), dict):
+            try:
+                expedition = Expedition(**record)
+            except (TypeError, ValueError):
+                pass
+            else:
+                if expedition.leader == actor:
+                    self.expeditions[actor] = expedition
+        if saved is None:
+            self._restored_rosters[actor] = campaign.party.copy()
+
+    def bind(self):
+        from .campaign import ADVENTURERS, NPCS
+
+        if self.host is None:
+            return
+        host = self.host
+        for actor, session in self.players.items():
+            campaign = session.campaign
+            if campaign is not host:
+                campaign.adventurer_stock = host.adventurer_stock
+                campaign.solo_worlds = host.solo_worlds
+                campaign.npc_jobs = host.npc_jobs
+                campaign.npc_injuries = host.npc_injuries
+                campaign.surface_claims = host.surface_claims
+                for member in (*NPCS, *ADVENTURERS):
+                    campaign.minds[member] = host.minds[member]
+            campaign.world.phase_clock = self.phase
+        self.bind_solos()
+        self._bind_learning()
+        if self._restored_rosters:
+            # Legacy saves may each have hired a copy of the same adventurer.
+            hired = set()
+            for session in sorted(self.players.values(), key=lambda item: item.campaign is not host):
+                campaign = session.campaign
+                campaign.party[:] = [actor for actor in campaign.party if actor not in hired]
+                hired.update(campaign.party)
+            self._restored_rosters.clear()
+        for location, claim in tuple(host.surface_claims.items()):
+            if claim.get("actor") == "hero":
+                host.surface_claims[location] = {**claim, "actor": host.shared_actor_id}
+        for expedition in tuple(self.expeditions.values()):
+            if not {expedition.leader, expedition.follower} <= self.players.keys():
+                self.end(expedition)
+        for actor, session in self.players.items():
+            for episode in session.campaign.minds["hero"].recent:
+                event_id = episode.event_id
+                if not isinstance(event_id, str) or not event_id.startswith("shared-meeting:"):
+                    continue
+                fields = event_id.split(":", 3)
+                if len(fields) != 4:
+                    continue
+                _, left, right, tick = fields
+                if tick.isdecimal() and actor in (left, right):
+                    key = (left, right)
+                    self._previous_contacts[key] = max(self._previous_contacts.get(key, 0), int(tick))
+
+    def bind_solos(self):
+        host = self.host
+        for member, solo in host.solo_worlds.items():
+            solo._surface_host = host
+            solo._surface_actor = solo.shared_actor_id = member
+            solo.shared_world = self
+            solo.world.phase_clock = self.phase
+
+    def _bind_learning(self):
+        if self.host is None:
+            return
+        from .campaign import ADVENTURERS
+
+        for member in ADVENTURERS:
+            state = self.host.learning.for_actor(member)
+            if state.seed != self.roster_seed and not state.rows and state.model is None:
+                state.seed = self.roster_seed
+            for session in self.players.values():
+                session.campaign.learning.characters[member] = state
+
+    def ordered(self):
+        return sorted(self.players.values(), key=lambda session: (
+            self.following(session.campaign) is not None, session.campaign is not self.host,
+            session.campaign.shared_actor_id))
+
+    def is_host(self, campaign):
+        return self.host is campaign
+
+    def detach(self, owner):
+        actor = public_actor(owner)
+        session = self.players.pop(actor, None)
+        if session is None:
+            return None
+        campaign = session.campaign
+        if self.host is campaign:
+            self.host = next((row.campaign for row in self.players.values()), None)
+        if self.host:
+            for item in self.players.values():
+                item.dirty = True
+            for site, claim in tuple(self.host.surface_claims.items()):
+                if claim.get("actor") == actor:
+                    self.host.surface_claims.pop(site)
+            for member in campaign.party:
+                solo = self.host.solo_worlds.get(member)
+                if solo:
+                    solo.location = campaign.location if campaign.location in SURFACE_PLACES else "guild_board"
+                    solo.travel = solo.pastime = None
+                    self.host.adventurer_stock[member]["return_to_board"] = True
+            self.bind()
+        for key, expedition in tuple(self.expeditions.items()):
+            if actor in (expedition.leader, expedition.follower):
+                self.end(expedition)
+        return self.host
+
+    def hired_by(self, member):
+        return next((session.campaign for session in self.players.values() if member in session.campaign.party), None)
+
+    def mind(self, actor):
+        if session := self.players.get(actor):
+            return session.campaign.minds["hero"]
+        if self.host is None:
+            return None
+        solo = self.host.solo_worlds.get(actor)
+        return solo.minds["hero"] if solo else self.host.minds.get(actor)
+
+    def presence(self, actor):
+        from .campaign import ADVENTURERS, NPCS
+
+        if session := self.players.get(actor):
+            return self._stationary(session.campaign)
+        if self.host is None:
+            return None
+        if actor in ADVENTURERS:
+            if leader := self.hired_by(actor):
+                solo = self.host.solo_worlds.get(actor)
+                return self._stationary(leader) if solo is None or solo.world.hero.hp > 0 else None
+            if solo := self.host.solo_worlds.get(actor):
+                return self._stationary(solo)
+            return "guild_board", ADVENTURERS[actor].position
+        if actor in NPCS:
+            _, workplace, home = NPCS[actor]
+            if location := self.host._npc_location(actor, workplace, home):
+                return location, ARRIVALS[location]
+        return None
+
+    @staticmethod
+    def _stationary(campaign):
+        if (campaign.travel or campaign.ambush or campaign.world.combat or campaign.world.recovery_end_tick
+                or campaign.world.hero.hp <= 0):
+            return None
+        location = campaign.location
+        point = ARRIVALS.get(location)
+        return (location, point) if point is not None else None
+
+    def can_meet(self, campaign, actor, distance=None):
+        own = self._stationary(campaign)
+        other = self.presence(actor)
+        if not own or not other or own[0] != other[0]:
+            return False
+        if own[0] == "tavern_upper" and actor in self.players:
+            return False
+        if own[0] in UNDERGROUND:
+            return self.hired_by(actor) is campaign
+        return dist(own[1], other[1]) <= (SOCIAL_DISTANCE if distance is None else distance)
+
+    def eligible_pair(self, left, right):
+        return (left.shared_actor_id != right.shared_actor_id and not self.following(left)
+                and not self.following(right) and left.shared_actor_id not in self.expeditions
+                and right.shared_actor_id not in self.expeditions and self.can_meet(left, right.shared_actor_id))
+
+    def _memory(self, campaign, partner, key, outcome, *, change=1, important=False):
+        actor = campaign.shared_actor_id
+        memory = getattr(campaign, "_remember_exchange", None)
+        if memory is not None:
+            return memory(actor, partner, key, outcome, (campaign.location,), change=change, important=important)
+        own, other = self.mind(actor), self.mind(partner)
+        own.remember(key, outcome, (campaign.location, partner), relations={partner: change}, important=important)
+        other.remember(key, outcome, (campaign.location, actor), relations={actor: change}, important=important)
+
+    def _interaction(self, left, right):
+        actor, partner = left.shared_actor_id, right.shared_actor_id
+        key = (actor, partner)
+        if self.phase.tick - self._previous_contacts.get(key, -SOCIAL_INTERVAL_TICKS) < SOCIAL_INTERVAL_TICKS:
+            return
+        self._previous_contacts[key] = self.phase.tick
+        encounter = f"shared-meeting:{actor}:{partner}:{self.phase.tick}"
+        responses = [self._social_reply(party, peer, encounter) for party, peer in ((left, right), (right, left))]
+        completed = all(agreed for agreed, _ in responses)
+        if completed:
+            self._memory(left, partner, encounter, "shared_meeting", important=True)
+        for (participant, other), (_, receipt) in zip(((left, right), (right, left)), responses, strict=True):
+            participant._learning_settle(receipt, extra={"social": float(completed),
+                                                         "relationship_delta": int(completed)})
+            self.players[participant.shared_actor_id].dirty = True
+            if completed:
+                peer_name = self.players[other.shared_actor_id].name
+                speech = {"npc": other.shared_actor_id, "speaker": peer_name, "location": left.location,
+                          "line": "Доброго пути. Как идут дела?"}
+                participant.world.record("shared_meeting", "hero", interaction=encounter, partner=other.shared_actor_id,
+                                         companion=peer_name, location=left.location, speech=speech)
+        if left.location in ENCOUNTERS:
+            self.invite(left, right)
+        elif left.location == "guild_board":
+            for leader, follower in ((left, right), (right, left)):
+                contract = leader.quest
+                if contract and contract.status == "accepted" and contract.template in ENCOUNTERS:
+                    self.invite(leader, follower)
+                    break
+
+    def _social_reply(self, campaign, peer, encounter):
+        subject = peer.shared_actor_id
+        observation = campaign._observation(
+            "hero", "social_reply", "greet_traveler", {"interlocutor": subject, "visitor": subject},
+            ("accept_chat", "decline_chat"), (subject, campaign.location),
+        )
+        regard = observation.relationships.get(subject, 50)
+        scores = {"accept_chat": 40 + regard / 2 + observation.outlook.sociability / 5, "decline_chat": 57}
+        prior = max(decision_options(observation), key=lambda option: scores[option.action_id])
+        choice, source, receipt = campaign._learning_choose(observation, prior, scores, episode_id=encounter,
+                                                             policy_kind="social")
+        if source:
+            campaign._record_choice("hero", observation.situation, choice, source)
+        return choice.action_id == "accept_chat", receipt
+
+    def interact(self):
+        for left, right in combinations(sorted(self.players), 2):
+            left_campaign, right_campaign = self.players[left].campaign, self.players[right].campaign
+            if self.eligible_pair(left_campaign, right_campaign):
+                self._interaction(left_campaign, right_campaign)
+        for actor in tuple(self.support):
+            if actor not in self.expeditions:
+                self.support.pop(actor)
+
+    def following(self, campaign):
+        actor = campaign.shared_actor_id
+        return next((group for group in self.expeditions.values() if group.follower == actor), None)
+
+    def invite(self, leader, follower):
+        actor, partner = leader.shared_actor_id, follower.shared_actor_id
+        surface_start = leader.location in SURFACE_PLACES or leader.location == "guild_board"
+        if (not self.eligible_pair(leader, follower) or not surface_start
+                or follower.party or leader.world.night_ticks_left or not self._ready_for_expedition(leader)
+                or not self._ready_for_expedition(follower)):
+            return False
+        prospective = Expedition(actor, partner, self.phase.tick, leader.location)
+        consent = [self._consent(candidate, counterpart, prospective.id)
+                   for candidate, counterpart in ((leader, follower), (follower, leader))]
+        if not all(accepted for accepted, _ in consent):
+            for participant, (_, receipt) in zip((leader, follower), consent, strict=True):
+                participant._learning_settle(receipt, extra={"social": 0})
+            return False
+        expedition = replace(prospective, leader_receipt=consent[0][1], follower_receipt=consent[1][1])
+        self.expeditions[actor] = expedition
+        self._memory(leader, partner, expedition.id, "joint_expedition_started", important=True)
+        self._record_expedition(expedition, "shared_expedition_started")
+        return True
+
+    @staticmethod
+    def _ready_for_expedition(campaign):
+        hero = campaign.world.hero
+        return not campaign.retreating and hero.hp * 4 >= hero.max_hp * 3
+
+    def _consent(self, campaign, peer, episode_id):
+        hero, friend = campaign.world.hero, peer.world.hero
+        subject = peer.shared_actor_id
+        facts = {"visitor": subject, "target": campaign.location, "hp": hero.hp, "max_hp": hero.max_hp,
+                 "gold": hero.gold, "level": hero.level, "hero_level": friend.level, "hero_hp": friend.hp,
+                 "hero_max_hp": friend.max_hp, "hire_fee": 0, "party_size": 2,
+                 "own_supplies": hero.potions, "hero_supplies": friend.potions}
+        observation = campaign._observation("hero", "join_party", "join_shared_expedition", facts,
+                                            ("join_party", "decline_party"), (subject, campaign.location))
+        prior = campaign.decide(observation)
+        if prior not in decision_options(observation):
+            return False, None
+        choice, source, row_id = campaign._learning_choose(observation, prior, episode_id=episode_id, policy_kind="social")
+        campaign._record_choice("hero", "join_party", choice, source or "provider")
+        self.players[campaign.shared_actor_id].dirty = True
+        return choice.action_id == "join_party", row_id
+
+    def _record_expedition(self, expedition, kind, **details):
+        for actor, partner in ((expedition.leader, expedition.follower), (expedition.follower, expedition.leader)):
+            session = self.players.get(actor)
+            peer = self.players.get(partner)
+            if session is not None and peer is not None:
+                session.campaign.world.record(kind, "hero", interaction=expedition.id, partner=partner,
+                                              companion=peer.name, location=session.campaign.location, **details)
+                session.dirty = True
+
+    def end(self, expedition, outcome=None):
+        self.expeditions.pop(expedition.leader, None)
+        if (pending := self.support.pop(expedition.leader, None)) and (follower := self.players.get(expedition.follower)):
+            follower.campaign._learning_discard(pending[0])
+        receipts = ((expedition.leader, expedition.leader_receipt),
+                    (expedition.follower, expedition.follower_receipt))
+        for actor, receipt in receipts:
+            if session := self.players.get(actor):
+                campaign = session.campaign
+                result = 1. if outcome == "victory" else -.5 if outcome == "defeat" else 0.
+                campaign._learning_settle(receipt, defeat=outcome == "defeat", extra={"social": result})
+                session.dirty = True
+                fight = campaign.world.combat
+                if fight and expedition.follower in fight.companions:
+                    fight.companions = tuple(member for member in fight.companions if member != expedition.follower)
+                    fight.assistance.pop(expedition.follower, None)
+        if outcome is None:
+            self._record_expedition(expedition, "shared_expedition_ended")
+
+    def follow(self, campaign, now, expedition):
+        session = self.players.get(expedition.leader)
+        leader = session.campaign if session else None
+        if (not leader or self.phase.tick - expedition.started >= EXPEDITION_LIMIT_TICKS
+                or leader.location in UNDERGROUND or leader.world.recovery_end_tick or campaign.world.recovery_end_tick
+                or leader.travel and leader.travel.destination in UNDERGROUND
+                or leader.retreating and not leader.world.combat):
+            self.end(expedition)
+            return False
+        campaign.world.advance(now)
+        campaign.location = leader.location
+        offset = campaign.world.tick - leader.world.tick
+        if leader.travel:
+            trip = leader.travel
+            campaign.travel = replace(trip, start_tick=trip.start_tick + offset, end_tick=trip.end_tick + offset)
+        else:
+            campaign.travel = None
+        return True
+
+    def prepare_support(self, leader):
+        expedition = self.expeditions.get(leader.shared_actor_id)
+        if not expedition:
+            return
+        follower = self.players[expedition.follower].campaign
+        actor = follower.world.hero
+        fight = leader.world.combat
+        if (leader.location in UNDERGROUND or follower.location != leader.location or follower.travel
+                or actor.hp <= 0 or follower.world.recovery_end_tick or leader.world.actors[fight.enemy_id].kind == "training"):
+            return
+        if expedition.follower in fight.assistance:
+            return
+        if pending := self.support.pop(expedition.leader, None):
+            follower._learning_discard(pending[0])
+        facts = leader.world.combat_facts("hero")
+        facts.update(own_health=actor.hp, own_max_health=actor.max_hp, visitor=expedition.leader,
+                     role="healer" if actor.specialization == "healer" else "damage")
+        options = ("assist_guard", "assist_attack")
+        if actor.specialization == "healer" and leader.world.hero.hp < leader.world.hero.max_hp:
+            options += ("assist_heal",)
+        observation = follower._observation("hero", "party_combat", "protect_party", facts, options,
+                                            (expedition.leader, leader.location, facts["enemy_kind"]))
+        prior = follower.decide(observation)
+        choice, source, row_id = follower._learning_choose(observation, prior, prior_scores(observation),
+                                                            episode_id=expedition.id, policy_kind="combat")
+        follower._record_choice("hero", "party_combat", choice, source or "provider")
+        if expedition.follower not in fight.companions:
+            fight.companions = (*fight.companions, expedition.follower)
+        fight.assistance[expedition.follower] = choice.action_id
+        self.support[expedition.leader] = (row_id, choice.action_id)
+
+    def apply_round(self, leader, event):
+        actor = leader.shared_actor_id
+        expedition = self.expeditions.get(actor)
+        pending = self.support.pop(actor, None)
+        if not expedition or pending is None:
+            return
+        follower = self.players[expedition.follower].campaign
+        details = event.details
+        row_id, action = pending
+        if details["assistance"].get(expedition.follower) != action:
+            follower._learning_discard(row_id)
+            return
+        if not expedition.participated and not details["escaped"]:
+            expedition = replace(expedition, participated=True)
+            self.expeditions[actor] = expedition
+        damage = details.get("companion_damage", {}).get(expedition.follower, 0)
+        if damage:
+            follower.world.hero.hp = max(0, follower.world.hero.hp - damage)
+            follower._wear_gear("defend", {"hero": damage})
+            if follower.world.hero.hp == 0:
+                from .world import RECOVERY_DESTINATION, RECOVERY_TICKS
+
+                follower.location = RECOVERY_DESTINATION
+                follower.world.recovery_end_tick = follower.world.tick + RECOVERY_TICKS
+        contribution = 0
+        extra = {}
+        if action == "assist_attack" and not details["escaped"]:
+            attack = {"attack", "strike", "magic", "assist_attack", "assist_spell", "assist_shoot", "assist_hunt"}
+            hits = (details["choices"]["hero"], *details["assistance"].values())
+            enemy = next(actor for actor in details["choices"] if actor != "hero")
+            contribution = details["damage"].get(enemy, 0) / max(1, sum(action in attack for action in hits))
+            extra["damage_dealt"] = contribution
+        elif action in {"assist_guard", "assist_heal"}:
+            field = "party_guard" if action == "assist_guard" else "party_healing"
+            target = "ally_damage_prevented" if action == "assist_guard" else "ally_healing"
+            contribution = details.get(field, 0) / sum(assist == action for assist in details["assistance"].values())
+            extra[target] = contribution
+        follower._learning_settle(row_id, defeat=follower.world.hero.hp == 0, extra=extra)
+        follower.world.record("shared_expedition_round", "hero", interaction=expedition.id,
+                              partner=expedition.leader, action=action, damage=damage, contribution=contribution)
+
+    def outcome(self, leader, event, outcome):
+        expedition = self.expeditions.get(leader.shared_actor_id)
+        if not expedition or expedition.follower not in self.players:
+            return
+        if not expedition.participated:
+            self.end(expedition)
+            return
+        partner = expedition.follower
+        change = 5 if outcome == "victory" else -2 if outcome == "defeat" else 0
+        memory_id = f"{expedition.id}:{event.kind}:{event.seq}"
+        own = self.mind(expedition.leader)
+        other = self.mind(partner)
+        own.remember(memory_id, f"joint_{outcome}", (partner, expedition.origin),
+                     relations={partner: change}, important=True)
+        other.remember(memory_id, outcome, (expedition.leader, expedition.origin),
+                       relations={expedition.leader: change}, important=True)
+        self._record_expedition(expedition, "shared_expedition_outcome", outcome=outcome)
+        self.end(expedition, outcome)
+
+    def credit(self, actor, share):
+        if session := self.players.get(actor):
+            world = session.campaign.world
+            world.award_xp(share["xp"])
+            world.hero.gold += share["gold"]
+            session.dirty = True
+            return True
+        return False
+
+    def expedition_snapshot(self, campaign):
+        actor = campaign.shared_actor_id
+        expedition = self.expeditions.get(actor) or self.following(campaign)
+        return ({"id": expedition.id, "leader": expedition.leader, "follower": expedition.follower,
+                 "started": expedition.started, "origin": expedition.origin} if expedition else None)
+
+    @staticmethod
+    def _can_see_outing(viewer, peer):
+        if viewer.location in UNDERGROUND or peer.location in UNDERGROUND:
+            return False
+        if "tavern_upper" in (viewer.location, peer.location):
+            return False
+        if peer.travel and (peer.travel.destination in UNDERGROUND or peer.travel.destination == "tavern_upper"):
+            return False
+        if peer.location == viewer.location:
+            return True
+        return (peer.location in SURFACE_PLACES and viewer.location in SURFACE_PLACES
+                and dist(ARRIVALS[viewer.location], ARRIVALS[peer.location]) <= 35)
+
+    def _outing_projection(self, viewer, peer):
+        offset = viewer.world.tick - peer.world.tick
+        trip = peer._travel_snapshot(peer.travel)
+        if trip:
+            trip["start_tick"] += offset
+            trip["end_tick"] += offset
+        return {"location": peer.location, "position": ARRIVALS[peer.location],
+                "tick": viewer.world.tick, "travel": trip, "completed": [],
+                "fighting": bool(peer.world.combat or self.following(peer))}
+
+    def hired_outing(self, viewer, leader):
+        if self._can_see_outing(viewer, leader):
+            return self._outing_projection(viewer, leader)
+        return {"location": viewer.location, "position": None, "tick": viewer.world.tick}
+
+    def public_presence(self, campaign):
+        """Public snapshot fields. Guest identities and private save data stay private."""
+        actors = []
+        for actor, session in sorted(self.players.items()):
+            peer = session.campaign
+            if peer is campaign or not self._can_see_outing(campaign, peer):
+                continue
+            actors.append({"id": actor, "name": session.name, "gender": session.gender,
+                           "equipment": peer.equipment.copy(), "equipment_details": peer._equipped_details(),
+                           "appearance": peer.appearance.copy(), "outing": self._outing_projection(campaign, peer)})
+        return actors

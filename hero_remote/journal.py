@@ -10,15 +10,19 @@ QUEST_EVENTS = frozenset((
     "local_quest_objective", "local_quest_reward",
 ))
 SMITH_EVENTS = frozenset(("smith_trade", "gear_repaired", "gear_replaced", "ammunition_bought"))
-BATTLE_EVENTS = frozenset(("encounter_started", "round_resolved", "victory", "defeat", "combat_lesson", "loot_roll"))
+BATTLE_EVENTS = frozenset(("encounter_started", "round_resolved", "victory", "defeat", "combat_lesson",
+                           "combat_practice", "loot_roll", "adventurer_solo_practice"))
 FEED_EVENTS = frozenset((
     "quest_accepted", "quest_objective", "quest_reward", "local_goal_chosen", "local_quest_accepted", "local_quest_evidence",
     "local_quest_objective", "local_quest_reward", "journey_stop", "surface_ambush", "surface_escape",
-    "victory", "defeat", "combat_lesson", "gear_broken", "gear_repaired", "gear_replaced",
+    "victory", "defeat", "combat_lesson", "combat_practice", "adventurer_solo_practice",
+    "gear_broken", "gear_repaired", "gear_replaced",
     "sign", "hospital_treatment", "auction_sold", "hire_hunt_started", "delve_started", "smith_trade",
-    "possession_ended", "possession_impulse",
+    "possession_ended", "possession_impulse", "learning_rule", "shared_meeting",
+    "shared_expedition_started", "shared_expedition_outcome", "shared_expedition_ended",
 ))
-BATTLE_BOUNDARIES = (BATTLE_EVENTS - {"combat_lesson", "loot_roll"}) | {"travel_started", "arrived", "chest_opened"}
+BATTLE_BOUNDARIES = (BATTLE_EVENTS - {"combat_lesson", "combat_practice", "adventurer_solo_practice", "loot_roll"}
+                    | {"travel_started", "arrived", "chest_opened"})
 
 
 def _previous(events, index, kinds):
@@ -54,6 +58,8 @@ def episode_ref(events, index):
         if encounter is not None or kind in BATTLE_EVENTS:
             category = "battle"
             key = f"battle:{encounter if encounter is not None else seq}"
+            if scope == "world":
+                key = f"solo:{event.actor_id}:{key}"
         elif kind == "loot" and boundary and boundary.kind == "chest_opened":
             category, key = "chest", f"chest:{boundary.seq}"
     elif kind == "chest_opened":
@@ -69,6 +75,8 @@ def episode_ref(events, index):
         category = "auction"
         opening = event if kind == "auction_opened" else _previous(events, index, {"auction_opened", "auction_sold"})
         key = f"auction:{opening.seq}" if opening and opening.kind == "auction_opened" else f"auction:{seq}"
+    elif kind.startswith("shared_expedition_"):
+        category, key = "trip", details["interaction"]
     elif kind in ("trip_started", "trip_finished"):
         category = "trip"
         key = f"trip:{details.get('trip', details.get('trips', seq))}"

@@ -110,7 +110,8 @@ class FortressTest(unittest.TestCase):
         hunt_saved = False
         # Сценарий читает полную историю событий, поэтому лимит журнала поднят.
         with mock.patch("hero_remote.campaign.HISTORY_LIMIT", 1_000_000):
-            for tick in range(1, 60000):
+            # Спутники возвращаются со своих маршрутов перед наймом.
+            for tick in range(1, 60000 + 3 * DAY_CYCLE_TICKS):
                 campaign.advance(tick * TICK_SECONDS)
                 if not hunt_saved and sum(campaign.fortress_hunt_kills.values()) == 1:
                     campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
@@ -149,7 +150,7 @@ class FortressTest(unittest.TestCase):
         elapsed = (parts[-1].tick - accepted) * TICK_SECONDS
         daylight = (daylight_before(parts[-1].tick) - daylight_before(accepted)) * TICK_SECONDS
         self.assertGreaterEqual(elapsed, 3600)
-        self.assertLessEqual(daylight, 5400)
+        self.assertLessEqual(daylight, 5400 + DAYLIGHT_TICKS * TICK_SECONDS)
         self.assertEqual(sum(campaign.fortress_hunt_kills.values()),
                          sum(len(quest.hunt_route) for quest in FORTRESS_QUESTS.values()) * HUNT_PACK_SIZE)
         effect = campaign.world.status_effects[FORTRESS_KEY_EFFECT]

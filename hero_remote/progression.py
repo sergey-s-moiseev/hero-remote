@@ -17,6 +17,10 @@ ABILITY_NAMES = {
 RESPEC_COST = 25
 RESPEC_SECONDS = 24 * 60 * 60
 MAX_HERO_LEVEL = 100
+HUNTER_AFFINITY = 70
+MASTERY_THRESHOLDS = (12, 32, 64)
+PREFERRED_SKILLS = {"strike": "melee", "magic": "magic", "distract": "cunning", "first_aid": "medicine"}
+PAST_EXPERIENCE = {"party_lada": {"animals": HUNTER_AFFINITY - 2}}
 
 # Round each term up independently so rounding never changes later thresholds.
 LEVEL_XP = tuple(-(-40 * 3 ** step // 2 ** step) for step in range(MAX_HERO_LEVEL - 1))
@@ -60,24 +64,60 @@ CLASSES = {
         "Лекарь по гарантийному талону", "care", "healer", "first_aid",
         "Посохи, булавы, фонари, ткань и мантии",
         frozenset(("staff", "mace", "lantern", "robe", "vest", "quilt")), 3, "#adf3b2"),
+    "class_hunter": HeroClass(
+        "Охотник со зверем", "agility", "damage", "distract",
+        "Луки, арбалеты, пращи, лёгкие клинки, круглые щиты и лёгкая броня",
+        LIGHT_ARMOR | {"bow", "crossbow", "sling", "rapier", "sabre", "dagger", "round_shield"}, 2, "#9be1a2"),
 }
 CLASS_NAMES = {key: profile.name for key, profile in CLASSES.items()}
 
 
-def class_candidates(aptitudes):
-    highest = max(aptitudes.values(), default=0)
-    return tuple(key for key, profile in CLASSES.items()
-                 if aptitudes.get(profile.aptitude, 0) == highest)
+def animal_affinity(personality):
+    traits = personality.traits
+    natural_affinity = (100 - traits.greed + traits.curiosity + personality.outlook.sociability) // 3
+    background = PAST_EXPERIENCE.get(personality.actor_id, {})
+    default = background.get("animals", min(HUNTER_AFFINITY - 2, natural_affinity))
+    return personality.preferences.get("animals", default)
 
 
-def allocate_aptitudes(mind, level, current=None, *, focus=None):
-    traits, preferences = mind.traits, mind.preferences
+def aptitude_affinities(personality):
+    traits, preferences = personality.traits, personality.preferences
     affinity = {
         "brawn": traits.bravery / 3 + preferences.get("melee", 50),
         "magic": traits.curiosity / 3 + preferences.get("magic", 50),
         "agility": (100 - traits.bravery) / 3 + preferences.get("cunning", 50),
         "care": (100 - traits.greed) / 3 + preferences.get("medicine", 50),
     }
+    animals = animal_affinity(personality)
+    if animals >= HUNTER_AFFINITY:
+        affinity["agility"] += (animals - 50) * .75
+    return affinity
+
+
+def class_candidates(aptitudes, *, animals=0):
+    highest = max(aptitudes.values(), default=0)
+    return tuple(key for key, profile in CLASSES.items()
+                 if aptitudes.get(profile.aptitude, 0) == highest
+                 and (key != "class_hunter" or animals >= HUNTER_AFFINITY))
+
+
+def preferred_adventurer_class(personality, background):
+    """Начальная профессия учитывает прежнюю подготовку именованного персонажа."""
+    affinity = aptitude_affinities(personality)
+    affinity[CLASSES[background].aptitude] += 35
+    animals = animal_affinity(personality)
+    options = class_candidates(affinity, animals=animals)
+    if "class_hunter" in options:
+        return "class_hunter"
+    return background if background in options else options[0]
+
+
+def skill_rank(experience):
+    return sum(experience >= threshold for threshold in MASTERY_THRESHOLDS)
+
+
+def allocate_aptitudes(mind, level, current=None, *, focus=None):
+    affinity = aptitude_affinities(mind)
     if focus:
         affinity[focus] += 20
     points = {key: (current or {}).get(key, 0) for key in APTITUDES}

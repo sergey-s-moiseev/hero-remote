@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+
+from .progression import PAST_EXPERIENCE, PREFERRED_SKILLS, animal_affinity, aptitude_affinities
 from collections import deque
 from dataclasses import dataclass, field, fields
 from random import Random
@@ -143,6 +145,7 @@ class Mind:
         rng = Random(f"{seed}:{actor_id}")
         traits = Traits(*(rng.randint(0, 100) for _ in fields(Traits)))
         return cls(actor_id, traits, rng.choice(("spoon_collector", "map_collector")),
+                   preferences=dict(PAST_EXPERIENCE.get(actor_id, {})),
                    outlook=Outlook.from_seed(actor_id, seed))
 
     def remember(self, event_id, outcome, tags=(), *, important=False,
@@ -263,13 +266,17 @@ ACTION_CATALOG = {
     "hunt_meadow_burrows": "hunt", "hunt_old_cellar": "hunt", "hunt_fallow_orchard": "hunt",
     "hunt_birch_edge": "hunt", "hunt_river_stones": "hunt",
     "tavern_drink": "unwind", "guild_chat": "socialize", "pursue_quest": "progress",
+    "talk_klim": "socialize", "talk_vara": "socialize", "talk_taya": "socialize",
+    "talk_lada": "socialize", "talk_miron": "socialize", "talk_host": "socialize",
+    "accept_chat": "socialize", "decline_chat": "decline",
     "cards_gold": "profit", "cards_trophy": "unwind", "cards_gear": "risk",
     "rest_tavern": "recover", "rest_temple": "recover", "accept_quest": "progress",
     "take_loot": "loot", "upgrade_weapon": "prepare", "upgrade_outfit": "prepare",
     "upgrade_offhand": "prepare", "upgrade_accessory": "prepare",
     "work": "duty", "take_break": "recover",
     "class_knight": "melee", "class_mage": "magic", "class_trickster": "cunning",
-    "class_healer": "medicine", "defer_class": "explore",
+    "class_healer": "medicine", "class_hunter": "hunt", "defer_class": "explore",
+    "tame_animal": "care", "leave_animal": "travel",
     **dict.fromkeys(SURFACE_QUESTS, "discover"),
     **dict.fromkeys((f"commission_{index}" for index in range(12)), "duty"),
 }
@@ -307,11 +314,11 @@ def validate_response(observation: Observation, response: dict | str) -> Decisio
     return choice
 
 
-def choose(observation: Observation) -> Decision:
-    """Фиксированная эталонная политика для офлайн-проверок контракта."""
+def prior_scores(observation: Observation) -> dict[str, float]:
+    """Оценки линейной политики в исходной шкале."""
     o = observation
     if o.situation == "commission":
-        return decision_options(o)[0]
+        return {action: -index * 10 for index, action in enumerate(o.actions)}
     t = o.traits
     facts = o.facts
     hp = facts.get("hp", 100) / max(1, facts.get("max_hp", 100))
@@ -326,6 +333,8 @@ def choose(observation: Observation) -> Decision:
     prudence = (outlook.prudence - 50) / 5
     sociability = (outlook.sociability - 50) / 5
     regard = o.relationships.get(facts.get("visitor", "hero"), 50) - 50
+    aptitudes = aptitude_affinities(o)
+    animals = animal_affinity(o)
     scores = {
         "attack": courage + (30 if hp > .25 else 0),
         "strike": courage + o.preferences.get("melee", 50) - 52,
@@ -370,10 +379,13 @@ def choose(observation: Observation) -> Decision:
         "barter_gear": 100, "sell_to_peer": 79, "buy_from_peer": 84,
         "accept_trade": 72 + reward / 8, "decline_trade": 45,
         "take_break": 25 + t.vanity / 5 + (20 if facts.get("shift", 0) % 3 == 2 else 0),
-        "class_knight": t.bravery / 3 + o.preferences.get("melee", 50),
-        "class_mage": curiosity / 3 + o.preferences.get("magic", 50),
-        "class_trickster": (100 - courage) / 3 + o.preferences.get("cunning", 50),
-        "class_healer": (100 - t.greed) / 3 + o.preferences.get("medicine", 50),
+        "class_knight": aptitudes["brawn"],
+        "class_mage": aptitudes["magic"] + (curiosity - t.curiosity) / 3,
+        "class_trickster": aptitudes["agility"] + (t.bravery - courage) / 3,
+        "class_healer": aptitudes["care"],
+        "class_hunter": aptitudes["agility"] + (animals - 50) / 2,
+        "tame_animal": animals,
+        "leave_animal": 62,
         "defer_class": t.stubbornness / 2,
         "persist": t.stubbornness + (30 if o.situation == "positive_sign" else -10),
         "reconsider": 50 + 10 * warning,
@@ -440,6 +452,8 @@ def choose(observation: Observation) -> Decision:
         scores["magic"] = curiosity
         scores["distract"] = (t.curiosity + (100 - t.bravery)) / 2
         scores["first_aid"] = 100 - t.greed
+        for action, preference in PREFERRED_SKILLS.items():
+            scores[action] += (o.preferences.get(preference, 50) - 50) / 2
     if o.situation == "guild_cards":
         scores[facts["preferred_stake"]] += 18
     if facts.get("out_of_ammunition"):
@@ -487,4 +501,9 @@ def choose(observation: Observation) -> Decision:
     # ситуации) получают умеренный скор любопытства, чтобы выбор не падал.
     for action in o.actions:
         scores.setdefault(action, 40 + curiosity / 5)
-    return max(choices, key=lambda choice: (scores[choice.action_id], choice.action_id))
+    return {choice.action_id: scores[choice.action_id] for choice in choices}
+
+
+def choose(observation: Observation) -> Decision:
+    scores = prior_scores(observation)
+    return max(decision_options(observation), key=lambda choice: (scores[choice.action_id], choice.action_id))

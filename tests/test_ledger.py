@@ -16,6 +16,19 @@ from hero_remote.routing import Rate
 
 
 class LedgerTest(unittest.TestCase):
+    def test_daily_teacher_limit_survives_reopening_and_recovers_at_midnight(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "usage.db"
+            limit = Decimal("0.01")
+            midnight = datetime(2026, 11, 28, tzinfo=timezone.utc).timestamp()
+            budget = SQLiteBudget(limit, path, run_id="campaign-teacher", daily=True)
+            self.assertIsNotNone(budget.offer("jev", "first-world", limit, midnight - 1800))
+            reopened = SQLiteBudget(limit, path, run_id="campaign-teacher", daily=True)
+            self.assertIsNone(reopened.offer("jev", "second-world", limit, midnight - 1))
+            self.assertIsNotNone(reopened.offer("jev", "second-world", limit, midnight))
+            self.assertEqual(reopened.total_usd, 2 * limit)
+            self.assertEqual(campaign_usage("second-world", path)["jev"]["reserved_usd"], "0.01")
+
     def test_cumulative_stop_counts_other_runs_and_unsettled_reservations(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "usage.db"
@@ -149,6 +162,16 @@ class PostgresLedgerTest(unittest.TestCase):
                 lambda budget: budget.offer("deepseek", "world", Decimal(".01"), at, role="narrative"), budgets))
         self.assertEqual(sum(result is not None for result in results), 1)
         self.assertIsNotNone(budgets[0].offer("jev", "world", Decimal(".01"), at))
+
+    def test_daily_teacher_limit_recovers_at_midnight(self):
+        ledger = PostgresLedger(self.dsn)
+        limit = Decimal("0.01")
+        midnight = datetime(2026, 11, 28, tzinfo=timezone.utc).timestamp()
+        budget = ledger.budget(limit, run_id="campaign-teacher", daily=True)
+        self.assertIsNotNone(budget.offer("jev", "first-world", limit, midnight - 1800))
+        self.assertIsNone(budget.offer("jev", "second-world", limit, midnight - 1))
+        self.assertIsNotNone(budget.offer("jev", "second-world", limit, midnight))
+        self.assertEqual(budget.total_usd, 2 * limit)
 
     def test_concurrent_reservations_persist_and_keep_provider_usage(self):
         ledger = PostgresLedger(self.dsn)

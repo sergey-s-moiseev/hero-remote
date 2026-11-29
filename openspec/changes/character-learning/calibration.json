@@ -1,0 +1,207 @@
+{
+  "actor_id": "hero",
+  "calibration_version": 1,
+  "combat_observations": 860,
+  "coverage": [
+    {
+      "degenerate": true,
+      "options": [
+        "attack",
+        "defend"
+      ],
+      "played": {
+        "attack": 320
+      },
+      "situation": "combat",
+      "untested": [
+        "defend"
+      ]
+    },
+    {
+      "degenerate": true,
+      "options": [
+        "attack",
+        "defend",
+        "flee"
+      ],
+      "played": {
+        "attack": 12
+      },
+      "situation": "combat",
+      "untested": [
+        "defend",
+        "flee"
+      ]
+    },
+    {
+      "degenerate": true,
+      "options": [
+        "attack",
+        "defend",
+        "flee",
+        "strike"
+      ],
+      "played": {
+        "strike": 7
+      },
+      "situation": "combat",
+      "untested": [
+        "attack",
+        "defend",
+        "flee"
+      ]
+    },
+    {
+      "degenerate": true,
+      "options": [
+        "attack",
+        "defend",
+        "potion"
+      ],
+      "played": {
+        "attack": 38
+      },
+      "situation": "combat",
+      "untested": [
+        "defend",
+        "potion"
+      ]
+    },
+    {
+      "degenerate": true,
+      "options": [
+        "attack",
+        "defend",
+        "potion",
+        "strike"
+      ],
+      "played": {
+        "strike": 55
+      },
+      "situation": "combat",
+      "untested": [
+        "attack",
+        "defend",
+        "potion"
+      ]
+    },
+    {
+      "degenerate": true,
+      "options": [
+        "attack",
+        "defend",
+        "strike"
+      ],
+      "played": {
+        "strike": 420
+      },
+      "situation": "combat",
+      "untested": [
+        "attack",
+        "defend"
+      ]
+    },
+    {
+      "degenerate": true,
+      "options": [
+        "attack",
+        "strike"
+      ],
+      "played": {
+        "strike": 8
+      },
+      "situation": "combat",
+      "untested": [
+        "attack"
+      ]
+    }
+  ],
+  "decisions_by_situation": {
+    "combat": 1509,
+    "form_party": 14,
+    "guild_cards": 3,
+    "guild_trade": 20,
+    "loot": 746,
+    "outing": 43,
+    "pastime": 10,
+    "positive_sign": 3,
+    "route": 29,
+    "smith": 181,
+    "surface_route": 121,
+    "temple_prayer": 22,
+    "trade": 33
+  },
+  "holdout_decisions": 164,
+  "imitation": {
+    "coefficients": {
+      "attack:bias": 0.6385752667084645,
+      "attack:enemy_hp/200": -1.9354620268042826,
+      "attack:flee_available": 0.2631418478208373,
+      "attack:hp/200": 0.5611151112669066,
+      "attack:potion_available": -0.1761506370416841,
+      "defend:bias": 0.0,
+      "defend:enemy_hp/200": 0.0,
+      "defend:flee_available": 0.0,
+      "defend:hp/200": 0.0,
+      "defend:potion_available": 0.0,
+      "flee:bias": 0.0,
+      "flee:enemy_hp/200": 0.0,
+      "flee:flee_available": 0.0,
+      "flee:hp/200": 0.0,
+      "flee:potion_available": 0.0,
+      "potion:bias": 0.0,
+      "potion:enemy_hp/200": 0.0,
+      "potion:flee_available": 0.0,
+      "potion:hp/200": 0.0,
+      "potion:potion_available": 0.0,
+      "strike:bias": 0.9124150267438872,
+      "strike:enemy_hp/200": 0.14858436852891885,
+      "strike:flee_available": 0.011597666730161754,
+      "strike:hp/200": 0.12348219970976772,
+      "strike:potion_available": -0.02216855083064486
+    },
+    "holdout_accuracy": 1.0,
+    "holdout_correct": 164
+  },
+  "outcome": {
+    "coefficients": {
+      "attack:bias": 0.1715016774033777,
+      "attack:enemy_hp/200": 0.0980795201387382,
+      "attack:flee_available": -0.02531675960707026,
+      "attack:hp/200": 0.1207716287023821,
+      "attack:potion_available": -0.0017271662293259554,
+      "defend:bias": 0.0,
+      "defend:enemy_hp/200": 0.0,
+      "defend:flee_available": 0.0,
+      "defend:hp/200": 0.0,
+      "defend:potion_available": 0.0,
+      "flee:bias": 0.0,
+      "flee:enemy_hp/200": 0.0,
+      "flee:flee_available": 0.0,
+      "flee:hp/200": 0.0,
+      "flee:potion_available": 0.0,
+      "potion:bias": 0.0,
+      "potion:enemy_hp/200": 0.0,
+      "potion:flee_available": 0.0,
+      "potion:hp/200": 0.0,
+      "potion:potion_available": 0.0,
+      "strike:bias": 0.3093087539987453,
+      "strike:enemy_hp/200": -0.04372691878348154,
+      "strike:flee_available": -0.03517988289551576,
+      "strike:hp/200": -0.00767307359865124,
+      "strike:potion_available": 0.006150422216536386
+    },
+    "constant_train_mean_rmse": 0.05964366621413284,
+    "rmse": 0.059032845710826565,
+    "supported_holdout": 164
+  },
+  "outcome_target": "round_damage_exchange_and_time",
+  "prior_version": "2026-11-29.3",
+  "revision": 15314,
+  "selected_situation": null,
+  "source": "legacy_journal",
+  "train_decisions": 696,
+  "uncalibrated_decisions": 1874,
+  "usable_decisions": 860,
+  "world": "Ыя"
+}

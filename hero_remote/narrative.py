@@ -66,6 +66,8 @@ def _actor_label(actor):
         return "Герой"
     if actor in ADVENTURERS:
         return ADVENTURERS[actor].name
+    if actor.startswith("traveler-"):
+        return "Спутник"
     return ENEMY_NAMES.get(actor.split("-", 1)[0], "Противник")
 
 
@@ -81,6 +83,16 @@ def _party_share_text(details):
 def scene_for(event) -> Scene | None:
     kind = event["kind"] if isinstance(event, dict) else event.kind
     details = event["details"] if isinstance(event, dict) else event.details
+    if kind == "shared_meeting":
+        return Scene(f'Герои встретились и поговорили. Собеседник — {details["companion"]}.')
+    if kind == "shared_expedition_started":
+        return Scene(f'Герои отправились в совместный поход. Спутник — {details["companion"]}.')
+    if kind == "shared_expedition_outcome":
+        outcome = {"victory": "победили", "defeat": "потерпели поражение", "escaped": "отступили",
+                   "opponent_escaped": "дали противнику уйти"}.get(details["outcome"], "завершили встречу")
+        return Scene(f'Герои {outcome}. Спутник — {details["companion"]}.')
+    if kind == "shared_expedition_ended":
+        return Scene(f'Герои завершили совместный поход. Спутник — {details["companion"]}.')
     if kind == "local_goal_chosen" and (quest := SURFACE_QUESTS.get(details["target"])):
         return Scene(f'Герой выбрал поручение «{quest.title}». Следующая остановка — {PLACES[details["destination"]].label}.')
     if kind.startswith("local_quest_"):
@@ -344,6 +356,16 @@ def scene_for(event) -> Scene | None:
                   "quake": "как противник готовит ударную волну", "mend": "как прервать самолечение"}[details["lesson"]]
         enemy = ENEMY_NAMES.get(details["enemy"], details["enemy"])
         return Scene(f"{actor} запоминает, {lesson}. Противник — {enemy}.")
+    if kind in ("combat_practice", "adventurer_solo_practice"):
+        actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
+        practice = {"defend": "удержать защиту", "potion": "выпить зелье в бою",
+                    "flee": "выйти из боя"}
+        return Scene(f'{actor} тренируется {practice[details["action"]]}.')
+    if kind == "learning_rule":
+        actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
+        if details["active"]:
+            return Scene(f'{actor} запоминает примету: «{details["rule"]}»')
+        return Scene(f'{actor} разочарован: примета «{details["rule"]}» дважды подвела.')
     if kind == "room_discovered":
         place = PLACES.get(details.get("room"))
         if place and place.id != "dungeon_landing":
@@ -352,11 +374,13 @@ def scene_for(event) -> Scene | None:
                 "Герой нанёс комнату на карту. На случай, если придётся доказывать, где он был.",
             ))
     if kind == "animal_tamed":
-        return Scene(f'{details["hunter"]} приручила зверя. В группе появился сотрудник, согласный на оплату кормом.')
+        verb = "приручил" if details.get("gender") == "male" else "приручила"
+        return Scene(f'{details["hunter"]} {verb} зверя. В группе появился сотрудник, согласный на оплату кормом.')
     if kind == "pet_trained":
-        fact = f'Питомец {details["hunter"]} освоил «{details["skill"]}» {details["rank"]}-го ранга.'
+        fact = f'Питомец освоил «{details["skill"]}» {details["rank"]}-го ранга.'
         if details.get("payer") == details["owner"]:
-            return Scene(f'{fact} Хозяйка заплатила {details["cost"]} золотых. Лапой подписано.')
+            verb = "заплатил" if details.get("gender") == "male" else "заплатила"
+            return Scene(f'{fact} {details["hunter"]} {verb} {details["cost"]} золотых. Лапой подписано.')
         return Scene(f'{fact} Герой заплатил {details["cost"]} золотых.')
     if kind == "tavern_scuffle":
         return Scene(f'Устная претензия в таверне приняла рукопашную форму. Здоровье −{details["damage"]}.')
@@ -650,8 +674,9 @@ class DeepSeekNarrator:
     def speak(self, scene, speaker, npc, tone, recent, world_id, deadline, *, personality=None):
         instructions = ('Напиши одну короткую устную реплику на русском от лица персонажа фэнтези-RPG. '
                         'Реагируй на уже случившийся факт в соответствии с ценностями, характером и состоянием '
-                        'персонажа. Учитывай его отношение к собеседнику. При уместном воспоминании можно '
-                        'намекнуть на него. Не выдумывай событий, отношений или деталей, которых нет в контексте. '
+                        'персонажа. Учитывай его отношение к собеседнику и уместные воспоминания. '
+                        'Применимую личную примету из learned_rules можно выразить как мнение персонажа. '
+                        'Не выдумывай событий, отношений или деталей, которых нет в контексте. '
                         'Согласуй обращение, местоимения и прошедшее время с hero_gender для героя '
                         'и со speaker_gender для речи говорящего о себе. female обозначает женский род, male мужской. '
                         'В факте слово «герой» обозначает роль. Если пол не указан, выбирай нейтральную формулировку. '
