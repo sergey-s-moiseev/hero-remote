@@ -104,7 +104,7 @@ def _record_progress(campaign, member, solo, stock, previous, level, xp, potions
     stock["potions"] += count(solo.backpack, "potion") - potions
     gained = hero.xp - xp + sum(next_level_xp(rank) for rank in range(level, hero.level))
     stock["xp"] += max(0, gained)
-    for event in solo.world.events[previous:]:
+    for event in solo.world.events[max(0, previous - solo.world.event_offset):]:
         details = event.details
         if event.kind in ("quest_accepted", "local_quest_accepted"):
             campaign.world.record("adventurer_solo_accepted", member, target=details["target"],
@@ -155,7 +155,8 @@ def advance_outings(campaign, roster, now):
             solo._move("tavern")
         solo.world.set_paused(False, now)
         hero = solo.world.hero
-        previous, level, xp, trips, potions = len(solo.world.events), hero.level, hero.xp, hero.trips, hero.potions
+        # Новый отрезок отсчитываем по seq: за время advance история могла обрезаться.
+        previous, level, xp, trips, potions = solo.world.event_offset + len(solo.world.events), hero.level, hero.xp, hero.trips, hero.potions
         if (not night and stock.get("return_to_board") and not solo.world.recovery_end_tick and not solo.rest_until
                 and not solo.travel and not solo.world.combat and PLACES[solo.location].zone in SAFE_ZONES):
             if solo.location == BOARD:
