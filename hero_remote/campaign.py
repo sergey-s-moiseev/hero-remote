@@ -147,6 +147,8 @@ HOSPITAL_TREATMENT_COST = 1
 AMMUNITION_RESTOCK_AT = 3
 ATTENTION_TICKS = int(30 / TICK_SECONDS)
 TRUST_LOSS_PER_DAY = 5
+LOW_PRANA_THRESHOLD = 25
+LOW_PRANA_TRUST_TICKS = int(5 * 60 / TICK_SECONDS)
 SIGN_REFLECTION_TICKS = int(60 / TICK_SECONDS)
 PEER_POTION_PRICE = 7
 SURFACE_RESPAWN_TICKS = ceil(22 / TICK_SECONDS)
@@ -350,6 +352,7 @@ class Campaign:
         self.auction = None
         self.prayer_until = 0
         self.watched_ticks = 0
+        self.low_prana_ticks = 0
         self.reflected_sign = 0
         self.backpack = [Stack("potion")]
         self.ammunition = dict.fromkeys(AMMUNITION, 0)
@@ -1299,6 +1302,7 @@ class Campaign:
     def advance(self, now):
         events = self.world.events
         previous = len(events)
+        previous_tick = self.world.tick
         self._advance(now)
         new_events = events[previous:]
         defeated = any(event.kind == "defeat" for event in new_events)
@@ -1325,7 +1329,23 @@ class Campaign:
                                                               relations={owner: 1})
             if event.kind != "victory" or not defeated:
                 self._reflect_on_adventure(event)
+        if not self.solo_adventurer and self.world.tick > previous_tick:
+            self._update_low_prana_trust()
         _trim_events(self.world, HISTORY_LIMIT)
+
+    def _update_low_prana_trust(self):
+        world = self.world
+        if world.prana >= LOW_PRANA_THRESHOLD:
+            self.low_prana_ticks = 0
+            return
+        self.low_prana_ticks += 1
+        if self.low_prana_ticks < LOW_PRANA_TRUST_TICKS:
+            return
+        self.low_prana_ticks = 0
+        mind = self.minds["hero"]
+        if mind.trust > 0:
+            mind.trust -= 1
+            world.record("divine_attitude", "hero", outcome="low_prana", change=-1, trust=mind.trust)
 
     def _set_reaction(self, event, speaker, lines, *, memory=None):
         line = lines if isinstance(lines, str) else lines[int(self._mind(speaker).outlook.prudence > 50)]

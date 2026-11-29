@@ -196,6 +196,8 @@ def scene_for(event) -> Scene | None:
     if kind == "divine_attitude":
         if details["outcome"] == "absence":
             fact = "Герой давно не ощущал присутствия божества."
+        elif details["outcome"] == "low_prana":
+            fact = "Герой засомневался, хватит ли у божества сил ему помочь."
         elif details["outcome"] == "sign":
             fact = {
                 "timely_help": "Помощь пришла, когда герой особенно в ней нуждался.",

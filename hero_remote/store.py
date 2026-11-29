@@ -204,6 +204,7 @@ def dump_campaign(campaign):
         "auction": campaign.auction, "prayer_until": campaign.prayer_until,
         "searched_caches": sorted(campaign.possession.searched),
         "watched_ticks": campaign.watched_ticks, "reflected_sign": campaign.reflected_sign,
+        "low_prana_ticks": campaign.low_prana_ticks,
         "practice_ability": campaign.practice_ability,
         "pastime": campaign.pastime, "pastime_history": campaign.pastime_history,
         "night_leisure": campaign.night_leisure,
@@ -354,6 +355,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.prayer_until = data.get("prayer_until", 0)
     campaign.possession.searched = set(data.get("searched_caches", ()))
     campaign.watched_ticks = data.get("watched_ticks", 0)
+    campaign.low_prana_ticks = data.get("low_prana_ticks", 0)
     campaign.reflected_sign = data.get("reflected_sign", 0)
     # Старые сейвы без новых полей: состояние восстанавливаем сканом полной истории.
     if "practiced_abilities" in data:

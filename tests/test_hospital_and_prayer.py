@@ -2,7 +2,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from hero_remote.campaign import ATTENTION_TICKS, Campaign
+from hero_remote.campaign import ATTENTION_TICKS, LOW_PRANA_TRUST_TICKS, Campaign
+from hero_remote.narrative import scene_for
 from hero_remote.session import TRUST_DECAY_SECONDS, SessionStore
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import RECOVERY_TICKS, TICK_SECONDS
@@ -56,6 +57,43 @@ class HospitalAndPrayerTest(unittest.TestCase):
                 campaign.world.hero.hp = 50
                 campaign._pray()
                 self.assertEqual((campaign.world.prana, campaign.world.hero.hp), (gain, 60))
+
+    def test_low_prana_decays_trust_over_active_ticks_and_survives_reload(self):
+        campaign = Campaign()
+        campaign.world.prana = 0
+        campaign.world.recovery_end_tick = 3 * LOW_PRANA_TRUST_TICKS + 1
+        campaign.minds["hero"].trust = 2
+        for tick in range(1, LOW_PRANA_TRUST_TICKS):
+            campaign.advance(tick * TICK_SECONDS)
+        campaign = load_campaign(dump_campaign(campaign))
+        world = campaign.world
+        mind = campaign.minds["hero"]
+        now = LOW_PRANA_TRUST_TICKS * TICK_SECONDS
+        world.set_paused(True, now)
+        campaign.advance(now)
+        self.assertEqual(mind.trust, 2)
+        world.set_paused(False, now)
+        campaign.advance(now)
+        self.assertEqual(mind.trust, 1)
+        self.assertEqual(world.events[-1].details, {"outcome": "low_prana", "change": -1, "trust": 1})
+        self.assertIn("Доверие -1.", scene_for(world.events[-1]).fact)
+        for tick in range(LOW_PRANA_TRUST_TICKS + 1, 3 * LOW_PRANA_TRUST_TICKS + 1):
+            campaign.advance(tick * TICK_SECONDS)
+        self.assertEqual(mind.trust, 0)
+        self.assertEqual(sum(event.kind == "divine_attitude" for event in world.events), 2)
+
+    def test_restoring_prana_to_sign_cost_resets_decay(self):
+        campaign = Campaign()
+        campaign.world.recovery_end_tick = LOW_PRANA_TRUST_TICKS + 3
+        campaign.world.prana = 24
+        for tick in range(1, LOW_PRANA_TRUST_TICKS):
+            campaign.advance(tick * TICK_SECONDS)
+        campaign.world.prana = 25
+        campaign.advance(LOW_PRANA_TRUST_TICKS * TICK_SECONDS)
+        campaign.world.prana = 24
+        campaign.advance((LOW_PRANA_TRUST_TICKS + 1) * TICK_SECONDS)
+        self.assertEqual(campaign.minds["hero"].trust, 50)
+        self.assertEqual(campaign.low_prana_ticks, 1)
 
     def test_absence_decays_trust_across_restart_and_resets_on_observation(self):
         with TemporaryDirectory() as directory:
