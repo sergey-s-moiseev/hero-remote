@@ -58,7 +58,10 @@ class NarrativeTest(unittest.TestCase):
             import json
 
             self.assertIn("с hero_gender для героя", body["messages"][0]["content"])
-            contexts.append(json.loads(body["messages"][1]["content"])["personality"])
+            state = json.loads(body["messages"][1]["content"])
+            self.assertNotIn("recent_lines", state)
+            self.assertIn("Реплика должна прямо откликаться", body["messages"][0]["content"])
+            contexts.append(state["personality"])
             return {
                 "usage": {"prompt_tokens": 100, "completion_tokens": 15},
                 "choices": [{"finish_reason": "stop", "message": {"content": content}}],
@@ -78,9 +81,10 @@ class NarrativeTest(unittest.TestCase):
             self.assertIn(speaker, journal.text(event, "one"))
             worker.assert_called_once()
         self.assertEqual(contexts, [personality])
-        content = '{"line":"К награде прибавят 50 золотых."}'
-        self.assertIsNone(provider.speak(scene_for(event), speaker, conversation["npc"], "сухой тон",
-                                         (), "one", monotonic() + 5))
+        for reply in ('{"line":"К награде прибавят 50 золотых."}', '{"line":null}'):
+            content = reply
+            self.assertIsNone(provider.speak(scene_for(event), speaker, conversation["npc"], "сухой тон",
+                                             "one", monotonic() + 5))
 
     def test_guild_registrar_drops_repeated_boundary_motif_from_new_and_saved_lines(self):
         speaker = "Фрол · писарь гильдии"
@@ -104,7 +108,7 @@ class NarrativeTest(unittest.TestCase):
             call = worker.call_args.kwargs
             call["target"](*call["args"])
 
-        self.assertEqual(provider.speak.call_args.args[4], ())
+        self.assertNotIn(old_line, provider.speak.call_args.args)
         save_line.assert_not_called()
         self.assertIsNone(journal.dialogue(conversation, event, "one"))
         self.assertEqual(journal.entry(event, "one")["speech"]["line"], authored)
@@ -113,6 +117,29 @@ class NarrativeTest(unittest.TestCase):
         self.assertTrue(journal.use_dialogue(conversation, "one", authored, event))
         self.assertTrue(valid_generated_line("Поручение о Лесной меже принято.", "guild_registrar", "quest_accepted"))
         self.assertTrue(valid_generated_line("Возле брода осмотрите межевой знак.", "ferryman", "local_quest_accepted"))
+
+    def test_different_opening_does_not_make_a_repeated_clause_new(self):
+        speaker = "Неля · углежог"
+        authored = "Отчёт принят. Теперь можно передохнуть."
+        old_line = "Вчера было проще. Надо бы проверить, целое ли у мешков дно."
+        repeated = "Отчёт в порядке, а проверить, целое ли у мешков дно."
+        event = {"kind": "local_quest_reward", "seq": 7, "details": {
+            "target": "charcoal_sacks", "xp": 12, "gold": 6,
+            "speech": {"npc": "charcoal_burner", "speaker": speaker, "line": authored},
+        }}
+        conversation = {**event["details"]["speech"], "seq": event["seq"]}
+        provider = Mock()
+        provider.speak.return_value = repeated
+        save_line = Mock()
+        journal = NarrativeJournal(provider, save_line=save_line)
+        with patch("hero_remote.narrative.Thread") as worker:
+            self.assertIsNone(journal.dialogue(conversation, event, "one", recent_lines=(old_line,)))
+            call = worker.call_args.kwargs
+            call["target"](*call["args"])
+
+        self.assertNotIn(old_line, provider.speak.call_args.args)
+        save_line.assert_not_called()
+        self.assertEqual(journal.entry(event, "one")["speech"]["line"], authored)
 
     def test_chinese_reply_from_deepseek_is_rejected(self):
         event = {"kind": "local_quest_accepted", "seq": 7, "details": {
@@ -133,7 +160,7 @@ class NarrativeTest(unittest.TestCase):
                       '{"line":"Проверь дно мешка。Нашла связку у стены。"}'):
             content = reply
             self.assertIsNone(provider.speak(scene_for(event), speaker, conversation["npc"],
-                                             "сухой тон", (), "one", monotonic() + 5))
+                                             "сухой тон", "one", monotonic() + 5))
         journal = NarrativeJournal(provider)
         with patch("hero_remote.narrative.Thread") as worker:
             content = '{"line":"Мешки целы, можно везти."}'

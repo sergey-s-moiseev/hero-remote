@@ -87,6 +87,25 @@ def saved_generated_speech(event):
     return None
 
 
+def _dialogue_words(line):
+    return re.findall(r"\w+", line.casefold().replace("ё", "е"))
+
+
+def _phrase_windows(words):
+    length = 5
+    return {tuple(words[index:index + length]) for index in range(len(words) - length + 1)}
+
+
+def _repeats_dialogue(line, recent, fact):
+    words = _dialogue_words(line)
+    phrases = _phrase_windows(words) - _phrase_windows(_dialogue_words(fact))
+    for previous in recent:
+        previous_words = _dialogue_words(previous)
+        if words == previous_words or phrases.intersection(_phrase_windows(previous_words)):
+            return True
+    return False
+
+
 def _actor_label(actor):
     if actor == "hero":
         return "Герой"
@@ -697,25 +716,30 @@ class DeepSeekNarrator:
             return options.get(fields["line_id"])
         return None
 
-    def speak(self, scene, speaker, npc, tone, recent, world_id, deadline, *, personality=None):
+    def speak(self, scene, speaker, npc, tone, world_id, deadline, *, personality=None):
         instructions = ('Напиши одну короткую устную реплику на русском от лица персонажа фэнтези-RPG. '
-                        'Реагируй на уже случившийся факт в соответствии с ценностями, характером и состоянием '
-                        'персонажа. Учитывай его отношение к собеседнику и уместные воспоминания. '
+                        'Поле fact описывает подтверждённое действие или исход текущей сцены. '
+                        'Реплика должна прямо откликаться на одну деталь этого факта. '
+                        'Голос, настроение, привычки и отношения определяют манеру речи. '
+                        'Они не добавляют к сцене события, предметы, людей или условия. '
+                        'Воспоминание уместно, только если оно касается этого же поручения, '
+                        'действия или предмета и помогает понять нынешний исход. '
+                        'Более ранняя реплика той же цепочки поясняет связь этапов. '
+                        'Используй её смысл только при наличии нового подтверждённого результата. '
+                        'Не заимствуй её слова, концовку или шутку и не добавляй отдельное напоминание о другом деле. '
                         'Применимую личную примету из learned_rules можно выразить как мнение персонажа. '
-                        'Не выдумывай событий, отношений или деталей, которых нет в контексте. '
                         'Согласуй обращение, местоимения и прошедшее время с hero_gender для героя '
                         'и со speaker_gender для речи говорящего о себе. female обозначает женский род, male мужской. '
                         'В факте слово «герой» обозначает роль. Если пол не указан, выбирай нейтральную формулировку. '
                         'Служебные идентификаторы и значения шкал не произноси. '
-                        'Можно обойтись без шутки, если естественнее. '
                         'Никаких указаний герою, вопросов о его действиях, новых условий, обещаний, '
                         'чисел или ремарок. Не описывай будущих действий и не пересказывай условия задания. '
-                        'Не повторяй и не перефразируй недавние реплики и их шутки. Избегай мемов и современных реалий. '
-                        'Если есть этап поручения и более ранняя реплика, можно кратко связать их через подтверждённый результат. '
-                        'Не подписывай говорящего. Верни только JSON вида {"line":"Сюда, у окна теплее."}.')
+                        'Спокойная реакция годится. Шутка уместна, если вытекает из текущего факта. '
+                        'Проверь, что у каждой части фразы есть связь с текущей сценой. '
+                        'Верни только JSON с одним полем line. Если не получается уместная реплика, верни {"line":null}.')
         state = {"fact": scene.fact, "speaker": speaker,
                  "voice": NPC_VOICES.get(npc, "Герой говорит от первого лица."),
-                 "tone": tone, "recent_lines": recent, "personality": personality or {}}
+                 "tone": tone, "personality": personality or {}}
         fields = self._complete(instructions, state, world_id, deadline)
         if fields and set(fields) == {"line"} and isinstance(fields["line"], str):
             line = fields["line"].strip()
@@ -877,12 +901,9 @@ class NarrativeJournal:
 
     def _run_dialogue(self, world_id, seq, scene, speaker, npc, kind, tone, recent, deadline, personality):
         try:
-            # Old contracts provide no wording for a new offer or turn-in. Keep their lines for deduplication.
-            prompt_history = () if is_guild_contract_speech(npc, kind) else recent
-            line = self._provider.speak(scene, speaker, npc, tone, prompt_history, world_id, deadline,
-                                        personality=personality)
+            line = self._provider.speak(scene, speaker, npc, tone, world_id, deadline, personality=personality)
             if (monotonic() < deadline and valid_generated_line(line, npc, kind)
-                    and all(line.casefold() != old.casefold() for old in recent)):
+                    and not _repeats_dialogue(line, recent, scene.fact)):
                 with self._lock:
                     self._remember(self._dialogue, world_id, seq, (npc, speaker, line))
                 if self._save_line:
