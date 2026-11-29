@@ -38,6 +38,28 @@ COMBAT_ACTIONS = {
 JOURNAL_NAMES = tuple(sorted(set(ENEMY_NAMES.values()) | {name for name, _, _ in NPCS.values()}
                              | {member.name for member in ADVENTURERS.values()}, key=lambda name: (-len(name), name)))
 
+# Письменности, которых не должно быть в русской реплике (смешение письменностей отклоняется).
+_NON_RUSSIAN_RANGES = (
+    (0x3000, 0x303F),  # знаки препинания CJK
+    (0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF),  # китайское письмо
+    (0x3040, 0x30FF),  # хирагана и катакана
+    (0xAC00, 0xD7AF),  # корейские слоги
+    (0x0590, 0x05FF), (0x0600, 0x06FF),  # иврит и арабское
+    (0x0E00, 0x0E7F),  # тайское
+    (0x0900, 0x097F),  # деванагари
+)
+
+
+def is_russian_line(line) -> bool:
+    """Проверяет, что реплика на русском и не смешивает чужие письменности."""
+    if not isinstance(line, str) or not line.strip():
+        return False
+    letters = [char for char in line if char.isalpha()]
+    if not letters or not any("\u0400" <= char <= "\u04FF" for char in letters):
+        return False
+    return not any(any(start <= ord(char) <= end for start, end in _NON_RUSSIAN_RANGES)
+                   for char in line)
+
 
 def _actor_label(actor):
     if actor == "hero":
@@ -613,7 +635,7 @@ class DeepSeekNarrator:
         if fields and set(fields) == {"line"} and isinstance(fields["line"], str):
             line = fields["line"].strip()
             if (0 < len(line) <= 160 and line.isprintable() and any(c.isalpha() for c in line)
-                    and not any(c.isnumeric() or c in "<>" for c in line)):
+                    and not any(c.isnumeric() or c in "<>" for c in line) and is_russian_line(line)):
                 return line
         return None
 
@@ -701,6 +723,8 @@ class NarrativeJournal:
         kind = event.get("kind") if isinstance(event, dict) else event.kind if event else None
         details = event.get("details", {}) if isinstance(event, dict) else event.details if event else {}
         saved = details.get("_generated_speech")
+        if saved and not is_russian_line(saved.get("line", "")):
+            saved = None
         with self._lock:
             spoken = self._spoken.get(world_id, {}).get(seq)
             if spoken or saved:
@@ -745,6 +769,8 @@ class NarrativeJournal:
                 return spoken[2] == line
             generated = self._dialogue.get(world_id, {}).get(seq)
             saved = event["details"].get("_generated_speech") if event else None
+            if saved and not is_russian_line(saved.get("line", "")):
+                saved = None
             if line not in (conversation["line"], generated[2] if generated else None,
                             saved["line"] if saved else None):
                 return False
@@ -855,7 +881,10 @@ class NarrativeJournal:
             line = details.get("_selected_narration") or self._published.get(world_id, {}).get(seq)
             generated = self._dialogue.get(world_id, {}).get(seq)
             speech = generated or self._spoken.get(world_id, {}).get(seq)
-        if saved := details.get("_generated_speech"):
+        saved = details.get("_generated_speech")
+        if saved and not is_russian_line(saved.get("line", "")):
+            saved = None
+        if saved:
             dialogue = {"speaker": saved["speaker"], "line": saved["line"], "source": saved["source"]}
         elif speech:
             _, speaker, quote = speech
@@ -864,7 +893,8 @@ class NarrativeJournal:
                 dialogue["source"] = "deepseek"
         elif authored := details.get("speech"):
             dialogue = {"speaker": authored["speaker"], "line": authored["line"]}
-        elif (reaction := details.get("_reaction")) and reaction.get("location", "legacy") is not None:
+        elif (reaction := details.get("_reaction")) and reaction.get("location", "legacy") is not None \
+                and is_russian_line(reaction.get("line", "")):
             dialogue = {"speaker": self._speaker(reaction["actor"], hero_name), "line": reaction["line"]}
         else:
             dialogue = None

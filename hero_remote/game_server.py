@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .balance import Balance
 from .credentials import load_credential
 from .ledger import LedgerError, PostgresLedger, SQLiteBudget, campaign_usage, daily_campaign_usage
-from .narrative import NarrativeJournal
+from .narrative import NarrativeJournal, is_russian_line
 from .postgres import configured_dsn
 from .session import CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
 from .world import TICK_SECONDS
@@ -323,13 +323,15 @@ def create_app(path=None, *, postgres_dsn=None):
 
     def recent_reaction(snapshot, seq=None):
         for event in nearby_reactions(snapshot):
-            if (seq is None or event["seq"] == seq) and (saved := event["details"].get("_generated_speech")):
+            if (seq is None or event["seq"] == seq) and (saved := event["details"].get("_generated_speech")) \
+                    and is_russian_line(saved.get("line", "")):
                 return {**saved, "seq": event["seq"], "location": snapshot["location"], "transient": True}
         return None
 
     def recent_speech(events, actor, before):
         lines = (event["details"].get("_generated_speech") for event in reversed(events) if event["seq"] < before)
-        return tuple(line["line"] for line in lines if line and line["npc"] == actor)[:4]
+        return tuple(line["line"] for line in lines
+                     if line and line["npc"] == actor and is_russian_line(line.get("line", "")))[:4]
 
     def with_journal(request, owner, snapshot, *, dialogue_seq=None, dialogue_line=None, visible=False):
         journal = request.app.state.journal

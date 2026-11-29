@@ -14,6 +14,7 @@ from pathlib import Path
 from threading import RLock
 
 from .balance import Balance, DEFAULT_BALANCE
+from .narrative import is_russian_line
 from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign, load_campaign
 from .world import TICK_SECONDS
 
@@ -363,7 +364,7 @@ class SessionStore:
             if event.seq != seq:
                 return
             if npc:
-                if "_generated_speech" in event.details:
+                if "_generated_speech" in event.details or not is_russian_line(line):
                     return
                 event.details["_generated_speech"] = {"npc": npc, "speaker": speaker, "line": line,
                                                        "source": "deepseek"}

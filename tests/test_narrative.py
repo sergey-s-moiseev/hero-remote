@@ -82,6 +82,63 @@ class NarrativeTest(unittest.TestCase):
         self.assertIsNone(provider.speak(scene_for(event), speaker, conversation["npc"], "сухой тон",
                                          (), "one", monotonic() + 5))
 
+    def test_chinese_reply_from_deepseek_is_rejected(self):
+        event = {"kind": "local_quest_accepted", "seq": 7, "details": {
+            "target": "charcoal_sacks",
+            "speech": {"npc": "charcoal_burner", "speaker": "Неля · углежог",
+                       "line": "Марфа оставила у стены связку холста. Проверь, чтобы дно у мешков было целое."}}}
+        conversation = {"npc": "charcoal_burner", "seq": 7, "speaker": "Неля · углежог",
+                        "line": event["details"]["speech"]["line"]}
+
+        def provider_response(url, key, body, timeout):
+            return {"usage": {"prompt_tokens": 100, "completion_tokens": 12},
+                    "choices": [{"finish_reason": "stop", "message": {"content": content}}]}
+
+        provider = DeepSeekNarrator("fake", rate=Rate("0.3", "1.20"), budget=Budget("0.02"),
+                                    transport=provider_response)
+        speaker = conversation["speaker"]
+        for reply in ('{"line":"检查袋子的底部。"}',
+                      '{"line":"Проверь дно мешка。Нашла связку у стены。"}'):
+            content = reply
+            self.assertIsNone(provider.speak(scene_for(event), speaker, conversation["npc"],
+                                             "сухой тон", (), "one", monotonic() + 5))
+        journal = NarrativeJournal(provider)
+        with patch("hero_remote.narrative.Thread") as worker:
+            content = '{"line":"Мешки целы, можно везти."}'
+            self.assertIsNone(journal.dialogue(conversation, event, "one"))
+            call = worker.call_args.kwargs
+            call["target"](*call["args"])
+            self.assertIn("Мешки целы", journal.dialogue(conversation, event, "one"))
+        # Китайский ответ на ту же сцену не публикуется: остаётся авторская фраза Нели.
+        journal = NarrativeJournal(provider)
+        with patch("hero_remote.narrative.Thread") as worker:
+            content = '{"line":"检查袋子的底部。"}'
+            self.assertIsNone(journal.dialogue(conversation, event, "one"))
+            call = worker.call_args.kwargs
+            call["target"](*call["args"])
+            self.assertIsNone(journal.dialogue(conversation, event, "one"))
+            entry = journal.entry(event, "one")
+            self.assertEqual(entry["speech"]["line"], conversation["line"])
+            self.assertIn(conversation["line"], journal.text(event, "one"))
+            self.assertNotIn("检查", journal.text(event, "one"))
+
+    def test_chinese_line_from_old_save_is_replaced_by_authored(self):
+        authored = "Марфа оставила у стены связку холста. Проверь, чтобы дно у мешков было целое."
+        event = {"kind": "local_quest_accepted", "seq": 7, "details": {
+            "target": "charcoal_sacks",
+            "speech": {"npc": "charcoal_burner", "speaker": "Неля · углежог", "line": authored},
+            "_generated_speech": {"npc": "charcoal_burner", "speaker": "Неля · углежог",
+                                  "line": "检查袋子的底部。", "source": "deepseek"}}}
+        journal = NarrativeJournal()
+        entry = journal.entry(event, "one")
+        self.assertEqual(entry["speech"]["line"], authored)
+        self.assertNotIn("检查", journal.text(event, "one"))
+        conversation = {"npc": "charcoal_burner", "seq": 7, "speaker": "Неля · углежог", "line": authored}
+        # Китайская реплика недоступна ни для показа, ни для озвучки, ни для контекста.
+        self.assertIsNone(journal.dialogue(conversation, event, "one"))
+        self.assertFalse(journal.use_dialogue(conversation, "one", "检查袋子的底部。", event))
+        self.assertTrue(journal.use_dialogue(conversation, "one", authored, event))
+
     def test_old_ledger_rows_preserve_decision_pressure_for_narrative(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "ledger.sqlite"

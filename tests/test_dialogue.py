@@ -192,6 +192,30 @@ class DialogueTest(unittest.TestCase):
             audio(DialogueSpeech(seq=event.seq, line="Другой текст."), request, self.owner)
         self.assertEqual(error.exception.status_code, 404)
 
+    def test_chinese_line_is_not_saved_and_not_served_for_audio(self):
+        owner_key = _owner_key(self.owner)
+        chinese = "检查袋子的底部。"
+        self.store.save_generated_line(owner_key, self.event.seq, "guild_registrar", "Регистратор подвигов", chinese)
+        self.assertNotIn("_generated_speech", self.event.details)
+
+        # Старое сохранение с китайской репликой: показ и озвучка получают авторский текст.
+        self.event.details["_generated_speech"] = {"npc": "guild_registrar",
+                                                   "speaker": "Регистратор подвигов",
+                                                   "line": chinese, "source": "deepseek"}
+        app = create_app(self.store.path)
+        app.state.store = self.store
+        app.state.journal = NarrativeJournal()
+        app.state.speech = SimpleNamespace(synthesize=lambda actor, text, **kwargs: text.encode())
+        audio = next(route.endpoint for route in app.routes if route.path == "/api/dialogue/audio")
+        request = SimpleNamespace(app=app)
+        conversation = self.campaign.snapshot()["conversation"]
+        self.assertNotEqual(conversation["line"], chinese)
+        with self.assertRaises(HTTPException) as error:
+            audio(DialogueSpeech(seq=self.event.seq, line=chinese), request, self.owner)
+        self.assertEqual(error.exception.status_code, 404)
+        response = audio(DialogueSpeech(seq=self.event.seq, line=conversation["line"]), request, self.owner)
+        self.assertEqual(response.body, conversation["line"].encode())
+
     def test_npc_reactions_are_generated_and_playable_only_in_their_scene(self):
         campaign = self.campaign
         campaign.location = "smithy"
