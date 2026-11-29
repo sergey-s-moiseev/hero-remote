@@ -1267,7 +1267,7 @@ function renderSignStatus(snapshot) {
   const cooling = Math.max(0, Math.ceil((snapshot.sign_ready_tick - tick) / TICKS_PER_SECOND));
   const cooldownText = cooling < 60 ? `${cooling} с` : `${Math.floor(cooling / 60)} мин ${cooling % 60} с`;
   const negativeUnavailable = hero.hp <= 1 && hero.gold === 0;
-  const blocked = requestBusy || paused || sign_pending || cooling > 0 || prana < 25 ||
+  const blocked = requestBusy || possessionBusy || paused || sign_pending || cooling > 0 || prana < 25 ||
     divine_trust === 0 || snapshot.possession?.active;
   el("positive").disabled = Boolean(blocked);
   el("negative").disabled = Boolean(blocked || negativeUnavailable);
@@ -1298,7 +1298,7 @@ const pranaNumber = new Intl.NumberFormat("ru", {maximumFractionDigits: 2});
 function renderPossession(snapshot) {
   const mode = snapshot.possession;
   const yours = Boolean(mode?.yours);
-  const blocked = possessionBusy ? "Подождите" : yours ? ""
+  const blocked = possessionBusy || requestBusy ? "Подождите" : yours ? ""
     : mode?.active ? "Вселение открыто в другой вкладке"
     : el("scene").hidden ? "Для вселения нужна трёхмерная сцена"
     : mode?.entry_block || "";
@@ -2439,6 +2439,7 @@ for (const kind of ["positive", "negative"]) {
     signFeedback = null;
     let snapshot = state;
     renderSignStatus(state);
+    renderPossession(state);
     let failure;
     try {
       snapshot = await api("/api/intervention", {kind, request_id:randomId()});
@@ -2465,6 +2466,7 @@ async function controlPossession(action, impulse) {
   possessionFeedback = "";
   if (action === "start") possessionEventSeq = state.event_seq;
   renderPossession(state);
+  renderSignStatus(state);
   try {
     const control_id = action === "start" ? randomId() : state.possession.id;
     render(await api("/api/possession", {tab_id: tab, control_id, action, impulse}));
@@ -2473,6 +2475,7 @@ async function controlPossession(action, impulse) {
   } finally {
     possessionBusy = false;
     renderPossession(state);
+    renderSignStatus(state);
   }
 }
 
