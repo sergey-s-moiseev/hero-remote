@@ -79,7 +79,6 @@ var points: Dictionary
 var buildings: Dictionary
 var lantern_glass := StandardMaterial3D.new()
 var lantern_lights: Array[OmniLight3D] = []
-var location_labels: Array[Label3D] = []
 var night_glow := 0.0
 
 
@@ -257,7 +256,8 @@ func _build_tavern_room(title: String) -> void:
 	if not title.is_empty():
 		_shop_sign(outside, title, Vector3(0, 2.22, front + 0.11), 2.65, Color("#55352c"))
 	var inside := _build_interior(anchor, "tavern", width, depth, front)
-	rooms.tavern = {"anchor": anchor, "outside": outside, "inside": inside}
+	rooms.tavern = {"anchor": anchor, "outside": outside, "inside": inside,
+		"enclosure": _interior_enclosure(inside, "tavern", width, depth, front)}
 
 
 func _building(id: String, title: String) -> void:
@@ -280,7 +280,8 @@ func _building(id: String, title: String) -> void:
 			_box(outside, Vector3(1.34 + offset.x, 1.20 + offset.y, front - 0.23),
 				Vector3(0.18, 0.22, 0.02), CREAM)
 	var inside := _build_interior(anchor, id, width, depth, front)
-	rooms[id] = {"anchor": anchor, "outside": outside, "inside": inside}
+	rooms[id] = {"anchor": anchor, "outside": outside, "inside": inside,
+		"enclosure": _interior_enclosure(inside, id, width, depth, front)}
 
 
 func set_night_lighting(strength: float) -> void:
@@ -350,12 +351,40 @@ func _sign_line(parent: Node3D, text: String, y: float, width: float, size: floa
 	label.outline_size = 0
 	parent.add_child(label)
 	label.position = Vector3(0, y, 0.122)
-	location_labels.append(label)
 
 
-func set_location_labels_visible(are_visible: bool) -> void:
-	for label in location_labels:
-		label.visible = are_visible
+
+func _interior_enclosure(inside: Node3D, id: String, width: float, depth: float, front: float) -> Node3D:
+	var enclosure := Node3D.new()
+	inside.add_child(enclosure)
+	var is_tavern := id == "tavern"
+	var height := TAVERN_UPPER + 2.45 if is_tavern else 2.85
+	var middle := front - depth * 0.5
+	var plaster := Color("#b19b7f")
+	var ceiling := DARK_WOOD if is_tavern else WOOD
+	for side in [-1.0, 1.0]:
+		var x: float = side * (width * 0.5 - 0.10)
+		_box(enclosure, Vector3(x, height * 0.5, middle), Vector3(0.18, height, depth), plaster)
+		var bay := width * 0.5 - 0.64
+		_box(enclosure, Vector3(side * (0.64 + bay * 0.5), height * 0.5, front),
+			Vector3(bay, height, 0.19), plaster)
+		var jamb: float = side * 0.70
+		_box(enclosure, Vector3(jamb, 1.14, front), Vector3(0.14, 2.28, 0.24), DARK_WOOD)
+		for z in [middle, front - depth + 0.20]:
+			_box(enclosure, Vector3(x - side * 0.12, height * 0.5, z),
+				Vector3(0.13, height, 0.17), WOOD)
+	var lintel := 2.28
+	_box(enclosure, Vector3(0, (height + lintel) * 0.5, front), Vector3(1.28, height - lintel, 0.19), plaster)
+	_box(enclosure, Vector3(0, lintel, front), Vector3(1.54, 0.14, 0.24), DARK_WOOD)
+	# Place the enclosure behind the existing low wall and its timber rail.
+	_box(enclosure, Vector3(0, height * 0.5, front - depth + 0.02), Vector3(width, height, 0.14), plaster)
+	_box(enclosure, Vector3(0, height, middle), Vector3(width, 0.18, depth + 0.16), ceiling)
+	for fraction in [0.2, 0.5, 0.8]:
+		_box(enclosure, Vector3(0, height - 0.14, front - depth * fraction),
+			Vector3(width, 0.15, 0.20), DARK_WOOD)
+	InteriorLighting.include(enclosure)
+	enclosure.hide()
+	return enclosure
 
 
 func _build_interior(anchor: Node3D, id: String, width: float, depth: float, front: float) -> Node3D:
@@ -444,7 +473,7 @@ func interior_at(position: Vector3) -> String:
 	return ""
 
 
-func show_room_at(hero: Vector3) -> String:
+func show_room_at(hero: Vector3, first_person := false) -> String:
 	var entered := interior_at(hero)
 	if entered != active_room:
 		if rooms.has(active_room):
@@ -454,11 +483,13 @@ func show_room_at(hero: Vector3) -> String:
 			rooms[entered].outside.hide()
 			rooms[entered].inside.show()
 		active_room = entered
+	if rooms.has(active_room):
+		rooms[active_room].enclosure.visible = first_person
 	tavern_ground_visible = active_room == "tavern" and hero.y < TAVERN_UPPER - 0.38
 	if tavern_ground_lights != null:
 		tavern_ground_lights.visible = tavern_ground_visible
 	if tavern_upstairs != null:
-		tavern_upstairs.visible = active_room == "tavern" and not tavern_ground_visible
+		tavern_upstairs.visible = active_room == "tavern" and (first_person or not tavern_ground_visible)
 	return active_room
 
 

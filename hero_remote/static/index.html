@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=66">
-<script src="/play.js?v=66" defer></script>
+<link rel="stylesheet" href="/play.css?v=dialogue-panel">
+<script src="/play.js?v=dialogue-panel" defer></script>
 </head>
 <body>
 <main>
@@ -308,9 +308,21 @@
           </button>
         </div>
       </div>
-
-      <p id="scene-dialogue" class="hud-ink" hidden></p>
-
+      <section id="scene-dialogue" class="hud-ink" aria-label="Реплика в сцене" hidden>
+        <div id="scene-dialogue-scroll" class="dialogue-scroll" tabindex="0">
+          <header class="dialogue-speaker">
+            <span id="dialogue-portrait" class="portrait" aria-hidden="true"></span>
+            <div class="dialogue-identity">
+              <strong id="dialogue-speaker"></strong>
+              <span id="dialogue-character" class="dialogue-character" hidden>
+                <span id="dialogue-class" class="dialogue-class" role="img"></span>
+                <span id="dialogue-level"></span>
+              </span>
+            </div>
+          </header>
+          <p id="dialogue-line"></p>
+        </div>
+      </section>
     </div>
   </div>
   <dialog id="quest-book" aria-labelledby="quest-book-title">

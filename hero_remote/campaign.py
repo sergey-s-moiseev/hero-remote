@@ -433,6 +433,7 @@ class Campaign:
             lead = visible_path(path, min(length, distance + SIGHT_DISTANCE))
         return {"tick": world.tick, "location": self.location,
                 "travel": trip, "pursuit": self._pursuit(), "conversation": self._conversation(),
+                "ambient_dialogue": self._nearby_guild_dialogue(),
                 "audible_speakers": [actor for actor in ("hero", *NPCS, *ADVENTURERS) if self._speaker_nearby(actor)],
                 "pastime": {key: value for key, value in self.pastime.items() if key != "social_contact"}
                 if self.pastime else None,
@@ -619,10 +620,13 @@ class Campaign:
         outfit = details.get("outfit", {}).get("visual", {})
         if specialization == "class_healer" and outfit.get("shape") == "robe":
             outfit["style"] = "healer"
-        outing = (outing_snapshot(solo) if solo and any(
-            stock.get(key) for key in ("outing", "return_to_board", "night_social")) else None)
+        waiting = not any(stock.get(key) for key in ("outing", "return_to_board", "night_social"))
+        outing = outing_snapshot(solo) if solo and member not in self.party else None
+        if waiting and outing and solo.location == "guild_board" and not solo.travel:
+            outing["position"] = adventurer.position
         if self.shared_world and (leader := self.shared_world.hired_by(member)) and leader is not self:
             outing = self.shared_world.hired_outing(self, leader)
+            waiting = False
         return {"id": member, "name": adventurer.name, "role": ROLE_LABELS[profile.role],
                 "class": profile.name, "class_icon": profile.icon, "class_color": profile.name_color,
                 "gender": adventurer.gender, "level": level,
@@ -634,7 +638,7 @@ class Campaign:
                 "guild_training": actor.guild_training if actor else 0,
                 "skill_mastery": {action: skill_rank(experience) for action, experience in actor.skill_experience.items()}
                 if actor else {},
-                "outing": outing,
+                "outing": outing, "guild_waiting": waiting,
                 "appearance": adventurer_look(self.shared_world.roster_seed if self.shared_world else self.seed, member),
                 "guild_position": adventurer.position,
                 "guild_path": GUILD_INTERIOR.route(adventurer.position, ARRIVALS["guild_board"]),
@@ -977,6 +981,25 @@ class Campaign:
             return (self.location == "guild_board"
                     and dist(ARRIVALS[self.location], ADVENTURERS[actor].position) <= TALK_DISTANCE)
         return False
+
+    def _guild_conversations(self):
+        host = self._surface_host
+        players = (session.campaign for session in self.shared_world.players.values()) if self.shared_world else (host,)
+        for speaker in (*players, *host.solo_worlds.values()):
+            activity = speaker.pastime
+            if (activity and activity["action"] == "guild_chat" and activity["until"] > speaker.world.tick
+                    and (contact := activity.get("social_contact"))):
+                yield speaker, contact["partner"]
+
+    def _nearby_guild_dialogue(self):
+        if self.location != "guild_board" or not self._available_to_talk():
+            return None
+        for speaker, partner in self._guild_conversations():
+            if (speaker.solo_adventurer and speaker is not self and self._speaker_nearby(speaker._surface_actor)
+                    and self._speaker_nearby(partner) and (line := speaker._conversation())):
+                return {key: value for key, value in line.items() if key != "_voice"} | {
+                    "seq": f"{speaker._surface_actor}:{line['seq']}"}
+        return None
 
     def _conversation(self):
         if self.travel or self.world.combat or self.world.recovery_end_tick:
@@ -1510,13 +1533,14 @@ class Campaign:
         return "/".join(f"{item}:{self.equipment_rarity[slot]}" if item and self._has_ammunition(item) else "-"
                         for slot, item in sorted(self.equipment.items()))
 
-    def advance(self, now):
+    def advance(self, now, *, guild_wait_target=None):
         events = self.world.events
         previous = len(events)
         previous_tick = self.world.tick
         previous_activity = self.pastime
-        self._offer_learning_practice(now)
-        self._advance(now)
+        if guild_wait_target is None:
+            self._offer_learning_practice(now)
+        self._advance(now, guild_wait_target=guild_wait_target)
         if previous_activity and (contact := previous_activity.get("social_contact")) and (
                 previous_activity is not self.pastime or not self._speaker_nearby(contact["partner"])):
             self._finish_social_contact(previous_activity, "interrupted")
@@ -1652,7 +1676,7 @@ class Campaign:
                 self.world.record("divine_attitude", "hero", outcome=event.kind, outcome_seq=event.seq, watched=watched,
                                   interpreted=interpretation, change=mind.trust - old, trust=mind.trust)
 
-    def _advance(self, now):
+    def _advance(self, now, *, guild_wait_target=None):
         world = self.world
         if world.paused:
             return
@@ -1759,6 +1783,9 @@ class Campaign:
             return
         if self.pastime and (self.pastime.get("night") or self.pastime["action"] == "night_rest"):
             self.pastime = None
+        if guild_wait_target is not None:
+            self._spend_guild_wait(now, guild_wait_target)
+            return
         if PLACES[self.location].zone in SAFE_ZONES and world.hero.level > ARCHIVE_MAX_LEVEL:
             for slot in ("quest", "side_quest", "tavern_quest"):
                 quest = getattr(self, slot)
@@ -3361,6 +3388,20 @@ class Campaign:
         self.minds["hero"].remember(event.seq, action, ("town", target))
         return True
 
+    def _spend_guild_wait(self, now, destination):
+        if self.pastime and self.pastime["action"] == "guild_chat" and self._run_pastime(now):
+            return
+        if any(partner == self._surface_actor for _, partner in self._guild_conversations()):
+            return
+        if self.location != destination:
+            self._move(destination)
+            return
+        stock = self._surface_host.adventurer_stock[self._surface_actor]
+        if (destination == "guild_board" and self._surface_tick() + TABLE_SCENE_TICKS <= stock["next_outing_tick"]
+                and (self.world.tick + self.seed) % TABLE_SCENE_TICKS == 0):
+            self.pastime = {"action": "guild_chat", "target": destination, "until": 0}
+            self._run_pastime(now)
+
     def _start_guild_chat(self, activity):
         visitor = self._social_actor_id()
         host = self._surface_host
@@ -4119,6 +4160,9 @@ class Campaign:
             stock = self.adventurer_stock[member]
             stock["gold"] += fee
             solo = self.solo_worlds[member]
+            if solo.pastime and "social_contact" in solo.pastime:
+                solo._finish_social_contact(solo.pastime, "interrupted")
+            solo.pastime = None
             solo.world.hero.gold = stock["gold"]
             if ammo := solo._ammunition_to_buy():
                 solo._buy_ammunition(ammo, journal=self.world, actor=member)

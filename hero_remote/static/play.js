@@ -1607,6 +1607,44 @@ function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
   el("map-clock-tooltip").textContent = `${is_night ? "Ночь" : "День"} · ${time}`;
 }
 
+function renderSceneDialogue(snapshot) {
+  const scene = snapshot.conversation;
+  const conversation = scene && spokenDialogue?.seq === scene.seq
+    ? spokenDialogue : scene ?? snapshot.reaction ?? snapshot.ambient_dialogue;
+  const panel = el("scene-dialogue");
+  panel.hidden = !conversation?.line;
+  if (panel.hidden) return;
+
+  const {npc: id, seq, line, speaker} = conversation;
+  const ownHero = id === "hero";
+  const adventurer = [...(snapshot.party || []), ...(snapshot.guild_adventurers || []),
+    ...(snapshot.shared_actors || [])].find(actor => actor.id === id);
+  const npc = snapshot.npcs?.find(actor => actor.id === id);
+  const look = ownHero ? snapshot : adventurer ?? npc?.look;
+  const level = ownHero ? snapshot.hero.level : adventurer?.level;
+  const icon = ownHero ? snapshot.hero_class_icon : adventurer?.class_icon;
+  const className = ownHero ? snapshot.hero_class : adventurer?.class;
+
+  const portrait = el("dialogue-portrait");
+  portrait.hidden = !look;
+  if (look) renderHeroPortrait(portrait, look);
+  el("dialogue-speaker").textContent = ownHero ? snapshot.name : adventurer?.name ?? speaker;
+  el("dialogue-character").hidden = level == null;
+  const classBadge = el("dialogue-class");
+  classBadge.textContent = classMarks[icon] ?? "◇";
+  classBadge.title = className || "Без класса";
+  classBadge.setAttribute("aria-label", classBadge.title);
+  el("dialogue-level").textContent = level == null ? "" : `${level} ур.`;
+
+  const message = el("dialogue-line");
+  const key = `${id}:${seq}`;
+  if (message.textContent !== line || panel.dataset.message !== key) {
+    message.textContent = line;
+    el("scene-dialogue-scroll").scrollTop = 0;
+    panel.dataset.message = key;
+  }
+}
+
 function render(snapshot) {
   if (state && snapshot.revision < state.revision) return;
   frameTime = performance.now();
@@ -1649,8 +1687,8 @@ function render(snapshot) {
   const mapAdventurers = el("map-adventurers");
   mapAdventurers.hidden = underground || waiting.length + party.length === 0;
   mapAdventurers.replaceChildren();
-  for (const [group, prefix] of [[waiting.filter(member => !member.outing), "◆ Гильдия"],
-    [waiting.filter(member => member.outing), "◆ В походе"], [party, "● Спутники"]]) {
+  for (const [group, prefix] of [[waiting.filter(member => member.guild_waiting ?? !member.outing), "◆ Гильдия"],
+    [waiting.filter(member => !(member.guild_waiting ?? !member.outing)), "◆ В походе"], [party, "● Спутники"]]) {
     if (!group.length) continue;
     if (mapAdventurers.hasChildNodes()) mapAdventurers.append(" · ");
     mapAdventurers.append(prefix + " · ");
@@ -1721,8 +1759,6 @@ function render(snapshot) {
   const skill = {quake: "Готовит сокрушительный удар", mend: "Готовит самолечение"}[fight?.elite_skill];
   const pack = state.room_encounters?.find(entry => entry.location === state.location);
   const threat = pack?.count > 1 ? ` · Врагов в комнате: ${pack.count}` : "";
-  const conversation = spokenDialogue?.seq === state.conversation?.seq
-    ? spokenDialogue : state.conversation;
   const pastime = {
     hunt_forest: "Охотится на Лесной меже", hunt_creek: "Охотится у ручья", hunt_quarry: "Охотится в каменоломне",
     hunt_meadow_burrows: "Охотится у Луговых нор", hunt_old_cellar: "Охотится в Старом погребе",
@@ -1733,9 +1769,7 @@ function render(snapshot) {
     practice_ability: "Отрабатывает умение на чучеле",
   }[state.pastime?.action];
   const healingWait = Math.ceil((state.healing_ready_tick - state.tick) / TICKS_PER_SECOND);
-  const subtitle = el("scene-dialogue");
-  subtitle.textContent = conversation?.line ? `${conversation.speaker}. «${conversation.line}»` : "";
-  subtitle.hidden = !subtitle.textContent;
+  renderSceneDialogue(state);
   activity.textContent = state.sign_wait_until > state.tick ? "Ветер задержал героя. Возражения унесло."
     : state.travel?.portal
     ? ({stairs: "Переходит на другой этаж", exit: "Выходит на поверхность",

@@ -2,7 +2,7 @@
 import unittest
 from unittest import mock
 
-from hero_remote.campaign import (ADVENTURERS, SURFACE_COMBAT, SURFACE_HUNTS_BEFORE_CELLAR,
+from hero_remote.campaign import (ADVENTURERS, DANGERS, SURFACE_COMBAT, SURFACE_HUNTS_BEFORE_CELLAR,
                                   SURFACE_HUNTS_BEFORE_DELVE, Campaign, Quest, Travel)
 from hero_remote.campaign_map import (CELLAR_ROOMS, EDGES, FORTRESS_PORTALS, SURFACE, UNDERGROUND,
                                       cellar_plan, dungeon_plan, fortress_plan, travel_path, unlocked_surface_edges)
@@ -99,12 +99,13 @@ class CampaignTest(unittest.TestCase):
         actors = [campaign]
         for member, adventurer in ADVENTURERS.items():
             actors.append(independent_campaign(campaign, member, adventurer))
-        targets = set()
         for actor in actors:
             actor.location = "square"
             actor.world.hero.hp = 38
             actor.world.hero.gold = actor.world.hero.potions = 0
             actor.backpack.clear()
+        targets = set()
+        for actor in actors:
             actor.advance(TICK_SECONDS)
             target = actor.pastime["target"]
             self.assertEqual(actor.pastime["action"], "hunt_supplies")
@@ -349,18 +350,27 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(dungeon, ["dungeon_entry"])
 
     def test_autonomous_routes_can_take_or_bypass_the_guard_room(self):
-        for seed, branch in ((1, ("maintenance", "boss_room")),
-                             (0, ("antechamber", "boss_room"))):
-            with self.subTest(seed=seed):
-                campaign = Campaign(seed)
-                for tick in range(1, 45001):
+        for attempted, branch in ((True, ("maintenance", "boss_room")),
+                                  (False, ("antechamber", "boss_room"))):
+            with self.subTest(attempted=attempted):
+                campaign = Campaign(1)
+                campaign.location = "archive"
+                campaign.delve_id = 1
+                campaign.delve_level = campaign.world.hero.level = 5
+                campaign.world.location = "training"
+                campaign.quest = Quest(1, "boss_room", "accepted", 5)
+                campaign.boss_attempted = attempted
+                campaign.occupancies.update(dict.fromkeys(DANGERS, "cleared"))
+                campaign.chests.update({room: {"state": "open"} for room in ("pantry", "records_vault", "cistern")})
+
+                for tick in range(1, 150):
                     campaign.advance(tick * TICK_SECONDS)
                     if campaign.location == "boss_room":
                         break
                 legs = {(event.details["origin"], event.details["destination"])
                         for event in campaign.world.events if event.kind == "arrived"}
                 self.assertIn(branch, legs)
-                if branch[0] == "maintenance":
+                if attempted:
                     self.assertIn(("exit_passage", "records_vault"), legs)
                     self.assertNotIn(("antechamber", "boss_room"), legs)
 

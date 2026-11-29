@@ -3,6 +3,8 @@ import unittest
 from hero_remote.campaign import ADVENTURERS, Campaign
 from hero_remote.campaign_map import ARRIVALS, GUILD_INTERIOR
 from hero_remote.solo_adventures import end_hire, independent_campaign, outing_snapshot
+from hero_remote.store import dump_campaign, load_campaign
+from hero_remote.world import TICK_SECONDS
 
 
 class AdventurerRoutesTest(unittest.TestCase):
@@ -15,6 +17,28 @@ class AdventurerRoutesTest(unittest.TestCase):
                 self.assertEqual(path[0], entry["guild_position"])
                 self.assertEqual(path[-1], ARRIVALS["guild_board"])
                 self.assertTrue(all(GUILD_INTERIOR.clear(a, b) for a, b in zip(path, path[1:])))
+
+    def test_taya_walks_and_chats_before_taking_a_contract_after_reload(self):
+        campaign = Campaign(0)
+        member = "party_taya"
+        due = campaign.adventurer_stock[member]["next_outing_tick"]
+        for tick in range(1, due):
+            campaign.advance(tick * TICK_SECONDS)
+
+        solo = campaign.solo_worlds[member]
+        self.assertTrue(any(event.kind == "arrived" and event.details["destination"] != "guild_board"
+                            for event in solo.world.events))
+        self.assertTrue(any(event.kind == "guild_chat" and event.details["interaction"]["status"] == "completed"
+                            for event in solo.world.events))
+        self.assertTrue(campaign._adventurer(member)["guild_waiting"])
+        self.assertIsNone(solo.quest)
+
+        campaign = load_campaign(dump_campaign(campaign))
+        campaign.world.set_paused(False, (due - 1) * TICK_SECONDS)
+        for tick in range(due, due + 120):
+            campaign.advance(tick * TICK_SECONDS)
+        self.assertTrue(any(event.kind == "adventurer_solo_accepted" and event.actor_id == member
+                            for event in campaign.world.events))
 
     def test_solo_snapshot_preserves_completed_and_active_route_corners(self):
         solo = Campaign(42, solo_adventurer=True)

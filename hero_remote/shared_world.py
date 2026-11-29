@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from .campaign_map import ARRIVALS, SURFACE_PLACES, UNDERGROUND
 from .decisions import decision_options, prior_scores
+from .progression import CLASSES
 from .terrain import ENCOUNTERS
 
 SOCIAL_DISTANCE = 6
@@ -528,7 +529,11 @@ class SharedWorld:
             peer = session.campaign
             if peer is campaign or not self._can_see_outing(campaign, peer):
                 continue
+            hero = peer.world.hero
+            profile = CLASSES.get(hero.specialization)
             actors.append({"id": actor, "name": session.name, "gender": session.gender,
+                           "level": hero.level, "class": profile.name if profile else None,
+                           "class_icon": profile.icon if profile else None,
                            "equipment": peer.equipment.copy(), "equipment_details": peer._equipped_details(),
                            "appearance": peer.appearance.copy(), "outing": self._outing_projection(campaign, peer)})
         return actors

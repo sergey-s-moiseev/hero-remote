@@ -407,7 +407,7 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 	if is_instance_valid(combat_actor):
 		var previous_plate := combat_actor.get_node_or_null("RareNameplate") as Label3D
 		if previous_plate != null:
-			previous_plate.show()
+			previous_plate.visible = not first_person
 	combat_actor = null
 	combat_label.hide()
 	if combat == null:
@@ -437,6 +437,26 @@ func _style_actor_name(label: Label3D) -> void:
 	label.outline_render_priority = ACTOR_NAME_PRIORITY - 1
 
 
+func _add_actor_overlay(actor: Node3D, overlay: Node3D) -> void:
+	actor.add_child(overlay)
+	overlay.add_to_group("actor_overlays")
+	overlay.visible = not first_person
+
+
+func _set_first_person(enabled: bool) -> void:
+	if first_person == enabled:
+		return
+	first_person = enabled
+	for overlay: Node3D in get_tree().get_nodes_in_group("actor_overlays"):
+		overlay.visible = not enabled
+	for mob: Node3D in underground_mobs.values():
+		var plate := mob.get_node_or_null("RareNameplate") as Label3D
+		if plate != null:
+			plate.visible = not enabled and mob != combat_actor
+	combat_label.visible = not enabled and is_instance_valid(combat_actor)
+	performance.set_overlays_visible(not enabled)
+
+
 func _set_combat_label(kind: String, combat: Dictionary) -> void:
 	var label: String = enemy_names.get(kind, "Противник")
 	var stats: Dictionary = combat
@@ -454,7 +474,7 @@ func _set_combat_label(kind: String, combat: Dictionary) -> void:
 		rare_plate.hide()
 	combat_label.text = label
 	_position_combat_label()
-	combat_label.show()
+	combat_label.visible = not first_person
 
 
 func _position_combat_label() -> void:
@@ -484,6 +504,7 @@ func _place_room_mob(kind: String, room: String, slot := 0) -> Node3D:
 			nameplate.pixel_size = 0.009
 			nameplate.font_size = 40
 			nameplate.position.y = 2.52
+			nameplate.visible = not first_person
 			model.add_child(nameplate)
 		underground_mobs[key] = model
 	var mob: Node3D = underground_mobs[key]
@@ -592,7 +613,7 @@ func position_npcs(entries: Array) -> void:
 				nameplate.font_size = 40
 				nameplate.pixel_size = 0.0055
 				nameplate.position.y = ACTOR_NAME_HEIGHT
-				server.add_child(nameplate)
+				_add_actor_overlay(server, nameplate)
 				npcs[npc.id] = server
 			npc_locations[npc.id] = npc.location
 			continue
@@ -611,7 +632,7 @@ func position_npcs(entries: Array) -> void:
 				nameplate.font_size = 40
 				nameplate.pixel_size = 0.0055
 				nameplate.position.y = ACTOR_NAME_HEIGHT
-				actor.add_child(nameplate)
+				_add_actor_overlay(actor, nameplate)
 			npcs[npc.id] = actor
 		npc_locations[npc.id] = npc.location
 		var injury: Dictionary = npc.get("injury", {})
@@ -619,7 +640,7 @@ func position_npcs(entries: Array) -> void:
 			civilian_attacks[npc.id] = injury
 		if GUILD_POSTS.has(npc.location):
 			npcs[npc.id].position = points[npc.location] + GUILD_POSTS[npc.location]
-			npcs[npc.id].visible = guild != null and not guild_roof.visible
+			npcs[npc.id].visible = guild_open
 		elif town != null and town.rooms.has(npc.location):
 			npcs[npc.id].position = town.npc_position(npc.location, npc.id)
 			npcs[npc.id].visible = town.room_is_open(npc.location)
@@ -682,7 +703,7 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 			var model := HeroAvatar.new()
 			add_child(model)
 			var name_anchor := Node3D.new()
-			model.add_child(name_anchor)
+			_add_actor_overlay(model, name_anchor)
 			var nameplate := Label3D.new()
 			nameplate.text = member.name
 			nameplate.modulate = Color(member.get("class_color", "#ffffff"))
@@ -691,7 +712,7 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 			nameplate.font_size = 32
 			name_anchor.position.y = ACTOR_NAME_HEIGHT
 			name_anchor.add_child(nameplate)
-			if member.has("class_icon"):
+			if member.get("class_icon") != null:
 				var icon := Sprite3D.new()
 				icon.texture = CLASS_ICONS
 				icon.region_enabled = true
@@ -748,7 +769,6 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 func _update_adventurers(delta: float) -> void:
 	var index := 0
 	var tavern_slot := 0
-	var guild_slot := 0
 	var reserved_guild_table := _hero_guild_table() if dining and location == "guild_board" else -1
 	var blocked_tables: Array[int] = []
 	for data: Dictionary in guild_card_tables.values():
@@ -757,6 +777,7 @@ func _update_adventurers(delta: float) -> void:
 		table_view.show_time((render_tick - data.started) / TICKS_PER_SECOND)
 	if reserved_guild_table >= 0 and reserved_guild_table not in blocked_tables:
 		blocked_tables.append(reserved_guild_table)
+	var guild_chat_seats := _guild_chat_seating(blocked_tables, reserved_guild_table)
 	var first_trail_distance := party_trail.length
 	for id in adventurers:
 		var model: HeroAvatar = adventurers[id]
@@ -772,7 +793,6 @@ func _update_adventurers(delta: float) -> void:
 		var sip := false
 		var table_age := 0.0
 		var at_guild := false
-		var guild_guest := false
 		if walk.leaving:
 			var next_distance := minf(walk.leave_distance, party_trail.length)
 			walk.trail_distance = move_toward(walk.trail_distance, next_distance, 4.6 * delta)
@@ -831,8 +851,6 @@ func _update_adventurers(delta: float) -> void:
 						table = town.tavern_seat([2.78, -3.98])
 					tavern_slot += 1
 					sip = pastime.get("action") == "tavern_drink"
-				elif at_guild and pastime.get("action") == "guild_chat":
-					guild_guest = true
 		elif not walk.solo_leg.is_empty():
 			_finish_outing_walk(model, walk, delta)
 		else:
@@ -848,12 +866,11 @@ func _update_adventurers(delta: float) -> void:
 			table = PlaceDetails.TABLES[reserved_guild_table]
 			seat = PlaceDetails.guild_seat(reserved_guild_table, 1)
 			table_age = (render_tick - dining_since) / TICKS_PER_SECOND + 1.4
-		elif guild_guest:
-			var assignment := PlaceDetails.guild_guest_slot(guild_slot, blocked_tables)
-			guild_slot += 1
-			if assignment.x >= 0:
-				table = PlaceDetails.TABLES[assignment.x]
-				seat = PlaceDetails.guild_seat(assignment.x, assignment.y)
+		elif at_guild and guild_chat_seats.has(id):
+			var assignment: Dictionary = guild_chat_seats[id]
+			table = PlaceDetails.TABLES[assignment.table]
+			seat = PlaceDetails.guild_seat(assignment.table, assignment.seat)
+			table_age = assignment.age
 		if at_guild and seat != Vector3.INF:
 			table.x = seat.x
 		if on_trail:
@@ -904,6 +921,28 @@ func _update_adventurers(delta: float) -> void:
 				pet.rotation.y = -0.72
 				pet.animate_pet(delta, 0.0, 0.0, 0.0)
 	party_trail.discard_before(first_trail_distance - 2.6)
+
+
+func _guild_chat_seating(blocked_tables: Array[int], reserved_guild_table: int) -> Dictionary:
+	var seats := {}
+	for id: String in solo_outings:
+		var outing: Dictionary = solo_outings[id]
+		var activity: Variant = outing.get("pastime")
+		if (outing.location != "guild_board" or outing.get("travel") or activity is not Dictionary
+				or activity.get("action") != "guild_chat" or int(activity.until) <= int(outing.tick)):
+			continue
+		var partner: String = activity.get("speaker_id", "")
+		if seats.has(id) or seats.has(partner) or (reserved_guild_table >= 0 and guild_tablemate in [id, partner]):
+			continue
+		var assignment := PlaceDetails.guild_guest_slot(0, blocked_tables)
+		if assignment.x < 0:
+			break
+		blocked_tables.append(assignment.x)
+		var age := (float(outing.tick) - float(activity.started)) / TICKS_PER_SECOND
+		seats[id] = {"table": assignment.x, "seat": 0, "age": age}
+		if adventurers.has(partner) and not party_members.has(partner):
+			seats[partner] = {"table": assignment.x, "seat": 1, "age": age + 1.4}
+	return seats
 
 
 func _background_opponent(kind: String, site: String, target: Node3D, phase: float) -> Node3D:
@@ -1076,7 +1115,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	if not points.has(next_location):
 		return
 	var possession: Variant = snapshot.get("possession")
-	first_person = possession is Dictionary and possession.get("yours", false)
+	_set_first_person(possession is Dictionary and possession.get("yours", false))
 	var defeated_here: bool = (
 		has_position and not paused and not snapshot.get("paused", false)
 		and combat_actor != null and location != next_location and int(snapshot.get("recovery_end_tick", 0)) > 0
@@ -1326,7 +1365,7 @@ func _update_camera(delta: float, snap: bool) -> void:
 	if guild != null:
 		guild_distance = ground_position.distance_to(guild.position)
 		guild_open = guild_distance < guild_radius - 0.43
-		guild_roof.visible = not guild_open
+		guild_roof.visible = first_person or not guild_open
 		guild_lights.visible = guild_open
 		guild_details.visible = guild_open
 		guild_weight = 1.0 - smoothstep(guild_radius + 1.8, guild_radius + 8.5, guild_distance)
@@ -1345,8 +1384,7 @@ func _update_camera(delta: float, snap: bool) -> void:
 	var distance_scale := 1.0
 	var room := ""
 	if town != null:
-		town.set_location_labels_visible(not first_person)
-		room = town.show_room_at(ground_position)
+		room = town.show_room_at(ground_position, first_person)
 		if not room.is_empty():
 			focus = town.room_focus(room)
 			if room == "tavern":

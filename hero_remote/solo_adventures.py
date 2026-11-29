@@ -2,16 +2,18 @@
 
 from random import Random
 
-from .campaign_map import ARRIVALS, PLACES, SAFE_ZONES, UNDERGROUND
+from .campaign_map import ARRIVALS, GUILD_PLACES, PLACES, SAFE_ZONES, UNDERGROUND
 from .equipment import ammunition_for, item_id
 from .inventory import GEAR, add, count, gear_allowed, remove
 from .progression import allocate_aptitudes, next_level_xp, preferred_adventurer_class
-from .world import RECOVERY_DESTINATION, RECOVERY_TICKS
+from .world import RECOVERY_DESTINATION, RECOVERY_TICKS, TICK_SECONDS
 
 
 BOARD = "guild_board"
 HISTORY_LIMIT = 128
 WAIT_RANGE = (260, 520)
+GUILD_WAIT_CYCLE = int(26 / TICK_SECONDS)
+GUILD_WAIT_STOPS = ("guild_reception", "guild_training", "guild_office")
 PATRONS = {"party_taya": "Хранительнице звёзд", "party_klim": "Тихой Свече",
            "party_vara": "Кузнецу грома", "party_miron": "Стражу рассвета", "party_lada": "Покровительнице троп"}
 STARTER_FAMILIES = {
@@ -136,6 +138,13 @@ def _record_progress(campaign, member, solo, stock, previous, level, xp, potions
         solo.world.event_offset += excess
 
 
+def _guild_wait_destination(solo, tick):
+    cycle, phase = divmod(tick + solo.seed % GUILD_WAIT_CYCLE, GUILD_WAIT_CYCLE)
+    if phase < GUILD_WAIT_CYCLE // 3:
+        return GUILD_WAIT_STOPS[(solo.seed + cycle) % len(GUILD_WAIT_STOPS)]
+    return BOARD
+
+
 def advance_outings(campaign, roster, now):
     tick = campaign._surface_tick()
     night = bool(campaign.world.night_ticks_left)
@@ -147,9 +156,18 @@ def advance_outings(campaign, roster, now):
         if not night and stock.pop("night_social", False) and not stock.get("outing"):
             stock["return_to_board"] = True
         if not any(stock.get(key) for key in ("outing", "return_to_board", "night_social")):
-            if not night and (tick < stock["next_outing_tick"]
-                              or (campaign.location == BOARD and campaign._can_check_party()
-                                  and member in campaign._group_candidates())):
+            reserved = (not night and campaign.location == BOARD and campaign._can_check_party()
+                        and member in campaign._group_candidates())
+            waiting = not night and (tick < stock["next_outing_tick"] or reserved)
+            if waiting:
+                if solo is None:
+                    solo = independent_campaign(campaign, member, adventurer)
+                    _load_earnings(solo, stock)
+                if solo.location not in GUILD_PLACES:
+                    continue
+                destination = BOARD if reserved else _guild_wait_destination(solo, tick)
+                solo.world.set_paused(False, now)
+                solo.advance(now, guild_wait_target=destination)
                 continue
             if solo is None:
                 solo = independent_campaign(campaign, member, adventurer)

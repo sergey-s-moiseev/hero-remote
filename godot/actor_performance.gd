@@ -29,9 +29,12 @@ var talk_arm: Node3D
 var talk_arm_base := 0.0
 var talk_age := 0.0
 var speech: Sprite3D
+var impact_overlays := Node3D.new()
+var overlays_visible := true
 
 
 func _ready() -> void:
+	add_child(impact_overlays)
 	var cloud := SubViewport.new()
 	cloud.size = Vector2i(96, 64)
 	cloud.transparent_bg = true
@@ -70,6 +73,12 @@ func _ready() -> void:
 	speech.pixel_size = 0.006
 	speech.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(speech)
+	speech.hide()
+
+
+func set_overlays_visible(are_visible: bool) -> void:
+	overlays_visible = are_visible
+	impact_overlays.visible = are_visible
 	speech.hide()
 
 
@@ -198,8 +207,8 @@ func animate_talk(delta: float, hero: Node3D) -> void:
 	if talker == null:
 		return
 	talk_age += delta
-	speech.visible = talker.visible
-	if not speech.visible:
+	speech.visible = overlays_visible and talker.visible
+	if not talker.visible:
 		return
 	var hero_seated: bool = hero is HeroAvatar and hero.seated
 	var talker_seated: bool = talker is HeroAvatar and talker.seated
@@ -237,8 +246,10 @@ func _label(text: String, color: Color, font_size: int, pixel_size: float) -> La
 
 func _impact(at: Vector3, amount: int, color: Color) -> void:
 	impact.emit()
+	if not overlays_visible:
+		return
 	var effect := Node3D.new()
-	add_child(effect)
+	impact_overlays.add_child(effect)
 	effect.position = at
 	var damage_label := _label("−%d" % amount, color, 76, 0.0063)
 	effect.add_child(damage_label)
