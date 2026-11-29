@@ -1607,6 +1607,10 @@ function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
   el("map-clock-tooltip").textContent = `${is_night ? "Ночь" : "День"} · ${time}`;
 }
 
+const dialoguePortrait = el("dialogue-portrait");
+dialoguePortrait.addEventListener("load", () => { dialoguePortrait.hidden = false; });
+dialoguePortrait.addEventListener("error", () => { dialoguePortrait.hidden = true; });
+
 function renderSceneDialogue(snapshot) {
   const scene = snapshot.conversation;
   const conversation = scene && spokenDialogue?.seq === scene.seq
@@ -1625,9 +1629,12 @@ function renderSceneDialogue(snapshot) {
   const icon = ownHero ? snapshot.hero_class_icon : adventurer?.class_icon;
   const className = ownHero ? snapshot.hero_class : adventurer?.class;
 
-  const portrait = el("dialogue-portrait");
-  portrait.hidden = !look;
-  if (look) renderHeroPortrait(portrait, look);
+  const portraitUrl = speakerPortrait(look);
+  if (dialoguePortrait.getAttribute("src") !== portraitUrl) {
+    dialoguePortrait.hidden = true;
+    if (portraitUrl) dialoguePortrait.src = portraitUrl;
+    else dialoguePortrait.removeAttribute("src");
+  }
   el("dialogue-speaker").textContent = ownHero ? snapshot.name : adventurer?.name ?? speaker;
   el("dialogue-character").hidden = level == null;
   const classBadge = el("dialogue-class");
@@ -2229,11 +2236,22 @@ function portraitUrl(gender, {face, hair, skin = 0, hair_color = 1}) {
   return `${creatorArt(gender)}/portrait-face-${face}-hair-${hair}${palette}.webp`;
 }
 
+function hasPilotPortrait(appearance) {
+  return appearance?.model === "meshy" && [0, 3, 5].includes(appearance.face)
+    && [0, 1, 2, 8].includes(appearance.hair);
+}
+
+function speakerPortrait(look) {
+  if (!look?.appearance) return null;
+  const {gender, appearance} = look;
+  if (appearance.model === "catalog") return paintedCataloguePortrait(gender, appearance);
+  return hasPilotPortrait(appearance) ? portraitUrl(gender, appearance) : null;
+}
+
 function renderHeroPortrait(element, {gender, appearance}) {
   element.dataset.gender = gender;
   const fromCatalog = paintedPortraits || appearance?.model === "catalog";
-  const illustrated = fromCatalog || (appearance?.model === "meshy" &&
-    [0, 3, 5].includes(appearance.face) && [0, 1, 2, 8].includes(appearance.hair));
+  const illustrated = fromCatalog || hasPilotPortrait(appearance);
   element.classList.toggle("has-custom-portrait", illustrated);
   if (illustrated) {
     const image = fromCatalog ? cataloguePortrait(gender, appearance ?? {}) : portraitUrl(gender, appearance);
@@ -2247,8 +2265,13 @@ function catalogCard(gender, part, value) {
   return `/art/creator/catalog/${gender}/${part}-${value}.webp`;
 }
 
-function cataloguePortrait(gender, {face = 0, hair = 2, skin = 0, hair_color = 1}, fallbackPart = "face") {
-  if (!paintedPortraits) return catalogCard(gender, fallbackPart, fallbackPart === "hair" ? hair : face);
+function cataloguePortrait(gender, appearance = {}, fallbackPart = "face") {
+  if (paintedPortraits) return paintedCataloguePortrait(gender, appearance);
+  const {face = 0, hair = 2} = appearance;
+  return catalogCard(gender, fallbackPart, fallbackPart === "hair" ? hair : face);
+}
+
+function paintedCataloguePortrait(gender, {face = 0, hair = 2, skin = 0, hair_color = 1}) {
   const color = hair === 1 ? 1 : hair_color;
   return `/art/creator/catalog/painted/${gender}/face-${face}-hair-${hair}-skin-${skin}-color-${color}.webp`;
 }

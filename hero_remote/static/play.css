@@ -769,7 +769,14 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   padding-bottom: 7px;
   border-bottom: 1px solid #ad94775c;
 }
-.dialogue-speaker .portrait { flex: 0 0 36px; width: 36px; }
+#dialogue-portrait {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border: 1px solid #8a765a;
+  border-radius: 3px;
+}
 .dialogue-identity { min-width: 0; line-height: 1.15; }
 #dialogue-speaker { font-size: .89rem; color: #ffe2aa; }
 .dialogue-character {
