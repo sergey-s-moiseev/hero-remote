@@ -43,36 +43,41 @@ class PossessionTests(unittest.TestCase):
         world.set_paused(False, 0)
         gold = world.hero.gold
         campaign.possession.start("first", "tab")
-        with patch("hero_remote.possession.Random") as rng:
+        with patch("hero_remote.possession.Random") as rng, patch.object(world.rng, "randint", return_value=5):
             rng.return_value.randrange.return_value = 0
             campaign.possession.suggest("look")
-        self.assertEqual(world.prana, 95)
-        self.assertEqual(world.hero.gold, gold + 8)
-        with self.assertRaises(ValueError):
             campaign.possession.suggest("look")
-        self.assertEqual(world.prana, 95)
+            rng.assert_called_once()
+        self.assertEqual(world.prana, 100)
+        self.assertEqual(world.hero.gold, gold + 8)
+        self.assertEqual(campaign.minds["hero"].trust, 40)
 
         loaded = load_campaign(dump_campaign(campaign))
         loaded.world.set_paused(False, 0)
         self.assertIsNone(loaded.possession.active)
         loaded.possession.start("second", "tab")
-        with patch("hero_remote.possession.Random") as rng:
+        with patch("hero_remote.possession.Random") as rng, patch.object(loaded.world.rng, "randint", return_value=15):
             loaded.possession.suggest("look")
             rng.assert_not_called()
         self.assertEqual(loaded.world.hero.gold, gold + 8)
-        self.assertEqual(loaded.world.prana, 90)
+        self.assertEqual(loaded.world.prana, 100)
+        self.assertEqual(loaded.minds["hero"].trust, 25)
 
-    def test_route_impulse_charges_only_when_considered(self):
+    def test_route_impulse_charges_trust_when_sent_and_keeps_its_cost_on_resolution(self):
         campaign = Campaign(42)
         world = campaign.world
         world.set_paused(False, 0)
         campaign.possession.start("control", "tab")
-        campaign.possession.suggest("caution")
-        self.assertEqual(world.prana, 100)
+        world.prana = 0.5
+        with patch.object(world.rng, "randint", return_value=5):
+            campaign.possession.suggest("caution", "request")
+        self.assertEqual(campaign.minds["hero"].trust, 45)
+        self.assertEqual(campaign.possession.receipts["tab", "control", "request"]["trust_cost"], 5)
         with patch.object(world.rng, "randrange", return_value=0):
             self.assertEqual(campaign._choose_surface_route("shortcut", "road"), "road")
-        self.assertEqual(world.prana, 96)
-        self.assertEqual(world.events[-1].details, {"impulse": "caution", "result": "accepted", "cost": 4})
+        self.assertEqual(world.prana, 0.5)
+        self.assertEqual(campaign.minds["hero"].trust, 45)
+        self.assertEqual(world.events[-1].details, {"impulse": "caution", "result": "accepted", "trust_cost": 5})
 
     def test_prayer_ejects_before_gain_without_penalty(self):
         campaign = Campaign(42)
@@ -89,32 +94,29 @@ class PossessionTests(unittest.TestCase):
         self.assertEqual([event.kind for event in world.events if event.kind in ("possession_ended", "prayer")],
                          ["possession_ended", "prayer"])
 
-    def test_hurry_is_free_when_health_drops_and_prana_must_survive_payment(self):
+    def test_hurry_is_charged_even_when_health_prevents_it(self):
         campaign = Campaign(42)
         world = campaign.world
         world.set_paused(False, 0)
         campaign.possession.start("control", "tab")
         world.prana = 4
-        with self.assertRaisesRegex(ValueError, "больше 4"):
-            campaign.possession.suggest("hurry")
-        world.prana = 20
         hero = world.hero
         hero.hp = hero.max_hp // 2
-        with self.assertRaisesRegex(ValueError, "75%"):
-            campaign.possession.suggest("hurry")
-        hero.hp = hero.max_hp
-        campaign.possession.suggest("hurry", "request")
-        hero.hp = hero.max_hp // 2
-        self.assertIsNone(campaign.possession.choose_route("shortcut", "road"))
-        self.assertEqual(world.prana, 20)
-        self.assertEqual(campaign.possession.receipts["tab", "control", "request"]["result"], "expired")
+        with patch.object(world.rng, "randint", return_value=10):
+            campaign.possession.suggest("hurry", "request")
+        self.assertEqual(campaign.possession.receipts["tab", "control", "request"]["result"], "missed")
+        self.assertEqual(world.prana, 4)
+        self.assertEqual(campaign.minds["hero"].trust, 40)
 
-    def test_pending_impulse_expires_at_twelve_seconds_without_payment(self):
+    def test_multiple_impulses_replace_pending_request_and_expire_without_refund(self):
         campaign = Campaign(42)
         world = campaign.world
         world.set_paused(False, 0)
         campaign.possession.start("control", "tab")
-        campaign.possession.suggest("caution", "request")
+        with patch.object(world.rng, "randint", side_effect=(5, 15)):
+            campaign.possession.suggest("hurry", "first")
+            campaign.possession.suggest("caution", "second")
+        self.assertEqual(campaign.possession.receipts["tab", "control", "first"]["result"], "superseded")
         deadline = campaign.possession.active.expires_tick
         self.assertEqual(deadline - world.tick, 48)
         world.tick = deadline - 1
@@ -124,9 +126,11 @@ class PossessionTests(unittest.TestCase):
         campaign.possession.advance()
         self.assertFalse(campaign.possession.route_pending())
         self.assertEqual(world.prana, 99)
-        self.assertEqual(campaign.possession.receipts["tab", "control", "request"]["cost"], 0)
+        self.assertEqual(campaign.possession.receipts["tab", "control", "second"],
+                         {"impulse": "caution", "result": "expired", "trust_cost": 15})
+        self.assertEqual(campaign.minds["hero"].trust, 30)
 
-    def test_rest_uses_the_normal_tavern_price_and_pays_for_one_impulse(self):
+    def test_rest_uses_the_normal_tavern_price_and_impulses_still_work_during_sleep(self):
         campaign = Campaign(42)
         campaign.location = "tavern_upper"
         world = campaign.world
@@ -135,13 +139,42 @@ class PossessionTests(unittest.TestCase):
         world.hero.hp = world.hero.max_hp // 2
         world.hero.gold = 40
         campaign.possession.start("control", "tab")
-        campaign.possession.suggest("rest")
+        with patch.object(world.rng, "randint", return_value=5):
+            campaign.possession.suggest("rest")
         with patch.object(world.rng, "randrange", return_value=0):
             self.assertTrue(campaign.possession.consider_rest())
         self.assertTrue(campaign.possession.sleeping())
         self.assertEqual(world.hero.gold, 40 - world.balance.tavern_rest_cost)
-        self.assertEqual(world.prana, 95)
-        self.assertFalse(campaign.possession.consider_rest())
+        with patch.object(world.rng, "randint", return_value=5):
+            campaign.possession.suggest("rest", "asleep")
+        self.assertEqual(world.prana, 100)
+        self.assertEqual(campaign.minds["hero"].trust, 40)
+        self.assertEqual(campaign.possession.receipts["tab", "control", "asleep"]["result"], "missed")
+
+    def test_trust_below_fifteen_ejects_before_impulse_effect(self):
+        campaign = Campaign(42)
+        campaign.location = "field"
+        campaign.minds["hero"].trust = 20
+        world = campaign.world
+        campaign.possession.start("control", "tab")
+        with patch.object(world.rng, "randint", return_value=5):
+            campaign.possession.suggest("look", "at-threshold")
+            self.assertEqual(campaign.minds["hero"].trust, 15)
+            self.assertIsNotNone(campaign.possession.active)
+            campaign.possession.suggest("look", "ejected")
+        self.assertEqual(campaign.minds["hero"].trust, 10)
+        self.assertEqual(world.prana, 0)
+        self.assertIsNone(campaign.possession.active)
+        self.assertEqual(world.events[-1].details, {"reason": "low_trust", "trust_loss": 0})
+        self.assertEqual(campaign.possession.receipts["tab", "control", "ejected"]["result"], "ejected")
+
+    def test_entry_at_low_trust_immediately_ejects(self):
+        campaign = Campaign(42)
+        campaign.minds["hero"].trust = 14
+        campaign.possession.start("control", "tab")
+        self.assertIsNone(campaign.possession.active)
+        self.assertEqual(campaign.world.prana, 0)
+        self.assertEqual(campaign.minds["hero"].trust, 14)
 
     def test_only_the_controlling_tab_can_use_possession_and_losing_it_stops_burn(self):
         with TemporaryDirectory() as directory:
@@ -168,7 +201,7 @@ class PossessionTests(unittest.TestCase):
             now += LEASE_SECONDS + TICK_SECONDS
             snapshot = store.heartbeat(owner, "second", 2, True)
             self.assertFalse(snapshot["possession"]["active"])
-            self.assertEqual(snapshot["divine_trust"], 50)
+            self.assertEqual(snapshot["divine_trust"], 50 - queued["possession_receipt"]["trust_cost"])
             self.assertEqual([event["details"]["reason"] for event in snapshot["events"]
                               if event["kind"] == "possession_ended"], ["connection"])
             balance = snapshot["prana"]

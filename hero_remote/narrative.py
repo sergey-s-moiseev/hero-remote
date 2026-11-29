@@ -181,6 +181,7 @@ def scene_for(event) -> Scene | None:
             "connection": "Связь божества с героем прервалась.",
             "prayer": "Герой начал молиться. Вселение закончилось.",
             "unavailable": "Герой больше недоступен для вселения.",
+            "low_trust": "Герой вытеснил божество. Остаток праны рассеялся.",
         }[reason])
     if kind == "possession_impulse":
         action = {"caution": "Осторожнее", "hurry": "Поторопись",
@@ -191,7 +192,14 @@ def scene_for(event) -> Scene | None:
         else:
             fact = {"accepted": "Герой прислушался.", "refused": "Герой решил по-своему.",
                     "empty": "Герой осмотрелся. Тайника не нашлось.",
-                    "expired": "Подходящий момент прошёл. Прана не списана."}[result]
+                    "expired": "Подходящий момент прошёл.",
+                    "missed": "Герой не смог откликнуться в этот момент.",
+                    "superseded": "Следующий импульс перебил этот.",
+                    "ejected": "Герой прервал связь до того, как импульс подействовал."}[result]
+        if "trust_cost" in details:
+            fact += f' Доверие −{details["trust_cost"]}.'
+        elif result == "expired":
+            fact += " Прана не списана."
         return Scene(f'«{action}». {fact}')
     if kind == "divine_attitude":
         if details["outcome"] == "absence":

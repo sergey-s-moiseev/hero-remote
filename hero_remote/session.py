@@ -16,12 +16,12 @@ from threading import RLock
 from .balance import Balance, DEFAULT_BALANCE
 from .journal import journal_event, recent_feed
 from .narrative import is_russian_line
-from .possession import IMPULSE_COSTS
+from .possession import IMPULSES
 from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign, load_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 64
+CLIENT_VERSION = 65
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
 # один отставший мир не должен блокировать общий замок на десятки тысяч тиков.
@@ -288,7 +288,7 @@ class SessionStore:
         controlled = possession.active if possession else None
         controlled_tab = session.tabs.get(controlled.tab_id) if controlled else None
         possession_until = controlled_tab.expires if controlled_tab else 0.0
-        impulse_used = controlled.used if controlled else False
+        pending_impulse = controlled.pending if controlled else None
         if hasattr(campaign, "playing_dialogues"):
             campaign.playing_dialogues = frozenset(
                 tab.dialogue_seq for tab in session.tabs.values()
@@ -316,9 +316,6 @@ class SessionStore:
                 remaining -= 1
         if controlled and now >= possession_until and session.next_tick >= possession_until:
             possession.stop("connection")
-        if controlled and (not possession.active or controlled.used != impulse_used):
-            session.dirty = True
-            self._save(key, session)
         neglect_player = getattr(campaign, "neglect_player", None)
         if neglect_player is not None:
             wall_now = self.wall_clock()
@@ -331,7 +328,8 @@ class SessionStore:
                     session.last_activity_at += days * TRUST_DECAY_SECONDS
                     session.dirty = True
                     neglect_player(days)
-        if session.dirty and now >= session.save_at:
+        possession_changed = controlled and (not possession.active or controlled.pending != pending_impulse)
+        if possession_changed or (session.dirty and now >= session.save_at):
             self._save(key, session)
 
     def _snapshot(self, session, tab_id=None):
@@ -463,7 +461,7 @@ class SessionStore:
         if (any(not isinstance(value, str) or not 1 <= len(value) <= 64 or not value.isascii()
                 for value in (tab_id, control_id))
                 or action not in ("start", "stop", "impulse")
-                or (impulse not in IMPULSE_COSTS if action == "impulse" else impulse is not None)
+                or (impulse not in IMPULSES if action == "impulse" else impulse is not None)
                 or (request_id is not None and (action != "impulse" or not isinstance(request_id, str)
                                                 or not 1 <= len(request_id) <= 64 or not request_id.isascii()))):
             raise ValueError("Некорректная команда вселения")

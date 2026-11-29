@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=64">
-<script src="/play.js?v=64" defer></script>
+<link rel="stylesheet" href="/play.css?v=65">
+<script src="/play.js?v=65" defer></script>
 </head>
 <body>
 <main>
@@ -130,9 +130,9 @@
         <span class="possession-action"><button id="possess" class="sign-button possession-toggle" type="button" aria-label="Вселиться" title="Вселиться"
                 aria-pressed="false">
           <span class="sign-icon possession-eye" aria-hidden="true"></span>
+          <span class="possession-exit-label" aria-hidden="true" hidden>Выйти</span>
         </button></span>
         <p id="sign-status" class="visually-hidden" role="status"></p>
-        <meter id="possession-prana" min="0" max="100" value="0" aria-label="Остаток праны" hidden></meter>
       </section>
       <section id="target-panel" class="target-panel hud-ink" aria-label="Цель боя" hidden>
         <div id="target-portrait" aria-hidden="true"><img alt="" hidden><span>◆</span></div>
@@ -266,9 +266,6 @@
         <span class="possession-action" data-petal="look"><button class="sign-button" type="button" data-impulse="look" data-label="Осмотрись" aria-label="Осмотрись">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#lantern"/></svg>
         </button></span>
-        <button id="possession-exit" class="sign-button" type="button" aria-label="Выйти из тела" title="Выйти из тела">
-          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
-        </button>
         <span class="possession-action" data-petal="hurry"><button class="sign-button" type="button" data-impulse="hurry" data-label="Поторопись" aria-label="Поторопись">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#dash"/></svg>
         </button></span>

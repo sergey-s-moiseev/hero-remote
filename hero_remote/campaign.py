@@ -1331,6 +1331,7 @@ class Campaign:
                 self._reflect_on_adventure(event)
         if not self.solo_adventurer and self.world.tick > previous_tick:
             self._update_low_prana_trust()
+            self.possession.eject_if_low_trust()
         _trim_events(self.world, HISTORY_LIMIT)
 
     def _update_low_prana_trust(self):
@@ -1366,6 +1367,7 @@ class Campaign:
         if mind.trust != old:
             self.world.record("divine_attitude", "hero", outcome="absence", change=mind.trust - old,
                               trust=mind.trust)
+            self.possession.eject_if_low_trust()
 
     def _reflect_on_adventure(self, event):
         if self.solo_adventurer:

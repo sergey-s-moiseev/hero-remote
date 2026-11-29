@@ -1292,9 +1292,11 @@ function renderSignStatus(snapshot) {
 }
 
 const possessionToggle = el("possess");
-const possessionExit = el("possession-exit");
-const possessionMeter = el("possession-prana");
-const possessionButtons = [...el("possession-pad").querySelectorAll("[data-impulse]")];
+const possessionEye = possessionToggle.querySelector(".possession-eye");
+const possessionExitLabel = possessionToggle.querySelector(".possession-exit-label");
+const pranaMeter = el("prana-meter");
+const possessionPad = el("possession-pad");
+const possessionButtons = [...possessionPad.querySelectorAll("[data-impulse]")];
 const impulseDescriptions = {
   caution: "Предложить герою более безопасный путь.",
   look: "Поискать рядом спрятанный тайник.",
@@ -1302,7 +1304,8 @@ const impulseDescriptions = {
   rest: "Предложить герою восстановиться в безопасном месте.",
 };
 const possessionHints = new Map([possessionToggle, ...possessionButtons].map(button => [
-  button, {button: button.parentElement, badge: button.parentElement, trigger: button, details: {}},
+  button, {button: button.parentElement, badge: button.parentElement, trigger: button,
+    above: button.dataset.impulse ? possessionPad : null, details: {}},
 ]));
 
 function renderPossession(snapshot) {
@@ -1317,23 +1320,26 @@ function renderPossession(snapshot) {
   const action = yours ? "Выйти из тела" : "Вселиться";
   possessionToggle.setAttribute("aria-label", action);
   possessionToggle.removeAttribute("title");
-  possessionHints.get(possessionToggle).details = {name: action, description: blocked || "Посмотреть глазами героя."};
-  influence.toggleAttribute("data-possessed", yours);
-  possessionMeter.hidden = !yours;
-  possessionMeter.value = snapshot.prana;
+  possessionEye.hidden = yours;
+  possessionExitLabel.hidden = !yours;
+  possessionHints.get(possessionToggle).details = {
+    name: action, description: blocked || (yours ? "Вернуться к внешней камере." : "Посмотреть глазами героя."),
+  };
+  pranaMeter.title = yours ? "Прана расходуется, пока вы в теле героя" : "Стоимость знака — 25 праны";
   el("hero-dream").toggleAttribute("data-possessed", yours);
   el("hero-dream").toggleAttribute("data-sleeping", yours && mode.sleeping);
-  el("possession-pad").hidden = !yours;
-  possessionExit.disabled = possessionBusy || requestBusy;
+  el("location").toggleAttribute("data-possessed", yours);
+  possessionPad.hidden = !yours;
+  const range = mode?.impulse_trust_cost;
+  const cost = range ? `${range.join("–")} доверия` : "";
   for (const button of possessionButtons) {
-    const offer = mode?.impulses?.[button.dataset.impulse];
-    button.disabled = possessionBusy || !offer || Boolean(offer.blocked);
-    const label = offer ? `${button.dataset.label} · ${offer.cost} праны` : button.dataset.label;
-    button.setAttribute("aria-label", label);
+    button.disabled = possessionBusy || !yours;
+    button.setAttribute("aria-label", [button.dataset.label, cost].filter(Boolean).join(" · "));
     const hint = possessionHints.get(button);
     hint.details = {name: button.dataset.label, description: impulseDescriptions[button.dataset.impulse],
-      remaining: [offer && `${offer.cost} праны`, offer?.blocked].filter(Boolean).join(" · ")};
+      remaining: cost};
   }
+  if (tooltipEffect?.above && !yours) closeEffectTooltip();
 }
 
 function drawSignCooldown(now) {
@@ -1363,7 +1369,7 @@ function closeEffectTooltip() {
 }
 
 function positionEffectTooltip() {
-  const {button, badge, details} = tooltipEffect;
+  const {button, badge, details, above: panel} = tooltipEffect;
   if (badge.hidden || !badge.isConnected || !button.getClientRects().length) {
     closeEffectTooltip();
     return;
@@ -1374,15 +1380,16 @@ function positionEffectTooltip() {
   effectTooltipMeta.textContent = [source && `Источник — ${source}`, remaining].filter(Boolean).join(" · ");
   effectTooltip.dataset.kind = badge.dataset.kind || "blessing";
   effectTooltip.hidden = false;
-  const anchor = button.getBoundingClientRect();
+  const anchor = (panel || button).getBoundingClientRect();
   const margin = 8;
   const gap = 5;
+  effectTooltip.style.maxHeight = panel ? `${Math.max(0, anchor.top - gap - margin)}px` : "";
   const {offsetWidth: width, offsetHeight: height} = effectTooltip;
   const {clientWidth: viewWidth, clientHeight: viewHeight} = document.documentElement;
-  const left = Math.max(margin, Math.min(anchor.left, viewWidth - width - margin));
+  const left = Math.max(margin, Math.min(panel ? anchor.right - width : anchor.left, viewWidth - width - margin));
   const below = anchor.bottom + gap;
   const above = anchor.top - gap - height;
-  const top = below + height <= viewHeight - margin ? below : Math.max(margin, above);
+  const top = !panel && below + height <= viewHeight - margin ? below : Math.max(margin, above);
   effectTooltip.style.left = `${left}px`;
   effectTooltip.style.top = `${top}px`;
 }
@@ -1655,7 +1662,7 @@ function render(snapshot) {
   renderEquipment(state);
   el("prana").textContent = state.prana > 0 && state.prana < 1
     ? state.prana.toLocaleString("ru") : Math.floor(state.prana);
-  el("prana-meter").value = state.prana;
+  pranaMeter.value = state.prana;
   const trust = state.divine_trust ?? 50;
   el("divine-trust").textContent = trust;
   el("divine-trust-meter").value = trust;
@@ -1739,7 +1746,7 @@ function render(snapshot) {
   drawMinimap();
 }
 
-function atlas(layer, graph, detailed) {
+function atlas(layer, graph, detailed, showLabels = detailed) {
   const {nodes, terrain, dungeon} = graph;
   const art = layer.getContext("2d");
   const {width, height} = layer;
@@ -1829,7 +1836,7 @@ function atlas(layer, graph, detailed) {
       art.fillRect(x0, y0 - 1, x1 - x0, y1 - y0 + 2);
       art.fillStyle = "#c6a471";
       art.fillRect(x0 + 1, y0, x1 - x0 - 1, y1 - y0);
-      if (detailed) {
+      if (showLabels) {
         const [edgeX, edgeY] = project(shore[3]);
         art.save();
         art.translate(edgeX * .48, edgeY + 38);
@@ -1938,7 +1945,7 @@ function atlas(layer, graph, detailed) {
     } else if (node.zone !== "town" || node.id === "square") {
       spot([node.x, node.y], scale * .78, scale * .78, node.zone === "dungeon" ? "#715e64" : "#e5ce9b");
     }
-    if (detailed && (dungeon || landmarks.includes(node.id))) {
+    if (showLabels && (dungeon || landmarks.includes(node.id))) {
       art.font = "700 14px system-ui";
       art.textAlign = "center";
       art.lineWidth = 3;
@@ -1961,10 +1968,12 @@ function drawMinimap() {
   const rooms = nodes.map(node => node.id).join(",");
   const mapKey = underground ? `${state.delve_id}:${rooms}:${full.dungeon.tiles.length}`
     : `${rooms}:${routes.map(route => route.id).join(",")}:${nodes.find(node => node.entrance)?.locked}`;
-  if (!mapKey || mapKey === mappedPlaces) return;
-  mappedPlaces = mapKey;
+  const showLabels = !state.possession?.yours;
+  const displayKey = `${mapKey}:${showLabels}`;
+  if (displayKey === mappedPlaces) return;
+  mappedPlaces = displayKey;
   minimapView = atlas(mapLayer, graph, false);
-  fallbackView = atlas(fallbackLayer, graph, true);
+  fallbackView = atlas(fallbackLayer, graph, true, showLabels);
   lastMiniMarker = undefined;
 }
 
@@ -2060,7 +2069,7 @@ function draw(now) {
   drawSignCooldown(now);
   if (state.possession?.yours) {
     const elapsed = (displayTick(now) - state.tick) / TICKS_PER_SECOND;
-    possessionMeter.value = Math.max(0, state.prana - elapsed * state.possession.rate);
+    pranaMeter.value = Math.max(0, state.prana - elapsed * state.possession.rate);
   }
   if (!minimapView) return;
   const position = heroPosition(minimapView, now);
@@ -2498,9 +2507,6 @@ async function controlPossession(action, impulse) {
 possessionToggle.addEventListener("click", () => {
   if (!state || possessionToggle.disabled) return;
   controlPossession(state.possession?.yours ? "stop" : "start");
-});
-possessionExit.addEventListener("click", () => {
-  if (state?.possession?.yours && !possessionExit.disabled) controlPossession("stop");
 });
 for (const button of possessionButtons) {
   button.addEventListener("click", () => controlPossession("impulse", button.dataset.impulse));

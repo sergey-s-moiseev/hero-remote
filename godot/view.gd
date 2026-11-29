@@ -93,7 +93,6 @@ var guild: Node3D
 var guild_roof: Node3D
 var guild_lights: Node3D
 var guild_details: Node3D
-var guild_label: Label3D
 var place_labels := {}
 var selection: MeshInstance3D
 var guild_radius := 0.0
@@ -306,7 +305,6 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}) -> void:
 		label.font_size = 40
 		label.pixel_size = 0.010 if interior else 0.012
 		if node.id == "guild_gate":
-			guild_label = label
 			label.no_depth_test = true
 		elif node.id == "dungeon_entry":
 			places.build_dungeon_entrance(parent, center)
@@ -1320,8 +1318,6 @@ func _update_camera(delta: float, snap: bool) -> void:
 		guild_roof.visible = not guild_open
 		guild_lights.visible = guild_open
 		guild_details.visible = guild_open
-		if guild_label != null:
-			guild_label.visible = not guild_open
 		guild_weight = 1.0 - smoothstep(guild_radius + 1.8, guild_radius + 8.5, guild_distance)
 		site_focus = guild.position
 	var edge: float = 0.0 if not has_position or town_points.has(location) else 1.0
@@ -1338,6 +1334,7 @@ func _update_camera(delta: float, snap: bool) -> void:
 	var distance_scale := 1.0
 	var room := ""
 	if town != null:
+		town.set_location_labels_visible(not first_person)
 		room = town.show_room_at(ground_position)
 		if not room.is_empty():
 			focus = town.room_focus(room)
@@ -1381,8 +1378,12 @@ func _update_camera(delta: float, snap: bool) -> void:
 	if has_position:
 		selection.visible = not first_person and not performance.round_active() and not resting and not dining
 	for id in place_labels:
-		if id != "dungeon_entry" and id != "guild_gate":
-			place_labels[id].visible = (combat_actor == null or id != location) and (id != "guild_board" or not guild_open)
+		var show_label := not first_person
+		if id == "guild_gate":
+			show_label = show_label and not guild_open
+		elif id != "dungeon_entry":
+			show_label = show_label and (combat_actor == null or id != location) and (id != "guild_board" or not guild_open)
+		place_labels[id].visible = show_label
 	var offset := CAMERA_OFFSET
 	if not guild_open and guild_weight > 0.0:
 		offset = offset.lerp(Vector3(-10.8, 12.1, 11.1), guild_weight)

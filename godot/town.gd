@@ -79,6 +79,7 @@ var points: Dictionary
 var buildings: Dictionary
 var lantern_glass := StandardMaterial3D.new()
 var lantern_lights: Array[OmniLight3D] = []
+var location_labels: Array[Label3D] = []
 var night_glow := 0.0
 
 
@@ -349,6 +350,12 @@ func _sign_line(parent: Node3D, text: String, y: float, width: float, size: floa
 	label.outline_size = 0
 	parent.add_child(label)
 	label.position = Vector3(0, y, 0.122)
+	location_labels.append(label)
+
+
+func set_location_labels_visible(are_visible: bool) -> void:
+	for label in location_labels:
+		label.visible = are_visible
 
 
 func _build_interior(anchor: Node3D, id: String, width: float, depth: float, front: float) -> Node3D:
