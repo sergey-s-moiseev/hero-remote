@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=63">
-<script src="/play.js?v=63" defer></script>
+<link rel="stylesheet" href="/play.css?v=64">
+<script src="/play.js?v=64" defer></script>
 </head>
 <body>
 <main>
@@ -127,11 +127,12 @@
                 title="Сделать плохо · 25 праны" aria-describedby="sign-status">
           <span class="sign-icon bolt" aria-hidden="true"></span>
         </button>
-        <button id="possess" class="sign-button possession-toggle" type="button" aria-label="Вселиться" title="Вселиться"
-                aria-describedby="possession-status possession-timer" aria-pressed="false">
+        <span class="possession-action"><button id="possess" class="sign-button possession-toggle" type="button" aria-label="Вселиться" title="Вселиться"
+                aria-pressed="false">
           <span class="sign-icon possession-eye" aria-hidden="true"></span>
-        </button>
+        </button></span>
         <p id="sign-status" class="visually-hidden" role="status"></p>
+        <meter id="possession-prana" min="0" max="100" value="0" aria-label="Остаток праны" hidden></meter>
       </section>
       <section id="target-panel" class="target-panel hud-ink" aria-label="Цель боя" hidden>
         <div id="target-portrait" aria-hidden="true"><img alt="" hidden><span>◆</span></div>
@@ -246,38 +247,34 @@
         </details>
       </div>
       <ul id="active-effects" class="active-effects hud-ink" aria-label="Эффекты героя и навыки спутников" hidden></ul>
-      <div id="effect-tooltip" class="effect-tooltip hud-ink" role="tooltip" hidden>
-        <strong id="effect-tooltip-name" aria-hidden="true"></strong>
-        <p id="effect-tooltip-description"></p>
-        <p id="effect-tooltip-meta"></p>
-      </div>
       <section id="quest-tracker" class="quest-tracker" aria-labelledby="quest-tracker-title" hidden>
         <h2 id="quest-tracker-title">Поручения</h2>
         <ul id="tracked-quests" class="tracked-quests" tabindex="0"></ul>
       </section>
     </div>
 
+    <div id="effect-tooltip" class="effect-tooltip hud-ink" role="tooltip" hidden>
+      <strong id="effect-tooltip-name" aria-hidden="true"></strong>
+      <p id="effect-tooltip-description"></p>
+      <p id="effect-tooltip-meta"></p>
+    </div>
     <div class="possession-overlay">
-      <div class="possession-readout hud-ink">
-        <p id="possession-timer" hidden></p>
-        <p id="possession-status" role="status" hidden></p>
-      </div>
       <section id="possession-pad" class="possession-pad" aria-label="Импульсы героя" hidden>
-        <button class="sign-button" type="button" data-impulse="caution" data-label="Осторожнее" aria-label="Осторожнее">
+        <span class="possession-action" data-petal="caution"><button class="sign-button" type="button" data-impulse="caution" data-label="Осторожнее" aria-label="Осторожнее">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#shield"/></svg>
-        </button>
-        <button class="sign-button" type="button" data-impulse="look" data-label="Осмотрись" aria-label="Осмотрись">
+        </button></span>
+        <span class="possession-action" data-petal="look"><button class="sign-button" type="button" data-impulse="look" data-label="Осмотрись" aria-label="Осмотрись">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#lantern"/></svg>
-        </button>
+        </button></span>
         <button id="possession-exit" class="sign-button" type="button" aria-label="Выйти из тела" title="Выйти из тела">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
         </button>
-        <button class="sign-button" type="button" data-impulse="hurry" data-label="Поторопись" aria-label="Поторопись">
+        <span class="possession-action" data-petal="hurry"><button class="sign-button" type="button" data-impulse="hurry" data-label="Поторопись" aria-label="Поторопись">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#dash"/></svg>
-        </button>
-        <button class="sign-button" type="button" data-impulse="rest" data-label="Передохни" aria-label="Передохни">
+        </button></span>
+        <span class="possession-action" data-petal="rest"><button class="sign-button" type="button" data-impulse="rest" data-label="Передохни" aria-label="Передохни">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#potion"/></svg>
-        </button>
+        </button></span>
       </section>
     </div>
 

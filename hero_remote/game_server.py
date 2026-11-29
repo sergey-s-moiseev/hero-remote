@@ -103,6 +103,7 @@ class PossessionCommand(Command):
     control_id: str
     action: Literal["start", "stop", "impulse"]
     impulse: Literal["caution", "hurry", "look", "rest"] | None = None
+    request_id: str | None = None
 
 
 def _log_http_request(record):
@@ -521,7 +522,7 @@ def create_app(path=None, *, postgres_dsn=None):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         result = invoke(request.app.state.store.control_possession, hero_owner, command.tab_id, command.control_id,
-                        command.action, command.impulse)
+                        command.action, command.impulse, command.request_id)
         return with_journal(request, hero_owner, result)
 
     return app

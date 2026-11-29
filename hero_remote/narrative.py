@@ -173,10 +173,12 @@ def scene_for(event) -> Scene | None:
     if kind == "possession_ended":
         reason = details["reason"]
         if reason == "depleted":
-            return Scene(f'Прана иссякла. Герой ощутил вмешательство. Доверие −{details["trust_loss"]}.')
+            loss = details["trust_loss"]
+            trust = f" Доверие −{loss}." if loss > 0 else ""
+            return Scene(f"Прана иссякла. Герой ощутил вмешательство.{trust}")
         return Scene({
-            "voluntary": "Игрок вышел из тела героя.",
-            "connection": "Вселение закончилось после потери связи с вкладкой.",
+            "voluntary": "Божество отстранилось.",
+            "connection": "Связь божества с героем прервалась.",
             "prayer": "Герой начал молиться. Вселение закончилось.",
             "unavailable": "Герой больше недоступен для вселения.",
         }[reason])

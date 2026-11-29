@@ -9,7 +9,7 @@ const tab = randomId();
 const TICKS_PER_SECOND = 4;
 let version, state, seq = 0, requestBusy = false;
 let signFeedback = null;
-let possessionBusy = false, possessionFeedback = "", possessionEventSeq = 0;
+let possessionBusy = false;
 let frameTime = performance.now();
 const canvas = el("map");
 const ctx = canvas.getContext("2d");
@@ -1293,7 +1293,17 @@ function renderSignStatus(snapshot) {
 
 const possessionToggle = el("possess");
 const possessionExit = el("possession-exit");
+const possessionMeter = el("possession-prana");
 const possessionButtons = [...el("possession-pad").querySelectorAll("[data-impulse]")];
+const impulseDescriptions = {
+  caution: "Предложить герою более безопасный путь.",
+  look: "Поискать рядом спрятанный тайник.",
+  hurry: "Предложить герою более быстрый путь.",
+  rest: "Предложить герою восстановиться в безопасном месте.",
+};
+const possessionHints = new Map([possessionToggle, ...possessionButtons].map(button => [
+  button, {button: button.parentElement, badge: button.parentElement, trigger: button, details: {}},
+]));
 
 function renderPossession(snapshot) {
   const mode = snapshot.possession;
@@ -1303,27 +1313,26 @@ function renderPossession(snapshot) {
     : el("scene").hidden ? "Для вселения нужна трёхмерная сцена"
     : mode?.entry_block || "";
   possessionToggle.setAttribute("aria-pressed", yours);
-  possessionToggle.setAttribute("aria-disabled", Boolean(blocked));
+  possessionToggle.disabled = Boolean(blocked);
   const action = yours ? "Выйти из тела" : "Вселиться";
   possessionToggle.setAttribute("aria-label", action);
-  possessionToggle.title = blocked ? `${action} · ${blocked}` : action;
-  const message = possessionFeedback || (mode?.pending ? "Ждём подходящего решения героя" : "");
-  const status = el("possession-status");
-  status.hidden = !message;
-  if (status.textContent !== message) status.textContent = message;
-  const timer = el("possession-timer");
-  timer.hidden = !yours;
-  if (yours) timer.textContent = `${Math.ceil(mode.seconds)} с · ${mode.rate} праны/с${mode.sleeping ? " · Сон" : ""}`;
+  possessionToggle.removeAttribute("title");
+  possessionHints.get(possessionToggle).details = {name: action, description: blocked || "Посмотреть глазами героя."};
+  influence.toggleAttribute("data-possessed", yours);
+  possessionMeter.hidden = !yours;
+  possessionMeter.value = snapshot.prana;
   el("hero-dream").toggleAttribute("data-possessed", yours);
   el("hero-dream").toggleAttribute("data-sleeping", yours && mode.sleeping);
   el("possession-pad").hidden = !yours;
   possessionExit.disabled = possessionBusy || requestBusy;
   for (const button of possessionButtons) {
     const offer = mode?.impulses?.[button.dataset.impulse];
-    button.setAttribute("aria-disabled", possessionBusy || !offer || Boolean(offer.blocked));
+    button.disabled = possessionBusy || !offer || Boolean(offer.blocked);
     const label = offer ? `${button.dataset.label} · ${offer.cost} праны` : button.dataset.label;
     button.setAttribute("aria-label", label);
-    button.title = offer?.blocked ? `${label} · ${offer.blocked}` : label;
+    const hint = possessionHints.get(button);
+    hint.details = {name: button.dataset.label, description: impulseDescriptions[button.dataset.impulse],
+      remaining: [offer && `${offer.cost} праны`, offer?.blocked].filter(Boolean).join(" · ")};
   }
 }
 
@@ -1347,7 +1356,7 @@ let effectTooltipHideTimer;
 
 function closeEffectTooltip() {
   clearTimeout(effectTooltipHideTimer);
-  tooltipEffect?.button.removeAttribute("aria-describedby");
+  (tooltipEffect?.trigger || tooltipEffect?.button)?.removeAttribute("aria-describedby");
   tooltipEffect = undefined;
   effectTooltipPinned = false;
   effectTooltip.hidden = true;
@@ -1355,7 +1364,7 @@ function closeEffectTooltip() {
 
 function positionEffectTooltip() {
   const {button, badge, details} = tooltipEffect;
-  if (badge.hidden || !badge.isConnected) {
+  if (badge.hidden || !badge.isConnected || !button.getClientRects().length) {
     closeEffectTooltip();
     return;
   }
@@ -1363,7 +1372,7 @@ function positionEffectTooltip() {
   effectTooltipName.textContent = name;
   effectTooltipDescription.textContent = description;
   effectTooltipMeta.textContent = [source && `Источник — ${source}`, remaining].filter(Boolean).join(" · ");
-  effectTooltip.dataset.kind = badge.dataset.kind;
+  effectTooltip.dataset.kind = badge.dataset.kind || "blessing";
   effectTooltip.hidden = false;
   const anchor = button.getBoundingClientRect();
   const margin = 8;
@@ -1381,16 +1390,16 @@ function positionEffectTooltip() {
 function showEffectTooltip(entry) {
   clearTimeout(effectTooltipHideTimer);
   if (tooltipEffect !== entry) {
-    tooltipEffect?.button.removeAttribute("aria-describedby");
+    (tooltipEffect?.trigger || tooltipEffect?.button)?.removeAttribute("aria-describedby");
     tooltipEffect = entry;
     effectTooltipPinned = false;
   }
   positionEffectTooltip();
-  entry.button.setAttribute("aria-describedby", effectTooltip.id);
+  (entry.trigger || entry.button).setAttribute("aria-describedby", effectTooltip.id);
 }
 
 function hideEffectTooltipAfterPointerLeaves() {
-  if (!tooltipEffect || effectTooltipPinned || tooltipEffect.button.matches(":focus-visible")) return;
+  if (!tooltipEffect || effectTooltipPinned || (tooltipEffect.trigger || tooltipEffect.button).matches(":focus-visible")) return;
   clearTimeout(effectTooltipHideTimer);
   effectTooltipHideTimer = setTimeout(closeEffectTooltip, 180);
 }
@@ -1581,14 +1590,6 @@ function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
 
 function render(snapshot) {
   if (state && snapshot.revision < state.revision) return;
-  if (state?.possession?.yours || snapshot.possession?.yours) {
-    for (const event of snapshot.events || []) {
-      if (event.seq > possessionEventSeq && ["possession_impulse", "possession_ended"].includes(event.kind)) {
-        possessionEventSeq = event.seq;
-        possessionFeedback = event.text || "";
-      }
-    }
-  }
   frameTime = performance.now();
   playEventAudio(state, snapshot);
   state = snapshot;
@@ -1652,7 +1653,8 @@ function render(snapshot) {
   renderAmmunition(state.ammunition || []);
   renderShopStock(state.smith_stock || [], state.ammunition_stock || []);
   renderEquipment(state);
-  el("prana").textContent = Math.floor(state.prana);
+  el("prana").textContent = state.prana > 0 && state.prana < 1
+    ? state.prana.toLocaleString("ru") : Math.floor(state.prana);
   el("prana-meter").value = state.prana;
   const trust = state.divine_trust ?? 50;
   el("divine-trust").textContent = trust;
@@ -2056,6 +2058,10 @@ function draw(now) {
   requestAnimationFrame(draw);
   if (!state || document.hidden) return;
   drawSignCooldown(now);
+  if (state.possession?.yours) {
+    const elapsed = (displayTick(now) - state.tick) / TICKS_PER_SECOND;
+    possessionMeter.value = Math.max(0, state.prana - elapsed * state.possession.rate);
+  }
   if (!minimapView) return;
   const position = heroPosition(minimapView, now);
   if (!position) return;
@@ -2467,15 +2473,21 @@ for (const kind of ["positive", "negative"]) {
 
 async function controlPossession(action, impulse) {
   possessionBusy = true;
-  possessionFeedback = "";
-  if (action === "start") possessionEventSeq = state.event_seq;
+  closeEffectTooltip();
   renderPossession(state);
   renderSignStatus(state);
   try {
     const control_id = action === "start" ? randomId() : state.possession.id;
-    render(await api("/api/possession", {tab_id: tab, control_id, action, impulse}));
+    const request_id = action === "impulse" ? randomId() : undefined;
+    render(await api("/api/possession", {tab_id: tab, control_id, action, impulse, request_id}));
   } catch (err) {
-    possessionFeedback = err.message;
+    const trigger = impulse ? possessionButtons.find(button => button.dataset.impulse === impulse) : possessionToggle;
+    const hint = possessionHints.get(trigger);
+    possessionBusy = false;
+    renderPossession(state);
+    hint.details.description = err.message;
+    showEffectTooltip(hint);
+    effectTooltipPinned = true;
   } finally {
     possessionBusy = false;
     renderPossession(state);
@@ -2484,20 +2496,27 @@ async function controlPossession(action, impulse) {
 }
 
 possessionToggle.addEventListener("click", () => {
-  if (!state || possessionToggle.getAttribute("aria-disabled") === "true") return;
+  if (!state || possessionToggle.disabled) return;
   controlPossession(state.possession?.yours ? "stop" : "start");
 });
 possessionExit.addEventListener("click", () => {
   if (state?.possession?.yours && !possessionExit.disabled) controlPossession("stop");
 });
 for (const button of possessionButtons) {
-  button.addEventListener("click", () => {
-    if (button.getAttribute("aria-disabled") === "true") {
-      possessionFeedback = state?.possession?.impulses?.[button.dataset.impulse]?.blocked || "";
-      renderPossession(state);
-      return;
+  button.addEventListener("click", () => controlPossession("impulse", button.dataset.impulse));
+}
+for (const [button, hint] of possessionHints) {
+  hint.button.addEventListener("pointerenter", event => {
+    if (state && event.pointerType !== "touch") showEffectTooltip(hint);
+  });
+  hint.button.addEventListener("pointerleave", hideEffectTooltipAfterPointerLeaves);
+  button.addEventListener("focus", () => { if (state) showEffectTooltip(hint); });
+  button.addEventListener("blur", hideEffectTooltipAfterPointerLeaves);
+  hint.button.addEventListener("click", () => {
+    if (state && button.disabled && !possessionBusy) {
+      showEffectTooltip(hint);
+      effectTooltipPinned = true;
     }
-    controlPossession("impulse", button.dataset.impulse);
   });
 }
 

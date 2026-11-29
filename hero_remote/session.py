@@ -21,7 +21,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 63
+CLIENT_VERSION = 64
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
 # один отставший мир не должен блокировать общий замок на десятки тысяч тиков.
@@ -459,11 +459,13 @@ class SessionStore:
                 self._save(key, session)
             return {**self._snapshot(session), "intervention": asdict(effect) if effect else None}
 
-    def control_possession(self, owner, tab_id, control_id, action, impulse=None):
+    def control_possession(self, owner, tab_id, control_id, action, impulse=None, request_id=None):
         if (any(not isinstance(value, str) or not 1 <= len(value) <= 64 or not value.isascii()
                 for value in (tab_id, control_id))
                 or action not in ("start", "stop", "impulse")
-                or (impulse not in IMPULSE_COSTS if action == "impulse" else impulse is not None)):
+                or (impulse not in IMPULSE_COSTS if action == "impulse" else impulse is not None)
+                or (request_id is not None and (action != "impulse" or not isinstance(request_id, str)
+                                                or not 1 <= len(request_id) <= 64 or not request_id.isascii()))):
             raise ValueError("Некорректная команда вселения")
         with self._lock:
             key = _owner_key(owner)
@@ -471,6 +473,12 @@ class SessionStore:
             now = self.clock()
             self._sync(key, session, now, before_command=True)
             possession = session.campaign.possession
+            receipt_key = (tab_id, control_id, request_id)
+            receipt = possession.receipts.get(receipt_key)
+            if receipt is not None:
+                if receipt["impulse"] != impulse:
+                    raise ValueError("Этот идентификатор уже использован для другого импульса")
+                return {**self._snapshot(session, tab_id), "possession_receipt": receipt.copy()}
             if action == "start":
                 tab = session.tabs.get(tab_id)
                 if tab is None or tab.expires <= now:
@@ -483,9 +491,12 @@ class SessionStore:
                 if action == "stop":
                     possession.stop("voluntary")
                 else:
-                    possession.suggest(impulse)
+                    possession.suggest(impulse, request_id)
             self._save(key, session)
-            return self._snapshot(session, tab_id)
+            snapshot = self._snapshot(session, tab_id)
+            if request_id is not None:
+                snapshot["possession_receipt"] = possession.receipts[receipt_key].copy()
+            return snapshot
 
     def step_all(self):
         with self._lock:

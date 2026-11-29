@@ -456,6 +456,9 @@ li[data-divine] { list-style: none; }
 }
 .influence-meters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 #sign-status:not(.visually-hidden) { grid-column: 1 / -1; font-size: .72rem; overflow-wrap: anywhere; }
+.influence[data-possessed] { min-height: 49px; padding-inline: 10px; }
+.influence[data-possessed] > :not(#possession-prana) { display: none; }
+#possession-prana { --fill: #79bebd; grid-column: 1 / -1; height: 7px; background: #515653; }
 .possession-overlay {
   position: absolute;
   z-index: 3;
@@ -466,15 +469,6 @@ li[data-divine] { list-style: none; }
   gap: 8px;
   pointer-events: none;
 }
-.possession-readout {
-  max-width: min(275px, 75vw);
-  padding: 4px 8px;
-  color: #f3e1c3;
-  font-size: .74rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.possession-readout:not(:has(p:not([hidden]))) { display: none; }
 .possession-pad {
   --sign-size: 48px;
   display: grid;
@@ -484,9 +478,10 @@ li[data-divine] { list-style: none; }
   place-items: center;
   gap: 8px;
 }
-.possession-pad .sign-button {
+.possession-pad .sign-button, .possession-action {
   pointer-events: auto;
 }
+.possession-action .sign-button:disabled { pointer-events: none; }
 .possession-pad .sign-icon {
   width: 50%;
   height: 50%;
@@ -496,10 +491,14 @@ li[data-divine] { list-style: none; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.possession-pad [data-impulse="caution"] { grid-area: caution; --sign-accent: #bde0aa; --sign-tint: #456442; }
-.possession-pad [data-impulse="look"] { grid-area: look; --sign-accent: #c7bdff; --sign-tint: #544675; }
-.possession-pad [data-impulse="hurry"] { grid-area: hurry; --sign-accent: #ffc5a0; --sign-tint: #734f39; }
-.possession-pad [data-impulse="rest"] { grid-area: rest; --sign-accent: #ffdb8e; --sign-tint: #65502d; }
+.possession-pad [data-petal="caution"] { grid-area: caution; }
+.possession-pad [data-petal="look"] { grid-area: look; }
+.possession-pad [data-petal="hurry"] { grid-area: hurry; }
+.possession-pad [data-petal="rest"] { grid-area: rest; }
+.possession-pad [data-impulse="caution"] { --sign-accent: #bde0aa; --sign-tint: #456442; }
+.possession-pad [data-impulse="look"] { --sign-accent: #c7bdff; --sign-tint: #544675; }
+.possession-pad [data-impulse="hurry"] { --sign-accent: #ffc5a0; --sign-tint: #734f39; }
+.possession-pad [data-impulse="rest"] { --sign-accent: #ffdb8e; --sign-tint: #65502d; }
 #possession-exit {
   grid-area: exit;
   width: calc(100% + 8px);
@@ -580,8 +579,14 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 .possession-eye::after { content: ""; position: absolute; inset: 28%; border-radius: 50%; background: currentColor; }
 .sign-button:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--sign-accent); background: var(--sign-tint); }
 .sign-button:active:not(:disabled, [aria-disabled="true"]) { transform: translateY(1px); }
-.sign-button:is(:disabled, [aria-disabled="true"]) { border-color: color-mix(in srgb, var(--sign-accent) 40%, #29231d); cursor: default; }
-.sign-button:is(:disabled, [aria-disabled="true"]) .sign-icon { opacity: .65; }
+.sign-button:disabled {
+  border-color: #6d6557;
+  color: #a59c8b;
+  background: #282720;
+  box-shadow: inset 0 0 0 2px #211e19;
+  cursor: default;
+}
+.sign-button:disabled::after { opacity: .35; }
 :is(#positive, #negative)::after {
   content: "";
   position: absolute;
@@ -1050,7 +1055,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 .journal-log li[data-divine="negative"] { color: #5c317b; background: #d5b8e66e; }
 #journal-status:not(:empty) { margin-bottom: 8px; }
 
-.navigation-hud:has(details[open], .effect-tooltip:not([hidden])) { z-index: 4; }
+.navigation-hud:has(details[open]) { z-index: 4; }
 
 #quest-book {
   width: min(752px, calc(100% - 24px));

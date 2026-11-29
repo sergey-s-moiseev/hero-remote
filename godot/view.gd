@@ -15,6 +15,7 @@ const StreetLife = preload("res://street_life.gd")
 const Terrain = preload("res://terrain_view.gd")
 const SignVisuals = preload("res://sign_visuals.gd")
 const ActorPerformance = preload("res://actor_performance.gd")
+const SurfaceAtmosphere = preload("res://surface_atmosphere.gd")
 const CLASS_ICONS = preload("res://assets/class_icons.png")
 const PROJECTILES := {
 	"arrow": preload("res://assets/gear/arrow.glb"),
@@ -77,6 +78,7 @@ var avatar := HeroAvatar.new()
 var places := PlaceDetails.new()
 var sun := DirectionalLight3D.new()
 var environment := Environment.new()
+var atmosphere := SurfaceAtmosphere.new()
 var camera := Camera3D.new()
 var points := {}
 var town_points := {}
@@ -119,7 +121,6 @@ var dungeon_open := false
 var dungeon_biome := ""
 var daylight_ticks := 1800.0
 var day_cycle_ticks := 2400.0
-var night_blend := -1.0
 var lighting_mode := -1
 var surface_floor: MeshInstance3D
 var praying := false
@@ -189,16 +190,17 @@ func _ready() -> void:
 	add_child(camera)
 	camera.fov = 46.0
 	camera.far = 130.0
-	_update_camera(0.0, true)
 
 	var lighting := WorldEnvironment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	lighting.environment = environment
 	add_child(lighting)
+	atmosphere.attach(self, environment)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 35.0
 	add_child(sun)
+	_update_camera(0.0, true)
 	surface_floor = mesh_instance(self, Terrain.ground_base([]), Vector3.ZERO, Color.WHITE)
 	Terrain.cover_ground(surface_floor)
 	surface_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1491,11 +1493,16 @@ func _update_lighting(interior: bool) -> void:
 		strength = 1.0 - smoothstep(0.0, LIGHT_TRANSITION_TICKS, cycle_tick)
 	if town != null:
 		town.set_night_lighting(strength)
-	if lighting_mode == next_mode and (dungeon_open or is_equal_approx(strength, night_blend)):
+	if next_mode == Lighting.SURFACE:
+		sun.show()
+		atmosphere.update_surface(environment, sun, render_tick, cycle_tick, daylight_ticks, strength)
+		lighting_mode = next_mode
+		return
+	if lighting_mode == next_mode:
 		return
 	lighting_mode = next_mode
-	night_blend = strength
-	sun.visible = next_mode == Lighting.SURFACE
+	atmosphere.hide_surface(environment)
+	sun.hide()
 	if next_mode == Lighting.DUNGEON:
 		environment.background_color = Color("#1c232b")
 		environment.ambient_light_color = Color("#b7c3ce")
@@ -1505,13 +1512,6 @@ func _update_lighting(interior: bool) -> void:
 		environment.background_color = Color("#303a32")
 		environment.ambient_light_color = Color("#dbcec0")
 		environment.ambient_light_energy = 0.54
-		return
-	environment.background_color = Color("#263d36").lerp(Color("#11182f"), strength)
-	environment.ambient_light_color = Color("#fff3ee").lerp(Color("#93a9ef"), strength)
-	environment.ambient_light_energy = lerpf(0.32, 0.27, strength)
-	sun.rotation_degrees = Vector3(-52, -42, 0).lerp(Vector3(-35, 126, 0), strength)
-	sun.light_color = Color("#fff0de").lerp(Color("#91b4ff"), strength)
-	sun.light_energy = lerpf(0.68, 0.24, strength)
 
 
 func _pose_at_table() -> void:
