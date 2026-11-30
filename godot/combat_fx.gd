@@ -4,6 +4,7 @@ const EquipmentVisual = preload("res://equipment_visuals.gd")
 const ATLAS_PATH := "res://assets/fx/atlas.png"
 const FRAME := Vector2(64, 56)
 const MAX_SPRITES := 12
+const STATUS_ORBIT_SECONDS := 12.0
 const COLORS := {"rat": "#9c454b", "bat": "#9c454b", "boar": "#9c454b", "mimic": "#9c454b",
 	"dungeon": "#9c454b", "warden": "#9c454b", "fungus": "#70734f", "sporeling": "#70734f",
 	"forest": "#70734f", "crawler": "#b9aa6f", "training": "#d3bf76"}
@@ -12,6 +13,7 @@ var atlas: Texture2D
 var sprites: Array[Sprite3D] = []
 var status_icons: Array[Sprite3D] = []
 var status_signature: Array = []
+var status_angle := 0.0
 
 
 func burst(at: Vector3, band: int, tint: Color, lifetime: float, size: float) -> void:
@@ -94,7 +96,7 @@ func bandage(at: Vector3) -> void:
 	wrap.chain().tween_callback(tape.queue_free)
 
 
-func show_statuses(actor: Node3D, effects: Array) -> void:
+func show_statuses(ring: Node3D, effects: Array) -> void:
 	var kinds := {}
 	for effect in effects:
 		if effect.get("id", "") == "fortress_key":
@@ -120,9 +122,19 @@ func show_statuses(actor: Node3D, effects: Array) -> void:
 			continue
 		var icon := _sprite(Vector3.ZERO, style[0], 1, style[1], 0.25, false)
 		if icon:
-			icon.reparent(actor, false)
-			icon.position = Vector3(float(status_icons.size()) * 0.25, 2.28, 0.0)
+			icon.reparent(ring, false)
+			icon.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+			icon.rotation.x = -PI / 2.0
 			status_icons.append(icon)
+
+
+func orbit_statuses(radius: float, delta: float, less_motion: bool) -> void:
+	if status_icons.is_empty():
+		return
+	status_angle = 0.0 if less_motion else fposmod(status_angle + delta * TAU / STATUS_ORBIT_SECONDS, TAU)
+	for index in status_icons.size():
+		var angle := PI / 2.0 + status_angle + TAU * index / status_icons.size()
+		status_icons[index].position = Vector3(cos(angle) * radius, 0.036, sin(angle) * radius)
 
 
 func _flight(progress: float, projectile: Node3D, origin: Vector3, target: Vector3, tint: Color) -> void:

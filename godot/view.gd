@@ -85,6 +85,7 @@ const MARKET_POSTS := {"auctioneer": Vector3(-4.65, 0.44, 5.0), "arrow_merchant"
 const TICKS_PER_SECOND := 4.0
 const LIGHT_TRANSITION_TICKS := 20.0 * TICKS_PER_SECOND
 const CAMERA_OFFSET := Vector3(0.8, 14.8, 12.4)
+const SELECTION_RADIUS := 0.49
 const TOWN_FOCUS := Vector3(0.0, 0.35, -2.45)
 const TOWN_FOLLOW := 0.24
 
@@ -294,8 +295,8 @@ func _ready() -> void:
 	performance.impact.connect(_announce_impact)
 	performance.sound_cue.connect(_announce_combat_sound)
 	var ring := TorusMesh.new()
-	ring.inner_radius = 0.47
-	ring.outer_radius = 0.51
+	ring.inner_radius = SELECTION_RADIUS - 0.02
+	ring.outer_radius = SELECTION_RADIUS + 0.02
 	ring.rings = 32
 	ring.ring_segments = 8
 	selection = mesh_instance(avatar, ring, Vector3.UP * 0.037, Color("#ffe1a1"))
@@ -1611,7 +1612,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	performance.less_motion = less_motion
 	performance.blood = bool(snapshot.get("combat_blood", true))
 	var effects: Array = snapshot.get("status_effects", [])
-	performance.fx.show_statuses(avatar, [] if first_person else effects)
+	performance.fx.show_statuses(selection, effects)
 	avatar.set_soaked(effects.any(func(effect: Dictionary) -> bool: return effect.id == "soaked"))
 	var rage: Variant = snapshot.get("rage")
 	rage_until = float(rage.get("until_tick", 0.0)) if rage is Dictionary else 0.0
@@ -1953,6 +1954,8 @@ func _update_camera(delta: float, snap: bool) -> void:
 		distance_scale = minf(distance_scale, 0.67)
 	if has_position:
 		selection.visible = not first_person and not performance.round_active() and not resting and not dining
+		if selection.visible:
+			performance.fx.orbit_statuses(SELECTION_RADIUS, 0.0 if paused else delta, less_motion)
 	for id in place_labels:
 		var show_label := not first_person and not arena_fight
 		if id == "guild_gate":
