@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
-uniform sampler2D meadow : source_color, repeat_enable, filter_linear_mipmap;
-uniform sampler2D land : filter_linear, repeat_disable;
+uniform sampler2D meadow : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2DArray land : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D packed_earth : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D sand_grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D transitions : filter_linear_mipmap, repeat_disable;
@@ -20,25 +20,20 @@ void vertex() {
 	biome_weights = UV2;
 }
 
-float land_tile(vec2 uv, float index) {
-	vec2 start = vec2(mod(index, 4.0), floor(index / 4.0)) * 256.0;
-	return texture(land, (start + vec2(2.0) + fract(uv) * 252.0) / vec2(textureSize(land, 0))).r;
-}
-
 void fragment() {
 	vec3 weights = texture(transitions, (map_position - map_rect.xy) / map_rect.zw).rgb;
 	vec3 ground = COLOR.rgb * texture(meadow, UV).rgb;
 	vec2 grain = map_position * 0.64;
-	float forest = land_tile(grain, 1.0);
-	float quarry = land_tile(grain, 6.0);
+	float forest = texture(land, vec3(grain, 1.0)).r;
+	float quarry = texture(land, vec3(grain, 6.0)).r;
 	ground = mix(ground, COLOR.rgb * forest, biome_weights.x);
 	ground = mix(ground, COLOR.rgb * quarry, biome_weights.y);
 	float grit = texture(packed_earth, map_position * 0.36).r;
 	float worn = smoothstep(0.12, 0.85, weights.r);
 	float sand_detail = texture(sand_grain, grain).r;
 	float bank = smoothstep(0.06, 0.92, weights.g + (sand_detail - 0.71) * 0.15);
-	float patch = sin(map_position.x * 0.17 + map_position.y * 0.59) * sin(map_position.y * 0.24 - map_position.x * 0.31);
-	ground *= 1.0 + 0.12 * patch;
+	float patch = texture(land, vec3(map_position * 0.082, 0.0)).r;
+	ground *= 1.0 + 0.55 * (patch - 0.87);
 	ground = mix(ground, track.rgb * grit, worn);
 	ground = mix(ground, sand.rgb * sand_detail, bank * (1.0 - worn * 0.65));
 	ALBEDO = mix(ground, mud.rgb * sand_detail, smoothstep(0.0, 1.0, weights.b))

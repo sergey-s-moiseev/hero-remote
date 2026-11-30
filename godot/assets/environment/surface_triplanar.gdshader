@@ -1,7 +1,7 @@
 shader_type spatial;
 
-uniform sampler2D atlas : filter_linear, repeat_disable;
-uniform sampler2D source : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray atlas : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D source : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain_pattern : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform vec4 plaster_tint : source_color = vec4(1.0);
@@ -26,8 +26,7 @@ float grain(vec2 uv, float index) {
 	if (repeat_grain) {
 		return texture(grain_pattern, uv).r;
 	}
-	vec2 start = vec2(mod(index, 4.0), floor(index / 4.0)) * 256.0;
-	return texture(atlas, (start + vec2(2.0) + fract(uv) * 252.0) / vec2(textureSize(atlas, 0))).r;
+	return texture(atlas, vec3(uv, index)).r;
 }
 
 void fragment() {
@@ -50,7 +49,8 @@ void fragment() {
 	float texture_grain = dot(w, vec3(grain(p.zy, material_tile), grain(p.xz, material_tile), grain(p.xy, material_tile)));
 	float weathering = 1.0;
 	if (drip_line) {
-		float edge = 0.55 + 0.14 * sin(p.x * 12.0 + p.z * 8.7) + 0.08 * sin(p.x * 23.0 - p.z * 19.0);
+		float stains = texture(atlas, vec3(p.xz * 0.65, 2.0)).r;
+		float edge = 0.55 + 2.0 * (stains - 0.86);
 		weathering = mix(0.56, 1.0, smoothstep(edge - 0.16, edge + 0.11, world_at.y));
 	}
 	float modulation = repeat_grain ? 1.0 + 0.82 * (texture_grain - 0.71) : mix(0.68, 1.16, texture_grain);

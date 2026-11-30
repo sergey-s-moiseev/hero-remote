@@ -24,11 +24,41 @@ from . import equipment_fit
 from .balance import Balance
 from .campaign import npc_identity
 from .credentials import load_credential
+from .inventory import ITEM_NAMES, describe_item, item_rarity
 from .ledger import LedgerError, PostgresLedger, SQLiteBudget, campaign_usage, daily_campaign_usage
 from .narrative import NarrativeJournal, journal_items, saved_generated_speech
 from .postgres import configured_dsn
 from .session import ANIMATION_DEFAULT, CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
 from .world import TICK_SECONDS
+
+
+def _dialogue_trade_items(event):
+    if event is None:
+        return []
+    kind, details = event["kind"], event["details"]
+    action = details.get("action", "")
+    if kind == "gear_repaired":
+        operation, amount = "repair", "cost"
+    elif kind == "gear_replaced":
+        operation, amount = "buy", "cost"
+    elif kind in {"smith_trade", "trade", "adventurer_trade"} and action.startswith("sell"):
+        operation, amount = "sell", "price"
+    elif kind in {"smith_trade", "trade", "adventurer_trade"} and action.startswith(("upgrade_", "buy_")):
+        operation, amount = "buy", "price"
+    else:
+        return []
+    result = []
+    for row in details.get("items", (details,)):
+        item, price = row.get("item"), row.get(amount)
+        if item not in ITEM_NAMES or price is None:
+            continue
+        rarity = item_rarity(item, row.get("rarity"))
+        stats = describe_item(item, rarity)
+        card = {key: stats[key] for key in ("name", "slot", "shape", "level", "damage", "armor", "bonuses")
+                if key in stats}
+        result.append({**card, "item": item, "rarity": rarity, "operation": operation, "price": price,
+                       "quantity": row.get("quantity", 1), "restored": row.get("restored")})
+    return result
 
 def accepted_encodings(header):
     """Разбирает Accept-Encoding: токен принимается, если его q (по умолчанию 1) больше нуля."""
@@ -504,6 +534,8 @@ def create_app(path=None, *, postgres_dsn=None):
         snapshot["reaction"] = None
         if conversation:
             event = next((event for event in reversed(snapshot["events"]) if event["seq"] == conversation["seq"]), None)
+            if items := _dialogue_trade_items(event):
+                conversation["trade_items"] = items
             if dialogue_seq == conversation["seq"] and dialogue_line:
                 journal.use_dialogue(conversation, world_id, dialogue_line, event)
             line = journal.dialogue(conversation, event, world_id, generate=visible,

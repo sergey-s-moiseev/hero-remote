@@ -34,8 +34,9 @@ from .guild_cards import ACTION as CARDS_ACTION, plan_card_visit, start_game as 
 from .gear_scars import add_scars
 from .hero_tactics import PendingCombatDecision, combat_prior, observed_lessons, preferred_action as hero_preferred_action
 from .inventory import (BUY_PRICE, GEAR, ITEM_NAMES, MAX_DURABILITY, OUTFIT_ARMOR, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
-                        SELL_PRICE, SHIELD_ARMOR, SLOTS, STACK_LIMIT, UNARMED_DAMAGE, WEAPON_DAMAGE, Stack, acceptable, add, can_add,
-                        contextual_rating, count, describe_item, equipment_rating, gear_allowed, gear_price, item_bonuses,
+                        SELL_PRICE, SHIELD_ARMOR, SLOTS, SPOKEN_ITEM_NAMES, STACK_LIMIT, UNARMED_DAMAGE, WEAPON_DAMAGE,
+                        Stack, acceptable, add, can_add, contextual_rating, count, describe_item, equipment_rating,
+                        gear_allowed, gear_price, item_bonuses,
                         item_rarity, max_durability,
                         occupies_both_hands, remove, roll_rarity, shop_price, take_equipment)
 from .item_journal import journal_catalog, silhouette_for
@@ -211,8 +212,8 @@ FORTRESS_DEPARTURE_HP_PERCENT = 80
 DUNGEON_DEPARTURE_HP_PERCENT = 50
 SURFACE_COMBAT = {"creek": (2, 18, 3), "quarry": (3, 23, 4), "forest": (2, 27, 5),
                   **{key: (ground.level, ground.hp, ground.damage) for key, ground in HUNTING_GROUNDS.items()}}
-CELLAR_COMBAT = {"cellar_store": (12, 2), "cellar_vault": SURFACE_COMBAT["old_cellar"][1:],
-                 "cellar_cistern": (18, 3), "cellar_hollows": (20, 4)}
+CELLAR_COMBAT = {"cellar_store": (16, 2), "cellar_vault": (18, 3),
+                 "cellar_cistern": (22, 4), "cellar_hollows": (24, 5)}
 SURFACE_HUNTS_BEFORE_CELLAR = 3
 SURFACE_HUNTS_BEFORE_DELVE = 6
 HUNT_LOCATIONS = {"hunt_forest": "forest", "hunt_creek": "creek", "hunt_quarry": "quarry",
@@ -6253,7 +6254,7 @@ class Campaign:
             add(self.backpack, "potion")
             hero.potions += 1
             hero.gold -= BUY_PRICE["potion"]
-            details = {}
+            details = {"price": BUY_PRICE["potion"]}
         event = self.world.record("trade", "hero", action=action, item="potion", gold=hero.gold, **details)
         self._mind("innkeeper").remember(self._shared_event_id(event), "trade", (self._surface_actor, "potion"))
         return True
@@ -6380,10 +6381,11 @@ class Campaign:
             self.world.record("gear_replaced", "hero", item=item, rarity=item_rarity(item), cost=cost)
         else:
             item = upgrades[action]
-            hero.gold -= self._shop_price(item)
+            price = self._shop_price(item)
+            hero.gold -= price
             self._equip_acquired_gear(item, acquisition="buy")
             self.world.record("smith_trade", "hero", action=action, item=item,
-                              rarity=item_rarity(item), gold=hero.gold)
+                              rarity=item_rarity(item), gold=hero.gold, price=price)
         return True
 
     def _needs_replacement(self):
@@ -6663,12 +6665,13 @@ class Campaign:
         mind.remember(f"item:{event.seq}:{uid}:{outcome}", outcome, tags, important=outcome in IMPORTANT_ITEM_EVENTS)
         scene = item_scene(stack.item, stack.scars)
         scene.setdefault("name", describe_item(stack.item, stack.rarity)["name"])
+        scene["short_name"] = SPOKEN_ITEM_NAMES[stack.item]
         lines = ITEM_LINES.get(reason or outcome, ())
         if lines and not self.solo_adventurer and not event.details.get("_reaction"):
             recent = [previous.details["_reaction"]["line"] for previous in self.world.events[-48:]
                       if previous.seq < event.seq and previous.details.get("item_scene")]
-            options = [line for raw in lines if not repeats_dialogue(line := raw.format(item=scene["name"]),
-                                                                     recent[-6:], scene["name"])]
+            name = scene["short_name"].capitalize()
+            options = [line for raw in lines if not repeats_dialogue(line := raw.format(item=name), recent[-6:], name)]
             if not options:
                 return
             ago = event.seq - int(old.event_id.split(":", 2)[1]) if old else None

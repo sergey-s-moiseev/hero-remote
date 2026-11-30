@@ -4,6 +4,7 @@ render_mode blend_mix, depth_draw_never;
 uniform vec4 wet_stone : source_color = vec4(0.17, 0.21, 0.20, 1.0);
 uniform vec4 deep_water : source_color = vec4(0.23, 0.35, 0.34, 1.0);
 uniform vec4 reflection_tint : source_color = vec4(0.72, 0.79, 0.68, 1.0);
+uniform float opacity : hint_range(0.0, 1.0) = 1.0;
 
 varying vec2 world_at;
 varying float shape_phase;
@@ -40,5 +41,5 @@ void fragment() {
 	ALBEDO = mix(wet_stone.rgb, deep_water.rgb, depth) * (0.90 + 0.20 * mottling);
 	EMISSION = reflection_tint.rgb * (0.25 * sheen + 0.10 * rim);
 	ROUGHNESS = mix(0.82, 0.19, depth);
-	ALPHA = seepage * (0.30 + 0.40 * depth + 0.13 * rim);
+	ALPHA = opacity * seepage * (0.30 + 0.40 * depth + 0.13 * rim);
 }

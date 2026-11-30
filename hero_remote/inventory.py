@@ -1,8 +1,8 @@
 """Рюкзак, торговые цены и экипировка автономного героя."""
 from dataclasses import dataclass
 
-from .equipment import (CATALOG, GEAR_SCARS, GEAR_SCAR_INDEX, RECIPE_CATALOG, RECIPE_ORIGINS, STARTER_EQUIPMENT,
-                        TWO_HANDED_SHAPES, item_full_name)
+from .equipment import (CATALOG, FAMILIES, GEAR_SCARS, GEAR_SCAR_INDEX, RECIPE_CATALOG, RECIPE_ORIGINS, RECIPE_PAIRS,
+                        STARTER_EQUIPMENT, TWO_HANDED_SHAPES, item_full_name)
 from .gear_rules import RULE_VALUES, RuleContext, rule_bonus
 from .progression import CLASSES
 
@@ -28,6 +28,14 @@ _EQUIPMENT = CATALOG | RECIPE_CATALOG
 GEAR.update({item: entry.slot for item, entry in _EQUIPMENT.items()})
 SELL_PRICE.update({item: entry.sell_price for item, entry in _EQUIPMENT.items()})
 ITEM_NAMES.update({item: entry.name for item, entry in _EQUIPMENT.items()})
+SPOKEN_ITEM_NAMES = {
+    "junk": "добыча", "potion": "зелье", "rolling_pin": "скалка",
+    "starter_outfit": "одежда", "pot_lid": "крышка", "fine_rolling_pin": "скалка",
+    "ironbound_rolling_pin": "скалка", "fine_outfit": "одежда", "guard_outfit": "доспех",
+    **{item: FAMILIES[item.split(".", 1)[0]].name.lower() for item in CATALOG},
+    **{item: "дверь" if recipe.base == "door" else RECIPE_PAIRS[f"{recipe.base}.{recipe.conversion}"]["noun"]["nom"]
+       for item, recipe in RECIPE_CATALOG.items()},
+}
 WEAPON_DAMAGE.update({item: entry.damage for item, entry in _EQUIPMENT.items() if entry.slot == "main_hand"})
 OUTFIT_ARMOR.update({item: entry.armor for item, entry in _EQUIPMENT.items() if entry.slot == "outfit"})
 SHIELD_ARMOR = {"pot_lid": 1, **{item: entry.armor for item, entry in _EQUIPMENT.items()

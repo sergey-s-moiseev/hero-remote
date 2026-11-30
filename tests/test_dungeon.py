@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from hero_remote.campaign import Campaign
+from hero_remote.campaign import CELLAR_COMBAT, DANGERS, Campaign
 from hero_remote.campaign_map import DUNGEON, dungeon_plan, next_hop
 from hero_remote.progression import CLASS_NAMES
 from hero_remote.terrain import _segment_distance
@@ -9,6 +9,21 @@ from hero_remote.store import dump_campaign, load_campaign
 
 
 class DungeonTest(unittest.TestCase):
+    def test_cellar_is_more_dangerous_but_below_archive_entry_guard(self):
+        campaign = Campaign(42)
+        rat = campaign._enemy_visual_stats("cellar_store", "rat")
+        self.assertEqual((rat["hp"], rat["attack"]), (16, 2))
+
+        for level in (1, 4, 8, 18, 30):
+            campaign.world.hero.level = campaign.delve_level = level
+            guard = campaign._enemy_visual_stats("antechamber", "dungeon")
+            for room in CELLAR_COMBAT:
+                with self.subTest(level=level, room=room):
+                    enemy = campaign._enemy_visual_stats(room, DANGERS[room])
+                    self.assertLess(enemy["hp"], guard["hp"])
+                    self.assertLess(enemy["attack"], guard["attack"])
+                    self.assertFalse(enemy["elite"])
+
     def test_portal_locks_group_level_and_packs_across_save(self):
         campaign = Campaign()
         campaign.world.hero.level = 5

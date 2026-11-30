@@ -12,11 +12,12 @@ from time import monotonic, time
 from .campaign import ADVENTURERS, NPCS, QUESTS, npc_identity
 from .campaign_map import PLACES
 from .conversation import TOPICS, valid_mentions
-from .equipment import AMMUNITION, PROJECTILE_BASES, RECIPE_BASES
+from .equipment import AMMUNITION, PROJECTILE_BASES, RECIPE_BASES, RECIPE_PAIRS, STARTER_EQUIPMENT
 from .flavor import (DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES, WEATHER_FACTS, WEATHER_LINES, is_guild_contract_speech,
                      repeats_dialogue)
+from .gear_attachment import item_voice_line
 from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
-from .inventory import GEAR, ITEM_NAMES, describe_item, item_rarity
+from .inventory import GEAR, ITEM_NAMES, SPOKEN_ITEM_NAMES, describe_item, item_rarity
 from .ledger import LedgerError
 from .life_effects import LIFE_REVIEWS
 from .local_quests import FORTRESS_QUESTS, SURFACE_QUESTS
@@ -28,6 +29,22 @@ from .status_effects import EFFECTS, LIFE_EFFECTS
 LOG = getLogger(__name__)
 CAST_NAMES = tuple(row[0] for row in NPCS.values()) + tuple(actor.name for actor in ADVENTURERS.values())
 THREAD_INSTRUCTIONS = " Продолжай тему. Упоминай разрешённые имена и вещи."
+_SHORT_ITEM_LABELS = {label: SPOKEN_ITEM_NAMES[item] for item, label in ITEM_NAMES.items()}
+_QUOTATION_MARKS = str.maketrans("", "", '«»"„“”')
+
+
+def _item_label_text(line):
+    return line.casefold().replace("ё", "е").translate(_QUOTATION_MARKS)
+
+
+_FORMAL_ITEM_LABELS = frozenset(
+    _item_label_text(label.split(" · ", 1)[0])
+    for label, short in _SHORT_ITEM_LABELS.items() if label.casefold() != short
+).union(
+    _item_label_text(f'{noun} {row["title"]}' if row["title"] else noun)
+    for row in (*RECIPE_PAIRS.values(), *STARTER_EQUIPMENT.values())
+    for case, noun in row["noun"].items() if case != "g"
+)
 
 @dataclass(frozen=True)
 class Scene:
@@ -97,6 +114,9 @@ def valid_generated_line(line, actor, kind):
         return False
     if kind == "weather_remark":
         return any(line in variants for variants in WEATHER_LINES.values())
+    text = _item_label_text(line)
+    if any(label in text for label in _FORMAL_ITEM_LABELS):
+        return False
     if not is_guild_contract_speech(actor, kind):
         return True
     # A survey marker is a local commission, not part of the registrar's combat contracts.
@@ -114,12 +134,15 @@ def saved_generated_speech(event):
     kind = event["kind"] if isinstance(event, dict) else event.kind
     details = event["details"] if isinstance(event, dict) else event.details
     saved = details.get("_generated_speech")
-    if saved and valid_generated_line(saved.get("line"), saved.get("npc"), kind):
+    if saved:
+        line = _item_voice_line(details, saved.get("line"))
+        if not valid_generated_line(line, saved.get("npc"), kind):
+            return None
         if kind == "weather_remark" or details.get("item_scene"):
             scene = scene_for(event, item_dialogue=True)
-            if scene is None or saved["line"] not in scene.lines:
+            if scene is None or line not in scene.lines:
                 return None
-        return saved
+        return {**saved, "line": line}
     return None
 
 
@@ -142,9 +165,19 @@ def _party_share_text(details):
     return f" Доли спутников — {rows}."
 
 
+def _spoken_scene_item(details):
+    return details["item_scene"].get("short_name") or SPOKEN_ITEM_NAMES.get(details.get("item"), "вещь")
+
+
+def _item_voice_line(details, line):
+    item = details.get("item_scene")
+    return item_voice_line(line, item, _spoken_scene_item(details)) if item else line
+
+
 def scene_for(event, *, item_dialogue=False) -> Scene | None:
     kind = event["kind"] if isinstance(event, dict) else event.kind
     details = event["details"] if isinstance(event, dict) else event.details
+    item_names = SPOKEN_ITEM_NAMES if item_dialogue else ITEM_NAMES
     if kind == "possession_impulse":
         fact = details.get("fact") or details.get("label")
         return Scene(f"{fact.rstrip('.')}.") if fact else None
@@ -164,7 +197,7 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         if details["gold"]:
             lines.append(f'Золото +{details["gold"]}.')
         if (prize := details.get("prize")) and not prize.get("converted_gold"):
-            lines.append(f'Приз — {ITEM_NAMES[prize["item"]]}.')
+            lines.append(f'Приз — {item_names[prize["item"]]}.')
         return Scene(" ".join(lines))
     if kind == "arena_cancelled":
         return Scene("Поединок отменён. Прана и доверие возвращены.")
@@ -174,23 +207,25 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
                     "item_repaired": "Кузнец починил предмет", "item_broke": "Предмет сломался",
                     "item_keepsake": "Герой оставил предмет на память", "item_sold": "Герой продал предмет",
                     "item_omen": "Герой посчитал предмет счастливой приметой"}
-        facts = [f'{outcomes[item["outcome"]]}. {item["name"]}.']
+        name = _spoken_scene_item(details) if item_dialogue else item["name"]
+        facts = [f'{outcomes[item["outcome"]]}. {name.capitalize() if item_dialogue else name}.']
         if item.get("origin"):
             facts.append(item["origin"])
         facts.extend(item.get("scar_notes", ()))
         if item.get("previous") in outcomes and item.get("events_ago") is not None:
             facts.append(f'Герой помнит более раннее событие. {outcomes[item["previous"]]}.')
-        return Scene(" ".join(facts), tuple(item["options"]), curated=True)
+        options = (_item_voice_line(details, line) for line in item["options"])
+        return Scene(" ".join(facts), tuple(options), curated=True)
     if kind == "gear_choice":
         reason, _ = GEAR_CHOICE_REASONS[details["reason"]]
         label = {True: "Надето", False: "Оставлено"}.get(details.get("equipped"), "Выбрано")
-        return Scene(f'{label} «{ITEM_NAMES[details["item"]]}». {reason}')
+        return Scene(f'{label} «{item_names[details["item"]]}». {reason}')
     if kind == "item_discovered":
-        return Scene(f'В описи появилась новая запись. {ITEM_NAMES[details["item"]]}.')
+        return Scene(f'В описи появилась новая запись. {item_names[details["item"]]}.')
     if kind == "keepsake_set":
-        return Scene(f'Оставлено на память. {ITEM_NAMES[details["item"]]}.')
+        return Scene(f'Оставлено на память. {item_names[details["item"]]}.')
     if kind == "keepsake_sold":
-        return Scene(f'Памятный предмет продан. {ITEM_NAMES[details["item"]]}. Золото +{details["price"]}.')
+        return Scene(f'Памятный предмет продан. {item_names[details["item"]]}. Золото +{details["price"]}.')
     if kind == "weather_remark" and (weather := details.get("weather")) in WEATHER_FACTS:
         authored = WEATHER_LINES[weather]
         options = (details.get("_reaction") or {}).get("options", authored)
@@ -440,7 +475,7 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         results = ", ".join(f'{_actor_label(member)} {roll}'
                             + (f'+{bonus}={roll + bonus}' if bonus and member != "hero" else "")
                             for member, roll in details["rolls"].items())
-        return Scene(f'Бросок за «{ITEM_NAMES[details["item"]]}». {results}. '
+        return Scene(f'Бросок за «{item_names[details["item"]]}». {results}. '
                      f'Предмет получает {_actor_label(winner)}.')
     if kind == "round_resolved":
         facts = [f'Раунд {details["round_id"]}.'] if "round_id" in details else []
@@ -548,9 +583,9 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         if "gold" in details:
             wager = f'{details["gold"]} золотых с каждого'
         elif "item" in details:
-            wager = f'по одному трофею «{ITEM_NAMES[details["item"]]}»'
+            wager = f'по одному трофею «{item_names[details["item"]]}»'
         else:
-            first, second = (ITEM_NAMES[stack["item"]] for stack in details["gear"])
+            first, second = (item_names[stack["item"]] for stack in details["gear"])
             wager = f'«{first}» против «{second}»'
         winner = details["winner"]
         if winner is None:
@@ -559,7 +594,7 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
             result = f"Победитель — {_actor_label(winner)}."
             if "gear" in details:
                 prize = details["gear"][1 - details["actors"].index(winner)]
-                result += f' Выигрыш — «{ITEM_NAMES[prize["item"]]}».'
+                result += f' Выигрыш — «{item_names[prize["item"]]}».'
         return Scene(f"Карты в гильдии. {hands}. Ставка — {wager}. {result}")
     if kind == "delve_started" and "level" in details:
         if details.get("site") == "fortress":
@@ -598,9 +633,9 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
     if kind == "auction_sold":
         return Scene(f'Аукцион завершён. Продано предметов {details["quantity"]}. Золото +{details["gold"]}.')
     if kind == "auction_bought":
-        return Scene(f'Куплен лот «{ITEM_NAMES[details["item"]]}». Золото −{details["price"]}.')
+        return Scene(f'Куплен лот «{item_names[details["item"]]}». Золото −{details["price"]}.')
     if kind == "auction_returned":
-        return Scene(f'Лот «{ITEM_NAMES[details["item"]]}» вернулся владельцу.')
+        return Scene(f'Лот «{item_names[details["item"]]}» вернулся владельцу.')
     if kind == "market_trade":
         return Scene(f'Куделя продала зелье. Золото −{details["price"]}.')
     if kind == "potion_used":
@@ -616,14 +651,14 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
     if kind == "mimic_revealed":
         return Scene("Сундук раскрыл пасть. Мелкий шрифт оказался зубами.")
     if kind in ("loot", "equipped"):
-        name = ITEM_NAMES.get(details.get("item"), "Неизвестный предмет")
+        name = item_names.get(details.get("item"), "Неизвестный предмет")
         quantity = details.get("quantity", 1)
         if kind == "loot":
             suffix = f" ×{quantity}" if quantity > 1 else ""
             return Scene(f"Добыча · {name}{suffix}.")
         return Scene(f"Принято на вооружение — {name}.")
     if kind == "loot_discarded":
-        item, replacement = (ITEM_NAMES[details[key]] for key in ("item", "replacement"))
+        item, replacement = (item_names[details[key]] for key in ("item", "replacement"))
         return Scene(f'Из рюкзака списано: {item} ×{details["quantity"]}. Освобождено место под {replacement}.')
     if kind in ("ammunition_bought", "ammunition_stowed", "ammunition_empty"):
         actor = event.get("actor_id", "hero") if isinstance(event, dict) else event.actor_id
@@ -632,20 +667,20 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
             ammo = AMMUNITION[details["item"]].name
             return Scene(f'{name} пополняет запас. {ammo} ×{details["quantity"]}. Золото −{details["price"]}.')
         if kind == "ammunition_stowed":
-            weapon = ITEM_NAMES[details["weapon"]]
+            weapon = item_names[details["weapon"]]
             return Scene(f'{name} убирает оружие «{weapon}» в рюкзак. Боеприпасы закончились.')
         return Scene(f'{name} остался без боеприпасов. Рюкзак полон, и оружие некуда убрать.')
     if kind == "gear_broken":
-        return Scene(f'«{ITEM_NAMES[details["item"]]}» не прошёл проверку боем и списан.')
+        return Scene(f'«{item_names[details["item"]]}» не прошёл проверку боем и списан.')
     if kind == "gear_repaired":
         if "items" in details:
             return Scene(f'Кузнец закончил ремонт. Предметов — {len(details["items"])}. '
                          f'Прочность +{details["restored"]}. Золото −{details["cost"]}.')
-        return Scene(f'Кузнец починил предмет «{ITEM_NAMES[details["item"]]}». '
+        return Scene(f'Кузнец починил предмет «{item_names[details["item"]]}». '
                      f'Прочность +{details["restored"]}. Золото −{details["cost"]}.')
     if kind == "gear_replaced":
         price = f' Золото −{details["cost"]}.' if details["cost"] else ""
-        return Scene(f'Кузнец выдал замену «{ITEM_NAMES[details["item"]]}».{price}')
+        return Scene(f'Кузнец выдал замену «{item_names[details["item"]]}».{price}')
     if kind == "adventurer_trade":
         partner, price = details["partner"], details["price"]
         if details["action"] == "buy_from_peer":
@@ -653,11 +688,11 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         if details["action"] == "sell_to_peer":
             if "items" in details:
                 return Scene(f'{partner} покупает снаряжение. Предметов — {len(details["items"])}. Золото +{price}.')
-            return Scene(f'{partner} покупает предмет «{ITEM_NAMES[details["item"]]}». Золото +{price}.')
-        item = ITEM_NAMES[details["item"]]
+            return Scene(f'{partner} покупает предмет «{item_names[details["item"]]}». Золото +{price}.')
+        item = item_names[details["item"]]
         return Scene(f'Герой отдаёт предмет «{item}» в обмен на зелье. Партнёр по обмену — {partner}.')
     if kind == "sign":
-        item = ITEM_NAMES.get(details.get("item"), "")
+        item = item_names.get(details.get("item"), "")
         text = {
             "heal": f'Небеса удовлетворили ходатайство о продлении жизни. Здоровье {details["hp"]}.',
             "lightning": f'Сверху пришла резолюция молнией. Здоровье {details["hp"]}.',
@@ -712,9 +747,9 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         if details["action"] == "sell_gear":
             if "items" in details:
                 return Scene(f'Кузнец купил снаряжение. Предметов — {len(details["items"])}. Золото +{details["price"]}.')
-            return Scene(f'Снаряжение продано: «{ITEM_NAMES[details["item"]]}». Золото в кошельке — {details["gold"]}.')
+            return Scene(f'Снаряжение продано: «{item_names[details["item"]]}». Золото в кошельке — {details["gold"]}.')
         if details["action"].startswith("upgrade_"):
-            return Scene(f'Куплен предмет «{ITEM_NAMES[details["item"]]}». Золото в кошельке — {details["gold"]}.')
+            return Scene(f'Куплен предмет «{item_names[details["item"]]}». Золото в кошельке — {details["gold"]}.')
         if details["action"] == "sell_potion" and "quantity" in details:
             return Scene(f'Герой продал лишние зелья ×{details["quantity"]}. Золото +{details["price"]}.')
         actions = {"sell": "Продал добычу", "sell_potion": "Продал лишнее зелье", "buy_potion": "Купил зелье"}
@@ -837,6 +872,8 @@ class DeepSeekNarrator:
                         'Согласуй обращение, местоимения и прошедшее время с hero_gender для героя '
                         'и со speaker_gender для речи говорящего о себе. female обозначает женский род, male мужской. '
                         'В факте слово «герой» обозначает роль. Если пол не указан, выбирай нейтральную формулировку. '
+                        'Снаряжение называй простыми словами: куртка, сковородка, дверь. '
+                        'Согласуй их в предложении. Названия из описи, прозвища вещей, происхождение и отметки не зачитывай. '
                         'Служебные идентификаторы и значения шкал не произноси. '
                         'Поле weather описывает погоду сейчас. Не комментируй её в этой реплике. '
                         'Поле settlement содержит только название и тип поселения. Не объясняй происхождение названия. '
@@ -1008,7 +1045,7 @@ class NarrativeJournal:
                     thread = {"topic": TOPICS[context["topic"]], "place": context["location"],
                               "summary": " ".join(context["summary"].split()[:9]),
                               "turns": [" ".join(line.split()[:5]) for line in context["turns"]],
-                              "allowed": context["allowed"][-6:]}
+                              "allowed": [_SHORT_ITEM_LABELS.get(label, label) for label in context["allowed"][-6:]]}
                     if context["reminder"]:
                         thread["reminder"] = " ".join(context["reminder"].split()[:9])
                     personality = {**(personality or {}), "thread": thread}
@@ -1177,7 +1214,8 @@ class NarrativeJournal:
         elif (reaction := details.get("_reaction")) and reaction.get("location", "legacy") is not None \
                 and is_russian_line(reaction.get("line", "")):
             actor = reaction["actor"]
-            dialogue = {"speaker": self._speaker(actor, hero_name), "line": reaction["line"], **npc_identity(actor)}
+            dialogue = {"speaker": self._speaker(actor, hero_name), "line": _item_voice_line(details, reaction["line"]),
+                        **npc_identity(actor)}
         else:
             dialogue = None
         text = f"{fact} {line}" if fact and line and not dialogue else fact

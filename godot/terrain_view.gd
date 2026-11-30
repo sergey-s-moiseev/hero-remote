@@ -246,7 +246,7 @@ static func animate_bucket_water(room: Node3D) -> void:
 static func cover_ground(instance: MeshInstance3D) -> void:
 	instance.material_override.vertex_color_use_as_albedo = true
 	instance.material_override.albedo_texture = MEADOW
-	instance.material_override.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	instance.material_override.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 
 static func ground_base(opening: Array) -> Mesh:
@@ -412,6 +412,7 @@ func _ground_cover(layout: Dictionary) -> void:
 	var bounds: Array = layout.get("town_clearing", [-14, -14, 15, 11])
 	var town := Rect2(bounds[0], bounds[1], bounds[2] - bounds[0], bounds[3] - bounds[1])
 	var shore: Array = layout.get("coast", {}).get("line", [])
+	var footprints: Array = layout.get("town_building_footprints", [])
 	for sample in range(3200):
 		var spot := Vector2(rng.randf_range(layout.bounds[0], layout.bounds[2]),
 			rng.randf_range(layout.bounds[1], layout.bounds[3]))
@@ -420,6 +421,8 @@ func _ground_cover(layout: Dictionary) -> void:
 				or _on_path(spot, layout)):
 			continue
 		var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled_local(Vector3.ONE * rng.randf_range(0.72, 1.39))
+		if _overlaps_building(spot, footprints):
+			continue
 		var at := Transform3D(basis, Vector3(spot.x, -0.024, spot.y))
 		if sample % 17 == 0:
 			flowers.append(at)
@@ -427,6 +430,16 @@ func _ground_cover(layout: Dictionary) -> void:
 			grass.append(at)
 	batch_scene(self, TUFTS[0], grass, false, 1.6)
 	batch_scene(self, TUFTS[1], flowers, false, 1.6)
+
+
+static func _overlaps_building(point: Vector2, footprints: Array) -> bool:
+	for box: Array in footprints:
+		var local := (point - Vector2(box[0], box[1])).rotated(box[5])
+		var clearance := Vector2(maxf(0.0, absf(local.x) - box[2]),
+			maxf(0.0, maxf(box[3] - local.y, local.y - box[4])))
+		if clearance.length_squared() < 0.45 * 0.45:
+			return true
+	return false
 
 
 func _on_path(point: Vector2, layout: Dictionary) -> bool:

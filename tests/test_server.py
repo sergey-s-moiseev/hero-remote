@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from hero_remote.game_server import _log_http_request, accepted_encodings, create_app
+from hero_remote.inventory import ITEM_NAMES
 from hero_remote.narrative import NarrativeJournal
 from hero_remote.session import CLIENT_VERSION, SessionStore
 
@@ -143,6 +144,47 @@ class PossessionApiTests(unittest.TestCase):
             self.assertIn("Вселение закончилось.", event["text"])
             self.assertIsNone(campaign.possession.active)
             self.assertEqual(asgi_request(app, "POST", "/api/heartbeat", {**heartbeat, "seq": 2}, headers)[0], 200)
+
+
+class TradeDialogueTests(unittest.TestCase):
+    def test_trade_cards_use_actual_prices_without_recipe_prose(self):
+        item = "kettle.blunt.guild.1"
+        with (TemporaryDirectory() as directory,
+              closing(SessionStore(Path(directory) / "worlds.sqlite3", clock=lambda: 100.0)) as store):
+            owner = store.create("Илья", "male", 42)
+            campaign = next(iter(store._sessions.values())).campaign
+            app = create_app()
+            app.state.store = store
+            app.state.journal = NarrativeJournal()
+            headers = (("cookie", f"hero_owner={owner}"),)
+            stock = {"item": item, "rarity": "green"}
+            for operation, kind, details, price, restored in (
+                    ("repair", "gear_repaired", {"items": [{**stock, "cost": 3, "restored": 6}],
+                                                "cost": 3, "restored": 6}, 3, 6),
+                    ("sell", "smith_trade", {"action": "sell_gear", "items": [{**stock, "price": 8}],
+                                             "price": 8, "gold": 28}, 8, None),
+                    ("buy", "smith_trade", {"action": "upgrade_weapon", **stock, "price": 14, "gold": 14}, 14, None),
+                    ("buy", "smith_trade", {"action": "upgrade_weapon", **stock, "gold": 14}, None, None)):
+                with self.subTest(operation=operation, price=price):
+                    event = campaign.world.record(kind, "hero", **details)
+                    conversation = {"npc": "blacksmith", "speaker": "Семён", "line": "Готово.",
+                                    "seq": event.seq, "location": "smithy"}
+                    with patch.object(campaign, "_conversation", return_value=conversation):
+                        status, _, payload = asgi_request(app, "GET", "/api/world", headers=headers)
+                    self.assertEqual(status, 200)
+                    snapshot = json.loads(payload)
+                    cards = snapshot["conversation"].get("trade_items", [])
+                    original = next(row for row in snapshot["events"] if row["seq"] == event.seq)
+                    self.assertEqual(original["items"][0]["name"], ITEM_NAMES[item])
+                    if price is None:
+                        self.assertFalse(cards)
+                        continue
+                    card, = cards
+                    self.assertEqual((card["operation"], card["price"], card["restored"]), (operation, price, restored))
+                    self.assertEqual(card["name"], ITEM_NAMES[item])
+                    self.assertEqual(card["shape"], "kettle")
+                    self.assertTrue(card["damage"])
+                    self.assertFalse({"origin", "origin_name", "caption", "rule_text", "scars"} & card.keys())
 
 
 class CacheControlTests(unittest.TestCase):

@@ -17,8 +17,8 @@ PRIORITY_TASTES = {
 AMBIGUOUS_FACETS = {"port", "quarry"}
 IMPORTANT_ITEM_EVENTS = {"item_rule_helped", "item_scarred", "item_omen", "item_keepsake", "item_broke"}
 ITEM_LINES = {
-    "item_found": ("{item}. Сначала проверим, как оно в деле.", "Не по описи, зато в руку."),
-    "item_rule_helped": ("{item} сегодня отработала свою строку в карточке.",),
+    "item_found": ("{item}. Проверим в деле.", "Не по описи, зато в руку."),
+    "item_rule_helped": ("{item}. Вот что выручило.",),
     "item_scarred": ("Отметка осталась. Значит, было дело.",),
     "item_repaired": ("Семён залатал. Ещё послужит.",),
     "item_broke": ("Сломалась. Жалко, но по описи положено.",),
@@ -29,6 +29,18 @@ ITEM_LINES = {
     "familiar": ("Обе годятся. Эта — привычнее.",),
     "class_fit": ("По классу положено другое. Нужно переодеться.",),
 }
+
+
+def item_voice_line(line, scene, short_name):
+    """Refresh item names in the two authored templates retained by older saves."""
+    if not scene or not line:
+        return line
+    name = scene["name"]
+    for kind, old in (("item_found", f"{name}. Сначала проверим, как оно в деле."),
+                      ("item_rule_helped", f"{name} сегодня отработала свою строку в карточке.")):
+        if line == old:
+            return ITEM_LINES[kind][0].format(item=short_name.capitalize())
+    return line
 
 
 def gear_facets(item):

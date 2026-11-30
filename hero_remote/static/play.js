@@ -472,7 +472,8 @@ function itemStats(item) {
   ].filter(Boolean);
 }
 
-const equipmentAppearance = el("equipment-appearance");
+const equipmentPreview = el("equipment-preview");
+const equipmentPortrait = el("equipment-portrait");
 const equipmentModel = el("equipment-model");
 const equipmentDrag = el("equipment-drag");
 const equipmentLoading = el("equipment-loading");
@@ -490,27 +491,27 @@ function sheetIcon(name) {
   const svg = document.createElementNS(namespace, "svg");
   const use = document.createElementNS(namespace, "use");
   svg.setAttribute("aria-hidden", "true");
-  use.setAttribute("href", `/art/sheet-icons.svg?v=72#${name}`);
+  use.setAttribute("href", `/art/sheet-icons.svg?v=73#${name}`);
   svg.append(use);
   return svg;
 }
 
-function itemPicture(icon, art) {
+function itemPicture(icon, art, directory = "items") {
   if (!art) return sheetIcon(icon);
   const image = document.createElement("img");
-  image.src = `/art/items/${art}.webp`;
+  image.src = `/art/${directory}/${art}.webp`;
   image.alt = "";
   image.width = image.height = 104;
   return image;
 }
 
-function sheetRow(icon, name, {label, detail, rarity, art, quantity, incompatible, recipe, inspect} = {}) {
+function sheetRow(icon, name, {label, detail, rarity, art, artDirectory, quantity, incompatible, recipe, inspect} = {}) {
   const row = document.createElement("li");
   row.className = "sheet-row";
   if (rarity) row.dataset.itemRarity = rarity;
   const tile = document.createElement("span");
   tile.className = "sheet-pictogram";
-  tile.append(itemPicture(icon, art));
+  tile.append(itemPicture(icon, art, artDirectory));
   if (quantity > 1) {
     const count = document.createElement("span");
     count.className = "sheet-quantity";
@@ -645,13 +646,15 @@ function renderDiscoveries(snapshot) {
     const slot = document.createElement(item ? "button" : "span");
     slot.className = "discovery-slot";
     const icon = itemIcon(entry.item, entry);
-    slot.append(item ? itemPicture(icon, itemArt(item.item, {...entry, ...item}, icon)) : sheetIcon(icon));
+    const art = item && itemArt(item.item, {...entry, ...item}, icon);
+    slot.append(itemPicture(icon, art));
+    if (art) slot.style.setProperty("--discovery-image", `url("/art/items/${art}.webp")`);
     if (item) {
       slot.type = "button";
       slot.dataset.discovery = entry.silhouette;
       slot.dataset.itemRarity = item.rarity || "";
       slot.title = item.name;
-      slot.setAttribute("aria-label", item.name);
+      slot.setAttribute("aria-label", [item.name, qualityNames[item.rarity]].filter(Boolean).join(" · "));
       slot.setAttribute("aria-pressed", "false");
       slot.setAttribute("aria-controls", "discovery-detail");
       slot.addEventListener("click", () => selectDiscovery({...entry, ...item}, snapshot));
@@ -797,7 +800,9 @@ function renderEquipment(snapshot) {
   const listKey = JSON.stringify([equipmentLook, snapshot.durability, snapshot.equipment_rarity, details]);
   if (wornListKey !== listKey) {
     wornListKey = listKey;
-    renderItemSlots(el("worn-items"), Object.entries(equipmentSlots).map(([slot, [label, icon]]) => {
+    renderHeroPortrait(equipmentPortrait, snapshot);
+    const entry = slot => {
+      const [label, icon] = equipmentSlots[slot];
       const item = equipment[slot];
       const position = {label, summaryLabel: label, icon};
       if (slot === "off_hand" && details.main_hand?.visual?.two_handed && details.main_hand.usable !== false) {
@@ -820,27 +825,28 @@ function renderEquipment(snapshot) {
       const glyph = itemIcon(item, description);
       return {...position, key: slot, icon: glyph, name: description.name || itemNames[item] || item,
         shortName: itemNames[item], art: itemArt(item, description, glyph), detail, rarity, status, recipe: description};
-    }));
+    };
+    renderItemSlots(el("worn-left"), ["main_hand", "outfit"].map(entry));
+    renderItemSlots(el("worn-right"), ["off_hand", "accessory"].map(entry));
   }
   syncEquipmentPreview();
 }
 
 function syncEquipmentPreview() {
-  equipmentAppearance.hidden = !creatorViewUrl;
-  const visible = equipmentLook && creatorViewUrl && equipmentAppearance.open && !document.hidden &&
+  const visible = equipmentLook && creatorViewUrl && !document.hidden &&
     heroSheet.open && !el("sheet-gear").hidden;
   window.heroRemoteEquipment = visible ?
-    JSON.stringify({...equipmentLook, angle: equipmentAngle, still: reducedMotion.matches,
+    JSON.stringify({...equipmentLook, angle: equipmentAngle, still: reducedMotion.matches || lessMotion.checked,
       less_motion: lessMotion.checked}) : "";
   if (!visible) return;
   if (equipmentModel.hasAttribute("src")) return;
   equipmentModel.hidden = false;
+  equipmentLoading.hidden = false;
   equipmentModel.src = `${creatorViewUrl}?equipment`;
   equipmentTimer = setTimeout(() => {
     equipmentLoading.textContent = "Не удалось загрузить модель.";
   }, 20000);
 }
-equipmentAppearance.addEventListener("toggle", syncEquipmentPreview);
 
 const rarities = {
   epic: {mark: "✦", label: "Эпическое", color: "#69408d"},
@@ -1043,23 +1049,73 @@ function renderAmmunition(items) {
 }
 
 const classAbilities = {
-  class_knight: ["sword", "Сильная атака. Урон растёт с силой."],
-  class_mage: ["spark", "Атакующее заклинание. Урон растёт с магией."],
-  class_trickster: ["dash", "Отвлекает противника. Если герой отступит в следующем раунде, побег удастся."],
-  class_healer: ["heal", "Восстанавливает здоровье в бою. Лечение растёт с заботой и ограничено 10% максимального здоровья."],
-  class_hunter: ["bow", "Отвлекает противника и может приручать зверей."],
+  class_knight: ["sword", "knight", "Урон зависит от силы."],
+  class_mage: ["spark", "mage", "Урон зависит от магии."],
+  class_trickster: ["dash", "trickster", "Гарантирует побег в следующем раунде."],
+  class_healer: ["heal", "healer", "Забота усиливает лечение. Максимум — 10% здоровья."],
+  class_hunter: ["bow", "hunter", "Отвлекает противника. Охотник может приручать зверей."],
 };
 const lessonEffects = [
-  ["sword", "+1 к урону обычной атаки за каждый освоенный урок гильдии."],
-  ["shield", "В стойке защиты уменьшает входящий урон ещё на 1."],
-  ["potion", "Зелье лечит на 1 больше в пределах общего лимита лечения."],
+  ["sword", "strength", "Обычная атака", "Урон +1 за каждый урок гильдии."],
+  ["shield", "guild-defense", "Защита", "Входящий урон в стойке −1."],
+  ["potion", "guild-healing", "Зелья", "Лечение +1 в пределах лимита."],
 ];
 const aptitudeEffects = [
-  ["sword", "Сила", "Повышает урон обычной атаки и веского удара."],
-  ["spark", "Магия", "Повышает урон бытового заклинания."],
-  ["dash", "Ловкость", "Повышает шанс сбежать из боя."],
-  ["heal", "Забота", "Усиливает срочную перевязку."],
+  ["sword", "strength", "Сила", "Урон обычной атаки и веского удара."],
+  ["spark", "magic", "Магия", "Урон бытового заклинания."],
+  ["dash", "agility", "Ловкость", "Шанс сбежать из боя."],
+  ["heal", "care", "Забота", "Эффект срочной перевязки."],
 ];
+
+function renderSkillCards(list, entries) {
+  const opened = new Set([...list.querySelectorAll("details[open]")].map(card => card.dataset.skill));
+  const focused = list.contains(document.activeElement) ? document.activeElement.closest("[data-skill]")?.dataset.skill : null;
+  list.replaceChildren(...entries.map(({id, icon, art, name, caption, score, detail, equipment}) => {
+    const row = document.createElement("li");
+    const card = document.createElement("details");
+    card.className = "skill-card";
+    card.dataset.skill = id;
+    card.open = opened.has(id);
+    const summary = document.createElement("summary");
+    const picture = document.createElement("span");
+    picture.className = "skill-picture";
+    picture.append(itemPicture(icon, art, "skills"));
+    const copy = document.createElement("span");
+    copy.className = "skill-label";
+    const title = document.createElement("strong");
+    title.textContent = name;
+    copy.append(title);
+    if (caption) {
+      const subtitle = document.createElement("span");
+      subtitle.className = "sheet-counter";
+      subtitle.textContent = caption;
+      copy.append(subtitle);
+    }
+    summary.append(picture, copy);
+    if (score != null) {
+      const value = document.createElement("strong");
+      value.className = "skill-score";
+      value.textContent = score;
+      summary.append(value);
+    }
+    const description = document.createElement("p");
+    description.className = "skill-detail sheet-note";
+    description.textContent = detail;
+    card.append(summary, description);
+    if (equipment) {
+      const rules = document.createElement("p");
+      rules.className = "skill-detail sheet-note";
+      rules.textContent = `Снаряжение: ${equipment}.`;
+      card.append(rules);
+    }
+    row.append(card);
+    return row;
+  }));
+  if (focused) {
+    const card = [...list.querySelectorAll("details")].find(card => card.dataset.skill === focused);
+    (card?.querySelector("summary") || list.closest('[role="tabpanel"]')).focus({preventScroll: true});
+  }
+}
 
 let skillsKey;
 function renderHeroSkills(snapshot) {
@@ -1068,41 +1124,34 @@ function renderHeroSkills(snapshot) {
   const key = JSON.stringify([specialization, rules, rank, lessons, mastery, aptitudes, pet, petRank]);
   if (skillsKey === key) return;
   skillsKey = key;
-  el("class-rules").hidden = !rules;
-  el("class-equipment-rule").textContent = rules?.equipment || "";
   el("no-class-ability").hidden = Boolean(rules);
-  const [icon, effect] = classAbilities[specialization] || ["spark", ""];
+  const [icon, art, effect] = classAbilities[specialization] || ["spark", "", ""];
   const expertise = mastery.find(({name}) => name === rules?.ability)?.rank || 0;
   const delay = mastery.some(({id, rank}) => id === "distract" && rank >= 2) &&
     ["class_trickster", "class_hunter"].includes(specialization) ? 3 : 4;
-  const abilities = rules ? [sheetRow(icon, rules.ability, {
-    detail: [effect, `Можно применить раз в ${delay} раунда.`, expertise ? `Мастерство ${expertise} из 3.` : ""]
-      .filter(Boolean).join(" "),
-  })] : [];
-  if (pet) abilities.push(sheetRow("bow", snapshot.enemy_names?.[pet] || pet, {
-    detail: petRank ? `Питомец · подготовка ${petRank} из 3.` : "Питомец · ждёт тренировки.",
-  }));
-  el("class-ability").replaceChildren(...abilities);
-  el("guild-rank").textContent = rank ? `Ранг · ${rank}` : "";
+  const abilities = rules ? [{id: specialization, icon, art, name: rules.ability, detail: effect,
+    caption: [`Раз в ${delay} раунда`, expertise && `Мастерство ${expertise}/3`].filter(Boolean).join(" · "),
+    equipment: rules.equipment}] : [];
+  const petSkill = pet && {id: `pet-${pet}`, icon: "paw", name: snapshot.enemy_names?.[pet] || pet,
+    caption: `Подготовка ${petRank || 0}/3`,
+    detail: petEffects[pet] || "Питомец героя."};
+  renderSkillCards(el("class-ability"), abilities);
+  el("skill-pet").hidden = !petSkill;
+  renderSkillCards(el("skill-pet"), petSkill ? [petSkill] : []);
+  el("guild-rank").textContent = rank || "";
   el("guild-rank").hidden = !rank;
+  el("guild-skill-count").textContent = lessons.length;
+  el("guild-skill-count").title = `Освоено навыков: ${lessons.length}`;
   el("no-guild-skills").hidden = lessons.length > 0;
   el("guild-skills").replaceChildren(...lessons.map((name, index) => {
-    const [mark, detail] = lessonEffects[index] || ["book", ""];
-    return sheetRow(mark, name, {detail});
-  }));
-  el("aptitudes").replaceChildren(...aptitudes.map(({name, points}, index) => {
-    const [mark, label, effect] = aptitudeEffects[index] || ["spark", "", ""];
-    const row = document.createElement("div");
-    const term = document.createElement("dt");
-    const value = document.createElement("dd");
-    const score = document.createElement("strong");
-    const description = document.createElement("p");
-    term.append(sheetIcon(mark), label ? `${label} · ${name}` : name);
-    score.textContent = points;
-    description.textContent = effect;
-    value.append(score, description);
-    row.append(term, value);
+    const [mark, art, label, detail] = lessonEffects[index] || ["book", "", name, ""];
+    const row = sheetRow(mark, label, {detail, art, artDirectory: "skills"});
+    row.title = name;
     return row;
+  }));
+  renderSkillCards(el("aptitudes"), aptitudes.map(({name, points}, index) => {
+    const [icon, art, label, effect] = aptitudeEffects[index] || ["spark", "", name, ""];
+    return {id: art || `aptitude-${index}`, icon, art, name: label, score: points, detail: effect};
   }));
 }
 
@@ -1158,13 +1207,30 @@ function renderHeroParty(party, enemyNames) {
 }
 
 const sceneShops = {
-  smithy: {npc: "blacksmith", name: "Семён", role: "кузнец", icon: "hammer", stock: "smith_stock",
-    greeting: "Подходи к прилавку. Вот что я успел выковать."},
-  market: {name: "Рыночная лавка", role: "торговец боеприпасами", icon: "bow", stock: "ammunition_stock",
-    greeting: "Стрелы, болты, камни для пращи. Пополни запас перед дорогой."},
-  tavern: {npc: "innkeeper", name: "Агата", role: "трактирщица", icon: "potion", stock: "tavern_stock",
-    greeting: "Расположись у огня. Найдётся и зелье в дорогу, и постель на ночь."},
+  smithy: {npc: "blacksmith", name: "Семён", role: "кузнец", icon: "hammer", stock: "smith_stock"},
+  market: {name: "Рыночная лавка", role: "торговец боеприпасами", icon: "bow", stock: "ammunition_stock"},
+  tavern: {npc: "innkeeper", name: "Агата", role: "трактирщица", icon: "potion", stock: "tavern_stock"},
 };
+const tradeOperations = {buy: "Покупка", sell: "Продажа", repair: "Починка"};
+function tradeItemRow(item) {
+  const ammo = ammoPictures[item.item];
+  const icon = ammo?.[0] || itemIcon(item.item, item);
+  const stats = itemStats(item);
+  if (item.restored != null) stats.push(`Прочность +${item.restored}`);
+  const row = sheetRow(icon, item.name, {
+    detail: stats.join(" · "),
+    rarity: item.rarity,
+    quantity: item.pack_size ?? item.quantity,
+    art: ammo ? ammo[1] : itemArt(item.item, item, icon),
+  });
+  row.classList.add("trade-item");
+  const price = document.createElement("span");
+  price.className = "trade-price";
+  price.append(sheetIcon("coin"), `${tradeOperations[item.operation || "buy"]} · ${item.price} зол.`);
+  row.lastElementChild.append(price);
+  return row;
+}
+
 let tradeLocation = "";
 let tradeOfferKey = "";
 function renderTradeOffer(snapshot) {
@@ -1202,16 +1268,8 @@ function renderTradeOffer(snapshot) {
     image.src = portraitUrl;
     portrait.append(image);
   }
-  el("trade-greeting").textContent = offered.length ? shop.greeting : "Сегодня предложить нечего. Загляни позже.";
-  el("trade-items").replaceChildren(...offered.map(item => {
-    const [icon, art] = location === "market" ? ammoPictures[item.item] || [shop.icon] :
-      [itemIcon(item.item, item)];
-    return sheetRow(icon, item.name, {
-      detail: [...itemStats(item), `${item.price} зол.`].join(" · "),
-      label: qualityNames[item.rarity], rarity: item.rarity, recipe: item,
-      quantity: item.pack_size, art: location === "market" ? art : itemArt(item.item, item, icon),
-    });
-  }));
+  el("trade-greeting").hidden = offered.length > 0;
+  el("trade-items").replaceChildren(...offered.map(tradeItemRow));
 }
 
 const journalClock = new Intl.DateTimeFormat("ru-RU", {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
@@ -2148,6 +2206,7 @@ function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
 }
 
 const dialoguePortrait = el("dialogue-portrait");
+let dialogueTradeKey;
 dialoguePortrait.addEventListener("load", () => { dialoguePortrait.hidden = false; });
 dialoguePortrait.addEventListener("error", () => { dialoguePortrait.hidden = true; });
 
@@ -2195,6 +2254,14 @@ function renderSceneDialogue(snapshot) {
     message.textContent = line;
     el("scene-dialogue-scroll").scrollTop = 0;
     panel.dataset.message = key;
+  }
+  const tradeItems = scene?.seq === seq ? scene.trade_items || [] : [];
+  const tradeKey = JSON.stringify(tradeItems);
+  if (dialogueTradeKey !== tradeKey) {
+    dialogueTradeKey = tradeKey;
+    const list = el("dialogue-trade-items");
+    list.hidden = !tradeItems.length;
+    list.replaceChildren(...tradeItems.map(tradeItemRow));
   }
 }
 
@@ -3130,7 +3197,8 @@ window.addEventListener("message", event => {
       event.data !== "hero-remote-equipment-ready") return;
   clearTimeout(equipmentTimer);
   equipmentLoading.hidden = true;
-  equipmentModel.hidden = false;
+  equipmentPortrait.hidden = true;
+  equipmentPreview.toggleAttribute("data-ready", true);
   equipmentDrag.hidden = false;
 });
 

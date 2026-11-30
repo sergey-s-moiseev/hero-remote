@@ -5,13 +5,14 @@ const ATLAS_PATH := "res://assets/fx/atlas.png"
 const FRAME := Vector2(64, 56)
 const MAX_SPRITES := 12
 const STATUS_ORBIT_SECONDS := 12.0
+const STATUS_MARKER := preload("res://assets/fx/status_marker.gdshader")
 const COLORS := {"rat": "#9c454b", "bat": "#9c454b", "boar": "#9c454b", "mimic": "#9c454b",
 	"dungeon": "#9c454b", "warden": "#9c454b", "fungus": "#70734f", "sporeling": "#70734f",
 	"forest": "#70734f", "crawler": "#b9aa6f", "training": "#d3bf76"}
 
 var atlas: Texture2D
 var sprites: Array[Sprite3D] = []
-var status_icons: Array[Sprite3D] = []
+var status_icons: Array[MeshInstance3D] = []
 var status_signature: Array = []
 var status_angle := 0.0
 
@@ -115,17 +116,26 @@ func show_statuses(ring: Node3D, effects: Array) -> void:
 	for icon in status_icons:
 		icon.queue_free()
 	status_icons.clear()
-	var icons := [[6, Color("#ffb45e"), "burn"], [3, Color("#a8e7c0"), "heal"],
-		[2, Color("#c5a4dc"), "curse"], [1, Color("#f0d47c"), "blessing"]]
-	for style in icons:
-		if not kinds.has(style[2]):
+	var icons := {"blessing": Color("#ffe497"), "heal": Color("#8cf4bf"),
+		"curse": Color("#e2a8ff"), "burn": Color("#ffae70")}
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.41, 0.41)
+	var families := icons.keys()
+	for symbol in families.size():
+		var family: String = families[symbol]
+		if not kinds.has(family):
 			continue
-		var icon := _sprite(Vector3.ZERO, style[0], 1, style[1], 0.25, false)
-		if icon:
-			icon.reparent(ring, false)
-			icon.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-			icon.rotation.x = -PI / 2.0
-			status_icons.append(icon)
+		var marker := MeshInstance3D.new()
+		var material := ShaderMaterial.new()
+		material.shader = STATUS_MARKER
+		material.set_shader_parameter("symbol", symbol)
+		material.set_shader_parameter("tint", icons[family])
+		marker.mesh = quad
+		marker.material_override = material
+		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.rotation.x = -PI / 2.0
+		ring.add_child(marker)
+		status_icons.append(marker)
 
 
 func orbit_statuses(radius: float, delta: float, less_motion: bool) -> void:
@@ -134,7 +144,7 @@ func orbit_statuses(radius: float, delta: float, less_motion: bool) -> void:
 	status_angle = 0.0 if less_motion else fposmod(status_angle + delta * TAU / STATUS_ORBIT_SECONDS, TAU)
 	for index in status_icons.size():
 		var angle := PI / 2.0 + status_angle + TAU * index / status_icons.size()
-		status_icons[index].position = Vector3(cos(angle) * radius, 0.036, sin(angle) * radius)
+		status_icons[index].position = Vector3(cos(angle) * radius, 0.055, sin(angle) * radius)
 
 
 func _flight(progress: float, projectile: Node3D, origin: Vector3, target: Vector3, tint: Color) -> void:

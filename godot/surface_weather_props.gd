@@ -1,9 +1,9 @@
 extends Node3D
 
-const WATER := preload("res://assets/environment/water.gdshader")
-const WATER_GRAIN := preload("res://assets/environment/water-grain.png")
+const PUDDLE := preload("res://assets/environment/cellar_puddle.gdshader")
 
 var puddles: MultiMeshInstance3D
+var puddle_material := ShaderMaterial.new()
 var drops: MultiMeshInstance3D
 var eaves: Array[Vector3] = []
 
@@ -11,20 +11,13 @@ var eaves: Array[Vector3] = []
 func build(layout: Dictionary, town: Node3D, seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	var puddle_mesh := CylinderMesh.new()
-	puddle_mesh.top_radius = 0.5
-	puddle_mesh.bottom_radius = 0.5
-	puddle_mesh.height = 0.003
-	puddle_mesh.radial_segments = 14
-	var water := ShaderMaterial.new()
-	water.shader = WATER
-	water.set_shader_parameter("grain", WATER_GRAIN)
-	water.set_shader_parameter("river", false)
-	water.set_shader_parameter("vessel", true)
-	water.set_shader_parameter("flow_velocity", 0.065)
-	water.set_shader_parameter("deep_water", Color("#4a6060"))
-	water.set_shader_parameter("shallow_water", Color("#879c93"))
-	puddles = _batch(puddle_mesh, water, 40)
+	var puddle_mesh := PlaneMesh.new()
+	puddle_mesh.size = Vector2(1.22, 1.22)
+	puddle_material.shader = PUDDLE
+	puddle_material.set_shader_parameter("wet_stone", Color("#514c43"))
+	puddle_material.set_shader_parameter("deep_water", Color("#465c5e"))
+	puddle_material.set_shader_parameter("reflection_tint", Color("#b6c6d0"))
+	puddles = _batch(puddle_mesh, puddle_material, 40)
 	var sites := _sites(layout, town, rng)
 	for index in range(sites.size()):
 		var shape := Vector3(rng.randf_range(0.38, 0.85), 1.0, rng.randf_range(0.24, 0.62))
@@ -48,6 +41,8 @@ func build(layout: Dictionary, town: Node3D, seed: int) -> void:
 func show_weather(wetness: float, rain: float, seconds: float) -> void:
 	show()
 	puddles.visible = wetness >= 0.6
+	if puddles.visible:
+		puddle_material.set_shader_parameter("opacity", 0.82 * smoothstep(0.6, 0.92, wetness))
 	drops.visible = rain > 0.1
 	if not drops.visible:
 		return
@@ -77,7 +72,7 @@ func _sites(layout: Dictionary, town: Node3D, rng: RandomNumberGenerator) -> Arr
 	for attempt in range(100):
 		var point := Vector2(rng.randf_range(-9.4, 9.4), rng.randf_range(-5.6, 4.8))
 		if Vector2(point.x / 9.4, (point.y + 0.55) / 5.1).length() < 1.0 and town.weather_paving_clear(point):
-			sites.append(Vector3(point.x, 0.035, point.y))
+			sites.append(Vector3(point.x, 0.002, point.y))
 			if sites.size() == 20:
 				break
 	var roads: Array = layout.get("roads", [])
@@ -93,5 +88,5 @@ func _sites(layout: Dictionary, town: Node3D, rng: RandomNumberGenerator) -> Arr
 		var point := start.lerp(end, rng.randf_range(0.15, 0.85))
 		point += (end - start).normalized().orthogonal() * rng.randf_range(-0.27, 0.27)
 		if point.length() > 10.5 and town.weather_paving_clear(point):
-			sites.append(Vector3(point.x, -0.018, point.y))
+			sites.append(Vector3(point.x, -0.016, point.y))
 	return sites

@@ -1,5 +1,4 @@
 """Generate textured cutaway rooms and reusable indoor props for Godot."""
-from array import array
 from functools import lru_cache
 from math import cos, pi, sin, tau
 from pathlib import Path
@@ -7,6 +6,7 @@ from random import Random
 import sys
 
 import bpy
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
@@ -14,6 +14,7 @@ from hero_remote.terrain import TOWN_BUILDINGS
 from build_avatar_assets import material, name_and_finish
 from build_encounter_assets import MATERIALS, box, clear, cylinder, ellipsoid, ring as ring_mesh
 from build_guild_assets import mesh
+from build_surface_textures import tile_noise
 
 OUTPUT = ROOT / "godot" / "assets" / "interiors"
 MATERIALS.update({
@@ -52,29 +53,17 @@ def paint(shade):
         shader.inputs["Roughness"].default_value = .67
     size = 96
     image = bpy.data.images.new(f"Paint_{shade}", size, size, alpha=False)
-    rng = Random(shade)
-    pixels = array("f")
-    for row in range(size):
-        v = row / size
-        for column in range(size):
-            u = column / size
-            strokes = sin(tau*(3*u+v)) * cos(tau*(2*v-u))
-            grain = rng.uniform(-.027, .027)
-            if shade in FLOOR_WOOD:
-                curve = v + .008*sin(tau*u) + .013*cos(tau*(2*u+v))
-                grain = .018*strokes + .025*sin(tau*14*curve) + .017*sin(tau*31*curve) + grain*.52
-            elif shade in WOOD:
-                curve = v + .015*sin(tau*u) + .029*cos(2*tau*u+tau*v)
-                grain += .082*sin(tau*9*curve) + .057*sin(tau*19*curve)
-                grain -= .085 * (cos(tau*5*curve) > .93)
-            elif shade in FABRIC:
-                grain += .040*sin(tau*23*u) * cos(tau*27*v) + .091*strokes
-            else:
-                grain += .11*strokes + .056*sin(tau*(7*u-3*v))*cos(tau*(5*v+u))
-            pixels.extend([*(max(0.0, min(1.0, channel*(1.0+grain)))
-                             for channel in MATERIALS[shade]), 1.0])
+    seed = int.from_bytes(shade.encode(), "little")
+    grain = tile_noise(size, ((4, .10), (11, .04), (29, .035)), seed)
+    if shade in WOOD or shade in FLOOR_WOOD:
+        along_board = tile_noise(size, ((13, .15),), seed + 1).mean(axis=1)
+        grain += along_board[:, None]
+    elif shade in FABRIC:
+        grain *= .65
+    pixels = np.ones((size, size, 4), dtype=np.float32)
+    pixels[:, :, :3] = np.clip((1.0 + grain[:, :, None]) * MATERIALS[shade], 0, 1)
     # Image pixels are authored as linear color and encoded as sRGB for glTF.
-    image.pixels.foreach_set(pixels)
+    image.pixels.foreach_set(pixels.ravel())
     image.pack()
     texture = mat.node_tree.nodes.new("ShaderNodeTexImage")
     texture.image = image

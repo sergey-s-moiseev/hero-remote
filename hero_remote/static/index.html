@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=72">
-<script src="/play.js?v=72" defer></script>
+<link rel="stylesheet" href="/play.css?v=73">
+<script src="/play.js?v=73" defer></script>
 </head>
 <body>
 <main>
@@ -335,7 +335,7 @@
             </span>
           </summary>
           <div class="trade-stock" role="region" tabindex="0" aria-label="Товары">
-            <p id="trade-greeting"></p>
+            <p id="trade-greeting" hidden>Товаров нет.</p>
             <ul id="trade-items" class="sheet-list"></ul>
           </div>
         </details>
@@ -353,6 +353,7 @@
               </div>
             </header>
             <p id="dialogue-line"></p>
+            <ul id="dialogue-trade-items" class="sheet-list" aria-label="Сделка" hidden></ul>
           </div>
         </section>
       </div>
@@ -425,10 +426,7 @@
     </header>
     <div class="sheet-tabs" role="tablist" aria-label="Карточка героя">
       <button id="sheet-gear-tab" type="button" role="tab" aria-selected="true" aria-controls="sheet-gear">
-        <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#armor"/></svg><span>Надето</span>
-      </button>
-      <button id="sheet-bag-tab" type="button" role="tab" aria-selected="false" aria-controls="sheet-bag" tabindex="-1">
-        <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#bag"/></svg><span>Рюкзак</span>
+        <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#profile"/></svg><span>Герой</span>
       </button>
       <button id="sheet-skills-tab" type="button" role="tab" aria-selected="false" aria-controls="sheet-skills" tabindex="-1">
         <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#book"/></svg><span>Умения</span>
@@ -442,47 +440,52 @@
     </div>
     <div class="sheet-body">
       <section id="sheet-gear" role="tabpanel" aria-labelledby="sheet-gear-tab" tabindex="0">
-        <ul id="worn-items" class="item-grid worn-items" aria-label="Надетые вещи"></ul>
-        <details id="equipment-appearance" class="equipment-appearance" hidden>
-          <summary>
-            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#profile"/></svg>
-            Осмотреть героя
-          </summary>
+        <div id="worn-items" class="equipment-layout">
+          <ul id="worn-left" class="item-grid worn-items" aria-label="Оружие и броня"></ul>
           <figure id="equipment-preview" class="equipment-preview">
+            <div id="equipment-portrait" class="portrait" role="img" aria-label="Портрет героя"></div>
             <iframe id="equipment-model" tabindex="-1" title="Герой в надетых вещах" hidden></iframe>
             <div id="equipment-drag" class="equipment-drag" tabindex="0" role="region"
                  aria-label="Повернуть героя клавишами влево и вправо или перетаскиванием" hidden></div>
-            <figcaption id="equipment-loading" role="status">Загружаем модель…</figcaption>
+            <figcaption id="equipment-loading" role="status" hidden>Загружаем модель…</figcaption>
           </figure>
-        </details>
-      </section>
-      <section id="sheet-bag" role="tabpanel" aria-labelledby="sheet-bag-tab" tabindex="0" hidden>
-        <div class="bag-capacity">
-          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#bag"/></svg>
-          <span id="item-count" class="sheet-counter"></span>
+          <ul id="worn-right" class="item-grid worn-items" aria-label="Вторая рука и аксессуар"></ul>
         </div>
-        <ul id="items" class="item-grid bag-items" aria-label="Предметы в рюкзаке"></ul>
-        <section id="ammunition-supplies" hidden>
-          <h3>Боезапас</h3>
-          <ul id="ammunition-items" class="ammo-items"></ul>
+        <section class="equipment-bag" aria-labelledby="equipment-bag-title">
+          <div class="bag-capacity">
+            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#bag"/></svg>
+            <h3 id="equipment-bag-title">Рюкзак</h3>
+            <span id="item-count" class="sheet-counter"></span>
+          </div>
+          <ul id="items" class="item-grid bag-items" aria-label="Предметы в рюкзаке"></ul>
+          <section id="ammunition-supplies" hidden>
+            <h3>Боезапас</h3>
+            <ul id="ammunition-items" class="ammo-items"></ul>
+          </section>
         </section>
       </section>
       <section id="sheet-skills" role="tabpanel" aria-labelledby="sheet-skills-tab" tabindex="0" hidden>
-        <h3>Умение класса</h3>
-        <ul id="class-ability" class="sheet-list"></ul>
-        <p id="no-class-ability" class="sheet-note" hidden>Класс ещё не выбран.</p>
-        <details id="class-rules" class="class-rules" hidden>
-          <summary>Снаряжение класса</summary>
-          <p id="class-equipment-rule" class="sheet-note"></p>
+        <section class="skill-aptitudes" aria-labelledby="aptitudes-heading">
+          <h3 id="aptitudes-heading">Характеристики</h3>
+          <ul id="aptitudes" class="skill-cards"></ul>
+        </section>
+        <section class="skill-ability" aria-label="Умение класса">
+          <ul id="class-ability" class="skill-cards"></ul>
+          <p id="no-class-ability" class="sheet-note" hidden>Класс ещё не выбран.</p>
+        </section>
+        <ul id="skill-pet" class="skill-cards" aria-label="Питомец" hidden></ul>
+        <details id="skill-guild" class="skill-card">
+          <summary>
+            <span class="skill-picture"><img src="/art/skills/guild-certificate.webp" alt="" width="104" height="104"></span>
+            <span class="skill-label">
+              <strong>Гильдия</strong>
+              <span id="guild-rank" class="sheet-counter"></span>
+            </span>
+            <strong id="guild-skill-count" class="skill-score"></strong>
+          </summary>
+          <ul id="guild-skills" class="sheet-list"></ul>
+          <p id="no-guild-skills" class="skill-detail sheet-note" hidden>Нет навыков.</p>
         </details>
-        <div class="sheet-section-heading">
-          <h3>Гильдия</h3>
-          <span id="guild-rank" class="sheet-counter"></span>
-        </div>
-        <ul id="guild-skills" class="sheet-list"></ul>
-        <p id="no-guild-skills" class="sheet-note" hidden>Нет навыков.</p>
-        <h3>Характеристики</h3>
-        <dl id="aptitudes" class="aptitude-list"></dl>
       </section>
       <section id="sheet-party" role="tabpanel" aria-labelledby="sheet-party-tab" tabindex="0" hidden>
         <h3>Спутники</h3>

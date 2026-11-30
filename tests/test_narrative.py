@@ -1,5 +1,6 @@
 from contextlib import closing
 from decimal import Decimal
+import json
 import sqlite3
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -7,7 +8,8 @@ from time import monotonic
 import unittest
 from unittest.mock import Mock, patch
 
-from hero_remote.campaign import QUESTS
+from hero_remote.campaign import QUESTS, Campaign
+from hero_remote.inventory import ITEM_NAMES, Stack
 from hero_remote.ledger import SQLiteBudget
 from hero_remote.narrative import DeepSeekNarrator, NarrativeJournal, scene_for, valid_generated_line
 from hero_remote.routing import Budget, Rate
@@ -17,6 +19,63 @@ EVENT = {"kind": "victory", "seq": 1, "details": {"gold": 50, "xp": 30}}
 
 
 class NarrativeTest(unittest.TestCase):
+    def test_item_reactions_use_common_names_and_keep_the_catalog_title_in_the_log(self):
+        for item, short in (("leather.light.guild.1", "Куртка"), ("frying_pan.slash.guild.1", "Сковорода"),
+                            ("door.guard.guild.1", "Дверь")):
+            with self.subTest(item=item):
+                campaign = Campaign(19)
+                campaign._item_episode(Stack(item, uid=7), "item_rule_helped")
+                event = campaign.world.events[-1]
+                journal = NarrativeJournal()
+                entry = journal.entry(event, "world")
+                self.assertEqual(entry["speech"]["line"], f"{short}. Вот что выручило.")
+                self.assertIn(ITEM_NAMES[item], entry["text"])
+                self.assertNotIn(ITEM_NAMES[item], scene_for(event, item_dialogue=True).fact)
+
+                # Old worlds retained the full authored reaction in both the choices and the saved reply.
+                scene = event.details["item_scene"]
+                del scene["short_name"]
+                old_line = f'{scene["name"]} сегодня отработала свою строку в карточке.'
+                scene["options"] = [old_line]
+                event.details["_reaction"]["line"] = old_line
+                self.assertEqual(journal.entry(event, "world")["speech"]["line"], entry["speech"]["line"])
+                event.details["_generated_speech"] = {"line": old_line, "source": "deepseek",
+                                                      "npc": "hero", "speaker": "Герой"}
+                self.assertEqual(journal.entry(event, "world")["speech"]["line"], entry["speech"]["line"])
+                self.assertEqual(event.details["_generated_speech"]["line"], old_line)
+
+    def test_shop_dialogue_gets_short_facts_and_rejects_an_inflected_catalog_title(self):
+        item = "frying_pan.slash.guild.1"
+        event = {"kind": "smith_trade", "seq": 4, "details": {"action": "upgrade_weapon", "item": item, "gold": 20}}
+        conversation = {"npc": "blacksmith", "seq": 4, "speaker": "Семён", "line": "Спасибо за покупку."}
+        response = 'Со сковородой «Отбивка» удар будет звонче.'
+
+        def transport(url, key, body, timeout):
+            self.assertIn("Снаряжение называй простыми словами", body["messages"][0]["content"])
+            state = json.loads(body["messages"][1]["content"])
+            self.assertIn("сковорода", state["fact"])
+            self.assertNotIn(ITEM_NAMES[item], state["fact"])
+            return {"usage": {"prompt_tokens": 100, "completion_tokens": 15},
+                    "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"line": response})}}]}
+
+        provider = DeepSeekNarrator("fake", rate=Rate("0.3", "1.20"), budget=Budget("0.02"), transport=transport)
+        for reply in (response, "Со сковородой удар будет звонче."):
+            response = reply
+            journal = NarrativeJournal(provider)
+            with patch("hero_remote.narrative.Thread") as worker:
+                self.assertIsNone(journal.dialogue(conversation, event, "world"))
+                call = worker.call_args.kwargs
+                call["target"](*call["args"])
+            entry = journal.entry(event, "world")
+            self.assertIn(ITEM_NAMES[item], entry["text"])
+            self.assertEqual(entry["items"][0]["name"], ITEM_NAMES[item])
+            if "Отбивка" in reply:
+                self.assertIsNone(journal.dialogue(conversation, event, "world"))
+                self.assertFalse(journal.use_dialogue(conversation, "world", reply, event))
+            else:
+                self.assertEqual(journal.dialogue(conversation, event, "world"), reply)
+                self.assertTrue(journal.use_dialogue(conversation, "world", reply, event))
+
     def test_journal_repeats_facts_and_limits_same_joke(self):
         journal = NarrativeJournal()
         for seq in range(1, 4):

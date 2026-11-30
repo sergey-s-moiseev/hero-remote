@@ -188,6 +188,7 @@ func _show_paving(label: String, mesh: Mesh, blended: bool) -> void:
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.albedo_texture = PAVING_GRAIN
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.roughness = 0.92
 	paving_materials.append(material)

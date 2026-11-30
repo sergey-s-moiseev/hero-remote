@@ -45,6 +45,7 @@ const BIOME_PALETTES := {
 	"foundry": [Color("#594347"), Color("#866155"), Color("#a56348"), Color("#645055")],
 	"depths": [Color("#3d465e"), Color("#677c9e"), Color("#627b8a"), Color("#535273")],
 }
+const ARCHIVE_PAVING := [Color("#8f7e67"), Color("#9b896e"), Color("#877660"), Color("#a18f74")]
 const TABLES := [Vector3(58.65, 0, 19.03), Vector3(62.15, 0, 20.28), Vector3(59.35, 0, 22.70)]
 const GUILD_SEATS := [Vector3(0.60, 0, 0.86), Vector3(0.60, 0, -0.86),
 	Vector3(-0.60, 0, 0.86), Vector3(-0.60, 0, -0.86)]
@@ -217,15 +218,17 @@ func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: S
 	var caps: Array[Transform3D] = []
 	var rubble: Array[Transform3D] = []
 	var moss: Array[Transform3D] = []
+	var archive := biome.is_empty()
 	for tile: Vector2i in floor_tiles:
 		var base := Vector3(tile.x, 0, tile.y)
 		var variation := posmod(tile.x * 73 + tile.y * 149, 17)
-		var index := variation % paving.size()
+		var index := posmod(hash(tile), paving.size()) if archive else variation % paving.size()
+		var second := 1 + posmod(hash(Vector2i(tile.y, tile.x)), paving.size() - 1) if archive else 1
 		var split := 0.40 + variation % 5 * 0.045
 		var rotation := Basis(Vector3.UP, PI * 0.5 if variation % 2 == 0 else 0.0)
 		paving[index].append(Transform3D(rotation.scaled_local(Vector3(split - 0.025, 1, 1)),
 			base + rotation * Vector3((split - 1) * 0.5, -0.058, 0)))
-		paving[(index + 1) % paving.size()].append(Transform3D(rotation.scaled_local(Vector3(0.97 - split, 1, 1)),
+		paving[(index + second) % paving.size()].append(Transform3D(rotation.scaled_local(Vector3(0.97 - split, 1, 1)),
 			base + rotation * Vector3(split * 0.5, -0.065, 0)))
 		for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			if floor_tiles.has(tile + direction):
@@ -248,18 +251,30 @@ func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: S
 					moss.append(Transform3D(leaf, edge_cover + Vector3(0.16 * (sprig - 1), 0.03, 0.08 * sprig)))
 	_stone_batch(parent, "fog_module", fog, Vector3(1.01, 0.04, 0.58), Color("#202830"))
 	var palette: Array = BIOME_PALETTES.get(biome, [Color("#475054"), Color("#67736d"), Color("#586848"), Color("#64716d")])
+	if archive:
+		palette = [Color("#414b56"), Color("#586472"), palette[2], palette[3]]
 	_stone_batch(parent, "moss_module", moss, Vector3(0.15, 0.07, 0.36), palette[2])
 	_stone_batch(parent, "rubble_module", rubble, Vector3(0.28, 0.08, 0.37), palette[2].darkened(0.08))
 	_stone_batch(parent, "stone_module", walls, Vector3(1.01, 0.27, 0.39), palette[0])
 	_stone_batch(parent, "stone_module", caps, Vector3(1.02, 0.20, 0.48), palette[1])
 	var colors := [Color("#64716d"), Color("#535e60"), Color("#4d5a58"), Color("#68665c")]
-	if BIOME_PALETTES.has(biome):
+	if archive:
+		colors = ARCHIVE_PAVING
+	elif BIOME_PALETTES.has(biome):
 		var stone: Color = palette[3]
 		colors = [stone, stone.darkened(0.12), stone.darkened(0.20), stone.lightened(0.08)]
 	for index in range(paving.size()):
-		_stone_batch(parent, "stone_module", paving[index], Vector3(1.0, 0.11, 0.968), colors[index])
-	if biome.is_empty() and not floor_tiles.is_empty():
+		var material := _archive_paving_material(colors[index]) if archive else null
+		_stone_batch(parent, "stone_module", paving[index], Vector3(1.0, 0.11, 0.968), colors[index], material)
+	if archive and not floor_tiles.is_empty():
 		_dress_archive(parent, nodes, floor_tiles, fog_edges)
+
+
+func _archive_paving_material(color: Color) -> ShaderMaterial:
+	# The unjointed mineral grain spans slab edges. The meshes provide the actual joints.
+	var material := SurfaceMaterials.make(9, color)
+	material.set_shader_parameter("grain_scale", 0.36)
+	return material
 
 
 func _dress_archive(parent: Node3D, nodes: Array, floor_tiles: Dictionary, fog_edges: Dictionary) -> void:
@@ -352,14 +367,17 @@ func _build_cellar_floor(parent: Node3D, tiles: Dictionary, openings: Dictionary
 	Terrain.batch_scene(parent, CELLAR_WALL, walls, true, 0.0, SurfaceMaterials.make(0, Color("#6a6260"), true, true))
 
 
-func _stone_batch(parent: Node3D, asset: String, transforms: Array, size: Vector3, color: Color) -> void:
+func _stone_batch(parent: Node3D, asset: String, transforms: Array, size: Vector3, color: Color,
+		material: Material = null) -> void:
 	if transforms.is_empty():
 		return
 	var model: Node3D = PROPS[asset].instantiate()
 	var geometry := model.find_child("Geometry", true, false) as MeshInstance3D
 	var mesh := geometry.mesh as ArrayMesh
-	var material := mesh.surface_get_material(0).duplicate() as StandardMaterial3D
-	material.albedo_color = color
+	if material == null:
+		var stone := mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+		stone.albedo_color = color
+		material = stone
 	model.free()
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D

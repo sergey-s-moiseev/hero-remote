@@ -101,6 +101,22 @@ class TerrainTest(unittest.TestCase):
         self.assertEqual(SURFACE.layout["room_capacity"], ROOM_CAPACITY)
         self.assertTrue(travel_path("guild_gate", "arena"))
 
+    def test_tree_canopies_clear_rotated_town_buildings(self):
+        terrain = SURFACE.layout
+        trees = [(x, z, 2.05) for x, z in terrain["town_trees"]]
+        trees.extend((x, z, 1.65 * (0.68 + radius))
+                     for x, z, radius, kind in terrain["scenery"] if kind in {"tree", "pine"})
+        self.assertTrue(terrain["town_trees"])
+        self.assertEqual(len(terrain["town_building_footprints"]), len(TOWN_BUILDINGS))
+        for name, (width, depth, yaw) in TOWN_BUILDINGS.items():
+            center_x, center_z = POSITIONS[name]
+            for x, z, reach in trees:
+                local_x = (x - center_x) * cos(yaw) - (z - center_z) * sin(yaw)
+                local_z = (x - center_x) * sin(yaw) + (z - center_z) * cos(yaw)
+                # Compare against the rendered walls and the floor behind the front door.
+                space = hypot(max(0, abs(local_x) - width / 2), max(0, -0.63 - depth - local_z, local_z + 0.63))
+                self.assertGreaterEqual(space, reach, (name, x, z))
+
     def test_great_sea_blocks_shortcuts_but_the_pier_is_walkable(self):
         campaign = Campaign(42)
         surface = campaign.snapshot()["known_map"]["terrain"]

@@ -1,5 +1,5 @@
 """Shared surface layout for the simulation, Godot and the browser map."""
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from functools import cache
 from heapq import heappop, heappush
 from itertools import pairwise
@@ -278,14 +278,17 @@ class Box:
     front: float
     yaw: float
 
+    def _local(self, point, c, s):
+        x, y = point[0] - self.x, point[1] - self.y
+        return x * c - y * s, x * s + y * c
+
+    def clearance(self, point):
+        x, y = self._local(point, cos(self.yaw), sin(self.yaw))
+        return hypot(max(0, abs(x) - self.half_width), max(0, self.back - y, y - self.front))
+
     def hits(self, a, b):
         c, s = cos(self.yaw), sin(self.yaw)
-
-        def local(point):
-            x, y = point[0] - self.x, point[1] - self.y
-            return x * c - y * s, x * s + y * c
-
-        start, end = local(a), local(b)
+        start, end = self._local(a, c, s), self._local(b, c, s)
         width = self.half_width + HERO_RADIUS
         first, last = 0.0, 1.0
         for origin, target, low, high in (
@@ -373,23 +376,35 @@ class Surface:
     def __init__(self, positions):
         landmarks = tuple((kind, x, z, yaw, radius) for site, kind, x, z, yaw, radius in LANDMARKS
                           if site in positions)
+        buildings = {name: Box(*positions[name], width / 2 + 0.08, -0.7 - depth, -0.57, yaw)
+                     for name, (width, depth, yaw) in TOWN_BUILDINGS.items()}
+        footprints = tuple(buildings.values())
+
+        def clears_buildings(point, reach):
+            return all(box.clearance(point) >= reach for box in footprints)
+
+        # The rendered crown is wider than the walking obstacle around a tree trunk.
+        town_trees = tuple(point for point in TOWN_TREES if clears_buildings(point, 2.05))
         scenery = (*_scatter(positions, landmarks), *COAST_SCENERY)
+        visible_scenery = tuple((x, z, radius, kind) for x, z, radius, kind in scenery
+                                if clears_buildings((x, z), 1.65 * (0.68 + radius) if kind in {"tree", "pine"} else radius))
         self.layout = {"bounds": BOUNDS, "roads": (*ROADS, *COAST_ROADS), "river": RIVER, "river_radius": RIVER_RADIUS,
                        "coast": {"label": "Великое море", "line": COAST, "deck": COAST_DECK, "models": COAST_MODELS},
                        "bridges": BRIDGES, "guild": GUILD, "guild_furnishings": GUILD_FURNISHINGS,
-                       "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES, "scenery": scenery,
-                       "town_buildings": TOWN_BUILDINGS, "room_capacity": ROOM_CAPACITY,
+                       "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES,
+                       "scenery": visible_scenery,
+                       "town_buildings": TOWN_BUILDINGS, "town_building_footprints": tuple(map(astuple, footprints)),
+                       "room_capacity": ROOM_CAPACITY,
                        "town_props": TOWN_PROPS, "town_clearing": TOWN_CLEARING,
-                       "town_trees": TOWN_TREES, "town_barrels": TOWN_BARRELS, "outpost_props": OUTPOST_PROPS,
+                       "town_trees": town_trees, "town_barrels": TOWN_BARRELS, "outpost_props": OUTPOST_PROPS,
                        "dungeon_lodge": (*positions["dungeon_entry"], *DUNGEON_LODGE),
                        "cellar_entrance": (*positions["old_cellar"], *CELLAR_FOOTPRINT),
                        "cellar_opening": CELLAR_OPENING, "landmarks": landmarks}
         if "fortress_gate" in positions:
             self.layout["fortress_walls"] = (*positions["fortress_gate"], *FORTRESS_WALLS)
         self.river_disks = tuple(_river_disks())
-        buildings = {name: Box(*positions[name], width / 2 + 0.08, -0.7 - depth, -0.57, yaw)
-                     for name, (width, depth, yaw) in TOWN_BUILDINGS.items()}
-        self.obstacles = (*buildings.values(), *_obstacles(positions, scenery, landmarks), *self.river_disks)
+        # Keep established routes stable when culling decoration near buildings.
+        self.obstacles = (*footprints, *_obstacles(positions, scenery, landmarks), *self.river_disks)
         # A visit can cross its own building footprint along the authored door path.
         self._door_segments = {}
         visits = building_visits(positions)

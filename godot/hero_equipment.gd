@@ -2,6 +2,7 @@ extends Node3D
 
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const EquipmentVisual = preload("res://equipment_visuals.gd")
+const MIN_FRAME_HEIGHT := 2.35
 
 var avatar := HeroAvatar.new()
 var camera := Camera3D.new()
@@ -36,7 +37,7 @@ func _ready() -> void:
 	avatar.rotation.y = target_angle
 	add_child(avatar)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 2.13
+	camera.size = MIN_FRAME_HEIGHT
 	camera.position = Vector3(0, 1.40, 4.5)
 	add_child(camera)
 	camera.look_at(Vector3(0, .94, 0))
@@ -80,8 +81,8 @@ func _frame_equipment(blend: float) -> void:
 	var left := -.45
 	var right := .45
 	var up := camera.global_basis.y
-	var bottom := 0.0
-	var top := 1.88
+	var bottom := -0.05
+	var top := 2.12
 	for slot in ["main_hand", "off_hand"]:
 		var item: Node3D = avatar.generated.get(slot)
 		if not item or not item.visible:
@@ -99,7 +100,7 @@ func _frame_equipment(blend: float) -> void:
 			top = maxf(top, center_height + half_height)
 	var center := Vector3.RIGHT * ((left + right) * .5)
 	center += up * ((top + bottom) * .5 - .94 * up.y)
-	var size := maxf(2.13, maxf(top - bottom + .20, (right - left + .18) / maxf(aspect, .01)))
+	var size := maxf(MIN_FRAME_HEIGHT, maxf(top - bottom + .20, (right - left + .18) / maxf(aspect, .01)))
 	camera.position = camera.position.lerp(Vector3(0, 1.40, 4.5) + center, blend)
 	camera.size = lerpf(camera.size, size, blend)
 
