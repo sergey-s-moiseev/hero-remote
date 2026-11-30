@@ -1,0 +1,45 @@
+# Задания для ImageGen: праздники, доска почёта и следы историй
+
+Тексты готовы для вставки; генерирует Сергей. Сеты уже покрыты: [иконки листов F и G и 30 листов моделей сетов](../../gear-expansion/references/imagegen-gear-v2.md). Здесь — остальное из retention-loops: декорации праздников, доска почёта и следы сюжетов. В первом проходе всё это примитивы; картинки — второй проход по [plan-no-assets.md](../../plan-no-assets.md).
+
+## 1. Виды «как должно стать» — 7 картинок
+
+Преамбула:
+
+~~~text
+Stylized hand-painted concept art for a chunky cartoon parody 3D RPG village, matte
+materials, broad rounded shapes, warm cream, ochre and chestnut palette with muted
+turquoise accents, no lettering on any sign, no text, elevated three-quarter view
+like a game camera, soft late-afternoon light.
+~~~
+
+| Идентификатор | Задание (после преамбулы) |
+|---|---|
+| `preview_harvest` | The village square during the harvest festival: garlands of wheat sheaves and pumpkins strung between lantern posts, a long table with pies, a haystack for children, villagers in aprons, a fiddler on a bench. |
+| `preview_fair` | The same square as a foreign-goods fair: striped canvas tents, exotic crates with lead seals, a ship lantern display, an outlandish merchant in a strange hat showing a brass instrument to curious villagers. |
+| `preview_ship_arrival` | The trade port on arrival day: a moored cog with furled sails, stevedores carrying crates up a ramp, a harbor master with a ledger on the pier, coils of rope, gulls. |
+| `preview_card_tournament` | The guild hall at the night card tournament: three tables with candles, spectators with mugs, a scoreboard board with blank tally marks, a winner raising a small cup. |
+| `preview_honor_board` | The guild master's office with the honor board: a tall wooden board with blank rows of small portrait medallions and chalk tally marks, a stool, a candle, the master adjusting a medallion. |
+| `preview_beacon_lit` | The mountain pass at dusk with the lighthouse of the finished story: a whitewashed tower with a steady warm flame, a memorial plank on a post nearby, a guard saluting. |
+| `preview_digest_panel` | The travel-journal-style digest overlay: an open leather journal page with seven blank ink lines and small hand-drawn margin icons (a coin, a mug, a sun, a shield), cream paper, ochre ink. (Ориентир стиля панели дайджеста в HTML; буквы не рисовать.) |
+
+Формат: 1536×1024 или близкий, альбомный.
+
+## 2. Листы-референсы моделей — 8 заданий
+
+Преамбула как у листов моделей в [imagegen-landmarks.md](../../landmarks-rework/references/imagegen-landmarks.md) (FRONT/SIDE/TOP + три четверти, изолированный объект).
+
+| Идентификатор | Объект (после преамбулы) |
+|---|---|
+| `garland_pole` | A festival pole: a stout wooden post with hooks, strung with wheat sheaves, dried flowers and small pumpkins on twine. |
+| `fair_tent` | A striped canvas fair tent: pitched awning with wooden poles and pegs, a counter front with folded shutters, a small flag on top. |
+| `ship_cargo` | Festival port cargo: a stack of three exotic crates with lead seals and stencilled-free markings, a ship lantern, a coil of rope on top. |
+| `tournament_board` | A card tournament scoreboard: a wooden board with blank chalk tally rows and small pegs, hanging on two ropes. |
+| `honor_board` | A tall guild honor board: dark oak frame, rows of round blank brass medallion sockets with chalk marks beside each, a small laurel carving on top. |
+| `medallion_brass` | A round brass portrait medallion, blank face with an engraved border and a pin on the back. |
+| `memorial_plank` | A story memorial plank: a weathered board on a sturdy post with a carved flame emblem without letters, small offerings niche at the base. |
+| `beacon_flame` | A lighthouse beacon head: a whitewashed stone drum with glass panes and a steady warm flame bowl inside. |
+
+## 3. Порядок
+
+Сначала виды — подтверждение направления; затем листы моделей. Всё встаёт в слоты примитивов первого прохода без изменения логики.
