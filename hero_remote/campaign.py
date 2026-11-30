@@ -8,7 +8,8 @@ from random import Random
 from time import time
 
 from .activities import hero_activity, npc_activity, party_activity
-from .arena import (ARENA_PRANA, ARENA_ROUND_TICKS, ARENA_SEARCH_TICKS, ARENA_TRUST_COST, ArenaMatch,
+from .arena import (ARENA_COOLDOWN_SECONDS, ARENA_PRANA, ARENA_ROUND_TICKS, ARENA_SEARCH_TICKS,
+                    ARENA_TRUST_COST, ArenaMatch,
                     arena_prize, comparable, equipment_score, freeze_fighter)
 from .actor_appearance import TOWN_LOOKS, adventurer_look, hero_look, npc_look, street_looks
 from .auction import TRADERS, MarketAuction, is_open as market_is_open
@@ -376,6 +377,7 @@ class Campaign:
         self.possession = HeroInfluence(self)
         self.arena_duel = None
         self.arena_charge = None
+        self.arena_ready_at = 0
         self.arena_receipts = {}
         self.arena_metrics = {"calls": 0, "rounds": 0, "outcomes": {}, "rewards": {}}
         self.minds = {actor_id: Mind.from_seed(actor_id, seed) for actor_id in ("hero", *NPCS, *ADVENTURERS)}
@@ -761,9 +763,16 @@ class Campaign:
                     return other
         return None
 
-    def _arena_block(self):
+    def _arena_cooldown_remaining(self):
+        return max(0, self.arena_ready_at - (self.world.event_clock or time)())
+
+    def _arena_block(self, cooldown):
         if self.arena_duel:
             return "Идёт поединок"
+        if cooldown:
+            minutes, seconds = divmod(ceil(cooldown), 60)
+            hours, minutes = divmod(minutes, 60)
+            return f"Арена через {hours:02d}:{minutes:02d}:{seconds:02d}"
         if self.world.prana < ARENA_PRANA:
             return f"Нужно {ARENA_PRANA} праны"
         return None
@@ -776,13 +785,16 @@ class Campaign:
             transfer += max(0, match.transfer_tick - tick)
         center = POSITIONS.get("arena", (66, 0))
         position = (center[0] + 1.3, center[1])
+        cooldown = self._arena_cooldown_remaining()
         return {"arena": match.snapshot(self._surface_claimant(), position=position) if match else None,
-                "arena_transfer_tick": transfer, "arena_block": self._arena_block(), "arena_prana_cost": ARENA_PRANA}
+                "arena_transfer_tick": transfer, "arena_block": self._arena_block(cooldown),
+                "arena_prana_cost": ARENA_PRANA,
+                "arena_cooldown_fraction": min(1, cooldown / ARENA_COOLDOWN_SECONDS)}
 
     def call_arena(self, request_id, name):
         if request_id in self.arena_receipts:
             return self.arena_receipts[request_id]
-        if self._arena_block():
+        if self._arena_block(self._arena_cooldown_remaining()):
             return None
         world = self.world
         actor_id = self._surface_claimant()
@@ -1012,6 +1024,8 @@ class Campaign:
                              opponent_id=opponent["id"], rounds=len(match.rounds), hp=world.hero.hp,
                              gold=gold, prize=item, trust_change=delta, next_location="guild_gate",
                              highlight_round=max(match.rounds, key=lambda facts: sum(facts["damage"].values()))["round_id"])
+        finished_at = time() if event.occurred_at_ms is None else event.occurred_at_ms / 1000
+        self.arena_ready_at = finished_at + ARENA_COOLDOWN_SECONDS
         tags = ("arena", opponent["id"])
         mind.remember(f"arena:{match.id}", f"arena_{result}", tags, important=True, trust_change=delta)
         if opponent["id"] in ADVENTURERS:

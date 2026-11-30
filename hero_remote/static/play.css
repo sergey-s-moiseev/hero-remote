@@ -638,7 +638,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   cursor: default;
 }
 .sign-button:disabled::after { opacity: .35; }
-#arena { --sign-accent: #ffce94; --sign-tint: #6f502f; }
+#arena { --sign-accent: #ffce94; --sign-tint: #6f502f; --button-cooldown: 0turn; }
 #arena:focus-visible { outline: 2px solid #ffe2a3; outline-offset: 2px; }
 #arena .sign-icon { font-size: 1rem; line-height: 1; }
 .arena-summary {
@@ -654,7 +654,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   line-height: 1.2;
 }
 .arena-summary strong { color: #ffe0a1; }
-:is(#positive, #negative)::after {
+:is(#positive, #negative, #arena)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1832,17 +1832,19 @@ button.item-tile:hover { background: #3d3024; }
 .item-tile-picture img, .sheet-pictogram img { width: 100%; height: auto; object-fit: contain; }
 .item-tile-picture img { padding: 2px; }
 .item-tile-picture .sheet-quantity { inset: auto -2px -2px auto; }
-.bag-items .item-tile-picture[data-potion]::after {
+.bag-items .item-tile-picture[data-cooldown="healing"] { --item-cooldown: var(--healing-cooldown, 0%); }
+.bag-items .item-tile-picture[data-cooldown]::after {
+  --cooldown-edge: calc(100% - 1.12 * var(--item-cooldown, 0%));
   content: "";
   position: absolute;
-  inset: 2px;
-  border-radius: 50%;
-  background: conic-gradient(from calc(1turn - var(--potion-cooldown, 0turn)),
-    #f5ebd3 var(--potion-cooldown, 0turn), transparent 0);
-  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(30 30 30 / 22%);
+  backdrop-filter: grayscale(1);
+  mask-image: linear-gradient(to bottom, transparent var(--cooldown-edge), #000 calc(var(--cooldown-edge) + 12%));
   pointer-events: none;
 }
-.bag-items .item-tile-picture[data-potion] .sheet-quantity { z-index: 1; }
+.bag-items .item-tile-picture[data-cooldown] :is(.sheet-quantity, .item-tile-status) { z-index: 1; }
 .item-grid [data-empty] .item-tile-picture { border-color: #5a4c3b; background: #211e19; color: #b29f85; }
 .item-tile-copy { display: grid; gap: 3px; min-width: 0; }
 .item-tile-name {

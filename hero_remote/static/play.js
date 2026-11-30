@@ -823,7 +823,7 @@ function renderItemSlots(list, entries) {
     }
     const picture = document.createElement("span");
     picture.className = "item-tile-picture";
-    if (entry.recipe?.item === "potion") picture.dataset.potion = "";
+    if (entry.cooldown) picture.dataset.cooldown = entry.cooldown;
     if (entry.icon) picture.append(itemPicture(entry.icon, entry.art));
     if (entry.quantity > 1) {
       const quantity = document.createElement("span");
@@ -1090,7 +1090,7 @@ function renderBackpack(items, capacity) {
     const icon = itemIcon(item.item, item);
     return {key: item.uid == null ? `${stackType}:${stackIndex}` : `gear:${item.uid}`,
       icon, art: itemArt(item.item, item, icon), name: item.name || itemNames[item.item] || item.item, label, stats, notes,
-      shortName: itemNames[item.item],
+      shortName: itemNames[item.item], cooldown: item.item === "potion" ? "healing" : null,
       rarity: item.rarity, quantity: item.quantity, status: item.wearable === false ? "Недоступно для класса" : "",
       recipe: item};
   });
@@ -1911,7 +1911,7 @@ const statusBadgeContainer = statusBadge.parentElement;
 const influence = el("positive").parentElement;
 const signStatus = el("sign-status");
 let drawnCooldown;
-let drawnPotionCooldown;
+let drawnHealingCooldown;
 const arenaButton = el("arena");
 const arenaSummary = el("arena-summary-text");
 let arenaRequest = null;
@@ -1927,6 +1927,7 @@ function renderArena(snapshot) {
   const reason = arenaReason(snapshot);
   const busy = Boolean(arenaRequest);
   arenaButton.disabled = busy || Boolean(reason);
+  arenaButton.style.setProperty("--button-cooldown", `${snapshot.arena_cooldown_fraction ?? 0}turn`);
   const trustCost = Math.min(15, snapshot.divine_trust ?? 50);
   const pranaCost = `${snapshot.arena_prana_cost} праны`;
   const label = reason || (busy ? "Отправляем…" : arenaError ||
@@ -2095,11 +2096,11 @@ function drawCooldowns(now) {
     drawnCooldown = sign;
     influence.style.setProperty("--sign-cooldown", `${sign}turn`);
   }
-  const potion = Math.max(0, Math.min(1, ((state.healing_ready_tick ?? tick) - tick) /
-    (state.healing_cooldown_ticks ?? 60 * TICKS_PER_SECOND)));
-  if (potion !== drawnPotionCooldown) {
-    drawnPotionCooldown = potion;
-    backpackItems.style.setProperty("--potion-cooldown", `${potion}turn`);
+  const healing = Math.max(0, Math.min(1, ((state.healing_ready_tick ?? tick) - tick) /
+    Math.max(1, state.healing_cooldown_ticks ?? 60 * TICKS_PER_SECOND)));
+  if (healing !== drawnHealingCooldown) {
+    drawnHealingCooldown = healing;
+    backpackItems.style.setProperty("--healing-cooldown", `${healing * 100}%`);
   }
 }
 

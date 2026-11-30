@@ -117,7 +117,42 @@ class ArenaTests(unittest.TestCase):
                 break
         self.assertEqual(campaign.location, "guild_gate")
         campaign.world.prana = 50
-        self.assertIsNotNone(campaign.call_arena("again", "Ый"))
+        self.assertIsNone(campaign.call_arena("again", "Ый"))
+        self.assertEqual(campaign.world.prana, 50)
+
+    def test_cooldown_uses_real_time_after_finish_and_survives_reload(self):
+        campaign = guild()
+        clock = [5000]
+        campaign.world.event_clock = lambda: clock[0]
+        campaign.world.hero.damage = 300
+        called = campaign.call_arena("first", "Ый")
+        self.assertEqual(campaign.snapshot()["arena_cooldown_fraction"], 0)
+        clock[0] += 17
+        for _ in range(ARENA_SEARCH_TICKS + 20):
+            advance(campaign)
+            if campaign.arena_duel is None:
+                break
+        self.assertIsNone(campaign.arena_duel)
+        self.assertEqual(campaign.snapshot()["arena_cooldown_fraction"], 1)
+        self.assertEqual(campaign.snapshot()["arena_block"], "Арена через 03:00:00")
+        self.assertIs(campaign.call_arena("first", "Ый"), called)
+        saved = json.loads(json.dumps(dump_campaign(campaign)))
+        for data in (saved, {key: value for key, value in saved.items() if key != "arena_ready_at"}):
+            with self.subTest(legacy=data is not saved):
+                reloaded = load_campaign(data)
+                reloaded.world.event_clock = lambda: clock[0]
+                reloaded.world.prana = 80
+                clock[0] = 5017 + 5400
+                self.assertTrue(reloaded.world.paused)
+                self.assertEqual(reloaded.snapshot()["arena_cooldown_fraction"], 0.5)
+                self.assertEqual(reloaded.snapshot()["arena_block"], "Арена через 01:30:00")
+                clock[0] = 5017 + 10799
+                self.assertIsNone(reloaded.call_arena("again", "Ый"))
+                self.assertEqual(reloaded.world.prana, 80)
+                clock[0] += 1
+                self.assertIsNone(reloaded.snapshot()["arena_block"])
+                self.assertIsNotNone(reloaded.call_arena("again", "Ый"))
+                self.assertEqual(reloaded.world.prana, 30)
 
     def test_pairing_overlapping_searches_restores_both_and_hides_fight(self):
         left, right, viewer = (guild(seed) for seed in (1, 2, 3))
@@ -157,6 +192,7 @@ class ArenaTests(unittest.TestCase):
         self.assertEqual((campaign.world.prana, campaign.minds["hero"].trust), (100, 15))
         self.assertEqual(campaign.location, "market")
         self.assertEqual(sum(event.kind == "arena_cancelled" for event in campaign.world.events), 1)
+        self.assertEqual(campaign.snapshot()["arena_cooldown_fraction"], 0)
         campaign.call_arena("draw", "Ый")
         match = campaign.arena_duel
         for _ in range(12):

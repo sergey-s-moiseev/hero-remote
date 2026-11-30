@@ -3,7 +3,7 @@
 from collections import deque
 from dataclasses import asdict, astuple, replace
 
-from .arena import ArenaMatch
+from .arena import ARENA_COOLDOWN_SECONDS, ArenaMatch
 from .auction import MarketAuction
 from .conversation import Conversation, retain
 from .decisions import Belief, Decision, Episode, Mind, Outlook, Traits
@@ -246,6 +246,7 @@ def dump_campaign(campaign, *, include_roster=True):
         "equipment_uid": campaign.equipment_uid,
         "arena_duel": asdict(campaign.arena_duel) if campaign.arena_duel else None,
         "arena_charge": campaign.arena_charge,
+        "arena_ready_at": campaign.arena_ready_at,
         "arena_receipts": {request: asdict(event) for request, event in campaign.arena_receipts.items()},
         "arena_metrics": campaign.arena_metrics,
         "next_item_uid": campaign.next_item_uid,
@@ -544,6 +545,12 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
             if stack.durability is not None:
                 stack.durability = min(stack.durability, max_durability(stack.item, stack.rarity, stack.property_ids))
     campaign.arena_charge = data.get("arena_charge")
+    if "arena_ready_at" in data:
+        campaign.arena_ready_at = data["arena_ready_at"]
+    else:
+        campaign.arena_ready_at = next(
+            (event.occurred_at_ms / 1000 + ARENA_COOLDOWN_SECONDS for event in reversed(campaign.world.events)
+             if event.kind == "arena_finished" and event.occurred_at_ms is not None), 0)
     if arena := data.get("arena_duel"):
         try:
             campaign.arena_duel = ArenaMatch(**arena)
