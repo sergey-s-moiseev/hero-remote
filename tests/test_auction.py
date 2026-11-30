@@ -4,7 +4,7 @@ import unittest
 
 from hero_remote.auction import LOTS_PER_SESSION, LOT_TICKS, MarketAuction
 from hero_remote.campaign import Campaign
-from hero_remote.inventory import Stack, count
+from hero_remote.inventory import SLOTS, STACK_LIMIT, Stack, count
 from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.shared_world import SharedWorld
 from hero_remote.store import dump_campaign, load_campaign
@@ -97,6 +97,60 @@ class AuctionTest(unittest.TestCase):
         campaign.world.tick = LOT_TICKS
         campaign._advance_market_auction()
         self.assertGreater(campaign.world.hero.gold, gold)
+
+    def test_unsold_trophies_go_to_the_smith_after_reload(self):
+        campaign = Campaign(42)
+        campaign.location = "market"
+        campaign.world.tick = HOUR_TICKS
+        campaign.backpack = [Stack("junk", 3), Stack("junk", 5), Stack("potion")]
+        campaign._market_offers = lambda lot: ()
+        gold = campaign.world.hero.gold
+
+        self.assertTrue(campaign._trade())
+        self.assertEqual(count(campaign.backpack, "junk"), 5)
+        campaign.world.tick += LOT_TICKS
+        campaign._advance_market_auction()
+        self.assertEqual(campaign.market_auction.last_result["state"], "returned")
+        saved = json.loads(json.dumps(dump_campaign(campaign)))
+        self.assertTrue(load_campaign(saved).trophies_returned)
+        del saved["trophies_returned"]
+        campaign = load_campaign(saved)
+        campaign.npc_jobs["blacksmith"] = "work"
+
+        self.assertTrue(campaign._trade())
+        self.assertEqual(campaign.travel.destination, "smithy")
+        campaign.world.tick = campaign.travel.end_tick
+        campaign._arrive()
+        campaign.npc_jobs["blacksmith"] = "take_break"
+        self.assertFalse(campaign._trade_trophies())
+        self.assertEqual(count(campaign.backpack, "junk"), 8)
+        self.assertEqual(campaign.world.hero.gold, gold)
+
+        campaign.npc_jobs["blacksmith"] = "work"
+        self.assertTrue(campaign._trade())
+        self.assertFalse(campaign._trade_trophies())
+        self.assertEqual(campaign.backpack, [Stack("potion")])
+        self.assertEqual(campaign.world.hero.gold, gold + 16)
+        sale, = (event for event in campaign.world.events if event.kind == "smith_trade")
+        self.assertEqual((sale.details["item"], sale.details["quantity"], sale.details["price"]), ("junk", 8, 16))
+
+    def test_full_pack_prefers_the_smith_with_an_open_auction_lot(self):
+        campaign = Campaign(42)
+        campaign.location = "market"
+        campaign.npc_jobs["blacksmith"] = "work"
+        campaign.backpack = [Stack("junk", STACK_LIMIT) for _ in range(SLOTS)]
+        self.assertTrue(campaign._run_auction())
+        lot = campaign.auction
+
+        self.assertTrue(campaign._unload_pack())
+        self.assertEqual(campaign.travel.destination, "smithy")
+        campaign.world.tick = campaign.travel.end_tick
+        campaign._arrive()
+        gold = campaign.world.hero.gold
+        self.assertTrue(campaign._unload_pack())
+        self.assertEqual(campaign.backpack, [])
+        self.assertEqual(campaign.world.hero.gold, gold + 70)
+        self.assertIs(campaign.auction, lot)
 
     def test_shared_hero_bids_only_for_affordable_improvements(self):
         left, right = Campaign(42), Campaign(43)

@@ -422,6 +422,7 @@ class Campaign:
         self.guild_rank = 0
         self.completed_quests = 0
         self.auction = None
+        self.trophies_returned = False
         self.market_auction = MarketAuction()
         self.prayer_until = 0
         self.watched_ticks = 0
@@ -3016,11 +3017,9 @@ class Campaign:
         if (safe and not too_wounded and not self.solo_adventurer
                 and not self.pastime and not world.hero.gold
                 and world.hero.hp * 2 >= world.hero.max_hp):
-            if self.auction:
-                return
             if count(self.backpack, "junk"):
-                self._trade()
-            elif not self._unload_pack():
+                self._trade_trophies()
+            elif not self.auction and not self._unload_pack():
                 self._start_supply_hunt([] if hero.potions else ["potion"], reason="empty_purse")
             return
         recovering_for_key = (not self.party and self._fortress_level_eligible() and not self._fortress_can_enter()
@@ -6128,10 +6127,7 @@ class Campaign:
         if self.location == "smithy" and spares and not self.auction:
             self._sell_spares(spares)
             return True
-        if count(self.backpack, "junk") and not self.auction:
-            if self.location == "market":
-                return self._run_auction()
-            self._move("market")
+        if self._trade_trophies():
             return True
         if spares:
             can_list = market_is_open(self._surface_tick()) and not self.auction
@@ -6233,13 +6229,7 @@ class Campaign:
     def _trade(self):
         hero = self.world.hero
         actions = []
-        if count(self.backpack, "junk") and not self.auction:
-            if self.location == "smithy" and self._sell_trophy_to_smith():
-                return True
-            if self.location != "market":
-                self._move("market")
-            else:
-                self._run_auction()
+        if self._trade_trophies():
             return True
         if "tavern_trade_skipped" in self.occupancies:
             return False
@@ -6286,23 +6276,36 @@ class Campaign:
         self._mind("innkeeper").remember(self._shared_event_id(event), "trade", (self._surface_actor, "potion"))
         return True
 
-    def _sell_trophy_to_smith(self):
-        if not self._surface_host._npc_at_office("blacksmith", "smithy"):
+    def _trade_trophies(self):
+        quantity = count(self.backpack, "junk")
+        if not quantity:
             return False
-        quantity = min(3, count(self.backpack, "junk"))
+        can_list = not (self.auction or self.trophies_returned) and market_is_open(self._surface_tick())
+        prefer_vendor = len(self.backpack) >= SLOTS - 2 or self.location == "smithy"
+        if can_list and self.location == "market" and not prefer_vendor:
+            if self._run_auction(item="junk"):
+                return True
+            can_list = False
+        if (prefer_vendor or not can_list) and self._surface_host._npc_at_office("blacksmith", "smithy"):
+            if self.location != "smithy":
+                self._move("smithy")
+                return self.travel is not None
+            self._sell_trophies_to_smith(quantity)
+            return True
+        if not can_list:
+            return False
+        if self.location == "market":
+            return self._run_auction(item="junk")
+        self._move("market")
+        return self.travel is not None
+
+    def _sell_trophies_to_smith(self, quantity):
         price = quantity * SELL_PRICE["junk"]
-        choice = self._decide_behavior("hero", "auction_list", "sell_trophies",
-                                       {"gold": self.world.hero.gold, "value": price, "immediate": True},
-                                       ("list_market", "sell"), ("market", "smithy"),
-                                       local_actions=("list_market", "sell"), record_prior=False)
-        if not choice or choice.action_id != "sell":
-            return False
-        for _ in range(quantity):
-            remove(self.backpack, "junk")
+        self.backpack[:] = [stack for stack in self.backpack if stack.item != "junk"]
+        self.trophies_returned = False
         self.world.hero.gold += price
         self.world.record("smith_trade", "hero", action="sell", item="junk", quantity=quantity, price=price,
                           gold=self.world.hero.gold)
-        return True
 
     def _buy_market_potion(self):
         market = self._surface_host.market_auction
@@ -7097,6 +7100,8 @@ class Campaign:
             add(seller.backpack, stack.item, stack.durability, stack.rarity, scars=stack.scars, uid=stack.uid)
         if stack.item == "potion":
             seller.world.hero.potions = count(seller.backpack, "potion")
+        if stack.item == "junk":
+            seller.trophies_returned = True
         seller.auction = None
         seller.world.record("auction_returned", "hero", lot=lot.id, item=stack.item, quantity=stack.quantity)
         return True

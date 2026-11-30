@@ -223,6 +223,7 @@ def dump_campaign(campaign, *, include_roster=True):
         "life_state": campaign.life_state,
         "guild_rank": campaign.guild_rank, "completed_quests": campaign.completed_quests,
         "auction": campaign.auction, "prayer_until": campaign.prayer_until,
+        "trophies_returned": campaign.trophies_returned,
         "searched_caches": sorted(campaign.possession.searched),
         "possession_memory": {
             "day": campaign.possession.search_day, "hunt": campaign.possession.hunt_run,
@@ -412,6 +413,13 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.completed_quests = data.get("completed_quests",
                                         sum(event.kind == "quest_reward" for event in campaign.world.events))
     campaign.auction = data.get("auction")
+    if "trophies_returned" in data:
+        campaign.trophies_returned = data["trophies_returned"]
+    else:
+        last_trophy_trade = next((event.kind for event in reversed(campaign.world.events)
+                                  if event.details.get("item") == "junk"
+                                  and event.kind in ("auction_returned", "auction_sold", "smith_trade")), None)
+        campaign.trophies_returned = last_trophy_trade == "auction_returned"
     campaign.chests = {room: (dict(chest, state="closed") if chest["state"] == "bypassed" else chest)
                        for room, chest in data.get("chests", {}).items()}
     campaign.delve_level = data.get("delve_level", campaign.world.hero.level if "dungeon_entry" in campaign.occupancies else 0)
