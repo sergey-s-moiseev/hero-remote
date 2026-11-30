@@ -5,6 +5,8 @@ const MOUNTAIN := preload("res://assets/environment/cliff.glb")
 const GROUND := preload("res://assets/environment/ground.gdshader")
 const WIND := preload("res://assets/environment/vegetation_wind.gdshader")
 const LAND_SURFACES := preload("res://assets/environment/surfaces-land.png")
+const PACKED_EARTH := preload("res://assets/environment/packed-earth.webp")
+const SAND_GRAIN := preload("res://assets/environment/sand-grain.webp")
 const BRIDGE := preload("res://assets/environment/bridge.glb")
 const MEADOW := preload("res://assets/environment/meadow.png")
 const WATER := preload("res://assets/environment/water.gdshader")
@@ -333,6 +335,8 @@ func _ground(layout: Dictionary) -> void:
 	material.shader = GROUND
 	material.set_shader_parameter("meadow", MEADOW)
 	material.set_shader_parameter("land", LAND_SURFACES)
+	material.set_shader_parameter("packed_earth", PACKED_EARTH)
+	material.set_shader_parameter("sand_grain", SAND_GRAIN)
 	material.set_shader_parameter("transitions", _transition_texture(layout, Rect2i(left, top, right - left, bottom - top)))
 	material.set_shader_parameter("map_rect", Vector4(left, top, right - left, bottom - top))
 	mesh.material_override = material
@@ -363,6 +367,7 @@ func _transition_texture(layout: Dictionary, area: Rect2i) -> ImageTexture:
 				var radial := (at - center) / Vector2(1.0, 0.88)
 				var distance := radial.length() - _lake_radius(lake[2], radial.angle())
 				_paint_bank(image, x, y, distance + noise.get_noise_2d(at.x, at.y) * 0.32)
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 
@@ -380,7 +385,7 @@ func _paint_line(image: Image, area: Rect2i, samples: int, line: Array, reach: f
 				distance += noise.get_noise_2d(at.x, at.y) * 0.32
 				if road:
 					var color := image.get_pixel(x, y)
-					color.r = maxf(color.r, 1.0 - smoothstep(0.46, 1.48, distance))
+					color.r = maxf(color.r, 1.0 - smoothstep(0.75, 1.46, distance))
 					image.set_pixel(x, y, color)
 				else:
 					_paint_bank(image, x, y, distance - reach + 1.35)

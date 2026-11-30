@@ -3,7 +3,9 @@ render_mode cull_disabled;
 
 uniform sampler2D meadow : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D land : filter_linear, repeat_disable;
-uniform sampler2D transitions : filter_linear, repeat_disable;
+uniform sampler2D packed_earth : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D sand_grain : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D transitions : filter_linear_mipmap, repeat_disable;
 uniform vec4 map_rect;
 uniform vec4 track : source_color = vec4(0.49, 0.36, 0.23, 1.0);
 uniform vec4 sand : source_color = vec4(0.57, 0.52, 0.35, 1.0);
@@ -31,14 +33,15 @@ void fragment() {
 	float quarry = land_tile(grain, 6.0);
 	ground = mix(ground, COLOR.rgb * forest, biome_weights.x);
 	ground = mix(ground, COLOR.rgb * quarry, biome_weights.y);
-	float grit = land_tile(grain, 3.0);
-	float flecks = land_tile(map_position * 1.29 + vec2(0.37, 0.11), 3.0);
-	float worn = smoothstep(0.08, 0.97, weights.r + (flecks - 0.46) * 0.35);
-	float bank = smoothstep(0.06, 0.92, weights.g + (flecks - 0.46) * 0.26);
-	ground = mix(ground, track.rgb * grit, worn);
-	ground = mix(ground, sand.rgb * land_tile(grain, 4.0), bank * (1.0 - worn * 0.65));
+	float grit = texture(packed_earth, map_position * 0.36).r;
+	float worn = smoothstep(0.12, 0.85, weights.r);
+	float sand_detail = texture(sand_grain, grain).r;
+	float bank = smoothstep(0.06, 0.92, weights.g + (sand_detail - 0.71) * 0.15);
 	float patch = sin(map_position.x * 0.17 + map_position.y * 0.59) * sin(map_position.y * 0.24 - map_position.x * 0.31);
-	ALBEDO = mix(ground, mud.rgb * land_tile(grain, 5.0), smoothstep(0.0, 1.0, weights.b))
-		* (1.0 + 0.12 * patch) * mix(1.0, 0.7, wetness);
+	ground *= 1.0 + 0.12 * patch;
+	ground = mix(ground, track.rgb * grit, worn);
+	ground = mix(ground, sand.rgb * sand_detail, bank * (1.0 - worn * 0.65));
+	ALBEDO = mix(ground, mud.rgb * sand_detail, smoothstep(0.0, 1.0, weights.b))
+		* mix(1.0, 0.7, wetness);
 	ROUGHNESS = mix(mix(0.94, 0.72, weights.b), 0.35, wetness);
 }

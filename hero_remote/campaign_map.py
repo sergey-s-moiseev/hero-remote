@@ -637,6 +637,10 @@ def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=(), floor
         if place.id in UNDERGROUND:
             node["x"], node["y"] = node["arrival"] = plan.centers[place.id]
             node["fixtures"] = plan.fixtures[place.id]
+            if place.id in DUNGEON:
+                tiles = plan.rooms[place.id]
+                node["room_extent"] = (max(abs(x - node["x"]) for x, _ in tiles),
+                                       max(abs(z - node["y"]) for _, z in tiles))
             if place.id in ("cellar_cistern", "cellar_hollows"):
                 node["water_tiles"] = sorted(plan.rooms[place.id])
             if place.id in FORTRESS_SUPPLY_ROOMS:

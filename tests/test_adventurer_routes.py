@@ -1,7 +1,9 @@
 import unittest
+from itertools import combinations
+from math import dist
 
 from hero_remote.campaign import ADVENTURERS, Campaign
-from hero_remote.campaign_map import ARRIVALS, GUILD_INTERIOR
+from hero_remote.campaign_map import ARRIVALS, GUILD_INTERIOR, SURFACE
 from hero_remote.solo_adventures import end_hire, independent_campaign, outing_snapshot
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
@@ -17,6 +19,49 @@ class AdventurerRoutesTest(unittest.TestCase):
                 self.assertEqual(path[0], entry["guild_position"])
                 self.assertEqual(path[-1], ARRIVALS["guild_board"])
                 self.assertTrue(all(GUILD_INTERIOR.clear(a, b) for a, b in zip(path, path[1:])))
+
+    def test_stationary_adventurers_use_spaced_walkable_standing_positions(self):
+        campaign = Campaign(42)
+        solo_worlds = {member: independent_campaign(campaign, member, adventurer)
+                       for member, adventurer in ADVENTURERS.items()}
+        board_positions = []
+        for location, terrain in (("guild_board", GUILD_INTERIOR), ("guild_reception", GUILD_INTERIOR),
+                                  ("square", SURFACE), ("tavern", None)):
+            with self.subTest(location=location):
+                arrival = ARRIVALS[location]
+                positions = []
+                for member, solo in solo_worlds.items():
+                    solo.location = location
+                    outing = campaign._adventurer(member)["outing"]
+                    self.assertEqual(outing["position"], arrival)
+                    positions.append(outing["standing_position"])
+
+                self.assertTrue(all(dist(arrival, point) >= 1.20 for point in positions))
+                self.assertTrue(all(dist(a, b) >= 1.20 for a, b in combinations(positions, 2)))
+                if terrain:
+                    self.assertTrue(all(terrain.clear(arrival, point) for point in positions))
+                if location == "guild_board":
+                    board_positions = positions
+                elif location == "guild_reception":
+                    self.assertTrue(all(dist(a, b) >= 1.20 for a in positions for b in board_positions))
+
+    def test_standing_approaches_keep_the_same_solo_route_and_travel_ticks(self):
+        campaign = Campaign(42)
+        member = "party_taya"
+        solo = independent_campaign(campaign, member, ADVENTURERS[member])
+        start = campaign._adventurer(member)["outing"]["standing_position"]
+        solo._move("guild_reception")
+        canonical = solo._travel_snapshot(solo.travel)
+        outgoing = campaign._adventurer(member)["outing"]
+        self.assertIsNone(outgoing["standing_position"])
+        self.assertEqual(outgoing["travel"]["standing_start"], start)
+        self.assertEqual(canonical, {key: outgoing["travel"][key] for key in canonical})
+
+        solo.world.tick = solo.travel.end_tick
+        solo._arrive()
+        arrived = campaign._adventurer(member)["outing"]
+        self.assertEqual(arrived["completed"], [outgoing["travel"]])
+        self.assertEqual(arrived["standing_position"], outgoing["travel"]["standing_end"])
 
     def test_taya_walks_and_chats_before_taking_a_contract_after_reload(self):
         campaign = Campaign(0)

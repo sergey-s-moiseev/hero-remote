@@ -460,6 +460,7 @@ const gearIcons = {
   axe: "axe", double_axe: "axe", halberd: "axe", hammer: "axe", mace: "axe",
   bow: "bow", crossbow: "bow", sling: "bow",
   staff: "staff", wand: "staff", focus: "spark", tome: "book", lantern: "lantern",
+  kettle: "kettle",
 };
 function itemStats(item) {
   if (!item?.level) return [];
@@ -471,7 +472,7 @@ function itemStats(item) {
   ].filter(Boolean);
 }
 
-const equipmentPreview = el("equipment-preview");
+const equipmentAppearance = el("equipment-appearance");
 const equipmentModel = el("equipment-model");
 const equipmentDrag = el("equipment-drag");
 const equipmentLoading = el("equipment-loading");
@@ -489,19 +490,27 @@ function sheetIcon(name) {
   const svg = document.createElementNS(namespace, "svg");
   const use = document.createElementNS(namespace, "use");
   svg.setAttribute("aria-hidden", "true");
-  use.setAttribute("href", `/art/sheet-icons.svg?v=field-hud#${name}`);
+  use.setAttribute("href", `/art/sheet-icons.svg?v=72#${name}`);
   svg.append(use);
   return svg;
 }
 
-function sheetRow(icon, name, {label, detail, rarity, empty, quantity, incompatible, recipe} = {}) {
+function itemPicture(icon, art) {
+  if (!art) return sheetIcon(icon);
+  const image = document.createElement("img");
+  image.src = `/art/items/${art}.webp`;
+  image.alt = "";
+  image.width = image.height = 104;
+  return image;
+}
+
+function sheetRow(icon, name, {label, detail, rarity, art, quantity, incompatible, recipe, inspect} = {}) {
   const row = document.createElement("li");
   row.className = "sheet-row";
   if (rarity) row.dataset.itemRarity = rarity;
-  if (empty) row.dataset.empty = "";
   const tile = document.createElement("span");
   tile.className = "sheet-pictogram";
-  tile.append(sheetIcon(icon));
+  tile.append(itemPicture(icon, art));
   if (quantity > 1) {
     const count = document.createElement("span");
     count.className = "sheet-quantity";
@@ -533,13 +542,13 @@ function sheetRow(icon, name, {label, detail, rarity, empty, quantity, incompati
     const rule = document.createElement("p");
     rule.className = "sheet-note";
     rule.textContent = recipe.rule_active ? `${recipe.rule_text} · действует` : recipe.rule_text;
-    copy.append(rule);
+    if (recipe.rule_text) copy.append(rule);
   }
   for (const scar of recipe?.scars || []) {
     if (!scar.name) continue;
     const mark = document.createElement("p");
     mark.className = "sheet-note";
-    mark.textContent = scar.name;
+    mark.textContent = inspect && scar.note ? `${scar.name} — ${scar.note}` : scar.name;
     if (scar.note) mark.title = scar.note;
     copy.append(mark);
   }
@@ -563,9 +572,23 @@ function itemIcon(item, details) {
   return gearIcons[details.shape || details.visual?.shape] || itemIcons[item] || equipmentSlots[details.slot]?.[1] || "junk";
 }
 
+const paintedIcons = new Set(["rolling-pin", "shield", "armor", "gem", "potion", "junk", "sword", "bow",
+  "staff", "axe", "book", "lantern"]);
+const shapeArt = {
+  crossbow: "crossbow", hammer: "hammer", war_hammer: "hammer", mace: "hammer", great_axe: "axe",
+  leather: "tunic", robe: "tunic", apron: "tunic", boot: "boots", barrel_lid: "pot-lid",
+  medallion: "pendant", amulet: "pendant", relic: "pendant",
+};
+function itemArt(item, details, icon) {
+  if (item === "pot_lid") return "pot-lid";
+  if (["starter_outfit", "fine_outfit"].includes(item)) return "tunic";
+  return shapeArt[details.shape || details.visual?.shape] || (paintedIcons.has(icon) ? icon : "");
+}
+
 function findCard(item, label) {
-  return sheetRow(itemIcon(item.item, item), item.name, {
-    label, detail: itemStats(item).join(" · "), rarity: item.rarity, recipe: item,
+  const icon = itemIcon(item.item, item);
+  return sheetRow(icon, item.name, {
+    label, detail: itemStats(item).join(" · "), rarity: item.rarity, recipe: item, art: itemArt(item.item, item, icon),
   });
 }
 
@@ -580,6 +603,7 @@ function selectDiscovery(item, snapshot) {
     button.setAttribute("aria-pressed", String(button.dataset.discovery === selectedDiscovery));
   }
   el("discovery-detail").hidden = false;
+  el("discovery-empty").hidden = true;
   el("discovery-item").replaceChildren(findCard(item));
   const map = snapshot.known_map;
   const place = [...(map?.surface?.nodes || []), ...(map?.dungeon?.nodes || [])]
@@ -590,21 +614,27 @@ function selectDiscovery(item, snapshot) {
     ? `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}` : "";
   const marks = [...new Set((item.origins || []).map(origin => origin.name || origin.label).filter(Boolean))];
   el("discovery-location").textContent = [place, time && `Найдено в ${time}`, ...marks].filter(Boolean).join(" · ");
+  el("discovery-location").hidden = !el("discovery-location").textContent;
+  el("discovery-detail").parentElement.scrollTop = 0;
 }
 
 function renderDiscoveries(snapshot) {
   const catalog = snapshot.item_journal_catalog || [];
   const records = snapshot.item_journal || [];
-  el("discovery-count").textContent = `${records.length} / ${snapshot.item_journal_total ?? catalog.length}`;
+  const total = snapshot.item_journal_total ?? catalog.length;
+  el("discovery-count").textContent = `${records.length} / ${total}`;
+  el("discovery-count").setAttribute("aria-label", `Найдено ${records.length} из ${total} силуэтов`);
   const signature = JSON.stringify([catalog.length, records]);
   if (signature === discoverySignature) return;
   discoverySignature = signature;
+  const domains = el("discovery-domains");
+  const focusedDiscovery = domains.contains(document.activeElement) ? document.activeElement.dataset.discovery : "";
   const known = new Map(records.map(item => [item.silhouette, item]));
   const sections = new Map();
   for (const entry of catalog) {
     if (!sections.has(entry.domain)) {
       const section = document.createElement("section");
-      const title = document.createElement("h4");
+      const title = document.createElement("h3");
       title.textContent = discoveryDomains[entry.domain] || "Снаряжение";
       const grid = document.createElement("div");
       grid.className = "discovery-grid";
@@ -614,7 +644,8 @@ function renderDiscoveries(snapshot) {
     const item = known.get(entry.silhouette);
     const slot = document.createElement(item ? "button" : "span");
     slot.className = "discovery-slot";
-    slot.append(sheetIcon(itemIcon(entry.item, entry)));
+    const icon = itemIcon(entry.item, entry);
+    slot.append(item ? itemPicture(icon, itemArt(item.item, {...entry, ...item}, icon)) : sheetIcon(icon));
     if (item) {
       slot.type = "button";
       slot.dataset.discovery = entry.silhouette;
@@ -622,19 +653,27 @@ function renderDiscoveries(snapshot) {
       slot.title = item.name;
       slot.setAttribute("aria-label", item.name);
       slot.setAttribute("aria-pressed", "false");
-      for (const event of ["click", "focus", "pointerenter"]) {
-        slot.addEventListener(event, () => selectDiscovery({...entry, ...item}, snapshot));
-      }
+      slot.setAttribute("aria-controls", "discovery-detail");
+      slot.addEventListener("click", () => selectDiscovery({...entry, ...item}, snapshot));
     } else {
       slot.dataset.unknown = "";
       slot.setAttribute("aria-label", "Силуэт ещё не найден");
     }
     sections.get(entry.domain).lastElementChild.append(slot);
   }
-  el("discovery-domains").replaceChildren(...sections.values());
-  el("discovery-detail").hidden = true;
+  const scroll = domains.parentElement.scrollTop;
+  domains.replaceChildren(...sections.values());
+  domains.parentElement.scrollTop = scroll;
   const next = known.get(selectedDiscovery) || records.at(-1);
   if (next) selectDiscovery({...catalog.find(entry => entry.silhouette === next.silhouette), ...next}, snapshot);
+  else {
+    el("discovery-detail").hidden = true;
+    el("discovery-empty").hidden = false;
+  }
+  if (focusedDiscovery) {
+    [...domains.querySelectorAll("button")].find(button => button.dataset.discovery === focusedDiscovery)
+      ?.focus({preventScroll: true});
+  }
 }
 
 let showcaseSequence = 0;
@@ -665,6 +704,90 @@ function renderTargetPortrait(kind) {
   window.heroRemoteTargetPreview = source ? "" : kind;
 }
 
+const itemInspection = el("item-inspection");
+let inspectedSlot;
+function showItemDetails(entry) {
+  const row = sheetRow(entry.icon, entry.name, {...entry, inspect: true});
+  row.querySelector(".sheet-row-title").id = "inspected-item-name";
+  el("inspected-item").replaceChildren(row);
+}
+
+function focusItemSlot(list, key) {
+  const buttons = [...list.querySelectorAll("button[data-slot]")];
+  const fallback = el(list.closest("[role=tabpanel]").getAttribute("aria-labelledby"));
+  (buttons.find(button => button.dataset.slot === key) || buttons[0] || fallback).focus({preventScroll: true});
+}
+
+itemInspection.addEventListener("close", () => {
+  if (inspectedSlot) focusItemSlot(inspectedSlot.list, inspectedSlot.key);
+  inspectedSlot = null;
+});
+
+function renderItemSlots(list, entries) {
+  const focusedSlot = list.contains(document.activeElement) ? document.activeElement.dataset.slot : null;
+  list.replaceChildren(...entries.map(entry => {
+    const slot = document.createElement("li");
+    if (entry.rarity) slot.dataset.itemRarity = entry.rarity;
+    if (!entry.key) slot.dataset.empty = "";
+    const tile = document.createElement(entry.key ? "button" : "span");
+    tile.className = "item-tile";
+    if (entry.key) {
+      tile.type = "button";
+      tile.dataset.slot = entry.key;
+      tile.setAttribute("aria-haspopup", "dialog");
+      tile.setAttribute("aria-controls", itemInspection.id);
+      tile.title = entry.name;
+      tile.addEventListener("click", () => {
+        inspectedSlot = {list, key: entry.key};
+        showItemDetails(entry);
+        itemInspection.showModal();
+      });
+    }
+    const picture = document.createElement("span");
+    picture.className = "item-tile-picture";
+    if (entry.icon) picture.append(itemPicture(entry.icon, entry.art));
+    if (entry.quantity > 1) {
+      const quantity = document.createElement("span");
+      quantity.className = "sheet-quantity";
+      quantity.textContent = `×${entry.quantity}`;
+      picture.append(quantity);
+    }
+    if (entry.status) {
+      const warning = document.createElement("span");
+      warning.className = "item-tile-status";
+      warning.title = entry.status;
+      const accessibleStatus = document.createElement("span");
+      accessibleStatus.className = "visually-hidden";
+      accessibleStatus.textContent = entry.status;
+      warning.append(sheetIcon("alert"), accessibleStatus);
+      picture.append(warning);
+    }
+    const copy = document.createElement("span");
+    copy.className = "item-tile-copy";
+    if (entry.summaryLabel) {
+      const label = document.createElement("span");
+      label.className = "sheet-label";
+      label.textContent = entry.summaryLabel;
+      copy.append(label);
+    }
+    if (entry.name) {
+      const title = document.createElement("span");
+      title.className = "item-tile-name";
+      title.textContent = entry.shortName || entry.name;
+      copy.append(title);
+    }
+    tile.append(picture, copy);
+    slot.append(tile);
+    return slot;
+  }));
+  if (focusedSlot) focusItemSlot(list, focusedSlot);
+  if (inspectedSlot?.list === list && itemInspection.open) {
+    const entry = entries.find(item => item.key === inspectedSlot.key);
+    if (entry) showItemDetails(entry);
+    else itemInspection.close();
+  }
+}
+
 function renderEquipment(snapshot) {
   const equipment = snapshot.equipment || {};
   const details = snapshot.equipment_details || {};
@@ -674,37 +797,42 @@ function renderEquipment(snapshot) {
   const listKey = JSON.stringify([equipmentLook, snapshot.durability, snapshot.equipment_rarity, details]);
   if (wornListKey !== listKey) {
     wornListKey = listKey;
-    el("worn-items").replaceChildren(...Object.entries(equipmentSlots).map(([slot, [label, icon]]) => {
+    renderItemSlots(el("worn-items"), Object.entries(equipmentSlots).map(([slot, [label, icon]]) => {
       const item = equipment[slot];
+      const position = {label, summaryLabel: label, icon};
       if (slot === "off_hand" && details.main_hand?.visual?.two_handed && details.main_hand.usable !== false) {
         const stowed = item && (details[slot]?.name || itemNames[item] || item);
-        return sheetRow(icon, "Занята двуручным оружием", {label, detail: stowed && `Убрано: ${stowed}`});
+        return {...position, key: slot, name: "Занята", detail: ["Двуручное оружие", stowed && `Убрано: ${stowed}`]
+          .filter(Boolean).join(" · ")};
       }
-      if (!item) return sheetRow(icon, "Свободно", {label, empty: true});
+      if (!item) return {...position, name: "Свободно"};
       const description = details[slot] || {slot};
       const condition = snapshot.durability?.[slot];
-      const rarity = snapshot.equipment_rarity?.[slot];
+      const rarity = snapshot.equipment_rarity?.[slot] || description.rarity;
       const ammo = description.ammunition;
+      const status = ammo?.quantity === 0 ? "Оружие разряжено" : "";
       const detail = [
         qualityNames[rarity], ...itemStats(description),
         condition && `Прочность ${condition.current}/${condition.max}`,
         ammo && `${ammo.name} ×${ammo.quantity}`,
-        ammo?.quantity === 0 && "Оружие разряжено",
+        status,
       ].filter(Boolean).join(" · ");
-      return sheetRow(itemIcon(item, description), description.name || itemNames[item] || item,
-        {label, detail, rarity, recipe: description});
+      const glyph = itemIcon(item, description);
+      return {...position, key: slot, icon: glyph, name: description.name || itemNames[item] || item,
+        shortName: itemNames[item], art: itemArt(item, description, glyph), detail, rarity, status, recipe: description};
     }));
   }
   syncEquipmentPreview();
 }
 
 function syncEquipmentPreview() {
-  const visible = equipmentLook && creatorViewUrl && !document.hidden && heroSheet.open && !el("sheet-gear").hidden;
+  equipmentAppearance.hidden = !creatorViewUrl;
+  const visible = equipmentLook && creatorViewUrl && equipmentAppearance.open && !document.hidden &&
+    heroSheet.open && !el("sheet-gear").hidden;
   window.heroRemoteEquipment = visible ?
     JSON.stringify({...equipmentLook, angle: equipmentAngle, still: reducedMotion.matches,
       less_motion: lessMotion.checked}) : "";
   if (!visible) return;
-  equipmentPreview.hidden = false;
   if (equipmentModel.hasAttribute("src")) return;
   equipmentModel.hidden = false;
   equipmentModel.src = `${creatorViewUrl}?equipment`;
@@ -712,6 +840,7 @@ function syncEquipmentPreview() {
     equipmentLoading.textContent = "Не удалось загрузить модель.";
   }, 20000);
 }
+equipmentAppearance.addEventListener("toggle", syncEquipmentPreview);
 
 const rarities = {
   epic: {mark: "✦", label: "Эпическое", color: "#69408d"},
@@ -868,30 +997,49 @@ function renderBackpack(items, capacity, healingCooldown) {
   const key = JSON.stringify([items, capacity, potionCooldown]);
   if (backpackKey === key) return;
   backpackKey = key;
-  el("item-count").textContent = `${items.length} / ${capacity} слотов`;
-  el("empty-bag").hidden = items.length > 0;
-  el("items").replaceChildren(...items.map(item => {
+  const count = el("item-count");
+  count.textContent = `${items.length} / ${capacity}`;
+  count.setAttribute("aria-label", `Занято ${items.length} из ${capacity} ячеек рюкзака`);
+  const stacks = new Map();
+  const entries = items.map(item => {
+    const stackType = JSON.stringify([item.item, item.rarity]);
+    const stackIndex = stacks.get(stackType) ?? 0;
+    stacks.set(stackType, stackIndex + 1);
     const label = equipmentSlots[item.slot]?.[0] || (item.item === "potion" ? "Расходуемое" : "На продажу");
+    const incompatible = item.wearable === false;
     const detail = [
       qualityNames[item.rarity], ...itemStats(item),
       item.durability != null && `Прочность ${item.durability}`,
       item.ammunition && `${item.ammunition.name} ×${item.ammunition.quantity}`,
-      item.item === "potion" && (potionCooldown > 0 ? `Лечение доступно через ${potionCooldown} с` : "Восстанавливает здоровье."),
+      item.item === "potion" && (potionCooldown > 0 ? `Лечение через ${potionCooldown} с` : "Восстанавливает здоровье"),
     ].filter(Boolean).join(" · ");
-    return sheetRow(itemIcon(item.item, item), item.name || itemNames[item.item] || item.item, {
-      label, detail, rarity: item.rarity, quantity: item.quantity, incompatible: item.wearable === false, recipe: item,
-    });
-  }));
+    const icon = itemIcon(item.item, item);
+    return {key: item.uid == null ? `${stackType}:${stackIndex}` : `gear:${item.uid}`,
+      icon, art: itemArt(item.item, item, icon), name: item.name || itemNames[item.item] || item.item, label, detail,
+      shortName: itemNames[item.item],
+      rarity: item.rarity, quantity: item.quantity, incompatible, status: incompatible ? "Недоступно для класса" : "",
+      recipe: item};
+  });
+  renderItemSlots(el("items"), entries.concat(Array.from({length: Math.max(0, capacity - items.length)}, () => ({}))));
 }
 
 let ammunitionKey = "";
+const ammoPictures = {arrow: ["bow", "arrow"], bolt: ["bow", "crossbow"], sling_stone: ["gem"]};
 function renderAmmunition(items) {
   el("ammunition-supplies").hidden = !items.length;
   const key = JSON.stringify(items);
   if (ammunitionKey === key) return;
   ammunitionKey = key;
-  el("ammunition-items").replaceChildren(...items.map(item =>
-    sheetRow("bow", item.name, {quantity: item.quantity})));
+  el("ammunition-items").replaceChildren(...items.map(item => {
+    const row = document.createElement("li");
+    const name = document.createElement("span");
+    const quantity = document.createElement("strong");
+    name.textContent = item.item === "sling_stone" ? "Камни" : item.name;
+    name.title = item.name;
+    quantity.textContent = `×${item.quantity}`;
+    row.append(itemPicture(...(ammoPictures[item.item] || ["bow"])), name, quantity);
+    return row;
+  }));
 }
 
 const classAbilities = {
@@ -921,7 +1069,7 @@ function renderHeroSkills(snapshot) {
   if (skillsKey === key) return;
   skillsKey = key;
   el("class-rules").hidden = !rules;
-  el("class-rules").textContent = rules ? `Допуск класса · ${rules.equipment}` : "";
+  el("class-equipment-rule").textContent = rules?.equipment || "";
   el("no-class-ability").hidden = Boolean(rules);
   const [icon, effect] = classAbilities[specialization] || ["spark", ""];
   const expertise = mastery.find(({name}) => name === rules?.ability)?.rank || 0;
@@ -1055,12 +1203,15 @@ function renderTradeOffer(snapshot) {
     portrait.append(image);
   }
   el("trade-greeting").textContent = offered.length ? shop.greeting : "Сегодня предложить нечего. Загляни позже.";
-  el("trade-items").replaceChildren(...offered.map(item => sheetRow(
-    location === "market" ? shop.icon : itemIcon(item.item, item), item.name, {
+  el("trade-items").replaceChildren(...offered.map(item => {
+    const [icon, art] = location === "market" ? ammoPictures[item.item] || [shop.icon] :
+      [itemIcon(item.item, item)];
+    return sheetRow(icon, item.name, {
       detail: [...itemStats(item), `${item.price} зол.`].join(" · "),
-      label: qualityNames[item.rarity], rarity: item.rarity, recipe: item, quantity: item.pack_size,
-    },
-  )));
+      label: qualityNames[item.rarity], rarity: item.rarity, recipe: item,
+      quantity: item.pack_size, art: location === "market" ? art : itemArt(item.item, item, icon),
+    });
+  }));
 }
 
 const journalClock = new Intl.DateTimeFormat("ru-RU", {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
@@ -1329,7 +1480,7 @@ function updateEventFeed(feed, events) {
   const existing = [...eventList.children];
   const unchanged = rows.length === existing.length && rows.every((row, index) => row.isEqualNode(existing[index]));
   if (!unchanged) eventList.replaceChildren(...rows);
-  el("event-empty").hidden = rows.length > 0 || ["trade-offer", "resident-greeting", "conversation-thread", "market-auction"]
+  el("event-empty").hidden = rows.length > 0 || ["resident-greeting", "conversation-thread", "market-auction"]
     .some(id => !el(id).hidden);
   if (!journal.hidden && mergeJournal(events, true)) el("journal-status").textContent = "";
 }
@@ -1694,6 +1845,30 @@ function closeEffectTooltip() {
   effectTooltip.hidden = true;
 }
 
+function positionStatusTooltip(button, viewWidth, viewHeight) {
+  const frame = activeEffects.getBoundingClientRect();
+  const margin = 8;
+  const gap = 6;
+  const availableLeft = frame.left - gap - margin;
+  if (availableLeft >= 150) {
+    effectTooltip.style.maxWidth = `${availableLeft}px`;
+    effectTooltip.style.maxHeight = `${viewHeight - margin * 2}px`;
+    const top = Math.max(margin, Math.min(button.getBoundingClientRect().top,
+      viewHeight - effectTooltip.offsetHeight - margin));
+    effectTooltip.style.left = `${frame.left - effectTooltip.offsetWidth - gap}px`;
+    effectTooltip.style.top = `${top}px`;
+    return;
+  }
+  const below = viewHeight - frame.bottom - gap - margin;
+  const above = frame.top - gap - margin;
+  const useBelow = below >= above;
+  effectTooltip.style.maxHeight = `${Math.max(0, useBelow ? below : above)}px`;
+  const left = Math.max(margin, Math.min(frame.right - effectTooltip.offsetWidth,
+    viewWidth - effectTooltip.offsetWidth - margin));
+  effectTooltip.style.left = `${left}px`;
+  effectTooltip.style.top = `${useBelow ? frame.bottom + gap : frame.top - effectTooltip.offsetHeight - gap}px`;
+}
+
 function positionEffectTooltip() {
   const {button, badge, details, above: panel} = tooltipEffect;
   if (badge.hidden || !badge.isConnected || !button.getClientRects().length) {
@@ -1707,12 +1882,17 @@ function positionEffectTooltip() {
   effectTooltip.dataset.kind = badge.dataset.kind;
   effectTooltip.dataset.tone = badge.dataset.tone;
   effectTooltip.hidden = false;
+  effectTooltip.style.maxWidth = "";
+  const {clientWidth: viewWidth, clientHeight: viewHeight} = document.documentElement;
+  if (activeEffects.contains(badge)) {
+    positionStatusTooltip(button, viewWidth, viewHeight);
+    return;
+  }
   const anchor = (panel || button).getBoundingClientRect();
   const margin = 8;
   const gap = 5;
   effectTooltip.style.maxHeight = panel ? `${Math.max(0, anchor.top - gap - margin)}px` : "";
   const {offsetWidth: width, offsetHeight: height} = effectTooltip;
-  const {clientWidth: viewWidth, clientHeight: viewHeight} = document.documentElement;
   const left = Math.max(margin, Math.min(panel ? anchor.right - width : anchor.left, viewWidth - width - margin));
   const below = anchor.bottom + gap;
   const above = anchor.top - gap - height;
@@ -1747,6 +1927,9 @@ document.addEventListener("pointerdown", event => {
 });
 window.addEventListener("resize", () => {
   if (tooltipEffect) positionEffectTooltip();
+});
+activeEffects.addEventListener("scroll", () => {
+  if (tooltipEffect && activeEffects.contains(tooltipEffect.badge)) positionEffectTooltip();
 });
 
 function effectBadge(icon, kind) {
@@ -2051,7 +2234,8 @@ function render(snapshot) {
   el("gold").textContent = hero.gold;
   renderHeroPortrait(el("sheet-portrait"), state);
   el("sheet-name").textContent = state.name;
-  el("sheet-level").textContent = `Уровень ${hero.level}`;
+  el("sheet-level").textContent = `Ур. ${hero.level}`;
+  el("sheet-level").title = `Уровень ${hero.level}`;
   el("sheet-class").textContent = state.hero_class || "Без класса";
   el("sheet-class").dataset.classIcon = state.hero_class_icon ?? "";
   renderHeroSkills(state);
@@ -2188,6 +2372,26 @@ function render(snapshot) {
   drawMinimap();
 }
 
+const mapArt = {};
+for (const name of ["ground", "road", "landmarks"]) {
+  const image = new Image();
+  image.onload = () => {
+    mapArt[name] = image;
+    mappedPlaces = undefined;
+    if (state) drawMinimap();
+  };
+  image.src = `/art/world/${name}.webp`;
+}
+
+// Sprite order follows the two rows of the landmark sheet, left to right.
+const mapLandmarkIcons = new Map([
+  ["square", 0], ["forest", 1], ["dungeon_entry", 2], ["guild_gate", 3],
+  ["fortress_gate", 4], ["sea_pier", 5], ["crossroads", 6], ["ford", 7],
+  ["old_cellar", 2], ["trade_port", 5], ["ferry", 5], ["forest_camp", 1], ["watch_oak", 1],
+]);
+const overviewLandmarks = new Set(["square", "forest", "dungeon_entry", "guild_gate", "fortress_gate", "sea_pier"]);
+const atlasLabels = new Set(["field", "quarry_office", "quarry_upper", "west_post", "charcoal_camp", "east_post", "mountain_pass"]);
+
 function atlas(layer, graph, detailed, showLabels = detailed) {
   const {nodes, terrain, dungeon} = graph;
   const art = layer.getContext("2d");
@@ -2206,12 +2410,15 @@ function atlas(layer, graph, detailed, showLabels = detailed) {
   const project = ([x, y]) => [(width - dx * scale) / 2 + (x - minX) * scale,
                                (height - dy * scale) / 2 + (y - minY) * scale];
 
+  const trace = points => {
+    art.moveTo(...project(points[0]));
+    for (const point of points.slice(1)) art.lineTo(...project(point));
+  };
   const line = (points, color, weight) => {
     art.strokeStyle = color;
     art.lineWidth = weight;
     art.beginPath();
-    art.moveTo(...project(points[0]));
-    for (const point of points.slice(1)) art.lineTo(...project(point));
+    trace(points);
     art.stroke();
   };
   const spot = (point, rx, ry, color) => {
@@ -2221,13 +2428,14 @@ function atlas(layer, graph, detailed, showLabels = detailed) {
     art.fill();
   };
   const paper = art.createLinearGradient(0, 0, width, height);
-  paper.addColorStop(0, "#a9ae75");
-  paper.addColorStop(.52, "#b8ba84");
-  paper.addColorStop(1, "#839265");
+  paper.addColorStop(0, "#929663");
+  paper.addColorStop(.52, "#a0a273");
+  paper.addColorStop(1, "#7b865b");
   art.fillStyle = paper;
   art.fillRect(0, 0, width, height);
   art.lineCap = "round";
   art.lineJoin = "round";
+  art.imageSmoothingQuality = "high";
 
   if (dungeon) {
     const [shadow, wall, ...stone] = ({
@@ -2243,8 +2451,6 @@ function atlas(layer, graph, detailed, showLabels = detailed) {
       const [px, py] = project([x - .5, y - .5]);
       art.fillStyle = stone[(x * 11 + y * 13 + 600) % stone.length];
       art.fillRect(px, py, scale + .25, scale + .25);
-      art.fillStyle = "#222d32";
-      art.fillRect(px + scale * .41, py, .45, scale);
       for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
         if (occupied.has(`${x + dx},${y + dy}`)) continue;
         const [ex, ey] = project([x + dx * .5, y + dy * .5]);
@@ -2255,6 +2461,12 @@ function atlas(layer, graph, detailed, showLabels = detailed) {
     }
   }
   if (terrain) {
+    if (mapArt.ground) {
+      art.save();
+      art.globalAlpha = .6;
+      art.drawImage(mapArt.ground, 0, 0, width, height);
+      art.restore();
+    }
     if (terrain.coast) {
       const shore = terrain.coast.line;
       const top = project(shore[0]), bottom = project(shore.at(-1));
@@ -2279,9 +2491,9 @@ function atlas(layer, graph, detailed, showLabels = detailed) {
       art.fillStyle = "#c6a471";
       art.fillRect(x0 + 1, y0, x1 - x0 - 1, y1 - y0);
       if (showLabels) {
-        const [edgeX, edgeY] = project(shore[3]);
+        const [edgeX] = project(shore[3]);
         art.save();
-        art.translate(edgeX * .48, edgeY + 38);
+        art.translate(edgeX * .45, height * .24);
         art.rotate(-Math.PI / 2);
         art.font = "italic 700 16px Georgia";
         art.textAlign = "center";
@@ -2321,9 +2533,24 @@ function atlas(layer, graph, detailed, showLabels = detailed) {
       art.closePath();
       art.fill();
     }
-    for (const road of terrain.roads) {
-      line(road, "#8b7956", scale * 2.0);
-      line(road, "#d7c091", scale * 1.36);
+    art.beginPath();
+    for (const road of terrain.roads) trace(road);
+    art.strokeStyle = "#76633e";
+    art.lineWidth = Math.max(1.8, scale * 1.9);
+    art.stroke();
+    art.strokeStyle = "#c5a875";
+    art.lineWidth = Math.max(1.15, scale * 1.5);
+    art.stroke();
+    if (mapArt.road && detailed) {
+      const pattern = art.createPattern(mapArt.road, "repeat");
+      const [originX, originY] = project([0, 0]);
+      const ratio = scale * 18 / mapArt.road.width;
+      pattern.setTransform(new DOMMatrix([ratio, 0, 0, ratio, originX, originY]));
+      art.save();
+      art.globalAlpha = .7;
+      art.strokeStyle = pattern;
+      art.stroke();
+      art.restore();
     }
     line(terrain.river, "#53785d", scale * (terrain.river_radius * 2 + .65));
     line(terrain.river, "#629f94", scale * terrain.river_radius * 2);
@@ -2362,15 +2589,19 @@ function atlas(layer, graph, detailed, showLabels = detailed) {
   }
 
   const places = new Map(nodes.map(node => [node.id, node]));
-  const landmarks = ["square", "field", "forest", "ferry", "ford", "quarry_office", "quarry_upper",
-    "guild_gate", "dungeon_entry", "west_post", "charcoal_camp", "forest_camp", "east_post",
-    "mountain_pass", "fortress_gate", "old_cellar", "sea_pier", "trade_port"];
+  const labels = [], sprites = [];
   for (const node of nodes) {
     const [px, py] = project([node.x, node.y]);
+    const icon = mapLandmarkIcons.get(node.id);
+    const overview = overviewLandmarks.has(node.id);
+    const hasSprite = terrain && mapArt.landmarks && icon != null && (detailed || overview);
     const walls = node.entrance ? terrain?.fortress_walls : node.id === "dungeon_entry" ? terrain?.dungeon_lodge :
       node.id === "old_cellar" ? terrain?.cellar_entrance : null;
     const building = walls ? [walls[2] * 2] : terrain?.town_buildings[node.id];
-    if (building) {
+    if (hasSprite) {
+      const size = detailed ? (overview ? 40 : 29) : 18;
+      sprites.push({px, py, icon, size, locked: node.locked});
+    } else if (building) {
       const size = Math.max(2.5, building[0] * scale * .52);
       art.fillStyle = "#ead2a6";
       art.fillRect(px - size / 2, py - size / 4, size, size * .78);
@@ -2387,15 +2618,36 @@ function atlas(layer, graph, detailed, showLabels = detailed) {
     } else if (node.zone !== "town" || node.id === "square") {
       spot([node.x, node.y], scale * .78, scale * .78, node.zone === "dungeon" ? "#715e64" : "#e5ce9b");
     }
-    if (showLabels && (dungeon || landmarks.includes(node.id))) {
-      art.font = "700 14px system-ui";
-      art.textAlign = "center";
-      art.lineWidth = 3;
-      art.strokeStyle = dungeon ? "#1e2529" : "#3e4c38";
-      art.fillStyle = "#fff1d5";
-      art.strokeText(node.label, px, py + 18);
-      art.fillText(node.label, px, py + 18);
+    if (showLabels) {
+      const priority = overview ? 2 : Number(icon != null || atlasLabels.has(node.id));
+      labels.push({name: node.label, px, py: py + 5, priority});
     }
+  }
+  sprites.sort((a, b) => a.py - b.py);
+  for (const {px, py, icon, size, locked} of sprites) {
+    const cell = mapArt.landmarks.width / 4;
+    if (locked) art.globalAlpha = .64;
+    art.drawImage(mapArt.landmarks, (icon % 4) * cell, Math.floor(icon / 4) * cell, cell, cell,
+      px - size / 2, py - size + 4, size, size);
+    art.globalAlpha = 1;
+  }
+  art.font = "700 13px system-ui";
+  art.textAlign = "center";
+  art.textBaseline = "top";
+  art.lineWidth = 3;
+  art.strokeStyle = dungeon ? "#1e2529" : "#364330";
+  art.fillStyle = "#fff1d5";
+  const used = sprites.map(({px, py, size}) => [px - size / 2, py - size + 4, px + size / 2, py + 4]);
+  labels.sort((a, b) => b.priority - a.priority);
+  for (const {name, px, py} of labels) {
+    const half = art.measureText(name).width / 2 + 4;
+    const x = Math.min(width - half - 2, Math.max(half + 2, px));
+    const box = [0, 16].map(offset => [x - half, py + offset, x + half, py + offset + 16]).find(([l, t, r, b]) =>
+      b <= height && !used.some(([left, top, right, bottom]) => l < right && t < bottom && r > left && b > top));
+    if (!box) continue;
+    used.push(box);
+    art.strokeText(name, x, box[1]);
+    art.fillText(name, x, box[1]);
   }
   return {places, project};
 }
@@ -2445,15 +2697,56 @@ function heroPosition(view, now) {
   return path.at(-1);
 }
 
+function adventurerMapPosition(member) {
+  return member.outing ? member.outing.standing_position ?? member.outing.position : member.guild_position;
+}
+
+function freeMarkerPoint(anchor, occupied, {width, height}) {
+  // Work in canvas pixels so markers stay separate at both map scales.
+  const margin = 4;
+  for (let ring = 0; ring <= 3; ring++) {
+    const slots = Math.max(1, ring * 6);
+    for (let slot = 0; slot < slots; slot++) {
+      const angle = slot * 2 * Math.PI / slots - Math.PI / 2;
+      const x = anchor[0] + Math.cos(angle) * ring * 9;
+      const y = anchor[1] + Math.sin(angle) * ring * 9;
+      if (x >= margin && x <= width - margin && y >= margin && y <= height - margin &&
+          occupied.every(([ox, oy, clearance]) => Math.hypot(x - ox, y - oy) >= clearance)) {
+        return ring ? [x, y] : anchor;
+      }
+    }
+  }
+  return anchor;
+}
+
 function paintMarker(art, layer, view, point, color, radius) {
   art.drawImage(layer, 0, 0);
+  const companions = (state.party || []).map((_, index) =>
+    [point[0] + (index % 2 ? 1 : -1) * radius * 1.15, point[1] + radius * .95]);
+  const occupied = [[...point, radius + 5], ...companions.map(center => [...center, radius * .46 + 5])];
+  const members = state.delve_level == null ? state.guild_adventurers || [] : [];
+  const markers = [];
+  for (const member of members) {
+    const position = adventurerMapPosition(member);
+    if (!position) continue;
+    const anchor = view.project(position);
+    const center = freeMarkerPoint(anchor, occupied, art.canvas);
+    occupied.push([...center, 8.5]);
+    markers.push({anchor, center});
+  }
+  art.strokeStyle = "#344629b3";
+  art.lineWidth = 1;
+  for (const {anchor, center} of markers) {
+    if (anchor === center) continue;
+    art.beginPath();
+    art.moveTo(...anchor);
+    art.lineTo(...center);
+    art.stroke();
+  }
   art.fillStyle = "#25616b";
   art.strokeStyle = "#fff4d5";
   art.lineWidth = 1.4;
-  for (const member of state.guild_adventurers || []) {
-    const position = member.outing ? member.outing.position : member.guild_position;
-    if (!position || state.delve_level != null) continue;
-    const [x, y] = view.project(position);
+  for (const {center: [x, y]} of markers) {
     art.beginPath();
     art.moveTo(x, y - 3);
     art.lineTo(x + 3, y);
@@ -2463,10 +2756,9 @@ function paintMarker(art, layer, view, point, color, radius) {
     art.stroke();
     art.fill();
   }
-  for (const [index] of (state.party || []).entries()) {
+  for (const center of companions) {
     art.beginPath();
-    const side = index % 2 ? 1 : -1;
-    art.arc(point[0] + side * radius * 1.15, point[1] + radius * 0.95, radius * 0.46, 0, Math.PI * 2);
+    art.arc(...center, radius * .46, 0, Math.PI * 2);
     art.stroke();
     art.fill();
   }
@@ -2520,7 +2812,7 @@ function draw(now) {
   const color = state.combat ? "#c85238" : "#368646";
   const leg = state.travel?.start_tick;
   const partyKey = (state.party || []).map(member => member.id).join(",") + "|" +
-    (state.guild_adventurers || []).map(member => member.outing?.position?.join(",") || member.id).join(";");
+    (state.guild_adventurers || []).map(member => `${member.id}:${adventurerMapPosition(member)?.join(",") || ""}`).join(";");
   const rareKey = (state.room_encounters || []).map(pack => `${pack.location}:${pack.count}`).join(",");
   if (!lastMiniMarker || x !== lastMiniMarker.x || y !== lastMiniMarker.y ||
       color !== lastMiniMarker.color || leg !== lastMiniMarker.leg ||
@@ -3029,7 +3321,8 @@ async function start() {
           clearTimeout(greeting.dismiss);
           greeting.dismiss = setTimeout(() => {
             greeting.hidden = true;
-            el("event-empty").hidden = eventList.childElementCount > 0 || !el("trade-offer").hidden;
+            el("event-empty").hidden = eventList.childElementCount > 0 ||
+              !el("conversation-thread").hidden || !el("market-auction").hidden;
           }, 5200);
         } else if (event.data?.type === "hero-remote-postcard" && Number.isInteger(event.data.seq) &&
                    typeof event.data.image === "string" && event.data.image.length <= 70000 &&

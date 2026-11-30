@@ -11,6 +11,7 @@ const LANTERN := preload("res://assets/environment/lantern.glb")
 const MUSHROOMS := preload("res://assets/environment/mushrooms.glb")
 const BARREL := preload("res://assets/village/barrel.glb")
 const ARCHIVE_LODGE := preload("res://assets/environment/archive-lodge.glb")
+const ARCHIVE_CLUTTER := preload("res://assets/interiors/archive-clutter.webp")
 const FORTRESS := preload("res://assets/environment/fortress.glb")
 const PORTCULLIS := preload("res://assets/environment/portcullis.glb")
 
@@ -200,7 +201,7 @@ func build_portal(parent: Node3D, center: Vector3) -> void:
 	_indoor_prop(parent, "portal", center)
 
 
-func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: String) -> void:
+func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: String, nodes: Array = []) -> void:
 	var floor_tiles := {}
 	for tile in tiles:
 		floor_tiles[Vector2i(tile[0], tile[1])] = true
@@ -257,6 +258,81 @@ func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: S
 		colors = [stone, stone.darkened(0.12), stone.darkened(0.20), stone.lightened(0.08)]
 	for index in range(paving.size()):
 		_stone_batch(parent, "stone_module", paving[index], Vector3(1.0, 0.11, 0.968), colors[index])
+	if biome.is_empty() and not floor_tiles.is_empty():
+		_dress_archive(parent, nodes, floor_tiles, fog_edges)
+
+
+func _dress_archive(parent: Node3D, nodes: Array, floor_tiles: Dictionary, fog_edges: Dictionary) -> void:
+	var dressing := Node3D.new()
+	dressing.name = "ArchiveDressing"
+	parent.add_child(dressing)
+	for room: Dictionary in nodes:
+		if not room.has("room_extent"):
+			continue
+		var center := Vector2i(room.x, room.y)
+		var extent := Vector2i(room.room_extent[0], room.room_extent[1])
+		var north_wall: Array[Vector2i] = []
+		var corners: Array[Vector2i] = []
+		for dx in range(-extent.x, extent.x + 1):
+			for dz in range(-extent.y, extent.y + 1):
+				# The main walking lanes leave each room along its central axes.
+				var offset := Vector2i(absi(dx), absi(dz))
+				if offset.x < 2 or offset.y < 2 or offset == extent:
+					continue
+				var tile := center + Vector2i(dx, dz)
+				if not floor_tiles.has(tile):
+					continue
+				var exterior := Vector2i(0, signi(dz))
+				var wall := not floor_tiles.has(tile + exterior) and not fog_edges.has(
+					Vector4i(tile.x, tile.y, exterior.x, exterior.y))
+				if not wall:
+					continue
+				if dz < 0:
+					north_wall.append(tile)
+				var near_fixture := false
+				for fixture: Array in room.get("fixtures", []):
+					if Vector2(tile).distance_to(Vector2(fixture[0], fixture[1])) < 1.05:
+						near_fixture = true
+						break
+				if not near_fixture:
+					corners.append(tile)
+		var by_distance := func(a: Vector2i, b: Vector2i) -> bool:
+			return a.distance_squared_to(center) < b.distance_squared_to(center)
+		north_wall.sort_custom(by_distance)
+		corners.sort_custom(by_distance)
+		var variant := posmod(String(room.id).hash(), 6)
+		if not north_wall.is_empty():
+			var tile := north_wall[0]
+			var web := _archive_sprite(dressing, 0, Vector3(tile.x, 0.55, tile.y - 0.245), 1.10)
+			web.flip_h = tile.x > center.x
+			web.modulate = Color(0.88, 0.86, 0.79, 0.88)
+		var first := Vector2.INF
+		for tile in corners:
+			var point := Vector2(tile).move_toward(Vector2(center), 0.30)
+			if first.distance_to(point) < 2.7:
+				continue
+			var second := first != Vector2.INF
+			var prop := _archive_sprite(dressing, 1 + (variant + int(second)) % 3,
+				Vector3(point.x, 0.032, point.y), 1.18 if not second else 0.96)
+			prop.rotation = Vector3(-PI / 2.0, (variant - 2.5) * 0.26 + float(second) * 0.36, 0)
+			if second:
+				break
+			first = point
+
+
+func _archive_sprite(parent: Node3D, index: int, at: Vector3, width: float) -> Sprite3D:
+	var sprite := Sprite3D.new()
+	var cell := ARCHIVE_CLUTTER.get_size() * 0.5
+	sprite.texture = ARCHIVE_CLUTTER
+	sprite.region_enabled = true
+	sprite.region_rect = Rect2(Vector2(index % 2, floori(index * 0.5)) * cell, cell)
+	sprite.pixel_size = width / cell.x
+	sprite.shaded = true
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(sprite)
+	sprite.position = at
+	return sprite
 
 
 func _build_cellar_floor(parent: Node3D, tiles: Dictionary, openings: Dictionary) -> void:

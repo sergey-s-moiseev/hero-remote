@@ -1,11 +1,16 @@
 """Run the guild adventurers through their own campaigns."""
 
+from functools import cache
+from math import cos, dist, sin, tau
 from random import Random
 
-from .campaign_map import ARRIVALS, GUILD_PLACES, PLACES, SAFE_ZONES, UNDERGROUND
+from .campaign_map import (
+    ARRIVALS, GUILD_INTERIOR, GUILD_PLACES, PLACES, POSITIONS, SAFE_ZONES, SURFACE, UNDERGROUND, VISITS,
+)
 from .equipment import GEAR_CONTENT, ammunition_for
 from .inventory import GEAR, add, count, gear_allowed, remove
 from .progression import allocate_aptitudes, next_level_xp, preferred_adventurer_class
+from .terrain import ENCOUNTERS
 from .world import RECOVERY_DESTINATION, RECOVERY_TICKS, TICK_SECONDS
 
 
@@ -14,6 +19,9 @@ HISTORY_LIMIT = 128
 WAIT_RANGE = (260, 520)
 GUILD_WAIT_CYCLE = int(26 / TICK_SECONDS)
 GUILD_WAIT_STOPS = ("guild_reception", "guild_training", "guild_office")
+# Keep the notice board's front edge open. The tavern's offsets are in its front aisle.
+BOARD_STANDING = ((-1.45, .65), (-.80, 1.87), (.62, 1.72), (1.46, .46), (2.65, 1.32))
+TAVERN_STANDING = ((-1.0, -2.65), (-.70, -3.90), (-.85, -1.35), (1.9, -3.45), (.48, -1.13))
 PATRONS = {"party_taya": "Хранительнице звёзд", "party_klim": "Тихой Свече",
            "party_vara": "Кузнецу грома", "party_miron": "Стражу рассвета", "party_lada": "Покровительнице троп"}
 
@@ -192,7 +200,35 @@ def advance_outings(campaign, roster, now):
         _record_progress(campaign, member, solo, stock, previous, level, xp, potions)
 
 
-def outing_snapshot(solo):
+@cache
+def _standing_slots(location, count):
+    """Stable visual positions reachable from a shared stop's arrival point."""
+    if location == "tavern":
+        x, z = POSITIONS[location]
+        return tuple((x + dx, z + dz) for dx, dz in TAVERN_STANDING[:count])
+    if (location in VISITS or location in ENCOUNTERS or PLACES[location].zone == "dungeon"
+            or location in {"guild_gate", "guild_kennel", "fortress_gate"}):
+        return ()
+
+    arrival = ARRIVALS[location]
+    x, z = arrival
+    terrain = GUILD_INTERIOR if location in GUILD_PLACES else SURFACE
+    offsets = BOARD_STANDING if location == BOARD else (
+        (radius * cos(index * tau / 12), radius * sin(index * tau / 12))
+        for radius in (1.45, 2.70, 3.5) for index in range(12)
+    )
+    slots = []
+    reserved = _standing_slots(BOARD, count) if location in GUILD_PLACES and location != BOARD else ()
+    for dx, dz in offsets:
+        position = (round(x + dx, 3), round(z + dz, 3))
+        if all(dist(position, other) >= 1.20 for other in (*reserved, *slots)) and terrain.clear(arrival, position):
+            slots.append(position)
+            if len(slots) == count:
+                break
+    return tuple(slots)
+
+
+def outing_snapshot(solo, standing_roster=()):
     from .campaign import Travel
 
     location = solo.location
@@ -200,6 +236,24 @@ def outing_snapshot(solo):
     # A generated underground instance has a different layout from the player's floor.
     if location in UNDERGROUND:
         return {"location": location, "position": None, "travel": None, "tick": solo.world.tick}
+
+    slot = standing_roster.index(solo._surface_actor) if standing_roster else -1
+
+    def standing_at(site):
+        slots = _standing_slots(site, len(standing_roster))
+        return slots[slot] if slot < len(slots) else None
+
+    def standing_leg(leg):
+        path = leg["path"]
+        if not standing_roster or not path or leg.get("heights"):
+            return leg
+        # Approach routes for encounters can have bespoke endpoints.
+        for key, site, endpoint in (("standing_start", leg["origin"], path[0]),
+                                    ("standing_end", leg["destination"], path[-1])):
+            if tuple(endpoint) == ARRIVALS[site] and (point := standing_at(site)):
+                leg[key] = point
+        return leg
+
     completed = []
     for event in reversed(solo.world.events):
         if event.tick < solo.world.tick - 20 or event.kind == "defeat":
@@ -210,12 +264,15 @@ def outing_snapshot(solo):
         if origin in UNDERGROUND or destination in UNDERGROUND:
             break
         if "start_tick" in event.details:
-            completed.append(solo._travel_snapshot(Travel(origin, destination, event.details["start_tick"], event.tick,
-                                                          event.details.get("approach", ()))))
+            completed.append(standing_leg(solo._travel_snapshot(
+                Travel(origin, destination, event.details["start_tick"], event.tick, event.details.get("approach", ()))
+            )))
 
     fight = solo.world.combat
     opponent = solo.world.actors[fight.enemy_id].kind if fight else None
-    return {"location": location, "position": ARRIVALS[location], "travel": travel,
+    standing = standing_at(location) if standing_roster and not travel and not fight else None
+    return {"location": location, "position": ARRIVALS[location], "standing_position": standing,
+            "travel": standing_leg(travel) if travel else None,
             "pursuit": solo._pursuit(), "opponent": opponent,
             "completed": list(reversed(completed)), "tick": solo.world.tick,
             "pastime": {key: value for key, value in solo.pastime.items() if key != "social_contact"}

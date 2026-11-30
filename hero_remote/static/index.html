@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=field-hud">
-<script src="/play.js?v=field-hud" defer></script>
+<link rel="stylesheet" href="/play.css?v=72">
+<script src="/play.js?v=72" defer></script>
 </head>
 <body>
 <main>
@@ -82,10 +82,6 @@
       <iframe id="scene" title="Трёхмерная сцена" hidden></iframe>
       <canvas id="map" width="960" height="600" role="img" aria-label="Карта известных герою мест"></canvas>
       <div id="hero-dream" class="hero-dream" aria-hidden="true"><div></div></div>
-      <aside id="loot-showcase" class="hud-ink" aria-label="Новая находка" hidden>
-        <button id="loot-showcase-close" type="button" aria-label="Скрыть находку" title="Скрыть находку">×</button>
-        <ul id="loot-showcase-item" class="sheet-list"></ul>
-      </aside>
     </section>
     <section class="hero-hud" aria-label="Герой">
       <div id="hero-card" class="hero-card">
@@ -309,17 +305,6 @@
         </section>
         <div class="event-dock hud-ink">
           <div id="event-feed" class="event-feed" role="log" aria-label="Последние события" tabindex="0">
-            <details id="trade-offer" class="trade-offer" hidden>
-              <summary>
-                <span id="trade-portrait" class="trade-portrait" aria-hidden="true"></span>
-                <span>
-                  <strong id="trade-name"></strong>
-                  <span id="trade-role" class="dialogue-character"></span>
-                </span>
-              </summary>
-              <p id="trade-greeting"></p>
-              <ul id="trade-items" class="sheet-list"></ul>
-            </details>
             <details id="conversation-thread" hidden>
               <summary id="conversation-topic"></summary>
               <ol id="conversation-turns"></ol>
@@ -336,22 +321,41 @@
           </button>
         </div>
       </div>
-      <section id="scene-dialogue" class="hud-ink" aria-label="Реплика в сцене" hidden>
-        <div id="scene-dialogue-scroll" class="dialogue-scroll" tabindex="0">
-          <header class="dialogue-speaker">
-            <img id="dialogue-portrait" alt="" width="36" height="36" hidden>
-            <div class="dialogue-identity">
-              <strong id="dialogue-speaker"></strong>
-              <span id="dialogue-character" class="dialogue-character" hidden>
-                <span id="dialogue-class" class="dialogue-class" role="img"></span>
-                <span id="dialogue-level"></span>
-                <span id="dialogue-role" hidden></span>
-              </span>
-            </div>
-          </header>
-          <p id="dialogue-line"></p>
-        </div>
-      </section>
+      <div class="hud-context">
+        <aside id="loot-showcase" class="hud-ink" aria-label="Новая находка" hidden>
+          <button id="loot-showcase-close" type="button" aria-label="Скрыть находку" title="Скрыть находку">×</button>
+          <ul id="loot-showcase-item" class="sheet-list"></ul>
+        </aside>
+        <details id="trade-offer" class="trade-offer hud-ink" hidden>
+          <summary>
+            <span id="trade-portrait" class="trade-portrait" aria-hidden="true"></span>
+            <span>
+              <strong id="trade-name"></strong>
+              <span id="trade-role" class="dialogue-character"></span>
+            </span>
+          </summary>
+          <div class="trade-stock" role="region" tabindex="0" aria-label="Товары">
+            <p id="trade-greeting"></p>
+            <ul id="trade-items" class="sheet-list"></ul>
+          </div>
+        </details>
+        <section id="scene-dialogue" class="hud-ink" aria-label="Реплика в сцене" hidden>
+          <div id="scene-dialogue-scroll" class="dialogue-scroll" tabindex="0">
+            <header class="dialogue-speaker">
+              <img id="dialogue-portrait" alt="" width="36" height="36" hidden>
+              <div class="dialogue-identity">
+                <strong id="dialogue-speaker"></strong>
+                <span id="dialogue-character" class="dialogue-character" hidden>
+                  <span id="dialogue-class" class="dialogue-class" role="img"></span>
+                  <span id="dialogue-level"></span>
+                  <span id="dialogue-role" hidden></span>
+                </span>
+              </div>
+            </header>
+            <p id="dialogue-line"></p>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
   <dialog id="arena-confirm" class="hud-paper" aria-labelledby="arena-title">
@@ -407,8 +411,7 @@
       <div id="sheet-portrait" class="portrait" aria-hidden="true"></div>
       <div class="sheet-identity">
         <h2 id="sheet-name"></h2>
-        <p><span id="sheet-level"></span> <span id="sheet-class"></span></p>
-        <p id="sheet-experience"></p>
+        <p><span id="sheet-level"></span> <span id="sheet-class"></span> <span id="sheet-experience"></span></p>
       </div>
       <p class="sheet-gold">
         <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#coin"/></svg>
@@ -422,7 +425,7 @@
     </header>
     <div class="sheet-tabs" role="tablist" aria-label="Карточка героя">
       <button id="sheet-gear-tab" type="button" role="tab" aria-selected="true" aria-controls="sheet-gear">
-        <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#armor"/></svg><span>Экипировка</span>
+        <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#armor"/></svg><span>Надето</span>
       </button>
       <button id="sheet-bag-tab" type="button" role="tab" aria-selected="false" aria-controls="sheet-bag" tabindex="-1">
         <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#bag"/></svg><span>Рюкзак</span>
@@ -439,42 +442,45 @@
     </div>
     <div class="sheet-body">
       <section id="sheet-gear" role="tabpanel" aria-labelledby="sheet-gear-tab" tabindex="0">
-        <div class="equipment-view">
-          <figure id="equipment-preview" class="equipment-preview" hidden>
+        <ul id="worn-items" class="item-grid worn-items" aria-label="Надетые вещи"></ul>
+        <details id="equipment-appearance" class="equipment-appearance" hidden>
+          <summary>
+            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#profile"/></svg>
+            Осмотреть героя
+          </summary>
+          <figure id="equipment-preview" class="equipment-preview">
             <iframe id="equipment-model" tabindex="-1" title="Герой в надетых вещах" hidden></iframe>
             <div id="equipment-drag" class="equipment-drag" tabindex="0" role="region"
                  aria-label="Повернуть героя клавишами влево и вправо или перетаскиванием" hidden></div>
             <figcaption id="equipment-loading" role="status">Загружаем модель…</figcaption>
           </figure>
-          <div class="equipment-info">
-            <h3>Надето</h3>
-            <ul id="worn-items" class="sheet-list worn-items"></ul>
-            <p id="class-rules" class="sheet-note" hidden></p>
-          </div>
-        </div>
+        </details>
       </section>
       <section id="sheet-bag" role="tabpanel" aria-labelledby="sheet-bag-tab" tabindex="0" hidden>
-        <div class="sheet-section-heading">
-          <h3>Содержимое рюкзака</h3>
+        <div class="bag-capacity">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#bag"/></svg>
           <span id="item-count" class="sheet-counter"></span>
         </div>
-        <ul id="items" class="sheet-list bag-items"></ul>
-        <p id="empty-bag" class="sheet-note" hidden>Рюкзак пуст.</p>
+        <ul id="items" class="item-grid bag-items" aria-label="Предметы в рюкзаке"></ul>
         <section id="ammunition-supplies" hidden>
-          <h3>Боеприпасы</h3>
-          <ul id="ammunition-items" class="sheet-list bag-items"></ul>
+          <h3>Боезапас</h3>
+          <ul id="ammunition-items" class="ammo-items"></ul>
         </section>
       </section>
       <section id="sheet-skills" role="tabpanel" aria-labelledby="sheet-skills-tab" tabindex="0" hidden>
-        <h3>Активное умение класса</h3>
+        <h3>Умение класса</h3>
         <ul id="class-ability" class="sheet-list"></ul>
-        <p id="no-class-ability" class="sheet-note" hidden>Откроется после выбора класса.</p>
+        <p id="no-class-ability" class="sheet-note" hidden>Класс ещё не выбран.</p>
+        <details id="class-rules" class="class-rules" hidden>
+          <summary>Снаряжение класса</summary>
+          <p id="class-equipment-rule" class="sheet-note"></p>
+        </details>
         <div class="sheet-section-heading">
-          <h3>Навыки гильдии</h3>
+          <h3>Гильдия</h3>
           <span id="guild-rank" class="sheet-counter"></span>
         </div>
         <ul id="guild-skills" class="sheet-list"></ul>
-        <p id="no-guild-skills" class="sheet-note" hidden>Герой пока не проходил обучение в гильдии.</p>
+        <p id="no-guild-skills" class="sheet-note" hidden>Нет навыков.</p>
         <h3>Характеристики</h3>
         <dl id="aptitudes" class="aptitude-list"></dl>
       </section>
@@ -484,17 +490,30 @@
         <p id="empty-party" class="sheet-note" hidden>Герой путешествует в одиночку.</p>
       </section>
       <section id="sheet-discoveries" role="tabpanel" aria-labelledby="sheet-discoveries-tab" tabindex="0" hidden>
-        <div class="sheet-section-heading">
-          <h3>Опись находок</h3>
-          <span id="discovery-count" class="sheet-counter"></span>
+        <div class="discovery-catalog" tabindex="0" aria-label="Силуэты находок">
+          <div class="bag-capacity">
+            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#spark"/></svg>
+            <span id="discovery-count" class="sheet-counter"></span>
+          </div>
+          <div id="discovery-domains"></div>
         </div>
-        <div id="discovery-domains"></div>
-        <div id="discovery-detail" hidden aria-live="polite">
-          <ul id="discovery-item" class="sheet-list"></ul>
-          <p id="discovery-location" class="sheet-note"></p>
+        <div class="discovery-preview" tabindex="0" aria-label="Сведения о находке">
+          <p id="discovery-empty" class="sheet-note">Находок пока нет.</p>
+          <div id="discovery-detail" hidden aria-live="polite">
+            <ul id="discovery-item" class="sheet-list"></ul>
+            <p id="discovery-location" class="sheet-note"></p>
+          </div>
         </div>
       </section>
     </div>
+    <dialog id="item-inspection" aria-labelledby="inspected-item-name">
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Закрыть сведения о предмете" title="Закрыть" autofocus>
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+      </form>
+      <ul id="inspected-item" class="sheet-list"></ul>
+    </dialog>
   </dialog>
 
 </main>

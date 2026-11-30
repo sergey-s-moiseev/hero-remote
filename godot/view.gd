@@ -931,9 +931,10 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 		adventurers.erase(id)
 		adventurer_walkers.erase(id)
 	var previous := party_members
+	var previous_outings := solo_outings
 	party_members = {}
 	guild_waiting.clear()
-	solo_outings.clear()
+	solo_outings = {}
 	for member in members:
 		party_members[member.id] = true
 	for member in waiting:
@@ -996,6 +997,9 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 		var walk: Dictionary = adventurer_walkers[id]
 		if party_members.has(id) and not previous.has(id):
 			walk.joining = walk.initialized and location == "guild_board"
+			var last_visit: Dictionary = previous_outings.get(id, {})
+			walk.join_from_stand = (last_visit.get("location") == "guild_board"
+				and last_visit.get("standing_position") is Array and walk.solo_leg.is_empty())
 			walk.trail_distance = party_trail.length
 			if not walk.joining:
 				model.position = party_trail.at(party_trail.length)
@@ -1051,8 +1055,13 @@ func _update_adventurers(delta: float) -> void:
 			index += 1
 			if walk.joining:
 				first_trail_distance = minf(first_trail_distance, walk.trail_distance)
-				_walk_guild(model, walk, walk.guild.length, delta)
-				walk.joining = walk.guild_distance < walk.guild.length
+				if walk.join_from_stand:
+					var board: Vector3 = walk.guild.at(walk.guild.length)
+					model.position = model.position.move_toward(board, 3.5 * delta)
+					walk.joining = not model.position.is_equal_approx(board)
+				else:
+					_walk_guild(model, walk, walk.guild.length, delta)
+					walk.joining = walk.guild_distance < walk.guild.length
 				model.visible = guild_open
 			else:
 				var waiting_at_transition: bool = party_downstairs or travel.get("portal", false)
@@ -1135,6 +1144,8 @@ func _update_adventurers(delta: float) -> void:
 			var facing := motion if step > 0.0001 else Vector3.ZERO
 			if combat_actor != null and party_members.has(id) and facing.is_zero_approx():
 				facing = (avatar.position if support == "assist_heal" else combat_actor.position) - model.position
+			elif at_guild and facing.is_zero_approx():
+				facing = points.guild_board + Vector3(0, 0, -1.25) - model.position
 			if Vector2(facing.x, facing.z).length_squared() > 0.00001:
 				model.rotation.y = lerp_angle(model.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-delta * 12.0))
 			model.animate(delta, step, step / maxf(delta, 0.001), action, elapsed)
@@ -1266,16 +1277,21 @@ func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delt
 		walk.solo_leg = {}
 		return
 	var next: Dictionary = outing.travel if outing.get("travel") is Dictionary else {}
+	var standing: Variant = outing.get("standing_position")
 	if outing.location == "tavern_upper":
 		model.hide()
 		return
 	if walk.solo_tick < 0.0:
-		var at := Vector3(point[0], 0, point[1])
+		var arrival := Vector3(point[0], 0, point[1])
 		if walk.initialized and outing.location == "guild_board" and walk.guild_distance < walk.guild.length:
 			_walk_guild(model, walk, walk.guild.length, delta)
 			model.visible = guild_open
 			return
-		model.position = at
+		if standing is Array:
+			if not walk.initialized or not model.position.is_equal_approx(arrival):
+				model.position = Vector3(standing[0], 0, standing[1])
+		else:
+			model.position = arrival
 		walk.solo_tick = float(outing.tick)
 		walk.initialized = true
 		walk.last_end = int(outing.tick)
@@ -1302,6 +1318,9 @@ func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delt
 		if walk.solo_distance >= route.length:
 			walk.last_end = int(leg.end_tick)
 			walk.solo_leg = {}
+	elif standing is Array:
+		var at := Vector3(standing[0], 0, standing[1])
+		model.position = model.position.move_toward(at, 3.0 * delta)
 	else:
 		var at := Vector3(point[0], 0, point[1])
 		# Recovery and portal exits are server-side scene transitions.
@@ -1541,7 +1560,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		dungeon_floor = Node3D.new()
 		dungeon_details.add_child(dungeon_floor)
 		places.build_dungeon_floor(dungeon_floor, dungeon.get("tiles", []), dungeon.get("openings", []),
-			dungeon.get("biome", ""))
+			dungeon.get("biome", ""), graph.get("nodes", []))
 		floor_signature = next_floor
 	var next_location: String = snapshot.get("location", "")
 	var arena_match: Variant = snapshot.get("arena")
@@ -1806,7 +1825,14 @@ func _load_walk_route(route: WalkRoute, leg: Dictionary) -> void:
 			var height := 0.27 if leg.origin == "dungeon_entry" else 0.30
 			route.add(start + Vector3(0, height, -1.47))
 	else:
-		route.set_path(leg.path, leg.get("heights", []))
+		var path: Array = leg.path
+		if leg.has("standing_start") or leg.has("standing_end"):
+			path = path.duplicate()
+			if leg.has("standing_start"):
+				path.push_front(leg.standing_start)
+			if leg.has("standing_end"):
+				path.append(leg.standing_end)
+		route.set_path(path, leg.get("heights", []))
 
 
 func _travel_span(leg: Dictionary) -> float:

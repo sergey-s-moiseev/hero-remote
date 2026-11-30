@@ -6,7 +6,7 @@ const EDGE := Color("#473d32")
 const BRASS := Color("#bc9550")
 const GUILD_COLORS := [Color("#4b8887"), Color("#866448"), Color("#326266"), Color("#ac874c")]
 const FLAG := preload("res://assets/environment/vegetation_wind.gdshader")
-const LAND := preload("res://assets/environment/surfaces-land.png")
+const SAND_GRAIN := preload("res://assets/environment/sand-grain.webp")
 const SurfaceMaterials := preload("res://surface_materials.gd")
 const HeroAvatar := preload("res://assets/hero_avatar.gd")
 
@@ -24,8 +24,9 @@ func build() -> void:
 	disk.height = 0.09
 	disk.radial_segments = 48
 	var ground := _piece(disk, Vector3(0, -0.012, 0), SAND)
-	var sand := SurfaceMaterials.make(4, SAND)
-	sand.set_shader_parameter("atlas", LAND)
+	var sand := SurfaceMaterials.make(0, SAND)
+	sand.set_shader_parameter("repeat_grain", true)
+	sand.set_shader_parameter("grain_pattern", SAND_GRAIN)
 	ground.material_override = sand
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var trim := TorusMesh.new()

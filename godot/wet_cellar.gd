@@ -1,6 +1,7 @@
 extends Node3D
 
 const WATER := preload("res://assets/environment/water.gdshader")
+const PUDDLE := preload("res://assets/environment/cellar_puddle.gdshader")
 const GRAIN := preload("res://assets/environment/water-grain.png")
 const FLOODED := ["cellar_cistern", "cellar_hollows"]
 
@@ -8,6 +9,7 @@ signal water_cue(cue: String)
 
 var rooms := {}
 var water := ShaderMaterial.new()
+var shallow_water := ShaderMaterial.new()
 var ripple := StandardMaterial3D.new()
 var drop := StandardMaterial3D.new()
 var next_step := 0.0
@@ -22,6 +24,7 @@ func _init() -> void:
 	water.set_shader_parameter("deep_water", Color("#244546"))
 	water.set_shader_parameter("shallow_water", Color("#5d7364"))
 	water.set_shader_parameter("shore_foam", Color("#bdc5a5"))
+	shallow_water.shader = PUDDLE
 	ripple.albedo_color = Color(0.64, 0.79, 0.76, 0.42)
 	ripple.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	drop.albedo_color = Color("#9fc7ca")
@@ -54,14 +57,11 @@ func add_room(id: String, at: Vector3, seed: int, floor_tiles: Array) -> void:
 		else:
 			_piece(room, pool.commit(), water, Vector3.ZERO)
 	else:
-		var puddle := CylinderMesh.new()
-		puddle.top_radius = 0.5
-		puddle.bottom_radius = 0.50
-		puddle.height = 0.003
-		puddle.radial_segments = 16
+		var puddle := PlaneMesh.new()
+		puddle.size = Vector2(1.35, 1.35)
 		for index in range(rng.randi_range(2, 4)):
 			var position := Vector3(rng.randf_range(-1.9, 1.9), ground, rng.randf_range(-1.35, 1.35))
-			var model := _piece(room, puddle, water, position)
+			var model := _piece(room, puddle, shallow_water, position)
 			model.scale = Vector3(rng.randf_range(0.55, 1.6), 1.0, rng.randf_range(0.48, 1.05))
 			model.rotation.y = rng.randf_range(0.0, TAU)
 	var seam := TorusMesh.new()

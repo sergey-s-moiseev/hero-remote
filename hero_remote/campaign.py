@@ -1074,9 +1074,7 @@ class Campaign:
         if specialization == "class_healer" and outfit.get("shape") == "robe":
             outfit["style"] = "healer"
         waiting = not any(stock.get(key) for key in ("outing", "return_to_board", "night_social"))
-        outing = outing_snapshot(solo) if solo and member not in self.party else None
-        if waiting and outing and solo.location == "guild_board" and not solo.travel:
-            outing["position"] = adventurer.position
+        outing = outing_snapshot(solo, tuple(ADVENTURERS)) if solo and member not in self.party else None
         if self.shared_world and (leader := self.shared_world.hired_by(member)) and leader is not self:
             outing = self.shared_world.hired_outing(self, leader)
             waiting = False
