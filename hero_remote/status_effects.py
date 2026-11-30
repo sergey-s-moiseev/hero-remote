@@ -122,14 +122,15 @@ LIFE_EFFECTS = {
                          courage=15, learning=10),
     "sign_relief": _life("Облегчение", "Отвага +20.", "heal", "faith", "buff", 120, courage=20),
     "sign_sting": _life("Обида", "Общительность −15%, отвага −10.", "frailty", "faith", "debuff", 120, social=-15, courage=-10),
-    "purpose": _life("При деле", "Отвага +5, обучаемость +5%, находчивость +5.", "book", "mood", "buff", None,
-                     courage=5, learning=5, find=5),
+    "purpose": _life("При деле", "Отвага +5 на минуту после принятия поручения.", "book", "mood", "buff", 60,
+                     courage=5),
     "idle": _life("Без дела", "Обучаемость −10%, отвага −5. Проходит с новым поручением.", "book", "mood", "neutral", None,
                   learning=-10, courage=-5),
     "gear_pride": _life("С новой вещью", "Отвага +10, физический и магический урон +1.", "armor", "mood", "buff", 180,
                         courage=10, physical=1, magic=1),
 }
 LIFE_ICON_INDEX = {effect_id: index for index, effect_id in enumerate(LIFE_EFFECTS)}
+PURPOSE_COOLDOWN_SECONDS = 300
 EFFECTS = {
     **TEMPLE_BLESSINGS, **BOSS_CURSES, **PARTY_BLESSINGS, **LIFE_EFFECTS,
     FORTRESS_KEY_EFFECT: Effect("Ключ в Дворфийскую крепость", "Открывает ворота Горного Затвора.",

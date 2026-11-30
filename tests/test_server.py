@@ -146,6 +146,44 @@ class PossessionApiTests(unittest.TestCase):
             self.assertEqual(asgi_request(app, "POST", "/api/heartbeat", {**heartbeat, "seq": 2}, headers)[0], 200)
 
 
+class ArenaApiTests(unittest.TestCase):
+    def test_refused_call_keeps_resources_and_eligible_call_starts_the_duel(self):
+        with (TemporaryDirectory() as directory,
+              closing(SessionStore(Path(directory) / "worlds.sqlite3", clock=lambda: 100.0)) as store):
+            owner = store.create("Илья", "male", 42)
+            store.heartbeat(owner, "tab", 1, True)
+            campaign = next(iter(store._sessions.values())).campaign
+            campaign.location = "cellar_vault"
+            campaign.world.prana = 73.5
+            trust = campaign.minds["hero"].trust
+            app = create_app()
+            app.state.store = store
+            app.state.journal = NarrativeJournal()
+            headers = (("cookie", f"hero_owner={owner}"),)
+
+            def call(request_id):
+                status, _, payload = asgi_request(app, "POST", "/api/world/arena", {"request_id": request_id}, headers)
+                self.assertEqual(status, 200)
+                return json.loads(payload)
+
+            denied = call("outside")
+            self.assertIsNone(denied["arena_call"])
+            self.assertEqual(denied["arena_block"], "Герой должен быть в гильдии")
+            self.assertEqual((denied["prana"], denied["divine_trust"]), (73.5, trust))
+            self.assertEqual(campaign.arena_ready_at, 0)
+
+            campaign.location = "guild_board"
+            denied = call("low-prana")
+            self.assertIsNone(denied["arena_call"])
+            self.assertEqual(denied["arena_block"], "Нужна полная прана")
+            campaign.world.prana = 100
+            approved = call("ready")
+            self.assertEqual(approved["arena_call"]["kind"], "arena_called")
+            self.assertEqual(approved["arena"]["phase"], "search")
+            self.assertEqual((approved["prana"], approved["divine_trust"]), (0, trust - 15))
+            self.assertEqual(call("ready")["arena_call"], approved["arena_call"])
+
+
 class TradeDialogueTests(unittest.TestCase):
     def test_trade_cards_use_actual_prices_without_recipe_prose(self):
         item = "kettle.blunt.guild.1"

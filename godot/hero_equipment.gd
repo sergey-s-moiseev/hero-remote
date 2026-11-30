@@ -55,16 +55,20 @@ func _process(delta: float) -> void:
 			return
 		last_request = raw
 		apply_look(request)
+	if advance_preview(delta) and not ready_sent:
+		ready_sent = true
+		_notify_ready.call_deferred()
+
+
+func advance_preview(delta: float) -> bool:
 	if avatar.fit_profile.is_empty():
-		return
+		return false
 	avatar.show()
 	var blend := 1.0 if still else 1.0 - exp(-delta * 15.0)
 	avatar.rotation.y = lerp_angle(avatar.rotation.y, target_angle, blend)
 	avatar.animate(0.0 if still else delta, 0.0, 0.0, "idle", 1.0)
 	_frame_equipment(blend)
-	if not ready_sent:
-		ready_sent = true
-		_notify_ready.call_deferred()
+	return true
 
 
 func apply_look(request: Dictionary) -> void:

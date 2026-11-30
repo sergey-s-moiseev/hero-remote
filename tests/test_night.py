@@ -169,6 +169,19 @@ class NightTest(unittest.TestCase):
                 self.assertEqual(actor.world.events[-1].kind, "hospital_treatment")
                 self.assertGreater(actor.world.hero.hp, 39)
 
+    def test_unattended_tavern_still_allows_paid_sleep_upstairs(self):
+        campaign = Campaign(42)
+        campaign.location = "tavern"
+        campaign.world.tick = DAYLIGHT_TICKS + 1
+        campaign.npc_jobs["innkeeper"] = "take_break"
+        self.assertTrue(campaign._book_tavern_room())
+        self.assertEqual(campaign.travel.destination, "tavern_upper")
+        campaign.world.tick = campaign.travel.end_tick
+        campaign._arrive()
+        self.assertTrue(campaign._book_tavern_room())
+        self.assertGreater(campaign.rest_until, campaign.world.tick)
+        self.assertFalse(any(event.kind == "room_ready" for event in campaign.world.events))
+
     def test_most_staff_sleep_and_the_temple_remains_open(self):
         host = Campaign(42)
         late = DAY_CYCLE_TICKS - HALF_NIGHT_TICKS

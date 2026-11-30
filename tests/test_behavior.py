@@ -97,6 +97,7 @@ class BehaviorTest(unittest.TestCase):
     def test_local_trade_buys_one_potion_in_the_same_call(self):
         campaign = self.campaign
         campaign.location = "tavern"
+        campaign.npc_jobs["innkeeper"] = "work"
         campaign.world.hero.potions = 0
         remove(campaign.backpack, "potion")
         self.assertTrue(campaign._trade())

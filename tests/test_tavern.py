@@ -106,6 +106,7 @@ class TavernTest(unittest.TestCase):
     def test_daytime_hero_can_restock_during_healing_cooldown(self):
         campaign = Campaign()
         campaign.location = "tavern"
+        campaign.npc_jobs["innkeeper"] = "work"
         campaign.backpack.clear()
         world = campaign.world
         world.hero.potions = 0

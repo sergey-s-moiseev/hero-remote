@@ -7,6 +7,7 @@ const EquipmentVisual = preload("res://equipment_visuals.gd")
 const HeroPreview = preload("res://hero_preview.gd")
 const HeroCreator = preload("res://hero_creator.gd")
 const HeroEquipment = preload("res://hero_equipment.gd")
+const PartyPreview = preload("res://party_preview.gd")
 const HeroFitting = preload("res://hero_fitting.gd")
 const EquipmentFit = preload("res://equipment_fit.gd")
 const EncounterModel = preload("res://encounter_model.gd")
@@ -38,6 +39,7 @@ const CLASS_ICON_SIZE := 32
 const ACTOR_NAME_PRIORITY := 10
 const ACTOR_NAME_HEIGHT := 2.43
 const NPC_DOOR_PLANE := -0.63
+const SHOPKEEPERS := {"tavern": "innkeeper", "smithy": "blacksmith"}
 const FIGHT_PLACES := {
 	"field": ["training"], "forest": ["forest", "boar", "fungus"], "antechamber": ["dungeon", "crawler"],
 	"creek": ["rat"], "quarry": ["fungus"],
@@ -231,6 +233,10 @@ func _ready() -> void:
 			"?equipment":
 				set_process(false)
 				add_child(HeroEquipment.new())
+				return
+			"?party":
+				set_process(false)
+				add_child(PartyPreview.new())
 				return
 			"?fitting":
 				set_process(false)
@@ -854,13 +860,14 @@ func _npc_avatar(npc: Dictionary, look: Dictionary) -> HeroAvatar:
 		actor.configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
 	InteriorLighting.include(actor)
 	actor.rotation.y = 0.36 if id == "guard" else -0.16
-	if TABLE_SERVICE.has(id) or PORT_STATIONS.has(id):
+	var shopkeeper := id in SHOPKEEPERS.values()
+	if TABLE_SERVICE.has(id) or PORT_STATIONS.has(id) or shopkeeper:
 		var nameplate := Label3D.new()
-		nameplate.text = npc.get("label", "")
+		nameplate.text = npc.get("speaker_name", npc.get("label", "")) if shopkeeper else npc.get("label", "")
 		_style_actor_name(nameplate)
 		nameplate.font_size = 40
 		nameplate.pixel_size = 0.0055
-		nameplate.position.y = ACTOR_NAME_HEIGHT
+		nameplate.position.y = 1.95 if shopkeeper else ACTOR_NAME_HEIGHT
 		_add_actor_overlay(actor, nameplate)
 	npcs[id] = actor
 	return actor
@@ -1920,6 +1927,13 @@ func _update_camera(delta: float, snap: bool) -> void:
 			if room == "tavern" and dining:
 				focus = town.tavern_seat([1.16, -1.77]) + Vector3.UP * 0.39
 				distance_scale = 0.47
+			elif not first_person and room == location and town.room_is_open(room) and SHOPKEEPERS.has(room):
+				var id: String = SHOPKEEPERS[room]
+				var vendor: Node3D = npcs.get(id)
+				if is_instance_valid(vendor) and npc_locations.get(id) == room and (
+						performance.talker == vendor or aspect < 0.85):
+					focus = ground_position.lerp(vendor.position, 0.52) + Vector3.UP * 0.62
+					distance_scale *= lerpf(1.18, 1.0, smoothstep(0.52, 1.10, aspect))
 		for id in npc_locations:
 			var post: String = npc_locations[id]
 			if GUILD_POSTS.has(post) or post == "guild_board":

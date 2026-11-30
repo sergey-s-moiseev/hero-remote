@@ -1,7 +1,7 @@
 """Кодеки сохранения игрового состояния MVP."""
 
 from collections import deque
-from dataclasses import asdict, astuple
+from dataclasses import asdict, astuple, replace
 
 from .arena import ArenaMatch
 from .auction import MarketAuction
@@ -9,8 +9,8 @@ from .conversation import Conversation, retain
 from .decisions import Belief, Decision, Episode, Mind, Outlook, Traits
 from .policy import Context, DecisionPolicy, Habit, HabitKey, Selection
 from .progression import CLASSES, allocate_aptitudes
-from .status_effects import ActiveEffect, FORTRESS_KEY_EFFECT
-from .world import Actor, Combat, Event, RECOVERY_DESTINATION, SIGN_DAMAGE, World
+from .status_effects import ActiveEffect, FORTRESS_KEY_EFFECT, LIFE_EFFECTS, PURPOSE_COOLDOWN_SECONDS
+from .world import Actor, Combat, Event, RECOVERY_DESTINATION, SIGN_DAMAGE, TICK_SECONDS, World
 
 
 SCHEMA_VERSION = 2
@@ -367,8 +367,17 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.sign_wait_until = data.get("sign_wait_until", 0)
     campaign.sign_rules = data.get("sign_rules", [])
     campaign.rest_duration = data.get("rest_duration", 0)
-    campaign.life_state = data.get("life_state", {})
+    campaign.life_state = dict(data.get("life_state", {}))
     campaign.world = load_world(data["world"])
+    mood = campaign.world.status_effects.get("mood")
+    if mood and mood.effect_id == "purpose" and mood.expires_tick is None:
+        expires = mood.granted_tick + int(LIFE_EFFECTS["purpose"].seconds / TICK_SECONDS)
+        if expires > campaign.world.tick:
+            campaign.world.status_effects["mood"] = replace(mood, expires_tick=expires)
+        else:
+            del campaign.world.status_effects["mood"]
+        campaign.life_state.setdefault(
+            "purpose_ready_tick", mood.granted_tick + int(PURPOSE_COOLDOWN_SECONDS / TICK_SECONDS))
     campaign.world.life_event = campaign._remember_life_event
     campaign.learning.load(data.get("learning", {}), ("hero", *ADVENTURERS),
                            roster_seed=data.get("shared_roster_seed"))

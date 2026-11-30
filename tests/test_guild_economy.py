@@ -17,6 +17,8 @@ class GuildEconomyTest(unittest.TestCase):
                 campaign = Campaign(42)
                 campaign.location = location
                 campaign.world.tick = DAYLIGHT_TICKS
+                if location == "tavern":
+                    campaign.npc_jobs["innkeeper"] = "work"
                 campaign.backpack.clear()
                 hero = campaign.world.hero
                 hero.potions = 0
@@ -29,6 +31,34 @@ class GuildEconomyTest(unittest.TestCase):
                 self.assertEqual(hero.gold, 5)
                 self.assertEqual(hero.potions, 1)
                 self.assertEqual(count(campaign.backpack, "potion"), 1)
+
+    def test_daytime_shop_services_wait_for_the_vendor(self):
+        tavern = Campaign(42)
+        tavern.location = "tavern"
+        tavern.world.tick = 4 * HOUR_TICKS
+        tavern.world.hero.potions = 0
+        tavern.backpack.clear()
+        tavern.npc_jobs["innkeeper"] = "take_break"
+        gold = tavern.world.hero.gold
+        self.assertFalse(tavern._trade())
+        self.assertEqual((tavern.world.hero.gold, tavern.world.hero.potions), (gold, 0))
+        self.assertFalse(any(event.kind == "trade" for event in tavern.world.events))
+        tavern.npc_jobs["innkeeper"] = "work"
+        self.assertTrue(tavern._trade())
+        self.assertEqual(tavern.snapshot()["conversation"]["npc"], "innkeeper")
+
+        smithy = Campaign(42)
+        smithy.location = "smithy"
+        smithy.world.tick = 4 * HOUR_TICKS
+        smithy.durability["outfit"] = 1
+        smithy.npc_jobs["blacksmith"] = "take_break"
+        gold = smithy.world.hero.gold
+        self.assertFalse(smithy._smith())
+        self.assertEqual((smithy.world.hero.gold, smithy.durability["outfit"]), (gold, 1))
+        self.assertFalse(any(event.kind == "gear_repaired" for event in smithy.world.events))
+        smithy.npc_jobs["blacksmith"] = "work"
+        self.assertTrue(smithy._smith())
+        self.assertEqual(smithy.snapshot()["conversation"]["npc"], "blacksmith")
 
     def test_smith_repairs_multiple_items_in_one_conversation_with_limited_gold(self):
         campaign = Campaign()

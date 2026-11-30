@@ -1,8 +1,9 @@
 import unittest
 from concurrent.futures import Future
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from hero_remote.campaign import Campaign
+from hero_remote.campaign import Campaign, Quest
 from hero_remote.life_effects import advance_environment, counter_weight, learning_weight, record_battle
 from hero_remote.status_effects import LIFE_EFFECTS
 from hero_remote.store import dump_campaign, load_campaign
@@ -10,6 +11,48 @@ from hero_remote.world import DAYLIGHT_TICKS, RECOVERY_DESTINATION, TICK_SECONDS
 
 
 class LifeEffectsTest(unittest.TestCase):
+    def test_quest_purpose_expires_and_requires_a_new_quest_after_cooldown(self):
+        campaign = Campaign(42)
+        campaign.location = "guild_reception"
+
+        def accept(quest_id):
+            campaign.quest = Quest(quest_id, "field", "available", 1)
+            with patch.object(campaign, "_decide_behavior", return_value=SimpleNamespace(action_id="accept_quest")):
+                campaign._accept_quest(campaign.quest)
+            campaign._advance_life()
+
+        accept(1)
+        world = campaign.world
+        self.assertEqual(world.effect_modifier("courage"), 5)
+        self.assertEqual(world.effect_modifier("learning"), 0)
+        self.assertEqual(world.effect_modifier("find"), 0)
+        expires = world.status_effects["mood"].expires_tick
+        self.assertEqual(expires - world.tick, 60 / TICK_SECONDS)
+
+        world.tick = expires
+        world._tick_status_effects()
+        campaign = load_campaign(dump_campaign(campaign))
+        world = campaign.world
+        accept(2)
+        self.assertNotIn("mood", world.status_effects)
+        world.tick = int(300 / TICK_SECONDS)
+        campaign._advance_life()
+        self.assertNotIn("mood", world.status_effects)
+        accept(3)
+        self.assertEqual(world.status_effects["mood"].effect_id, "purpose")
+
+    def test_old_permanent_purpose_is_removed_during_load(self):
+        campaign = Campaign(42)
+        campaign.quest = Quest(1, "field", "accepted", 1)
+        campaign.world.apply_life_status("purpose", "guild_quest")
+        saved = dump_campaign(campaign)
+        saved["world"]["status_effects"]["mood"]["expires_tick"] = None
+        saved["world"]["tick"] = int(120 / TICK_SECONDS)
+        restored = load_campaign(saved)
+        self.assertNotIn("mood", restored.world.status_effects)
+        restored._advance_life()
+        self.assertNotIn("mood", restored.world.status_effects)
+
     def test_three_beers_then_hangover_persists_across_save(self):
         campaign = Campaign(42)
         world = campaign.world

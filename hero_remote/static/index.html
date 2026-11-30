@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=73">
-<script src="/play.js?v=73" defer></script>
+<link rel="stylesheet" href="/play.css?v=74">
+<script src="/play.js?v=74" defer></script>
 </head>
 <body>
 <main>
@@ -133,10 +133,12 @@
           <svg class="sign-icon possession-exit-icon" aria-hidden="true" hidden><use href="/art/sheet-icons.svg?v=66#exit"/></svg>
         </button></span>
         <span id="arena-control" class="possession-action">
-          <button id="arena" class="sign-button" type="button" aria-label="Отправить на арену" aria-haspopup="dialog">
+          <button id="arena" class="sign-button" type="button" aria-label="Отправить на арену" aria-haspopup="dialog"
+                  aria-controls="arena-confirm" aria-describedby="arena-summary">
             <span class="sign-icon" aria-hidden="true">⚔</span>
           </button>
         </span>
+        <p id="arena-summary" class="arena-summary"><strong>Арена</strong><span id="arena-summary-text"></span></p>
         <p id="sign-status" class="visually-hidden" role="status"></p>
       </section>
       <section id="target-panel" class="target-panel hud-ink" aria-label="Цель боя" hidden>
@@ -207,48 +209,10 @@
                 aria-haspopup="dialog" aria-controls="quest-book" title="Журнал поручений">
           <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#scroll"/></svg>
         </button>
-        <details class="hud-disclosure settings-panel" name="hud-panel">
-          <summary class="map-action" aria-label="Настройки" title="Настройки">
-            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#settings"/></svg>
-          </summary>
-          <div class="hud-paper hud-detail">
-    <div class="header-tools">
-      <div id="sound-settings" class="sound-settings" role="group" aria-label="Настройки звука" hidden>
-        <button id="sound" class="icon-button" type="button" aria-label="Звук" aria-pressed="false" title="Включить звук">
-          <span class="speaker-icon" aria-hidden="true"></span>
+        <button id="settings-open" class="map-action" type="button" aria-label="Настройки" title="Настройки"
+                aria-haspopup="dialog" aria-controls="settings-dialog">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#settings"/></svg>
         </button>
-        <label>Музыка и эффекты
-          <input id="volume" type="range" min="0" max="1" value=".4" step=".05">
-        </label>
-        <label>Диалоги
-          <input id="dialogue-volume" type="range" min="0" max="1" value=".7" step=".05">
-        </label>
-        <label class="motion-setting">
-          <input id="less-motion" type="checkbox">
-          Меньше движения
-        </label>
-        <label class="motion-setting">
-          <input id="combat-blood" type="checkbox" checked>
-          Кровь
-        </label>
-      </div>
-      <details id="usage" class="usage" hidden>
-        <summary>Расход ИИ</summary>
-        <div class="usage-panel paper">
-          <table>
-            <caption>Токены и стоимость за этот мир</caption>
-            <thead>
-              <tr><th scope="col">Провайдер</th><th scope="col">Вход</th><th scope="col">Выход</th><th scope="col">Стоимость</th></tr>
-            </thead>
-            <tbody id="usage-rows"></tbody>
-          </table>
-          <p id="usage-status" role="status">Загружаем статистику…</p>
-          <p class="usage-note">Стоимость рассчитана по тарифам игры.</p>
-        </div>
-      </details>
-    </div>
-          </div>
-        </details>
       </div>
       <section id="quest-tracker" class="quest-tracker" aria-labelledby="quest-tracker-title" hidden>
         <h2 id="quest-tracker-title">Поручения</h2>
@@ -322,9 +286,14 @@
         </div>
       </div>
       <div class="hud-context">
-        <aside id="loot-showcase" class="hud-ink" aria-label="Новая находка" hidden>
-          <button id="loot-showcase-close" type="button" aria-label="Скрыть находку" title="Скрыть находку">×</button>
-          <ul id="loot-showcase-item" class="sheet-list"></ul>
+        <aside id="loot-showcase" class="hud-ink item-card" aria-label="Новая находка" hidden>
+          <header class="item-card-header">
+            <div class="item-card-identity"></div>
+            <button id="loot-showcase-close" class="sheet-close" type="button" aria-label="Скрыть находку" title="Скрыть находку">
+              <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+            </button>
+          </header>
+          <div id="loot-showcase-item" class="item-card-body"></div>
         </aside>
         <details id="trade-offer" class="trade-offer hud-ink" hidden>
           <summary>
@@ -359,15 +328,66 @@
       </div>
     </div>
   </div>
+  <dialog id="settings-dialog" class="hud-ink" aria-labelledby="settings-title">
+    <header class="settings-header">
+      <h2 id="settings-title">Настройки</h2>
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Закрыть настройки" title="Закрыть" autofocus>
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+      </form>
+    </header>
+    <div class="settings-body">
+      <div class="settings-section" role="group" aria-label="Звук">
+        <button id="sound" type="button" aria-pressed="false" title="Включить звук">
+          <span class="speaker-icon" aria-hidden="true"></span><span>Звук</span>
+          <strong id="sound-state" aria-hidden="true">Выкл.</strong>
+        </button>
+        <label class="settings-slider" for="volume">
+          <span>Музыка и эффекты</span><output id="volume-value" for="volume" aria-hidden="true">40%</output>
+          <input id="volume" type="range" min="0" max="1" value=".4" step=".05">
+        </label>
+        <label class="settings-slider" for="dialogue-volume">
+          <span>Диалоги</span><output id="dialogue-volume-value" for="dialogue-volume" aria-hidden="true">70%</output>
+          <input id="dialogue-volume" type="range" min="0" max="1" value=".7" step=".05">
+        </label>
+      </div>
+      <div class="settings-section" role="group" aria-label="Изображение">
+        <label class="settings-toggle" for="less-motion">
+          <span>Меньше движения</span><input id="less-motion" type="checkbox">
+        </label>
+        <label class="settings-toggle" for="combat-blood">
+          <span>Кровь в бою</span><input id="combat-blood" type="checkbox" checked>
+        </label>
+      </div>
+      <details id="usage" class="usage">
+        <summary>Расход ИИ</summary>
+        <div class="usage-panel">
+          <table>
+            <caption>Токены и стоимость за этот мир</caption>
+            <thead>
+              <tr><th scope="col">Сервис</th><th scope="col">Вход</th><th scope="col">Выход</th><th scope="col">Цена</th></tr>
+            </thead>
+            <tbody id="usage-rows"></tbody>
+          </table>
+          <p id="usage-status" role="status">Загружаем статистику…</p>
+        </div>
+      </details>
+    </div>
+  </dialog>
   <dialog id="arena-confirm" class="hud-paper" aria-labelledby="arena-title">
     <form method="dialog">
-      <h2 id="arena-title">Вызов на Сыпучий круг</h2>
-      <p id="arena-cost">100 праны · −15 доверия</p>
-      <p id="arena-prize"></p>
-      <p>Следующий вызов через 3 часа. В бою знаки и вселение недоступны.</p>
-      <p id="arena-error" role="alert" hidden></p>
+      <header><h2 id="arena-title">Арена «Сыпучий круг»</h2></header>
+      <div class="arena-body">
+        <p id="arena-blocker" role="status" hidden></p>
+        <p>100 праны · −15 доверия</p>
+        <p id="arena-prana" hidden></p>
+        <p id="arena-prize"></p>
+        <p>Герой в гильдии, без группы. Перерыв между вызовами — 3 часа. В поединке знаки и вселение недоступны.</p>
+        <p id="arena-error" role="alert" hidden></p>
+      </div>
       <footer>
-        <button type="submit">Отмена</button>
+        <button type="submit" autofocus>Закрыть</button>
         <button id="arena-send" type="button">Вызвать</button>
       </footer>
     </form>
@@ -469,28 +489,56 @@
           <h3 id="aptitudes-heading">Характеристики</h3>
           <ul id="aptitudes" class="skill-cards"></ul>
         </section>
-        <section class="skill-ability" aria-label="Умение класса">
+        <section class="skill-ability" aria-label="Умение класса и питомец">
           <ul id="class-ability" class="skill-cards"></ul>
           <p id="no-class-ability" class="sheet-note" hidden>Класс ещё не выбран.</p>
         </section>
-        <ul id="skill-pet" class="skill-cards" aria-label="Питомец" hidden></ul>
-        <details id="skill-guild" class="skill-card">
-          <summary>
+        <section id="skill-guild" aria-labelledby="guild-skill-heading">
+          <header class="skill-heading">
             <span class="skill-picture"><img src="/art/skills/guild-certificate.webp" alt="" width="104" height="104"></span>
-            <span class="skill-label">
-              <strong>Гильдия</strong>
+            <div class="skill-label">
+              <h3 id="guild-skill-heading">Гильдия</h3>
               <span id="guild-rank" class="sheet-counter"></span>
-            </span>
+            </div>
             <strong id="guild-skill-count" class="skill-score"></strong>
-          </summary>
-          <ul id="guild-skills" class="sheet-list"></ul>
-          <p id="no-guild-skills" class="skill-detail sheet-note" hidden>Нет навыков.</p>
-        </details>
+          </header>
+          <ul id="guild-skills" class="skill-cards"></ul>
+          <p id="no-guild-skills" class="sheet-note" hidden>Нет навыков.</p>
+        </section>
       </section>
       <section id="sheet-party" role="tabpanel" aria-labelledby="sheet-party-tab" tabindex="0" hidden>
-        <h3>Спутники</h3>
-        <ul id="party" class="sheet-list"></ul>
-        <p id="empty-party" class="sheet-note" hidden>Герой путешествует в одиночку.</p>
+        <div class="party-roster">
+          <iframe id="party-models" tabindex="-1" title="Спутники в надетых вещах" hidden></iframe>
+          <ul id="party" class="party-slots" aria-label="Спутники"></ul>
+        </div>
+        <template id="party-slot">
+          <li class="party-slot">
+            <figure class="party-model">
+              <div class="party-portrait portrait" aria-hidden="true" hidden></div>
+              <img class="party-vacant-art" src="/art/party/vacant.webp" alt="" decoding="async" loading="lazy">
+              <div class="party-drag equipment-drag" tabindex="0" role="region" hidden></div>
+            </figure>
+            <div class="party-info">
+              <h3 class="party-name">Свободное место</h3>
+              <p class="party-class" hidden></p>
+              <dl class="party-stats" hidden>
+                <div>
+                  <dt>Здоровье</dt>
+                  <dd class="party-hp-value"></dd>
+                  <dd class="party-bar"><meter class="party-hp-meter" min="0" max="1" value="0" aria-label="Здоровье спутника"></meter></dd>
+                </div>
+                <div>
+                  <dt>Опыт</dt>
+                  <dd class="party-xp-value"></dd>
+                  <dd class="party-bar"><meter class="party-xp-meter" min="0" max="1" value="0" aria-label="Опыт спутника до следующего уровня"></meter></dd>
+                </div>
+                <div><dt>Золото</dt><dd class="party-gold"></dd></div>
+                <div class="party-earned" hidden><dt>Заработано опыта</dt><dd></dd></div>
+              </dl>
+              <ul class="party-effects" hidden></ul>
+            </div>
+          </li>
+        </template>
       </section>
       <section id="sheet-discoveries" role="tabpanel" aria-labelledby="sheet-discoveries-tab" tabindex="0" hidden>
         <div class="discovery-catalog" tabindex="0" aria-label="Силуэты находок">
@@ -503,19 +551,25 @@
         <div class="discovery-preview" tabindex="0" aria-label="Сведения о находке">
           <p id="discovery-empty" class="sheet-note">Находок пока нет.</p>
           <div id="discovery-detail" hidden aria-live="polite">
-            <ul id="discovery-item" class="sheet-list"></ul>
+            <article id="discovery-item" class="item-card">
+              <header class="item-card-header"><div class="item-card-identity"></div></header>
+              <div class="item-card-body"></div>
+            </article>
             <p id="discovery-location" class="sheet-note"></p>
           </div>
         </div>
       </section>
     </div>
-    <dialog id="item-inspection" aria-labelledby="inspected-item-name">
-      <form method="dialog">
-        <button type="submit" class="sheet-close" aria-label="Закрыть сведения о предмете" title="Закрыть" autofocus>
-          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
-        </button>
-      </form>
-      <ul id="inspected-item" class="sheet-list"></ul>
+    <dialog id="item-inspection" class="item-card" aria-labelledby="inspected-item-name">
+      <header class="item-card-header">
+        <div class="item-card-identity"></div>
+        <form method="dialog">
+          <button type="submit" class="sheet-close" aria-label="Закрыть сведения о предмете" title="Закрыть" autofocus>
+            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+          </button>
+        </form>
+      </header>
+      <div id="inspected-item" class="item-card-body"></div>
     </dialog>
   </dialog>
 

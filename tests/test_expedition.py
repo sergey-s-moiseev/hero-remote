@@ -213,6 +213,7 @@ class ExpeditionTest(unittest.TestCase):
         campaign.durability["main_hand"] = 1
         campaign._wear_gear("attack", {"training-1": 4})
         campaign = reload_campaign(campaign)
+        campaign.npc_jobs["blacksmith"] = "work"
         self.assertIsNone(campaign.equipment["main_hand"])
         self.assertEqual(count(campaign.backpack, "rolling_pin"), 0)
         self.assertEqual(campaign.world.hero.damage, 4)

@@ -56,7 +56,8 @@ from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, HUNTER_AFFINITY, MA
                           next_level_xp, skill_rank)
 from .solo_adventures import advance_outings, end_hire, independent_campaign, next_outing_tick, outing_snapshot
 from .sign_impact import ACTIVITY, LESSONS as SIGN_LESSONS, authored_lesson, authored_text, decision_bias
-from .status_effects import ActiveEffect, EFFECTS, FORTRESS_KEY_EFFECT, LIFE_EFFECTS, LIFE_ICON_INDEX, PARTY_ABILITIES, TEMPLE_BLESSINGS
+from .status_effects import (ActiveEffect, EFFECTS, FORTRESS_KEY_EFFECT, LIFE_EFFECTS, LIFE_ICON_INDEX,
+                             PARTY_ABILITIES, PURPOSE_COOLDOWN_SECONDS, TEMPLE_BLESSINGS)
 from .terrain import ENCOUNTERS, HUNTING_GROUNDS, ROOM_CAPACITY
 from .settlement import KIND as SETTLEMENT_KIND, NAME as SETTLEMENT_NAME
 from .weather import surface_speed, weather_for, weather_placement_seed
@@ -762,11 +763,28 @@ class Campaign:
     def _arena_block(self):
         world = self.world
         realm = self.shared_world
-        if (self.arena_duel or world.paused or world.combat or world.recovery_end_tick or self.travel or self.party
-                or world.pending_sign or self.possession.active or self.rest_until > world.tick
-                or self.prayer_until > world.tick or world.hero.hp <= 1 or self._conversation()
-                or realm and (realm.following(self) or self._surface_claimant() in realm.expeditions)):
-            return "Герой занят"
+        if self.arena_duel:
+            return "Идёт поединок"
+        if world.paused:
+            return "Мир на паузе"
+        if world.combat:
+            return "Герой в бою"
+        if world.recovery_end_tick or world.hero.hp <= 1:
+            return "Герою нужно восстановиться"
+        if self.travel:
+            return "Герой в пути"
+        if self.party or realm and (realm.following(self) or self._surface_claimant() in realm.expeditions):
+            return "Герой в группе"
+        if world.pending_sign:
+            return "Герой осмысливает знак"
+        if self.possession.active:
+            return "Вселение активно"
+        if self.rest_until > world.tick:
+            return "Герой отдыхает"
+        if self.prayer_until > world.tick:
+            return "Герой молится"
+        if self._conversation():
+            return "Герой разговаривает"
         if self.location not in GUILD_PLACES:
             return "Герой должен быть в гильдии"
         if world.prana < ARENA_PRANA:
@@ -776,7 +794,7 @@ class Campaign:
         if world.tick < world.sign_ready_tick:
             return "Идёт общий перерыв знаков"
         if not self._arena_peer() and not self._arena_candidates():
-            return "Нет свободного соперника"
+            return "Нет подходящего свободного соперника"
         return None
 
     def _arena_snapshot(self):
@@ -3096,10 +3114,15 @@ class Campaign:
         working = any(quest and quest.status in ("accepted", "objective_complete")
                       for quest in (self.quest, self.side_quest, self.tavern_quest))
         mood = world.status_effects.get("mood")
+        just_accepted = self.life_state.pop("purpose_pending", False)
         if working:
             self.life_state.pop("without_quest", None)
-            if not mood or mood.effect_id == "idle":
+            if mood and mood.effect_id == "idle":
+                world.remove_status("mood", reason="quest_accepted")
+                mood = None
+            if just_accepted and not mood and world.tick >= self.life_state.get("purpose_ready_tick", 0):
                 world.apply_life_status("purpose", "guild_quest")
+                self.life_state["purpose_ready_tick"] = world.tick + int(PURPOSE_COOLDOWN_SECONDS / TICK_SECONDS)
         else:
             since = self.life_state.setdefault("without_quest", world.tick)
             world.remove_status("mood", reason="quest_finished", effects={"purpose"})
@@ -5889,6 +5912,7 @@ class Campaign:
             quest.status = "accepted"
             self.world.record("quest_accepted", "hero", quest_id=quest.quest_id, target=target,
                               location="guild_reception", level=level)
+            self.life_state["purpose_pending"] = True
 
     def _quest_eligible(self, target, quest_level=None):
         definition = QUESTS[target]
@@ -6011,6 +6035,7 @@ class Campaign:
                     self.quest = contract
                 world.record("quest_accepted", "hero", quest_id=contract.quest_id,
                              target=target, location="tavern", level=contract.level)
+                self.life_state["purpose_pending"] = True
                 return True
         self.occupancies["tavern_story"] = "heard"
         if roll == 7:
@@ -6227,7 +6252,7 @@ class Campaign:
             actions.append("sell_potion")
         if self._can_buy_tavern_potion():
             actions.append("buy_potion")
-        if not actions:
+        if not actions or not self._surface_host._npc_at_office("innkeeper", "tavern"):
             return False
         if self.location != "tavern":
             self._move("tavern")
@@ -6319,7 +6344,7 @@ class Campaign:
 
     def _smith(self):
         night = bool(self.world.night_ticks_left)
-        if night and not self._surface_host._npc_at_office("blacksmith", "smithy"):
+        if not self._surface_host._npc_at_office("blacksmith", "smithy"):
             return False
         if "smith_trade_skipped" in self.occupancies and not self._needs_replacement():
             return False
