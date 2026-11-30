@@ -27,14 +27,18 @@ def advance(campaign):
 class ArenaTests(unittest.TestCase):
     def test_refusals_and_idempotent_charge(self):
         campaign = guild()
-        campaign.world.prana = 99
-        self.assertEqual(campaign.snapshot()["arena_block"], "Нужна полная прана")
+        campaign.world.prana = 49
+        snapshot = campaign.snapshot()
+        self.assertEqual(snapshot["arena_block"], "Нужно 50 праны")
+        self.assertEqual(snapshot["arena_prana_cost"], 50)
         self.assertIsNone(campaign.call_arena("denied", "Ый"))
-        self.assertEqual(campaign.world.prana, 99)
-        campaign.world.prana = 100
+        self.assertEqual(campaign.world.prana, 49)
+        self.assertIsNone(campaign.arena_duel)
+        campaign.world.prana = 50
         campaign.world.sign_ready_tick = 1
         self.assertIsNone(campaign.snapshot()["arena_block"])
         event = campaign.call_arena("yes", "Ый")
+        self.assertEqual(event.details["prana"], 50)
         self.assertIs(campaign.call_arena("yes", "Ый"), event)
         opponent = event.details["opponent_id"]
         self.assertTrue(campaign._arena_reserved(opponent))
@@ -80,7 +84,7 @@ class ArenaTests(unittest.TestCase):
         self.assertEqual(campaign.call_arena("match", "Ый").kind, "arena_called")
         self.assertEqual(campaign.world.hero.gold, gold + 12)
 
-    def test_full_prana_interrupts_active_work_and_always_finds_an_opponent(self):
+    def test_call_interrupts_active_work_and_always_finds_an_opponent(self):
         campaign = guild()
         campaign.location = "field"
         campaign.quest = Quest(1, "forest", "accepted")
@@ -95,6 +99,7 @@ class ArenaTests(unittest.TestCase):
         campaign.world.pending_sign = campaign.world.record("sign", "hero", kind_of_sign="positive", effect="heal")
         campaign.world.recovery_end_tick = 20
         campaign.world.hero.hp = 0
+        campaign.world.prana = 50
         campaign.minds["hero"].trust = 0
         self.assertIsNone(campaign.snapshot()["arena_block"])
 
@@ -111,7 +116,7 @@ class ArenaTests(unittest.TestCase):
             if not campaign.arena_duel:
                 break
         self.assertEqual(campaign.location, "guild_gate")
-        campaign.world.prana = 100
+        campaign.world.prana = 50
         self.assertIsNotNone(campaign.call_arena("again", "Ый"))
 
     def test_pairing_overlapping_searches_restores_both_and_hides_fight(self):
@@ -129,7 +134,7 @@ class ArenaTests(unittest.TestCase):
         self.assertEqual(left.arena_duel.transfer_tick, 4 + ARENA_SEARCH_TICKS)
         self.assertFalse(left._arena_reserved(npc))
         self.assertEqual(first.details["opponent"], "Ыя")
-        self.assertEqual(right.world.prana, 0)
+        self.assertEqual(right.world.prana, 50)
         copies = [load_campaign(json.loads(json.dumps(dump_campaign(row)))) for row in (left, right)]
         reopened = SharedWorld()
         for owner, campaign in enumerate(copies):
@@ -146,6 +151,7 @@ class ArenaTests(unittest.TestCase):
         campaign.location = "market"
         campaign.minds["hero"].trust = 15
         campaign.call_arena("refund", "Ый")
+        self.assertEqual(campaign.world.prana, 50)
         campaign._cancel_arena()
         campaign._cancel_arena()
         self.assertEqual((campaign.world.prana, campaign.minds["hero"].trust), (100, 15))
@@ -179,7 +185,7 @@ class ArenaTests(unittest.TestCase):
             self.assertIsNotNone(campaign.call_arena(f"call-{owner}", f"Герой {owner}"))
         self.assertEqual(len({campaign.arena_duel.id for campaign in players}), 25)
         self.assertTrue(all(len(campaign.arena_duel.players) == 2 for campaign in players))
-        self.assertTrue(all(campaign.world.prana == 0 for campaign in players))
+        self.assertTrue(all(campaign.world.prana == 50 for campaign in players))
         realm = SharedWorld(arena_pair_heroes=False)
         left, right = guild(18), guild(26)
         for owner, campaign in enumerate((left, right)):
@@ -196,7 +202,7 @@ class ArenaTests(unittest.TestCase):
             owner = store.create("Тихомир", "male", 19)
             store._get(_owner_key(owner)).campaign.location = "guild_board"
             called = store.call_arena(owner, "stable")
-            self.assertEqual(called["prana"], 0)
+            self.assertEqual(called["prana"], 50)
             store.close()
 
             now[0] += 600
@@ -206,4 +212,5 @@ class ArenaTests(unittest.TestCase):
             finally:
                 reopened.close()
             self.assertEqual(repeated["arena_call"], called["arena_call"])
+            self.assertEqual(repeated["prana"], 50)
             self.assertEqual(repeated["divine_trust"], 35)

@@ -154,7 +154,7 @@ class ArenaApiTests(unittest.TestCase):
             store.heartbeat(owner, "tab", 1, True)
             campaign = next(iter(store._sessions.values())).campaign
             campaign.location = "market"
-            campaign.world.prana = 73.5
+            campaign.world.prana = 49.5
             trust = campaign.minds["hero"].trust
             app = create_app()
             app.state.store = store
@@ -168,9 +168,11 @@ class ArenaApiTests(unittest.TestCase):
 
             denied = call("low-prana")
             self.assertIsNone(denied["arena_call"])
-            self.assertEqual(denied["arena_block"], "Нужна полная прана")
-            self.assertEqual((denied["prana"], denied["divine_trust"]), (73.5, trust))
-            campaign.world.prana = 100
+            self.assertEqual(denied["arena_block"], "Нужно 50 праны")
+            self.assertEqual(denied["arena_prana_cost"], 50)
+            self.assertEqual((denied["prana"], denied["divine_trust"]), (49.5, trust))
+            self.assertEqual(denied["location"], "market")
+            campaign.world.prana = 50
             campaign.minds["hero"].trust = 14
             approved = call("ready")
             self.assertEqual(approved["arena_call"]["kind"], "arena_called")

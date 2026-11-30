@@ -34,6 +34,22 @@ def _campaign_with_sign():
 
 
 class JournalTrimTest(unittest.TestCase):
+    def test_service_reply_takes_precedence_over_the_same_speakers_arrival_remark(self):
+        world = Campaign(42).world
+        arrival = world.record("arrived", "hero", origin="square", destination="tavern",
+                               _reaction={"actor": "innkeeper", "location": "tavern", "line": "Помню тебя."})
+        journal = NarrativeJournal()
+        self.assertEqual(journal.entry(journal_event(world.events, 0), "world")["speech"]["line"], "Помню тебя.")
+        world.tick += 2
+        world.record("tavern_chat", "hero", speech={"npc": "tavern_server", "location": "tavern",
+                                                   "speaker": "Мира", "line": "Садись."})
+        self.assertIsNotNone(journal.entry(journal_event(world.events, 0), "world")["speech"])
+        world.record("room_ready", "hero", speech={"npc": "innkeeper", "location": "tavern",
+                                                  "speaker": "Агата", "line": "Ключ в замке."})
+        self.assertIsNone(journal.entry(journal_event(world.events, 0), "world")["speech"])
+        self.assertEqual(journal.entry(journal_event(world.events, 2), "world")["speech"]["line"], "Ключ в замке.")
+        self.assertIn("_reaction", arrival.details)
+
     def test_routine_events_do_not_displace_meaningful_road_entries(self):
         campaign = Campaign(42)
         world = campaign.world

@@ -765,7 +765,7 @@ class Campaign:
         if self.arena_duel:
             return "Идёт поединок"
         if self.world.prana < ARENA_PRANA:
-            return "Нужна полная прана"
+            return f"Нужно {ARENA_PRANA} праны"
         return None
 
     def _arena_snapshot(self):
@@ -777,7 +777,7 @@ class Campaign:
         center = POSITIONS.get("arena", (66, 0))
         position = (center[0] + 1.3, center[1])
         return {"arena": match.snapshot(self._surface_claimant(), position=position) if match else None,
-                "arena_transfer_tick": transfer, "arena_block": self._arena_block()}
+                "arena_transfer_tick": transfer, "arena_block": self._arena_block(), "arena_prana_cost": ARENA_PRANA}
 
     def call_arena(self, request_id, name):
         if request_id in self.arena_receipts:
@@ -1027,7 +1027,7 @@ class Campaign:
         if not charge or not (match or match_id):
             return
         self.arena_duel = self.arena_charge = None
-        self.world.prana = min(ARENA_PRANA, self.world.prana + charge["prana"])
+        self.world.prana = min(100, self.world.prana + charge["prana"])
         mind = self.minds["hero"]
         mind.trust = min(100, mind.trust + charge["trust"])
         self.world.sign_ready_tick = charge["sign_ready"]

@@ -1367,7 +1367,31 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 .journal-illustration { object-fit: cover; border: 1px solid #a58861; background: #ebd5ad; }
 .journal-episode > ol { padding: 6px 8px; margin: 0; border-top: 1px solid #b0906580; list-style: none; }
 .journal-episode > ol > li + li { margin-block-start: .35em; }
-#older-journal { margin-top: 7px; }
+#older-journal {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  margin: 4px 0 0 auto;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #644726;
+  background: transparent;
+  font: 700 .84rem/1.25 "PT Serif", Georgia, serif;
+}
+#older-journal:hover:not(:disabled) { border-color: #b09065; background: #f9e6be; }
+#older-journal svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: rotate(90deg);
+}
+#older-journal[data-retry] svg { display: none; }
 #journal-status:not(:empty) { margin-bottom: 8px; }
 
 .navigation-hud:has(details[open]) { z-index: 4; }

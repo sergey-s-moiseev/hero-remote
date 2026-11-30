@@ -493,8 +493,11 @@ def create_app(path=None, *, postgres_dsn=None):
 
     def nearby_reactions(snapshot):
         for event in reversed(snapshot["events"]):
-            if snapshot["tick"] - event["tick"] >= 12 / TICK_SECONDS:
+            age = snapshot["tick"] - event["tick"]
+            if age >= 12 / TICK_SECONDS:
                 break
+            if event["kind"] == "arrived" and age < 1 / TICK_SECONDS:
+                continue
             details = event["details"]
             reaction = details.get("_reaction")
             if reaction and not details.get("speech") and reaction_is_nearby(snapshot, reaction):
@@ -560,7 +563,7 @@ def create_app(path=None, *, postgres_dsn=None):
                     journal.reaction(event, world_id, snapshot["name"], hero_gender=snapshot["gender"],
                                      recent_lines=recent_speech(snapshot["events"], actor, event["seq"]))
         for event in snapshot["events"]:
-            if not any(event["details"].get(key) for key in ("speech", "_reaction", "silent_turn_in")):
+            if not any(event["details"].get(key) for key in ("speech", "_reaction", "silent_turn_in", "_silent_arrival")):
                 journal.offer(event, world_id, generate=visible and snapshot["tick"] - event["tick"] < 12 / TICK_SECONDS)
             reaction = event["details"].get("_reaction")
             if reaction and not event["details"].get("speech") and not reaction_is_nearby(snapshot, reaction):
@@ -584,7 +587,8 @@ def create_app(path=None, *, postgres_dsn=None):
         event.update(journal.entry(event, world_id, hero_name=hero_name))
         if event.get("route_text"):
             event["text"] = event.pop("route_text")
-        for private in ("_voice", "_reaction", "_generated_speech", "_selected_narration", "_sign_activity"):
+        for private in ("_voice", "_reaction", "_generated_speech", "_selected_narration", "_sign_activity",
+                        "_silent_arrival"):
             event["details"].pop(private, None)
 
     @app.get("/")

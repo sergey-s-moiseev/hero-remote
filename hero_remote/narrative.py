@@ -1195,7 +1195,9 @@ class NarrativeJournal:
             line = details.get("_selected_narration") or self._published.get(world_id, {}).get(seq)
             generated = self._dialogue.get(world_id, {}).get(seq)
             speech = generated or self._spoken.get(world_id, {}).get(seq)
-        if saved := saved_generated_speech(event):
+        if details.get("_silent_arrival"):
+            dialogue = None
+        elif saved := saved_generated_speech(event):
             dialogue = {"speaker": saved["speaker"], "line": saved["line"], "source": saved["source"],
                         **npc_identity(saved.get("npc"))}
         elif speech:

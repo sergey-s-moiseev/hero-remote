@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=79">
-<script src="/play.js?v=79" defer></script>
+<link rel="stylesheet" href="/play.css?v=80">
+<script src="/play.js?v=80" defer></script>
 </head>
 <body>
 <main>
@@ -267,7 +267,10 @@
           <div id="journal-content" class="journal-content" role="tabpanel" aria-labelledby="journal-hero">
             <ol id="journal-log" class="journal-log"></ol>
             <p id="journal-status" role="status"></p>
-            <button id="older-journal" type="button" hidden>Показать более ранние записи</button>
+            <button id="older-journal" type="button" aria-label="Более ранние записи" hidden>
+              <span>Раньше</span>
+              <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#dash"/></svg>
+            </button>
           </div>
         </section>
         <div class="event-dock hud-ink">

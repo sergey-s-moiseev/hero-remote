@@ -2,6 +2,7 @@
 from dataclasses import asdict
 
 from .campaign_map import PLACES
+from .world import TICK_SECONDS
 
 
 QUEST_EVENTS = frozenset((
@@ -101,10 +102,29 @@ def _in_feed(event):
             or event.kind == "hunt_started" and event.details.get("reason") not in (None, "free_hunt"))
 
 
+def _arrival_has_reply(events, index):
+    arrival = events[index]
+    reaction = arrival.details.get("_reaction")
+    if arrival.kind != "arrived" or not reaction or not reaction.get("location"):
+        return False
+    for position in range(index + 1, len(events)):
+        event = events[position]
+        if event.tick - arrival.tick >= 12 / TICK_SECONDS or event.kind in ("travel_started", "arrived"):
+            break
+        speech = event.details.get("speech")
+        if speech and speech.get("npc") == reaction["actor"] and speech.get("location") == reaction["location"]:
+            return True
+    return False
+
+
 def journal_event(events, index, episode=None):
     event = events[index]
     episode = episode or episode_ref(events, index)
     row = asdict(event)
+    if _arrival_has_reply(events, index):
+        row["details"].pop("_reaction", None)
+        row["details"].pop("_generated_speech", None)
+        row["details"]["_silent_arrival"] = True
     if row["details"].pop("_postcard_image", None):
         row["details"]["postcard"]["asset"] = f"/api/world/postcard/{event.seq}"
     row["episode"] = episode

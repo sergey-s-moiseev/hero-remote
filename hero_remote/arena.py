@@ -9,7 +9,7 @@ from .inventory import GEAR, contextual_rating, gear_allowed, item_rarity
 from .world import ATTACKS, CLASS_ABILITIES, DIRECTIONS, Actor, World, TICK_SECONDS
 
 
-ARENA_PRANA = 100
+ARENA_PRANA = 50
 ARENA_TRUST_COST = 15
 ARENA_SEARCH_TICKS = int(4 / TICK_SECONDS)
 ARENA_ROUND_TICKS = int(3 / TICK_SECONDS)

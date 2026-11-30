@@ -1546,6 +1546,7 @@ const eventList = el("event-list");
 const journal = el("journal");
 const openJournal = el("open-journal");
 const olderJournal = el("older-journal");
+const olderJournalLabel = olderJournal.querySelector("span");
 const journalLog = el("journal-log");
 const journalTabs = [...el("journal-tabs").querySelectorAll("[role=tab]")];
 const hudPanels = [...document.querySelectorAll('details[name="hud-panel"]')];
@@ -1706,9 +1707,19 @@ function mergeJournal(events, refresh = false) {
   const previousTop = reading?.getBoundingClientRect().top;
   const changed = new Set();
   for (const event of events) {
-    if (!event.text && !messages[event.kind] && !event.speech && !event.route_text) continue;
     const episode = event.episode || {id: `event:${event.seq}`, scope: "hero", category: "event"};
     let group = journalEpisodes.get(episode.id);
+    if (!event.text && !messages[event.kind] && !event.speech && !event.route_text) {
+      if (refresh && group?.events.delete(event.seq)) {
+        if (group.events.size) changed.add(group);
+        else {
+          changed.delete(group);
+          group.node.remove();
+          journalEpisodes.delete(episode.id);
+        }
+      }
+      continue;
+    }
     if (!group) {
       const node = document.createElement("li");
       const details = document.createElement("details");
@@ -1792,6 +1803,9 @@ function renderMarketAuction(snapshot) {
 async function loadJournal() {
   const load = ++journalLoad;
   olderJournal.disabled = true;
+  olderJournalLabel.textContent = "Раньше";
+  olderJournal.setAttribute("aria-label", "Более ранние записи");
+  olderJournal.removeAttribute("data-retry");
   const feedback = el("journal-status");
   feedback.textContent = "Загружаем дневник…";
   try {
@@ -1807,7 +1821,9 @@ async function loadJournal() {
   } catch (err) {
     if (journal.hidden || load !== journalLoad) return;
     feedback.textContent = err.message;
-    olderJournal.textContent = "Повторить загрузку";
+    olderJournalLabel.textContent = "Повторить";
+    olderJournal.setAttribute("aria-label", "Повторить загрузку дневника");
+    olderJournal.setAttribute("data-retry", "");
     olderJournal.hidden = false;
   } finally {
     if (load === journalLoad) olderJournal.disabled = false;
@@ -1833,7 +1849,6 @@ openJournal.addEventListener("click", () => {
   journalLog.replaceChildren();
   filterJournal();
   olderJournal.hidden = true;
-  olderJournal.textContent = "Показать более ранние записи";
   journal.hidden = false;
   openJournal.setAttribute("aria-expanded", "true");
   journal.scrollTop = 0;
@@ -1859,10 +1874,7 @@ document.addEventListener("keydown", event => {
   }
   event.preventDefault();
 });
-olderJournal.addEventListener("click", () => {
-  olderJournal.textContent = "Показать более ранние записи";
-  loadJournal();
-});
+olderJournal.addEventListener("click", loadJournal);
 function selectJournalTab(tab) {
   journalFilter = tab.dataset.filter;
   for (const candidate of journalTabs) {
@@ -1908,7 +1920,7 @@ let arenaError = "";
 function arenaReason(snapshot) {
   if (snapshot.arena?.phase === "search") return "Герой ищет соперника";
   if (snapshot.arena) return "Идёт поединок";
-  return snapshot.prana < 100 ? "Нужна полная прана" : (snapshot.arena_block || "");
+  return snapshot.arena_block || "";
 }
 
 function renderArena(snapshot) {
@@ -1916,8 +1928,9 @@ function renderArena(snapshot) {
   const busy = Boolean(arenaRequest);
   arenaButton.disabled = busy || Boolean(reason);
   const trustCost = Math.min(15, snapshot.divine_trust ?? 50);
+  const pranaCost = `${snapshot.arena_prana_cost} праны`;
   const label = reason || (busy ? "Отправляем…" : arenaError ||
-    (trustCost ? `100 праны · −${trustCost} доверия` : "100 праны"));
+    (trustCost ? `${pranaCost} · −${trustCost} доверия` : pranaCost));
   if (arenaSummary.textContent !== label) arenaSummary.textContent = label;
 }
 
