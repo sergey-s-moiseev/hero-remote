@@ -6252,11 +6252,13 @@ class Campaign:
             actions.append("sell_potion")
         if self._can_buy_tavern_potion():
             actions.append("buy_potion")
-        if not actions or not self._surface_host._npc_at_office("innkeeper", "tavern"):
+        if not actions:
             return False
         if self.location != "tavern":
             self._move("tavern")
             return True
+        if not self._surface_host._npc_at_office("innkeeper", "tavern"):
+            return False
         choice = self._decide_behavior("hero", "trade", "prepare_trip", {
             "gold": hero.gold, "hp": hero.hp, "potions": hero.potions,
             "buy_price": BUY_PRICE["potion"], "sell_price": SELL_PRICE["potion"],
@@ -6344,7 +6346,7 @@ class Campaign:
 
     def _smith(self):
         night = bool(self.world.night_ticks_left)
-        if not self._surface_host._npc_at_office("blacksmith", "smithy"):
+        if (night or self.location == "smithy") and not self._surface_host._npc_at_office("blacksmith", "smithy"):
             return False
         if "smith_trade_skipped" in self.occupancies and not self._needs_replacement():
             return False
