@@ -1,13 +1,17 @@
 """HTTP interface for the authoritative local game."""
 import asyncio
+from base64 import b64decode
+from binascii import Error as Base64Error
 import os
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import asdict, fields
+from functools import partial
 from logging import getLogger
 from pathlib import Path
 from secrets import compare_digest
 from threading import BoundedSemaphore
+from time import monotonic
 from typing import Annotated, Literal
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response
@@ -18,11 +22,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import equipment_fit
 from .balance import Balance
+from .campaign import npc_identity
 from .credentials import load_credential
 from .ledger import LedgerError, PostgresLedger, SQLiteBudget, campaign_usage, daily_campaign_usage
 from .narrative import NarrativeJournal, journal_items, saved_generated_speech
 from .postgres import configured_dsn
-from .session import CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
+from .session import ANIMATION_DEFAULT, CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
 from .world import TICK_SECONDS
 
 def accepted_encodings(header):
@@ -81,6 +86,10 @@ class ResetWorld(Command):
     pass
 
 
+class FortressDemo(Command):
+    confirm: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class ExpeditionCommand(Command):
     partner_id: str = Field(pattern=r"^traveler-[a-f0-9]{24}$")
 
@@ -105,11 +114,20 @@ class Intervention(Command):
     request_id: str
 
 
+class ArenaCall(Command):
+    request_id: str
+
+
+class PostcardUpload(Command):
+    seq: int = Field(ge=1)
+    image: str = Field(min_length=8, max_length=70_000)
+
+
 class PossessionCommand(Command):
     tab_id: str
     control_id: str
     action: Literal["start", "stop", "impulse"]
-    impulse: Literal["caution", "hurry", "look", "rest"] | None = None
+    impulse: Literal["look", "inspect", "unwind", "hunt"] | None = None
     request_id: str | None = None
 
 
@@ -131,10 +149,16 @@ def _log_http_request(record):
 def create_app(path=None, *, postgres_dsn=None):
     path = path or Path(__file__).resolve().parents[1] / ".bench" / "worlds.sqlite3"
 
+    animation = os.environ.get("HERO_REMOTE_ANIMATION", ANIMATION_DEFAULT)
+    if animation not in ("legacy", "mixamo"):
+        LOG.warning("Недопустимое значение HERO_REMOTE_ANIMATION, используется legacy")
+        animation = "legacy"
+
     postgres_dsn = postgres_dsn or configured_dsn()
     admin_file = os.environ.get("HERO_REMOTE_ADMIN_PASSWORD_FILE")
     admin_password = (Path(admin_file).read_text(encoding="utf-8").strip() if admin_file
                       else os.environ.get("HERO_REMOTE_ADMIN_PASSWORD"))
+    fortress_demo_enabled = os.environ.get("HERO_REMOTE_DEMO_WORLDS") == "1"
     basic = HTTPBasic(auto_error=False)
 
     def require_admin(credentials: Annotated[HTTPBasicCredentials | None, Depends(basic)]):
@@ -158,7 +182,11 @@ def create_app(path=None, *, postgres_dsn=None):
             except Exception:
                 LOG.exception("Не удалось загрузить голоса Silero")
         teacher_pool = None
+        teacher = None
         submit_teacher = None
+        submit_sign_analysis = None
+        submit_impulse = None
+        impulse_router = None
         narrator = None
         narrative_limit = os.environ.get("HERO_REMOTE_NARRATIVE_BUDGET_USD")
         if narrative_limit is not None:
@@ -177,8 +205,10 @@ def create_app(path=None, *, postgres_dsn=None):
                 LOG.warning("DeepSeek недоступен, используются авторские реплики")
         try:
             teacher_limit = os.environ.get("HERO_REMOTE_JEV_TEACHER_BUDGET_USD")
-            if teacher_limit is not None:
-                from .learning_teacher import JevTeacher, LessonResult
+            impulse_limit = os.environ.get("HERO_REMOTE_JEV_IMPULSE_BUDGET_USD") or None
+            if impulse_limit is not None and float(impulse_limit) == 0:
+                impulse_limit = None
+            if teacher_limit is not None or impulse_limit is not None:
                 from .probe import RATES
 
                 try:
@@ -186,27 +216,67 @@ def create_app(path=None, *, postgres_dsn=None):
                 except ValueError as error:
                     LOG.warning("%s", error)
                     jev_key = None
-                if jev_key:
+                if jev_key and teacher_limit is not None:
+                    from .learning_teacher import JevTeacher, LessonResult
+
                     teacher = JevTeacher(jev_key, budget=make_budget(teacher_limit, run_id="campaign-teacher", daily=True),
                                          rate=RATES["jev"])
-                    teacher_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="jev-lesson")
-                    slots = BoundedSemaphore(8)
+                if jev_key and impulse_limit is not None:
+                    from .providers import JevProvider
+                    from .routing import DecisionRouter
 
+                    impulse_router = DecisionRouter(JevProvider(jev_key), None, rates=RATES,
+                                                    budget=make_budget(impulse_limit, run_id="campaign-impulse", daily=True))
+                if not jev_key:
+                    LOG.warning("Jev недоступен, используется локальный выбор")
+            if teacher or narrator or impulse_router:
+                teacher_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="hero-analysis")
+                slots = BoundedSemaphore(8)
+
+                def submit(work, *args):
+                    if not slots.acquire(blocking=False):
+                        return None
+                    try:
+                        future = teacher_pool.submit(work, *args)
+                    except RuntimeError:
+                        slots.release()
+                        return None
+                    future.add_done_callback(lambda _: slots.release())
+                    return future
+
+                def analyze_sign(world_id, facts, fallback):
+                    requests = []
+                    life = facts.get("review_type") == "life"
+                    lesson = None
+                    if teacher:
+                        analyze = teacher.analyze_life if life else teacher.analyze_sign
+                        lesson = analyze(world_id, facts, on_request=requests.append)
+                    text = None
+                    if narrator:
+                        describe = narrator.describe_life if life else narrator.describe_sign
+                        text = describe(world_id, facts, lesson or fallback, monotonic() + 4,
+                                        on_request=requests.append)
+                    return lesson, text, requests
+
+                if teacher or narrator:
+                    def submit_sign_analysis(world_id, facts, fallback):
+                        return submit(analyze_sign, world_id, facts, fallback)
+
+                if impulse_router:
+                    def submit_impulse(world_id, observation, decision_id):
+                        work = partial(impulse_router.decide, observation, decision_id,
+                                       world_id=world_id, deadline=monotonic() + 2.5)
+                        return submit(work)
+
+                if teacher:
                     def submit_teacher(world_id, actor_id, digest):
-                        if not slots.acquire(blocking=False):
-                            skipped = Future()
-                            skipped.set_result(LessonResult(status="busy"))
-                            return skipped
-                        try:
-                            future = teacher_pool.submit(teacher.teach, world_id, actor_id, digest)
-                        except RuntimeError:
-                            slots.release()
-                            raise
-                        future.add_done_callback(lambda _: slots.release())
+                        future = submit(teacher.teach, world_id, actor_id, digest)
+                        if future is None:
+                            future = Future()
+                            future.set_result(LessonResult(status="busy"))
                         return future
-                else:
-                    LOG.warning("Jev недоступен, персонажи учатся на исходах")
-            app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, submit_teacher=submit_teacher)
+            app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, submit_teacher=submit_teacher,
+                                           submit_sign_analysis=submit_sign_analysis, submit_impulse=submit_impulse)
             app.state.journal = NarrativeJournal(narrator, save_line=app.state.store.save_generated_line)
         except BaseException:
             if teacher_pool:
@@ -295,7 +365,7 @@ def create_app(path=None, *, postgres_dsn=None):
     async def view(request: Request):
         return {"godot": (godot / "index.html").is_file(), "scene_url": f"{scene_path}/",
                 "neural_speech": request.app.state.speech is not None, "sound_effects": True,
-                "fit": saved_fit()}
+                "fit": saved_fit(), "animation": animation}
 
     @app.get("/health", include_in_schema=False)
     def health(request: Request):
@@ -337,7 +407,15 @@ def create_app(path=None, *, postgres_dsn=None):
 
     @app.get("/api/admin/heroes", dependencies=[Depends(require_admin)])
     def admin_heroes(request: Request):
-        return {"heroes": request.app.state.store.list_heroes()}
+        return {"heroes": request.app.state.store.list_heroes(), "fortress_demo_enabled": fortress_demo_enabled}
+
+    if fortress_demo_enabled:
+        @app.post("/api/admin/heroes/{hero_id}/demo/fortress", dependencies=[Depends(require_admin)])
+        def admin_fortress_demo(hero_id: str, command: FortressDemo, request: Request):
+            if command.confirm != hero_id:
+                raise HTTPException(409, "Идентификатор подтверждения не совпадает")
+            invoke(request.app.state.store.prepare_fortress_demo, hero_id)
+            return {"demo": True}
 
     @app.delete("/api/admin/heroes/{hero_id}", dependencies=[Depends(require_admin)])
     def admin_delete_hero(hero_id: str, request: Request):
@@ -393,9 +471,26 @@ def create_app(path=None, *, postgres_dsn=None):
                 yield event
 
     def recent_reaction(snapshot, seq=None):
+        sign = snapshot.get("sign_speech")
+        if sign and seq in (None, sign["seq"]):
+            return {**sign, "speaker": snapshot["name"], "location": snapshot["location"], "transient": True}
+        for event in reversed(snapshot["events"]):
+            if snapshot["tick"] - event["tick"] >= 8 / TICK_SECONDS:
+                break
+            if event["kind"] in {"status_applied", "life_response"} and seq in (None, event["seq"]):
+                if speech := event["details"].get("speech"):
+                    return {**speech, "speaker": snapshot["name"], "seq": event["seq"],
+                            "location": snapshot["location"], "transient": True}
         for event in nearby_reactions(snapshot):
-            if (seq is None or event["seq"] == seq) and (saved := saved_generated_speech(event)):
-                return {**saved, "seq": event["seq"], "location": snapshot["location"], "transient": True}
+            if seq is not None and event["seq"] != seq:
+                continue
+            speech = saved_generated_speech(event)
+            if speech is None and event["kind"] == "weather_remark":
+                reaction = event["details"]["_reaction"]
+                speech = {"npc": reaction["actor"], "speaker": snapshot["name"], "line": reaction["line"]}
+            if speech:
+                return {**speech, **npc_identity(speech["npc"]), "seq": event["seq"],
+                        "location": snapshot["location"], "transient": True}
         return None
 
     def recent_speech(events, actor, before):
@@ -415,8 +510,13 @@ def create_app(path=None, *, postgres_dsn=None):
                                     recent_lines=recent_speech(snapshot["events"], conversation["npc"], conversation["seq"]))
             if line:
                 conversation["line"] = line
+                if thread := conversation.get("thread"):
+                    for turn in thread["turns"]:
+                        if turn["seq"] == conversation["seq"]:
+                            turn["line"] = line
             conversation["pending"] = not line and journal.pending(world_id, conversation["seq"])
             conversation.pop("_voice", None)
+            conversation.pop("_thread_context", None)
             if event and not event["details"].get("speech"):
                 event["details"]["speech"] = conversation
         else:
@@ -452,7 +552,7 @@ def create_app(path=None, *, postgres_dsn=None):
         event.update(journal.entry(event, world_id, hero_name=hero_name))
         if event.get("route_text"):
             event["text"] = event.pop("route_text")
-        for private in ("_voice", "_reaction", "_generated_speech", "_selected_narration"):
+        for private in ("_voice", "_reaction", "_generated_speech", "_selected_narration", "_sign_activity"):
             event["details"].pop(private, None)
 
     @app.get("/")
@@ -477,7 +577,10 @@ def create_app(path=None, *, postgres_dsn=None):
                 raise HTTPException(404)
         else:
             conversation = recent_reaction(snapshot, command.seq)
-            if not conversation or conversation["line"] != command.line:
+            if not conversation:
+                raise HTTPException(404)
+            authored = event["details"]["_reaction"]["line"] if event and event["kind"] == "weather_remark" else None
+            if command.line not in (conversation["line"], authored):
                 raise HTTPException(404)
         actor = conversation["npc"]
         if actor == "hero":
@@ -541,6 +644,13 @@ def create_app(path=None, *, postgres_dsn=None):
         result = invoke(request.app.state.store.invite_expedition, hero_owner, command.partner_id)
         return with_journal(request, hero_owner, result)
 
+    @app.post("/api/world/arena")
+    async def call_arena(command: ArenaCall, request: Request, hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner:
+            raise HTTPException(404, "Мир не найден")
+        result = invoke(request.app.state.store.call_arena, hero_owner, command.request_id)
+        return with_journal(request, hero_owner, result)
+
     @app.get("/api/journal")
     async def read_journal(request: Request, before: Annotated[int | None, Query(ge=1)] = None,
                            hero_owner: str | None = Cookie(default=None)):
@@ -552,6 +662,26 @@ def create_app(path=None, *, postgres_dsn=None):
             present_journal_event(request.app.state.journal, event, world_id, page["name"])
         del page["name"]
         return page
+
+    @app.post("/api/world/postcard")
+    async def upload_postcard(command: PostcardUpload, request: Request, hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner:
+            raise HTTPException(404)
+        try:
+            image = b64decode(command.image, validate=True)
+        except (Base64Error, ValueError):
+            raise HTTPException(422, "Повреждена открытка") from None
+        if not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
+            raise HTTPException(422, "Повреждена открытка")
+        if not invoke(request.app.state.store.save_postcard, hero_owner, command.seq, command.image):
+            raise HTTPException(404)
+        return {"saved": True}
+
+    @app.get("/api/world/postcard/{seq}")
+    async def view_postcard(seq: int, request: Request, hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner or not (image := invoke(request.app.state.store.read_postcard, hero_owner, seq)):
+            raise HTTPException(404)
+        return Response(b64decode(image), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
     @app.get("/api/usage")
     def usage(request: Request, hero_owner: str | None = Cookie(default=None)):

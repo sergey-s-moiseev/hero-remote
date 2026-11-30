@@ -44,7 +44,7 @@ class ProgressionTest(unittest.TestCase):
         host.minds[member].preferences.update(cunning=100, animals=95)
         solo = independent_campaign(host, member, ADVENTURERS[member])
         self.assertEqual(solo.world.hero.specialization, "class_hunter")
-        self.assertEqual(solo._usable_weapon(), "bow.1.2")
+        self.assertEqual(solo._usable_weapon(), "bow.ranged.forest.2")
         self.assertTrue(all(gear_allowed(item, "class_hunter") for item in solo._smith_stock().values()))
         self.assertTrue(solo._tame_enemy("rat"))
         self.assertEqual(host.adventurer_stock[member]["pet"], "rat")
@@ -121,6 +121,7 @@ class ProgressionTest(unittest.TestCase):
         campaign = Campaign()
         campaign.world.hero.specialization = "class_knight"
         campaign.durability["main_hand"] = 19
+        uid = campaign.equipment_uid["main_hand"]
         campaign.backpack = [
             Stack("long_sword.3.4", durability=8, rarity="white"),
             Stack("long_sword.3.4", durability=17, rarity="blue"),
@@ -138,7 +139,7 @@ class ProgressionTest(unittest.TestCase):
         self.assertEqual(campaign.durability["main_hand"], 17)
         self.assertEqual(campaign.equipment["outfit"], "mail.2.0")
         self.assertIn(Stack("long_sword.3.4", durability=8, rarity="white"), campaign.backpack)
-        self.assertIn(Stack("rolling_pin", durability=19, rarity="white"), campaign.backpack)
+        self.assertIn(Stack("rolling_pin", durability=19, rarity="white", uid=uid), campaign.backpack)
         self.assertEqual(len(campaign.backpack), 8)
         self.assertFalse(campaign._equip_spare())
 
@@ -177,6 +178,7 @@ class ProgressionTest(unittest.TestCase):
         hero.aptitudes = {"brawn": 3}
         hero.specialization = "class_knight"
         campaign._equip_upgrade("long_sword.3.4", durability=11, rarity="blue")
+        uid = campaign.equipment_uid["main_hand"]
         campaign.backpack = [Stack("staff.3.3", durability=21), Stack("rolling_pin")]
         mind = campaign.minds["hero"]
         mind.traits = Traits(bravery=40, curiosity=40, greed=0)
@@ -187,7 +189,7 @@ class ProgressionTest(unittest.TestCase):
         self.assertEqual(hero.aptitudes["care"], 3)
         self.assertEqual(hero.gold, 90 - RESPEC_COST)
         self.assertEqual(campaign.world.events[-1].kind, "class_reset")
-        self.assertIn(Stack("long_sword.3.4", durability=11, rarity="blue"), campaign.backpack)
+        self.assertIn(Stack("long_sword.3.4", durability=11, rarity="blue", uid=uid), campaign.backpack)
         restored = load_campaign(copy_save(campaign))
         restored.world.set_paused(False, 0)
         restored._equip_spare()
@@ -203,6 +205,7 @@ class ProgressionTest(unittest.TestCase):
     def test_legacy_class_save_keeps_incompatible_gear_even_with_full_pack(self):
         campaign = Campaign()
         campaign._equip_upgrade("tower_shield.3.1", durability=12, rarity="green")
+        uid = campaign.equipment_uid["off_hand"]
         campaign.backpack = [Stack("junk")] * 8
         data = copy_save(campaign)
         hero_data = data["world"]["actors"]["hero"]
@@ -213,7 +216,7 @@ class ProgressionTest(unittest.TestCase):
         self.assertEqual(restored.world.hero.aptitudes, {"magic": 3})
         self.assertIsNone(restored.equipment["off_hand"])
         self.assertEqual(restored.world.hero.armor, 0)
-        self.assertIn(Stack("tower_shield.3.1", durability=12, rarity="green"), restored.backpack)
+        self.assertIn(Stack("tower_shield.3.1", durability=12, rarity="green", uid=uid), restored.backpack)
         self.assertFalse(restored.snapshot()["inventory"][-1]["wearable"])
 
     def test_trade_speech_follows_the_partner_side_of_each_deal(self):

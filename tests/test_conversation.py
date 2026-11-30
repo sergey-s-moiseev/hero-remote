@@ -1,0 +1,158 @@
+import json
+import unittest
+
+from hero_remote.campaign import ADVENTURERS, Campaign, Travel
+from hero_remote.conversation import (MAX_CONVERSATIONS, MAX_NARRATED, MAX_TURNS, WEEK_TICKS,
+                                      Conversation, reminder, retain, select_topic, valid_mentions)
+from hero_remote.narrative import NarrativeJournal
+from hero_remote.solo_adventures import independent_campaign
+from hero_remote.store import dump_campaign, load_campaign
+from hero_remote.world import DAY_CYCLE_TICKS, DAYLIGHT_TICKS, TICK_SECONDS
+
+
+def thread(identifier, tick=0, topic="discovery"):
+    participants = [{"id": "party_lada", "name": "Лада"}, {"id": "party_taya", "name": "Тая"}]
+    return Conversation(identifier, participants, "tavern", tick, topic)
+
+
+class ConversationTest(unittest.TestCase):
+    def test_topics_follow_known_facts_and_shift_once(self):
+        self.assertEqual(select_topic("tavern_chat", ("camp_found",), weather="rain", social=True), "trail")
+        self.assertEqual(select_topic("tavern_chat", weather="rain", social=True), "weather")
+        self.assertEqual(select_topic("tavern_chat", weather="clear", social=True), "meal")
+        scene = thread("first")
+        self.assertTrue(scene.shift("trail"))
+        self.assertFalse(scene.shift("discovery"))
+
+    def test_history_and_narrated_lines_are_bounded(self):
+        history = {}
+        for index in range(MAX_CONVERSATIONS + 1):
+            retain(history, thread(str(index)))
+        self.assertEqual(len(history), MAX_CONVERSATIONS)
+        self.assertNotIn("0", history)
+        scene = history["1"]
+        for seq in range(MAX_TURNS + 1):
+            self.assertEqual(scene.add(seq, "party_lada", "Лада", "Вот и след.", "camp_found"), seq < MAX_TURNS)
+        for seq in range(MAX_TURNS):
+            self.assertEqual(scene.refine(seq, "Вижу след."), seq < MAX_NARRATED)
+        self.assertEqual(len(scene.snapshot()["turns"]), 4)
+
+    def test_reminder_is_deterministic_and_limited_by_pair(self):
+        past = thread("first")
+        past.close()
+        history = {past.id: past}
+        again = thread("second", 100)
+        self.assertEqual(reminder(history, again), past.summary)
+        again.reminded = past.summary
+        again.close()
+        retain(history, again)
+        self.assertIsNone(reminder(history, thread("third", 200)))
+        self.assertEqual(reminder(history, thread("later", 100 + WEEK_TICKS)), again.summary)
+
+    def test_foreign_name_and_catalog_item_are_rejected(self):
+        context = {"allowed": ("Лада", "Тая"), "known_names": ("Лада", "Тая", "Мира", "Семён"),
+                   "known_items": ("Дверной щит",), "fact": "Лада рассказала о находке."}
+        self.assertFalse(valid_mentions("Мира видела находку.", **context))
+        self.assertFalse(valid_mentions("Передай это Семёну.", **context))
+        self.assertFalse(valid_mentions("Смотри, дверной щит вернулся.", **context))
+        self.assertTrue(valid_mentions("У Лады находка цела.", **context))
+
+    def test_narrator_keeps_author_line_when_model_adds_a_foreign_name(self):
+        class ForeignName:
+            def speak(self, *args, **kwargs):
+                return "Семён уже слышал про находку."
+
+        journal = NarrativeJournal(ForeignName())
+        line = {"npc": "party_lada", "speaker": "Лада", "seq": 1, "line": "Вернёмся к разговору.",
+                "_thread_context": {"topic": "discovery", "location": "tavern",
+                                    "summary": "Лада и Тая говорили о находке.", "turns": [],
+                                    "reminder": None, "allowed": ("Лада", "Тая"), "remaining": True}}
+        event = {"seq": 1, "kind": "conversation_turn", "details": {"topic": "О находке"}}
+        journal.dialogue(line, event, "demo")
+        journal._worker.join(1)
+        self.assertIsNone(journal.dialogue(line, event, "demo", generate=False))
+        self.assertTrue(journal.use_dialogue(line, "demo", line["line"], event))
+        self.assertEqual(journal.thread_metrics()["rejected_mentions"], 1)
+
+    def test_night_table_thread_records_turns_and_survives_save(self):
+        campaign = Campaign(42)
+        campaign.world.tick = DAYLIGHT_TICKS + 5
+        partner = "party_taya"
+        solo = independent_campaign(campaign, partner, ADVENTURERS[partner])
+        solo.location = "tavern"
+        campaign.adventurer_stock[partner]["night_social"] = True
+        campaign.location = "tavern"
+        campaign.pastime = {"action": "tavern_chat", "target": "tavern", "night": True,
+                            "started": campaign.world.tick, "until": campaign.world.tick + 100}
+        event = campaign.world.record("tavern_chat", "hero", location="tavern")
+        event.details["speech"] = campaign._dialogue_line(event)
+        campaign._thread_for_event(event, event.details["speech"])
+        for step in (1, 2):
+            campaign.world.tick = event.tick + step * int(8 / TICK_SECONDS)
+            campaign._advance_table_thread()
+        snapshot = campaign._conversation()["thread"]
+        self.assertEqual([turn["speaker"] for turn in snapshot["turns"]],
+                         [partner, "hero", partner])
+        restored = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        self.assertEqual(restored._conversation()["thread"], snapshot)
+        restored.travel = Travel("tavern", "square", restored.world.tick, restored.world.tick + 1)
+        restored._expire_thread()
+        self.assertEqual(restored._conversation_history()[0]["state"], "ended")
+        self.assertEqual(restored.world.events[-1].kind, "conversation_ended")
+
+    def test_each_promise_settles_from_world_facts(self):
+        for kind in ("meet", "show", "treat"):
+            for expected in ("fulfilled", "broken"):
+                with self.subTest(kind=kind, expected=expected):
+                    campaign = Campaign(42)
+                    campaign.world.tick = DAY_CYCLE_TICKS + DAYLIGHT_TICKS + 1
+                    campaign.location = "tavern"
+                    campaign.npc_jobs["tavern_server"] = "work"
+                    scene = Conversation("hero:1", [{"id": "hero", "name": "Герой"},
+                                                     {"id": "tavern_server", "name": "Мира"}],
+                                         "tavern", 1, "meal")
+                    item = "rolling_pin" if kind == "show" else None
+                    due = DAY_CYCLE_TICKS + DAYLIGHT_TICKS if kind == "meet" else None
+                    scene.promise(kind, "hero", "tavern_server", due=due, item=item)
+                    scene.close()
+                    retain(campaign.conversations, scene)
+                    campaign.world.hero.gold = 4
+                    if expected == "fulfilled" and kind == "show":
+                        campaign.equipment["main_hand"] = item
+                    if expected == "broken" and kind == "show":
+                        campaign.equipment["main_hand"] = None
+                    if expected == "broken" and kind == "meet":
+                        campaign.world.tick = 2 * DAY_CYCLE_TICKS
+                    if expected == "broken" and kind == "treat":
+                        campaign.world.hero.gold = 1
+                    campaign._check_conversation_promises()
+                    self.assertEqual(scene.promises[0]["state"], expected)
+                    self.assertEqual(campaign.world.events[-1].details["state"], expected)
+                    if kind == "meet" and expected == "fulfilled":
+                        self.assertEqual(campaign.pastime["action"], "meet")
+                    if kind == "treat" and expected == "fulfilled":
+                        self.assertEqual(campaign.world.hero.gold, 2)
+
+    def test_broken_promise_to_absent_person_is_a_journal_only_event(self):
+        campaign = Campaign(42)
+        campaign.location = "square"
+        scene = thread("unkept")
+        scene.promise("show", "hero", "tavern_server", item="fine_outfit")
+        scene.close()
+        retain(campaign.conversations, scene)
+        campaign._check_conversation_promises()
+        self.assertEqual(campaign.world.events[-1].kind, "conversation_promise")
+        self.assertIsNone(campaign._conversation())
+
+    def test_party_travel_has_at_most_four_turns_without_stopping(self):
+        campaign = Campaign(42)
+        campaign.travel = Travel("square", "tavern", 0, 300)
+        campaign.party = ["party_taya"]
+        campaign.world.tick = int(30 / TICK_SECONDS)
+        campaign._advance_route_thread()
+        self.assertIsNone(campaign._route_dialogue())
+        for _ in range(6):
+            campaign.world.tick += int(8 / TICK_SECONDS)
+            campaign._advance_route_thread()
+        self.assertEqual(len(campaign.conversations[campaign.active_conversation].turns), 4)
+        self.assertIsNotNone(campaign.travel)

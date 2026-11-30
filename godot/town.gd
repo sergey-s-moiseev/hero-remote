@@ -1,6 +1,7 @@
 extends Node3D
 
 const Terrain := preload("res://terrain_view.gd")
+const SurfaceMaterials := preload("res://surface_materials.gd")
 const InteriorLighting := preload("res://interior_lighting.gd")
 const PAVING_GRAIN := preload("res://assets/environment/paving-grain.png")
 const CREAM := Color("#e8c696")
@@ -13,7 +14,11 @@ const SIGN_BRASS := Color("#a77d43")
 const SIGN_INK := Color("#ffdb98")
 const TAVERN_UPPER := 2.35
 const HERO_TAVERN_SEAT := [0.95, -1.82]
-const PARTY_TAVERN_SEATS := [[2.78, -3.26], [2.78, -4.70]]
+const HERO_TAVERN_TABLE := [1.71, -1.77]
+const PARTY_TAVERN_SEATS := [[1.71, -1.07], [1.71, -2.47]]
+const GUEST_TABLES := [[2.92, -4.42], [-2.58, -2.35], [0.77, -4.87], [2.96, -6.57], [-1.86, -6.33]]
+const BAR_STOOLS := [[4.94, -1.55], [4.94, -2.42], [4.94, -3.29], [4.94, -4.16], [4.94, -5.03], [4.94, -5.90]]
+const ROOM_WALL_LAYER := 1 << 15
 const TAVERN_WALL := preload("res://assets/tavern/taproom-module.glb")
 const TAVERN_EXTERIOR := preload("res://assets/tavern/tavern-exterior.glb")
 const TAVERN_COUNTER := preload("res://assets/tavern/bar-counter.glb")
@@ -38,7 +43,6 @@ const EXTERIORS := {
 	"quarry_office": [preload("res://assets/village/quarry-office.glb"), 0.90, 3.65, Vector2(2.21, 0.14)],
 }
 const WELL := preload("res://assets/village/well.glb")
-const STALL := preload("res://assets/village/stall.glb")
 const BENCH := preload("res://assets/village/bench.glb")
 const TREE := preload("res://assets/village/tree.glb")
 const BARREL := preload("res://assets/village/barrel.glb")
@@ -71,20 +75,26 @@ const NPC_INTERIOR_POSTS := {
 }
 
 var rooms := {}
+var surface_seed := 0
 var active_room := ""
 var tavern_upstairs: Node3D
 var tavern_ground_lights: Node3D
 var tavern_ground_visible := false
 var points: Dictionary
 var buildings: Dictionary
+var capacities: Dictionary
 var lantern_glass := StandardMaterial3D.new()
 var lantern_lights: Array[OmniLight3D] = []
 var night_glow := 0.0
+var paving_materials: Array[StandardMaterial3D] = []
+var wind_trees: Array[Node3D] = []
+var wind_signs: Array[Node3D] = []
 
 
 func build(places: Dictionary, layout: Dictionary, labels: Dictionary) -> void:
 	points = places
 	buildings = layout.town_buildings
+	capacities = layout.get("room_capacity", {})
 	lantern_glass.albedo_color = Color("#d2a777")
 	lantern_glass.emission = Color("#ffc06e")
 	_pave_square()
@@ -103,16 +113,12 @@ func build(places: Dictionary, layout: Dictionary, labels: Dictionary) -> void:
 	Terrain.add_well_water(well, Vector3(-0.055, 0.55, -0.015), Vector2(0.445, 0.383))
 	_lantern(well, Vector3(-0.56, 1.44, 0.12), 3.6)
 
-	var stall := _prop(_ground(layout.town_props.stall))
-	_place_model(stall, STALL, Vector3.ZERO, Vector3(2.65, 2.20, 1.55))
-	_shop_sign(stall, "Аукцион", Vector3(0, 1.48, 0.77), 1.75, Color("#533739"))
-
 	_place_model(self, BENCH, _ground(layout.town_props.bench), Vector3(1.60, 0.92, 0.62),
 		layout.town_props.bench[2])
 	for spot in layout.town_trees:
 		var at := _ground(spot)
 		var variation := 0.89 + 0.23 * fposmod(at.x * 0.395 + at.z * 0.317, 1.0)
-		_place_model(self, TREE, at, Vector3(2.85, 3.75, 2.70) * variation, at.x * 0.48)
+		wind_trees.append(_place_model(self, TREE, at, Vector3(2.85, 3.75, 2.70) * variation, at.x * 0.48))
 	for spot in layout.town_barrels:
 		var at := _ground(spot)
 		_place_model(self, BARREL, at, Vector3(0.70, 0.83, 0.70), at.z * 0.83)
@@ -184,6 +190,7 @@ func _show_paving(label: String, mesh: Mesh, blended: bool) -> void:
 	material.albedo_texture = PAVING_GRAIN
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.roughness = 0.92
+	paving_materials.append(material)
 	if blended:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var pavement := MeshInstance3D.new()
@@ -250,13 +257,15 @@ func _build_tavern_room(title: String) -> void:
 	var front := -0.63
 	var middle := front - depth * 0.5
 	# The Meshy model's main door sits right of its centre and behind the roof overhang.
-	_place_model(outside, TAVERN_EXTERIOR, Vector3(-0.58, -0.025, middle + 0.39),
+	var facade := _place_model(outside, TAVERN_EXTERIOR, Vector3(-0.58, -0.025, middle + 0.39),
 		Vector3(width, 6.85, depth + 0.30))
+	SurfaceMaterials.apply(facade, "terracotta_facade", surface_seed + hash("tavern"))
 	_lantern(outside, Vector3(0.75, 1.65, front), 3.7)
 	if not title.is_empty():
 		_shop_sign(outside, title, Vector3(0, 2.22, front + 0.11), 2.65, Color("#55352c"))
 	var inside := _build_interior(anchor, "tavern", width, depth, front)
 	rooms.tavern = {"anchor": anchor, "outside": outside, "inside": inside,
+		"capacity": capacities.get("tavern", [30, 10]),
 		"enclosure": _interior_enclosure(inside, "tavern", width, depth, front)}
 
 
@@ -268,7 +277,9 @@ func _building(id: String, title: String) -> void:
 	anchor.add_child(outside)
 	var front := -0.63
 	var spec: Array = EXTERIORS[id]
-	_place_model(outside, spec[0], Vector3(0, -0.055, front), Vector3(width * spec[1], spec[2], depth))
+	var facade := _place_model(outside, spec[0], Vector3(0, -0.055, front), Vector3(width * spec[1], spec[2], depth))
+	var roofing := "slate_facade" if id in ["town_hall", "hospital", "house_2", "house_4"] else "terracotta_facade"
+	SurfaceMaterials.apply(facade, roofing, surface_seed + hash(id))
 	var sign: Vector2 = spec[3]
 	_lantern(outside, Vector3(0.78, 1.68, front - 0.08), 3.7 if sign.x > 0 else 2.8)
 	if sign.x > 0 and not title.is_empty():
@@ -281,6 +292,7 @@ func _building(id: String, title: String) -> void:
 				Vector3(0.18, 0.22, 0.02), CREAM)
 	var inside := _build_interior(anchor, id, width, depth, front)
 	rooms[id] = {"anchor": anchor, "outside": outside, "inside": inside,
+		"capacity": capacities.get(id, [2, 4]),
 		"enclosure": _interior_enclosure(inside, id, width, depth, front)}
 
 
@@ -316,6 +328,7 @@ func _shop_sign(parent: Node3D, title: String, at: Vector3, width: float, color:
 	var sign := Node3D.new()
 	parent.add_child(sign)
 	sign.position = at
+	wind_signs.append(sign)
 	var heading := ""
 	var name := title
 	var quote := title.find("«")
@@ -382,6 +395,12 @@ func _interior_enclosure(inside: Node3D, id: String, width: float, depth: float,
 	for fraction in [0.2, 0.5, 0.8]:
 		_box(enclosure, Vector3(0, height - 0.14, front - depth * fraction),
 			Vector3(width, 0.15, 0.20), DARK_WOOD)
+	var finish := SurfaceMaterials.make(9, plaster)
+	var timber := SurfaceMaterials.make(3, WOOD)
+	for panel: MeshInstance3D in enclosure.get_children():
+		var source := panel.material_override as StandardMaterial3D
+		panel.material_override = finish if source.albedo_color == plaster else timber
+		_wall_collision(panel)
 	InteriorLighting.include(enclosure)
 	enclosure.hide()
 	return enclosure
@@ -391,6 +410,9 @@ func _build_interior(anchor: Node3D, id: String, width: float, depth: float, fro
 	var inside: Node3D = INTERIORS[id].instantiate()
 	anchor.add_child(inside)
 	var back := front - depth + 0.095
+	var floor := _box(inside, Vector3(0, -0.055, front - depth * 0.5),
+		Vector3(width - 0.08, 0.10, depth - 0.05), WOOD)
+	floor.material_override = SurfaceMaterials.make(8, Color("#8f7652"))
 	if id == "tavern":
 		for side in [-1.0, 1.0]:
 			_place_model(inside, TAVERN_WALL, Vector3(side * width * 0.25, 0, back),
@@ -408,8 +430,10 @@ func _build_interior(anchor: Node3D, id: String, width: float, depth: float, fro
 		_interior_lamp(inside, Vector3(-width * 0.30, 0.61, back + 0.17))
 	elif NPC_INTERIOR_POSTS.has(id):
 		_interior_lamp(inside, Vector3(-width * 0.39, 1.17, back + 0.20))
+	_partition_rooms(inside, id, width, depth)
 	if id in ["tavern", "quarry_office"]:
 		Terrain.animate_bucket_water(inside)
+	SurfaceMaterials.apply(inside, "interior")
 	InteriorLighting.include(inside)
 	inside.hide()
 	return inside
@@ -434,9 +458,13 @@ func _build_tavern(parent: Node3D) -> void:
 	_place_model(parent, TAVERN_COUNTER, Vector3(1.29, 0, -3.21), Vector3(2.13, 1.11, 0.60))
 	for x in [0.58, 2.05]:
 		_place_model(parent, TAVERN_TANKARD, Vector3(x, 1.09, -3.19), Vector3(0.15, 0.18, 0.13))
-	_ale_table(parent, Vector3(1.71, 0, -1.77),
-		[[1.71, -1.07], [1.71, -2.47], HERO_TAVERN_SEAT])
-	_ale_table(parent, Vector3(2.78, 0, -3.98), PARTY_TAVERN_SEATS)
+	_ale_table(parent, Vector3(HERO_TAVERN_TABLE[0], 0, HERO_TAVERN_TABLE[1]),
+		PARTY_TAVERN_SEATS + [HERO_TAVERN_SEAT, [2.47, -1.77]])
+	for table: Array in GUEST_TABLES:
+		_ale_table(parent, Vector3(table[0], 0, table[1]), _guest_stools(table))
+	for seat: Array in BAR_STOOLS:
+		_place_model(parent, TAVERN_STOOL, Vector3(seat[0], 0, seat[1]), Vector3(0.46, 0.42, 0.46))
+	_box(parent, Vector3(5.47, 0.49, -3.70), Vector3(0.61, 0.98, 5.25), DARK_WOOD)
 	_place_model(parent, TAVERN_TANKARD, Vector3(-3.05, 0.82, -4.62), Vector3(0.15, 0.18, 0.13))
 	_place_model(parent, TAVERN_HEARTH, Vector3(-0.65, 0, -4.48), Vector3(1.32, 1.47, 0.74))
 
@@ -444,7 +472,108 @@ func _build_tavern(parent: Node3D) -> void:
 	parent.add_child(tavern_upstairs)
 	tavern_upstairs.position.y = TAVERN_UPPER
 	_interior_lamp(tavern_upstairs, Vector3(3.02, 1.25, -5.35))
+	_tavern_rooms(parent)
 	tavern_upstairs.hide()
+
+
+func _tavern_rooms(parent: Node3D) -> void:
+	for lane in range(2):
+		var start := Vector3(-4.62 + lane * 1.20, lane * 1.175, -1.15 - lane * 2.20)
+		for index in range(8):
+			var advance := (index + 1) / 8.0
+			var step := start + Vector3(0, advance * 1.175 - 0.08, -advance * 2.2)
+			_box(parent, step, Vector3(1.06, 0.16, 0.30), WOOD)
+			if index % 3 == 1:
+				_box(parent, step + Vector3(-.49, .43, 0), Vector3(.075, .89, .075), DARK_WOOD)
+		var rail := _box(parent, start + Vector3(-.49, 1.41, -1.1), Vector3(.10, .09, 2.52), DARK_WOOD)
+		rail.rotation.x = atan2(1.175, 2.2)
+		var landing := start + Vector3(0.60, 1.10, -2.2)
+		_box(parent, landing, Vector3(1.45, 0.15, 0.73), DARK_WOOD)
+	var upper := tavern_upstairs
+	_box(upper, Vector3(-0.70, -0.079, -6.30), Vector3(7.4, 0.15, 2.58), WOOD)
+	_box(upper, Vector3(4.49, -0.079, -5.83), Vector3(2.15, 0.15, 3.97), WOOD)
+	_box(upper, Vector3(-1.71, -0.079, -2.60), Vector3(2.66, 0.15, 3.50), WOOD)
+	_partition(upper, Vector2(1.05, -5.24), Vector2(5.25, -5.24), 2.32, .33)
+	_partition(upper, Vector2(-3.20, -4.50), Vector2(0.50, -4.50), 2.32, .66)
+	for index in range(3):
+		_simple_bed(upper, Vector3(2.22 + index * 1.25, 0, -6.73), TEAL.lightened(index * .075))
+	_box(upper, Vector3(-1.65, 0.43, -3.35), Vector3(1.05, 0.86, 0.64), DARK_WOOD)
+	for point: Vector3 in [Vector3(-3.14, 0.47, -2.35), Vector3(-3.03, 0.47, -4.24)]:
+		_box(upper, point, Vector3(0.11, 0.94, 1.45), WOOD)
+	_interior_lamp(upper, Vector3(4.91, 1.24, -7.15))
+
+
+func _partition_rooms(parent: Node3D, id: String, width: float, depth: float) -> void:
+	if id in ["ferry", "quarry_office"]:
+		return
+	if id == "tavern":
+		_partition(parent, Vector2(-5.88, -7.23), Vector2(-2.40, -7.23), 2.35, .62)
+		_partition(parent, Vector2(-2.40, -8.46), Vector2(-2.40, -7.23), 2.35, -.5)
+		_box(parent, Vector3(-4.21, 0.41, -7.95), Vector3(1.78, 0.83, 0.60), WOOD)
+		return
+	var back := -0.63 - depth
+	var division := back + 2.98
+	_partition(parent, Vector2(-width * .5 + .10, division), Vector2(width * .5 - .10, division), 2.8, .5)
+	if id == "hospital":
+		for index in range(5):
+			_simple_bed(parent, Vector3(-3.14 + index * 1.55, 0, back + 1.18), Color("#b8baa7"))
+	elif id.begins_with("house_"):
+		_simple_bed(parent, Vector3(-1.18, 0, back + 1.24), TEAL)
+	elif id == "town_hall":
+		_box(parent, Vector3(2.26, 0.45, back + 1.02), Vector3(1.36, 0.90, 0.77), DARK_WOOD)
+	elif id in ["smithy", "temple"]:
+		_box(parent, Vector3(-2.23, 0.59, back + .79), Vector3(1.39, 1.18, .62), WOOD)
+
+
+func _partition(parent: Node3D, start: Vector2, finish: Vector2, height: float, doorway: float) -> void:
+	var wall := parent if doorway < 0.0 else Node3D.new()
+	if wall != parent:
+		parent.add_child(wall)
+	var vector := finish - start
+	var axis := vector.normalized()
+	var length := vector.length()
+	var gaps: Array = [[0.0, length]]
+	if doorway >= 0.0 and length >= 2.0:
+		var door := clampf(length * doorway, 0.58, length - 0.58)
+		gaps = [[0.0, door - .55], [door + .55, length]]
+		var arch := start + axis * door
+		var lintel := _box(wall, Vector3(arch.x, 2.26 + (height - 2.26) * .5, arch.y),
+			Vector3(1.1, maxf(.05, height - 2.26), .16), WOOD)
+		lintel.rotation.y = -atan2(axis.y, axis.x)
+		_wall_collision(lintel)
+	for piece: Array in gaps:
+		var center := start + axis * (float(piece[0] + piece[1]) * .5)
+		var panel := _box(wall, Vector3(center.x, height * .5, center.y),
+			Vector3(float(piece[1] - piece[0]), height, .16), Color("#b7a084"))
+		panel.rotation.y = -atan2(axis.y, axis.x)
+		panel.material_override = SurfaceMaterials.make(9, Color("#b7a084"))
+		_wall_collision(panel)
+
+
+func _simple_bed(parent: Node3D, at: Vector3, quilt: Color) -> void:
+	_box(parent, at + Vector3.UP * .25, Vector3(.95, .31, 1.92), DARK_WOOD)
+	_box(parent, at + Vector3.UP * .45, Vector3(.88, .17, 1.76), quilt)
+	_box(parent, at + Vector3(0, .56, -.59), Vector3(.65, .13, .35), CREAM)
+
+
+func _wall_collision(panel: MeshInstance3D) -> void:
+	var wall := StaticBody3D.new()
+	wall.collision_layer = ROOM_WALL_LAYER
+	wall.collision_mask = 0
+	panel.add_child(wall)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = panel.mesh.size
+	collision.shape = shape
+	wall.add_child(collision)
+
+
+func clip_eye(from: Vector3, target: Vector3) -> Vector3:
+	if from.is_equal_approx(target):
+		return target
+	var ray := PhysicsRayQueryParameters3D.create(from, target, ROOM_WALL_LAYER)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return target if hit.is_empty() else hit.position + hit.normal * 0.10
 
 
 func _ale_table(parent: Node3D, center: Vector3, seats: Array) -> void:
@@ -455,20 +584,49 @@ func _ale_table(parent: Node3D, center: Vector3, seats: Array) -> void:
 		Vector3(0.15, 0.18, 0.13))
 
 
-func _place_model(parent: Node3D, asset: PackedScene, at: Vector3, size: Vector3, yaw := 0.0) -> void:
+func _place_model(parent: Node3D, asset: PackedScene, at: Vector3, size: Vector3, yaw := 0.0) -> Node3D:
 	var model: Node3D = asset.instantiate()
 	model.position = at
 	model.scale = size
 	model.rotation.y = yaw
 	parent.add_child(model)
+	return model
 
 
-func interior_at(position: Vector3) -> String:
+func set_surface_weather(wetness: float, wind: float, time: float) -> void:
+	var shade := lerpf(1.0, 0.7, wetness)
+	for material in paving_materials:
+		material.albedo_color = Color(shade, shade, shade)
+		material.roughness = lerpf(0.92, 0.35, wetness)
+	for tree in wind_trees:
+		tree.rotation.z = sin(time * 1.9 + tree.position.x * 0.43) * wind * 0.04
+	for sign in wind_signs:
+		sign.rotation.z = sin(time * 2.7 + sign.global_position.x * 0.37) * wind * 0.055
+
+
+func weather_paving_clear(point: Vector2) -> bool:
+	return _paving_clear(point, Vector2(0.85, 0.85))
+
+
+func weather_eaves() -> Array[Vector3]:
+	var eaves: Array[Vector3] = []
+	for id: String in rooms:
+		var anchor: Node3D = rooms[id].anchor
+		var height := 3.55 if id == "tavern" else float(EXTERIORS[id][2]) * 0.58
+		var width := float(buildings[id][0])
+		for side: float in [-0.42, 0.42]:
+			eaves.append(anchor.to_global(Vector3(width * side, height, -0.58)))
+		if eaves.size() >= 20:
+			break
+	return eaves
+
+
+func interior_at(position: Vector3, front := -0.40) -> String:
 	for id: String in rooms:
 		var local: Vector3 = rooms[id].anchor.to_local(position)
 		var half_width: float = float(buildings[id][0]) * 0.5
 		var depth: float = buildings[id][1]
-		if absf(local.x) < half_width and local.z < -0.40 and local.z > -0.63 - depth:
+		if absf(local.x) < half_width and local.z < front and local.z > -0.63 - depth:
 			return id
 	return ""
 
@@ -497,8 +655,45 @@ func tavern_seat(seat: Array) -> Vector3:
 	return rooms.tavern.anchor.to_global(Vector3(seat[0], 0, seat[1]))
 
 
+func tavern_guest(index: int) -> Dictionary:
+	var guest_places := GUEST_TABLES.size() * 4
+	if index < guest_places:
+		var table: Array = GUEST_TABLES[index / 4]
+		return {"position": tavern_seat(_guest_stools(table)[index % 4]), "facing": tavern_seat(table), "seated": true}
+	if index < guest_places + BAR_STOOLS.size():
+		var counter: Array = BAR_STOOLS[index - guest_places]
+		return {"position": tavern_seat(counter), "facing": tavern_seat([5.47, counter[1]]), "seated": true}
+	var standing := index - guest_places - BAR_STOOLS.size()
+	var spot := tavern_seat([-4.80 + 1.29 * float(standing % 5), -7.90 + 1.23 * (standing / 5)])
+	return {"position": spot, "facing": tavern_seat([1.29, -3.21]), "seated": false}
+
+
+func _guest_stools(table: Array) -> Array:
+	return [[table[0], table[1] + .69], [table[0], table[1] - .69],
+		[table[0] - .77, table[1]], [table[0] + .77, table[1]]]
+
+
 func room_focus(id: String) -> Vector3:
 	return rooms[id].anchor.to_global(Vector3(0, 0.38, -0.63 - float(buildings[id][1]) * 0.5))
+
+
+func room_path(room: String, from: Vector3, to: Vector3) -> PackedVector3Array:
+	var route := PackedVector3Array([from])
+	if not rooms.has(room):
+		route.append(to)
+		return route
+	var anchor: Node3D = rooms[room].anchor
+	var start := anchor.to_local(from)
+	var finish := anchor.to_local(to)
+	var divider := -0.63 - float(buildings[room][1]) + 2.98
+	if start.z > -0.63 and finish.z < -0.63:
+		route.append(anchor.to_global(Vector3(0.0, 0.0, -0.88)))
+	if room not in ["tavern", "ferry", "quarry_office"] and (start.z > divider) != (finish.z > divider):
+		var direction := 1.0 if start.z > divider else -1.0
+		route.append(anchor.to_global(Vector3(0.0, 0.0, divider + .40 * direction)))
+		route.append(anchor.to_global(Vector3(0.0, 0.0, divider - .40 * direction)))
+	route.append(to)
+	return route
 
 
 func npc_position(room: String, actor: String) -> Vector3:

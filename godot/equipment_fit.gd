@@ -13,7 +13,7 @@ static func load_saved() -> void:
 
 
 static func item_key(gender: String, slot: String, shape: String, asset: String = "", stowed := false) -> String:
-	return "%s/%s/%s%s%s" % [gender, slot, shape, "/" + asset if asset != shape else "",
+	return "%s/%s/%s%s%s" % [gender, slot, shape, "/" + asset if not asset.is_empty() and asset != shape else "",
 		"/stowed" if stowed else ""]
 
 
@@ -59,14 +59,15 @@ static func scaling(fit: Dictionary) -> Vector3:
 	return _vector(fit.get("scale"), Vector3.ONE)
 
 
-static func shape(part: MeshInstance3D, rig: Skeleton3D, bones: Dictionary, key: String, units: float) -> void:
+static func shape(part: MeshInstance3D, rig: Skeleton3D, bones: Dictionary, key: String, units: float,
+		fallback := "") -> void:
 	# Skinned cloth follows the bones, so both corrections go into the bind space,
 	# where the skeleton has not deformed anything yet: each bone's region is scaled
 	# around its joint, and the garment is moved around its own centre.
 	var original: Skin = part.get_meta("fit_skin") if part.has_meta("fit_skin") else part.skin
 	if original == null:
 		return
-	var fit := correction(key)
+	var fit := correction(key, fallback)
 	var change := Transform3D()
 	if not fit.is_empty():
 		var center := part.get_aabb().get_center()

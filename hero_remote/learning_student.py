@@ -34,6 +34,7 @@ class TrainingSample:
     applied_rule: str | None = None
     baseline_outcome: float | None = None
     actor_id: str | None = None
+    importance: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -161,7 +162,7 @@ class StudentPolicy:
                 raise ValueError("Действие отсутствует среди признаков эпизода")
             if (sample.outcome is not None and not -1 <= sample.outcome <= 1
                     or sample.baseline_outcome is not None and not -1 <= sample.baseline_outcome <= 1
-                    or not 0 <= sample.confidence <= 1):
+                    or not 0 <= sample.confidence <= 1 or not .25 <= sample.importance <= 3.):
                 raise ValueError("Недопустимый исход или уверенность")
             if sample.rule and sample.teacher_action and sample.confidence and sample.rule not in rules:
                 if len(rules) < RULE_LIMIT:
@@ -193,14 +194,14 @@ class StudentPolicy:
             if sample.outcome is not None:
                 vectors.append(sample.features[sample.action])
                 targets.append(sample.outcome)
-                importance.append(OUTCOME_WEIGHT)
+                importance.append(OUTCOME_WEIGHT * sample.importance)
             if use_label:
                 other_weight = sample.confidence / max(1, len(sample.features) - 1)
                 for action, vector in sorted(sample.features.items()):
                     preferred = action == sample.teacher_action
                     vectors.append(vector)
                     targets.append(1.0 if preferred else -1.0)
-                    importance.append(sample.confidence if preferred else other_weight)
+                    importance.append((sample.confidence if preferred else other_weight) * sample.importance)
 
         weights = None
         initial = final = 0.0

@@ -29,14 +29,19 @@ let lastMiniMarker;
 const soundButton = el("sound");
 const volume = el("volume");
 const dialogueVolume = el("dialogue-volume");
+const lessMotion = el("less-motion");
+const combatBlood = el("combat-blood");
+const combatSounds = ["whoosh_light", "whoosh_heavy", "impact_wood", "shield_block",
+  "projectile_hit", "cast_charge", "combat_heal", "status", "cellar_drip", "cellar_splash", "rage", "auction_gavel"];
 const originalSounds = ["hit", "heal", "lightning"];
 const effects = [
   "steps", "scroll", "quest", "reward", "coins", "loot", "rare_loot", "equip", "break", "chest",
-  "potion", "encounter", "victory", "defeat", "portal", "bless", "curse", "wind", "forge", "prayer",
+  "potion", "encounter", "victory", "defeat", "portal", "bless", "curse", "wind", "forge", "prayer", "thunder",
+  ...combatSounds,
 ];
 const sounds = Object.fromEntries([
   ...originalSounds.map(name => [name, new Audio(`/sound/${name}`)]),
-  ...effects.map(name => [name, new Audio(`/effects/${name}.wav`)]),
+  ...effects.map(name => [name, new Audio(`/effects/${name === "combat_heal" ? "heal" : name}.wav`)]),
 ]);
 const music = {
   town: new Audio("/music/town.mp3"),
@@ -294,6 +299,18 @@ dialogueVolume.addEventListener("input", () => {
   if (dialogueGain) dialogueGain.gain.value = Number(dialogueVolume.value);
   syncDialogue();
 });
+const savedMotion = localStorage.getItem("hero-remote-less-motion");
+lessMotion.checked = savedMotion === null ? matchMedia("(prefers-reduced-motion: reduce)").matches : savedMotion === "true";
+lessMotion.addEventListener("change", () => {
+  localStorage.setItem("hero-remote-less-motion", String(lessMotion.checked));
+  if (state) updateSceneSnapshot(state);
+  syncEquipmentPreview();
+});
+combatBlood.checked = localStorage.getItem("hero-remote-combat-blood") !== "false";
+combatBlood.addEventListener("change", () => {
+  localStorage.setItem("hero-remote-combat-blood", String(combatBlood.checked));
+  if (state) updateSceneSnapshot(state);
+});
 speech?.addEventListener("voiceschanged", syncDialogue);
 window.addEventListener("pagehide", stopDialogue);
 document.addEventListener("visibilitychange", syncAudio);
@@ -472,12 +489,12 @@ function sheetIcon(name) {
   const svg = document.createElementNS(namespace, "svg");
   const use = document.createElementNS(namespace, "use");
   svg.setAttribute("aria-hidden", "true");
-  use.setAttribute("href", `/art/sheet-icons.svg?v=fortress-key#${name}`);
+  use.setAttribute("href", `/art/sheet-icons.svg?v=field-hud#${name}`);
   svg.append(use);
   return svg;
 }
 
-function sheetRow(icon, name, {label, detail, rarity, empty, quantity, incompatible} = {}) {
+function sheetRow(icon, name, {label, detail, rarity, empty, quantity, incompatible, recipe} = {}) {
   const row = document.createElement("li");
   row.className = "sheet-row";
   if (rarity) row.dataset.itemRarity = rarity;
@@ -508,6 +525,30 @@ function sheetRow(icon, name, {label, detail, rarity, empty, quantity, incompati
     description.textContent = detail;
     copy.append(description);
   }
+  if (recipe?.origin_name) {
+    const origin = document.createElement("p");
+    origin.className = "sheet-note";
+    origin.textContent = [recipe.origin_name, recipe.level && `Ранг ${recipe.level}`].filter(Boolean).join(" · ");
+    copy.append(origin);
+    const rule = document.createElement("p");
+    rule.className = "sheet-note";
+    rule.textContent = recipe.rule_active ? `${recipe.rule_text} · действует` : recipe.rule_text;
+    copy.append(rule);
+  }
+  for (const scar of recipe?.scars || []) {
+    if (!scar.name) continue;
+    const mark = document.createElement("p");
+    mark.className = "sheet-note";
+    mark.textContent = scar.name;
+    if (scar.note) mark.title = scar.note;
+    copy.append(mark);
+  }
+  if (recipe?.caption) {
+    const caption = document.createElement("p");
+    caption.className = "sheet-note";
+    caption.textContent = recipe.caption;
+    copy.append(caption);
+  }
   if (incompatible) {
     const restriction = document.createElement("p");
     restriction.className = "sheet-restriction";
@@ -519,7 +560,97 @@ function sheetRow(icon, name, {label, detail, rarity, empty, quantity, incompati
 }
 
 function itemIcon(item, details) {
-  return gearIcons[details.shape] || itemIcons[item] || equipmentSlots[details.slot]?.[1] || "junk";
+  return gearIcons[details.shape || details.visual?.shape] || itemIcons[item] || equipmentSlots[details.slot]?.[1] || "junk";
+}
+
+function findCard(item, label) {
+  return sheetRow(itemIcon(item.item, item), item.name, {
+    label, detail: itemStats(item).join(" · "), rarity: item.rarity, recipe: item,
+  });
+}
+
+const discoveryDomains = {kitchen: "Кухня", household: "Дом", port: "Пристань", office: "Канцелярия",
+  farm: "Поле", quarry: "Каменоломня", war: "Военное дело"};
+let discoverySignature;
+let selectedDiscovery;
+
+function selectDiscovery(item, snapshot) {
+  selectedDiscovery = item.silhouette;
+  for (const button of el("discovery-domains").querySelectorAll("button[data-discovery]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.discovery === selectedDiscovery));
+  }
+  el("discovery-detail").hidden = false;
+  el("discovery-item").replaceChildren(findCard(item));
+  const map = snapshot.known_map;
+  const place = [...(map?.surface?.nodes || []), ...(map?.dungeon?.nodes || [])]
+    .find(node => node.id === item.first_place)?.label ?? item.first_place_name;
+  const phase = ((item.first_tick % snapshot.day_cycle_ticks) + snapshot.day_cycle_ticks) % snapshot.day_cycle_ticks;
+  const minutes = Math.floor((60 * snapshot.dawn_hour + 1440 * phase / snapshot.day_cycle_ticks) % 1440);
+  const time = Number.isFinite(minutes)
+    ? `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}` : "";
+  const marks = [...new Set((item.origins || []).map(origin => origin.name || origin.label).filter(Boolean))];
+  el("discovery-location").textContent = [place, time && `Найдено в ${time}`, ...marks].filter(Boolean).join(" · ");
+}
+
+function renderDiscoveries(snapshot) {
+  const catalog = snapshot.item_journal_catalog || [];
+  const records = snapshot.item_journal || [];
+  el("discovery-count").textContent = `${records.length} / ${snapshot.item_journal_total ?? catalog.length}`;
+  const signature = JSON.stringify([catalog.length, records]);
+  if (signature === discoverySignature) return;
+  discoverySignature = signature;
+  const known = new Map(records.map(item => [item.silhouette, item]));
+  const sections = new Map();
+  for (const entry of catalog) {
+    if (!sections.has(entry.domain)) {
+      const section = document.createElement("section");
+      const title = document.createElement("h4");
+      title.textContent = discoveryDomains[entry.domain] || "Снаряжение";
+      const grid = document.createElement("div");
+      grid.className = "discovery-grid";
+      section.append(title, grid);
+      sections.set(entry.domain, section);
+    }
+    const item = known.get(entry.silhouette);
+    const slot = document.createElement(item ? "button" : "span");
+    slot.className = "discovery-slot";
+    slot.append(sheetIcon(itemIcon(entry.item, entry)));
+    if (item) {
+      slot.type = "button";
+      slot.dataset.discovery = entry.silhouette;
+      slot.dataset.itemRarity = item.rarity || "";
+      slot.title = item.name;
+      slot.setAttribute("aria-label", item.name);
+      slot.setAttribute("aria-pressed", "false");
+      for (const event of ["click", "focus", "pointerenter"]) {
+        slot.addEventListener(event, () => selectDiscovery({...entry, ...item}, snapshot));
+      }
+    } else {
+      slot.dataset.unknown = "";
+      slot.setAttribute("aria-label", "Силуэт ещё не найден");
+    }
+    sections.get(entry.domain).lastElementChild.append(slot);
+  }
+  el("discovery-domains").replaceChildren(...sections.values());
+  el("discovery-detail").hidden = true;
+  const next = known.get(selectedDiscovery) || records.at(-1);
+  if (next) selectDiscovery({...catalog.find(entry => entry.silhouette === next.silhouette), ...next}, snapshot);
+}
+
+let showcaseSequence = 0;
+let showcaseTimer;
+const showcase = el("loot-showcase");
+el("loot-showcase-close").addEventListener("click", () => { showcase.hidden = true; });
+function renderShowcase(snapshot, firstSnapshot) {
+  const event = [...(snapshot.events || [])].reverse().find(event =>
+    event.kind === "loot" && event.details?.showcase && event.details.card);
+  if (!event || event.seq <= showcaseSequence) return;
+  showcaseSequence = event.seq;
+  if (firstSnapshot && snapshot.tick - event.tick > 5 * TICKS_PER_SECOND) return;
+  el("loot-showcase-item").replaceChildren(findCard(event.details.card, "Находка"));
+  showcase.hidden = false;
+  clearTimeout(showcaseTimer);
+  showcaseTimer = setTimeout(() => { showcase.hidden = true; }, 5000);
 }
 
 const targetPortraits = new Map();
@@ -538,7 +669,7 @@ function renderEquipment(snapshot) {
   const equipment = snapshot.equipment || {};
   const details = snapshot.equipment_details || {};
   const visuals = Object.fromEntries(Object.entries(details).filter(([, item]) => item.visual)
-    .map(([slot, item]) => [slot, {visual: item.visual}]));
+    .map(([slot, item]) => [slot, {visual: item.visual, rarity: item.rarity}]));
   equipmentLook = {gender: snapshot.gender, appearance: snapshot.appearance, equipment, details: visuals};
   const listKey = JSON.stringify([equipmentLook, snapshot.durability, snapshot.equipment_rarity, details]);
   if (wornListKey !== listKey) {
@@ -560,7 +691,8 @@ function renderEquipment(snapshot) {
         ammo && `${ammo.name} ×${ammo.quantity}`,
         ammo?.quantity === 0 && "Оружие разряжено",
       ].filter(Boolean).join(" · ");
-      return sheetRow(itemIcon(item, description), description.name || itemNames[item] || item, {label, detail, rarity});
+      return sheetRow(itemIcon(item, description), description.name || itemNames[item] || item,
+        {label, detail, rarity, recipe: description});
     }));
   }
   syncEquipmentPreview();
@@ -569,7 +701,8 @@ function renderEquipment(snapshot) {
 function syncEquipmentPreview() {
   const visible = equipmentLook && creatorViewUrl && !document.hidden && heroSheet.open && !el("sheet-gear").hidden;
   window.heroRemoteEquipment = visible ?
-    JSON.stringify({...equipmentLook, angle: equipmentAngle, still: reducedMotion.matches}) : "";
+    JSON.stringify({...equipmentLook, angle: equipmentAngle, still: reducedMotion.matches,
+      less_motion: lessMotion.checked}) : "";
   if (!visible) return;
   equipmentPreview.hidden = false;
   if (equipmentModel.hasAttribute("src")) return;
@@ -696,12 +829,15 @@ function renderQuests(quests) {
     buttons.find(button => button.getAttribute("aria-pressed") === "true"))?.focus({preventScroll: true});
   questIndex.scrollTop = scroll;
 
-  const tracked = [
+  const tracked = active.length ? [
     ...active.filter(quest => quest.status === "objective_complete"),
     ...active.filter(quest => quest.status === "accepted"),
-  ].slice(0, 9);
-  el("quest-tracker").hidden = tracked.length === 0;
-  el("tracked-quests").replaceChildren(...tracked.map(quest => {
+  ].slice(0, 9) : available.slice(0, 3);
+  el("quest-tracker").hidden = false;
+  el("quest-tracker-empty").hidden = tracked.length > 0;
+  const tracker = el("tracked-quests");
+  tracker.hidden = tracked.length === 0;
+  tracker.replaceChildren(...tracked.map(quest => {
     const row = document.createElement("li");
     row.dataset.status = quest.status;
     row.dataset.rarity = quest.rarity || "common";
@@ -719,7 +855,8 @@ function renderQuests(quests) {
     const objective = document.createElement("p");
     objective.textContent = quest.status === "objective_complete"
       ? (quest.turn_in ? `✓ Сдать · ${quest.turn_in}` : "✓ Сдать отчёт в приёмной гильдии")
-      : quest.objective;
+      : quest.status === "available" ? "Можно взять" : quest.objective;
+    if (quest.status === "available") mark.textContent = "◇";
     row.append(mark, title, objective);
     return row;
   }));
@@ -742,7 +879,7 @@ function renderBackpack(items, capacity, healingCooldown) {
       item.item === "potion" && (potionCooldown > 0 ? `Лечение доступно через ${potionCooldown} с` : "Восстанавливает здоровье."),
     ].filter(Boolean).join(" · ");
     return sheetRow(itemIcon(item.item, item), item.name || itemNames[item.item] || item.item, {
-      label, detail, rarity: item.rarity, quantity: item.quantity, incompatible: item.wearable === false,
+      label, detail, rarity: item.rarity, quantity: item.quantity, incompatible: item.wearable === false, recipe: item,
     });
   }));
 }
@@ -872,28 +1009,58 @@ function renderHeroParty(party, enemyNames) {
   }));
 }
 
-let shopStockKey = "";
-function renderShopStock(smith, ammunition) {
-  const items = smith.length ? smith : ammunition;
-  const heading = smith.length ? "В наличии у кузнеца" : "Боеприпасы на рынке";
-  const panel = el("smith-stock");
-  panel.hidden = !items.length;
-  if (panel.hidden) panel.open = false;
-  const key = JSON.stringify([heading, items]);
-  if (key === shopStockKey) return;
-  shopStockKey = key;
-  el("shop-stock-heading").textContent = heading;
-  const summary = panel.querySelector("summary");
-  summary.setAttribute("aria-label", heading);
-  summary.title = heading;
-  summary.querySelector("use").setAttribute("href", `/art/sheet-icons.svg?v=field-hud#${smith.length ? "hammer" : "bow"}`);
-  el("smith-items").replaceChildren(...items.map(item => {
-    const row = document.createElement("li");
-    const quantity = item.pack_size ? ` ×${item.pack_size}` : "";
-    row.textContent = `${item.name}${quantity} · ${item.price} золотых`;
-    row.title = itemStats(item).join(" · ");
-    return row;
-  }));
+const sceneShops = {
+  smithy: {npc: "blacksmith", name: "Семён", role: "кузнец", icon: "hammer", stock: "smith_stock",
+    greeting: "Подходи к прилавку. Вот что я успел выковать."},
+  market: {name: "Рыночная лавка", role: "торговец боеприпасами", icon: "bow", stock: "ammunition_stock",
+    greeting: "Стрелы, болты, камни для пращи. Пополни запас перед дорогой."},
+  tavern: {npc: "innkeeper", name: "Агата", role: "трактирщица", icon: "potion", stock: "tavern_stock",
+    greeting: "Расположись у огня. Найдётся и зелье в дорогу, и постель на ночь."},
+};
+let tradeLocation = "";
+let tradeOfferKey = "";
+function renderTradeOffer(snapshot) {
+  const location = snapshot.travel ? "" : snapshot.location;
+  const shop = sceneShops[location];
+  const panel = el("trade-offer");
+  const items = shop && snapshot[shop.stock];
+  const seller = shop?.npc && snapshot.npcs?.find(actor => actor.id === shop.npc);
+  if (!items || (seller && seller.location !== location)) {
+    tradeLocation = "";
+    panel.open = false;
+    panel.hidden = true;
+    return;
+  }
+  const offered = location === "smithy" && snapshot.is_night ? [] : items;
+  const name = seller?.speaker_name ?? shop.name;
+  const role = seller?.speaker_role ?? shop.role;
+  const portraitUrl = speakerPortrait(seller?.look);
+  const key = JSON.stringify([location, name, role, portraitUrl, offered]);
+  panel.hidden = false;
+  if (tradeLocation !== location) panel.open = true;
+  tradeLocation = location;
+  if (key === tradeOfferKey) return;
+  tradeOfferKey = key;
+  el("trade-name").textContent = name;
+  el("trade-role").textContent = role;
+  const portrait = el("trade-portrait");
+  const fallback = sheetIcon(shop.icon);
+  portrait.replaceChildren(fallback);
+  if (portraitUrl) {
+    const image = new Image(36, 36);
+    image.alt = "";
+    image.addEventListener("load", () => fallback.remove(), {once: true});
+    image.addEventListener("error", () => image.remove(), {once: true});
+    image.src = portraitUrl;
+    portrait.append(image);
+  }
+  el("trade-greeting").textContent = offered.length ? shop.greeting : "Сегодня предложить нечего. Загляни позже.";
+  el("trade-items").replaceChildren(...offered.map(item => sheetRow(
+    location === "market" ? shop.icon : itemIcon(item.item, item), item.name, {
+      detail: [...itemStats(item), `${item.price} зол.`].join(" · "),
+      label: qualityNames[item.rarity], rarity: item.rarity, recipe: item, quantity: item.pack_size,
+    },
+  )));
 }
 
 const journalClock = new Intl.DateTimeFormat("ru-RU", {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
@@ -964,6 +1131,15 @@ function updateJournalText(entry, event) {
   updateJournalFact(content, text, event.items || [], event.names || []);
   if (quote.textContent !== speech) quote.textContent = speech;
   quote.hidden = !speech;
+  attachPostcard(entry, event);
+  const lesson = entry.querySelector(".event-sign-lesson");
+  if (lesson) {
+    const context = event.details?.activity_label;
+    const conclusion = event.details?.conclusion;
+    const facts = [context && `Герой в это время ${context}`, conclusion && `Вывод · ${conclusion}`].filter(Boolean).join("\n");
+    if (lesson.textContent !== facts) lesson.textContent = facts;
+    lesson.hidden = !facts;
+  }
 }
 
 function journalItems(events) {
@@ -995,12 +1171,22 @@ function journalItems(events) {
       label.className = "event-name";
       label.textContent = negative ? "Плохой знак" : kind === "positive" ? "Хороший знак" : "Божественный знак";
       li.append(icon, " ", label, " · ");
+    } else if (event.kind === "gear_choice") {
+      const details = event.details;
+      const icon = sheetIcon(itemIcon(details.item, details));
+      icon.classList.add("event-gear-icon");
+      li.append(icon, " ");
     }
     const content = document.createElement("span");
     content.className = "event-text";
     const quote = document.createElement("span");
     quote.className = "event-speech";
     li.append(content, quote);
+    if (event.kind === "sign") {
+      const lesson = document.createElement("span");
+      lesson.className = "event-sign-lesson";
+      li.append(lesson);
+    }
     updateJournalText(li, event);
     return [li];
   });
@@ -1138,12 +1324,51 @@ function mergeJournal(events, refresh = false) {
 }
 
 function updateEventFeed(feed, events) {
-  const rows = journalItems(feed.map(event => ({...event, speech: null})));
+  const rows = journalItems(feed.map(event =>
+    ["sign", "possession_impulse", "gear_choice"].includes(event.kind) ? event : {...event, speech: null}));
   const existing = [...eventList.children];
   const unchanged = rows.length === existing.length && rows.every((row, index) => row.isEqualNode(existing[index]));
   if (!unchanged) eventList.replaceChildren(...rows);
-  el("event-empty").hidden = rows.length > 0;
+  el("event-empty").hidden = rows.length > 0 || ["trade-offer", "resident-greeting", "conversation-thread", "market-auction"]
+    .some(id => !el(id).hidden);
   if (!journal.hidden && mergeJournal(events, true)) el("journal-status").textContent = "";
+}
+
+let conversationSignature;
+function renderConversationThread(snapshot) {
+  const panel = el("conversation-thread");
+  const thread = snapshot.conversation?.thread ?? snapshot.reaction?.thread;
+  panel.hidden = !thread?.turns?.length;
+  if (panel.hidden) return;
+  const signature = JSON.stringify(thread);
+  if (signature === conversationSignature) return;
+  conversationSignature = signature;
+  el("conversation-topic").textContent = thread.topic?.label || "Разговор";
+  const entries = thread.turns.slice(-6).map(turn => {
+    const item = document.createElement("li");
+    const actor = document.createElement("strong");
+    actor.textContent = turn.speaker_name ?? thread.participants?.find(person => person.id === turn.speaker)?.name;
+    item.append(actor, ` · ${turn.line || turn.fact || ""}`);
+    return item;
+  });
+  el("conversation-turns").replaceChildren(...entries);
+  const promises = thread.promises?.map(promise => {
+    const status = {fulfilled: "исполнено", broken: "нарушено"}[promise.state];
+    return [promise.label, status].filter(Boolean).join(" · ");
+  }) || [];
+  el("conversation-promise").hidden = !promises.length;
+  el("conversation-promise").textContent = promises.join(" · ");
+}
+
+function renderMarketAuction(snapshot) {
+  const panel = el("market-auction");
+  const auction = snapshot.market_auction;
+  const near = ["square", "market"].includes(snapshot.location) && !snapshot.travel;
+  panel.hidden = !auction || !near;
+  if (panel.hidden) return;
+  const lot = auction.lot;
+  panel.textContent = lot ? `Торги · ${lot.name || lot.item} ×${lot.quantity || 1} · ${lot.price} золота`
+    : auction.open ? `Торги открыты · в очереди ${auction.queued || 0}` : "Торги закрыты до утра";
 }
 
 async function loadJournal() {
@@ -1255,6 +1480,52 @@ const statusBadgeContainer = statusBadge.parentElement;
 const influence = el("positive").parentElement;
 const signStatus = el("sign-status");
 let drawnCooldown;
+const arenaButton = el("arena");
+const arenaDialog = el("arena-confirm");
+const arenaError = el("arena-error");
+const arenaSend = el("arena-send");
+let arenaRequest;
+
+function renderArena(snapshot) {
+  const cooling = Math.max(0, Math.ceil(((snapshot.arena_ready_at_tick || 0) - snapshot.tick) / TICKS_PER_SECOND));
+  let remaining = "";
+  if (cooling >= 3600) remaining = `${Math.floor(cooling / 3600)} ч ${Math.floor(cooling % 3600 / 60)} мин`;
+  else if (cooling >= 60) remaining = `${Math.floor(cooling / 60)} мин ${cooling % 60} с`;
+  else if (cooling) remaining = `${cooling} с`;
+  const reason = snapshot.arena?.phase === "search" ? "Герой ищет соперника"
+    : snapshot.arena ? "Идёт поединок"
+    : cooling ? `Арена откроется через ${remaining}`
+    : snapshot.arena_block || (snapshot.prana < 100 ? "Нужна полная прана" : "");
+  arenaButton.disabled = Boolean(reason || arenaRequest || snapshot.arena_cooldown_ticks == null);
+  const label = reason || "Отправить на арену";
+  el("arena-control").title = label;
+  arenaButton.setAttribute("aria-label", label);
+}
+
+arenaButton.addEventListener("click", () => {
+  if (!state || arenaButton.disabled) return;
+  arenaError.hidden = true;
+  el("arena-prize").textContent = `Победа принесёт ${10 + 2 * state.hero.level} золота и +5 доверия. Шансы на вещь — 15% эпическая, 2% легендарная.`;
+  arenaDialog.showModal();
+});
+arenaSend.addEventListener("click", async () => {
+  if (arenaRequest) return;
+  arenaRequest = randomId();
+  arenaSend.disabled = true;
+  renderArena(state);
+  try {
+    const next = await api("/api/world/arena", {request_id: arenaRequest});
+    render(next);
+    arenaDialog.close();
+  } catch (error) {
+    arenaError.textContent = error.message;
+    arenaError.hidden = false;
+  } finally {
+    arenaRequest = null;
+    arenaSend.disabled = false;
+    renderArena(state);
+  }
+});
 function closeStatusTooltip() {
   statusBadge.setAttribute("aria-expanded", "false");
   statusBadgeContainer.setAttribute("data-dismissed", "");
@@ -1277,11 +1548,12 @@ function renderSignStatus(snapshot) {
   const cooldownText = cooling < 60 ? `${cooling} с` : `${Math.floor(cooling / 60)} мин ${cooling % 60} с`;
   const negativeUnavailable = hero.hp <= 1 && hero.gold === 0;
   const blocked = requestBusy || possessionBusy || paused || sign_pending || cooling > 0 || prana < 25 ||
-    divine_trust === 0 || snapshot.possession?.active;
+    divine_trust === 0 || snapshot.possession?.active || snapshot.arena;
   el("positive").disabled = Boolean(blocked);
   el("negative").disabled = Boolean(blocked || negativeUnavailable);
   const [icon, text] = signFeedback ? ["!", signFeedback.text]
     : snapshot.possession?.active ? ["◇", "Во время вселения знаки недоступны"]
+    : snapshot.arena ? ["⚔", "Во время поединка знаки недоступны"]
     : requestBusy ? ["…", "Отправляем знак"]
     : paused ? ["Ⅱ", "Мир на паузе"]
     : divine_trust === 0 ? ["◇", "Наблюдайте за героем 30 секунд. Победа или сдача поручения вернёт доверие."]
@@ -1308,11 +1580,12 @@ const pranaMeter = el("prana-meter");
 const possessionPad = el("possession-pad");
 const possessionButtons = [...possessionPad.querySelectorAll("[data-impulse]")];
 const impulseDescriptions = {
-  caution: "Предложить герою более безопасный путь.",
-  look: "Поискать рядом спрятанный тайник.",
-  hurry: "Предложить герою более быстрый путь.",
-  rest: "Предложить герою восстановиться в безопасном месте.",
+  look: "Оглядеть окрестности и заметить интересное.",
+  inspect: "Рассмотреть ближайший предмет или обратиться к человеку.",
+  unwind: "Найти маленькую радость в этом месте.",
+  hunt: "Сорваться в погоню за врагом. Вселение закончится.",
 };
+const impulseCosts = {look: 5, inspect: 4, unwind: 6, hunt: 8};
 const possessionHints = new Map([possessionToggle, possessionExit, ...possessionButtons].map(button => [
   button, {button: button.parentElement, badge: button.parentElement, trigger: button,
     above: possessionPad.contains(button) ? possessionPad : null, details: {}},
@@ -1323,7 +1596,6 @@ function renderPossession(snapshot) {
   const yours = Boolean(mode?.yours);
   const blocked = possessionBusy || requestBusy ? "Подождите" : yours ? ""
     : mode?.active ? "Вселение открыто в другой вкладке"
-    : el("scene").hidden ? "Для вселения нужна трёхмерная сцена"
     : mode?.entry_block || "";
   possessionToggle.setAttribute("aria-pressed", yours);
   possessionToggle.disabled = Boolean(blocked);
@@ -1342,19 +1614,61 @@ function renderPossession(snapshot) {
   el("hero-dream").toggleAttribute("data-sleeping", yours && mode.sleeping);
   el("location").toggleAttribute("data-possessed", yours);
   possessionPad.hidden = !yours;
-  const range = mode?.impulse_trust_cost;
-  const cost = range ? `${range.join("–")} доверия` : "";
   for (const button of possessionButtons) {
-    button.disabled = possessionBusy || !yours;
-    button.setAttribute("aria-label", [button.dataset.label, cost].filter(Boolean).join(" · "));
+    const id = button.dataset.impulse;
+    const entry = mode?.impulses?.[id];
+    const availability = possessionBusy ? "busy" : entry?.state || "unavailable";
+    const reason = possessionBusy ? "Подождите" : entry?.reason || "";
+    const cost = `${entry?.cost ?? impulseCosts[id]} праны`;
+    button.disabled = !yours || availability !== "ready";
+    button.parentElement.dataset.state = availability;
+    button.setAttribute("aria-label", [button.dataset.label, cost, reason].filter(Boolean).join(" · "));
+    const status = button.parentElement.querySelector(".impulse-reason");
+    status.textContent = reason;
+    status.hidden = availability === "ready" || !reason;
     const hint = possessionHints.get(button);
-    hint.details = {name: button.dataset.label, description: impulseDescriptions[button.dataset.impulse],
+    hint.details = {name: button.dataset.label, description: reason || impulseDescriptions[id],
       remaining: cost};
   }
   if (tooltipEffect?.above && !yours) closeEffectTooltip();
 }
 
+let impulseResultSeq = 0;
+let impulseResultTimer;
+const postcardStorage = "hero-remote-postcards";
+let postcards = {};
+try { postcards = JSON.parse(localStorage.getItem(postcardStorage)) || {}; } catch {}
+function postcardKey(sequence) {
+  return JSON.stringify([state?.seed, state?.name, sequence]);
+}
+function attachPostcard(row, event) {
+  if (event.kind !== "possession_impulse" || !event.details?.postcard) return;
+  const image = event.details.postcard.asset || postcards[postcardKey(event.seq)];
+  if (!image || row.querySelector(".journal-postcard")?.getAttribute("src") === image) return;
+  const photo = document.createElement("img");
+  photo.className = "journal-postcard";
+  photo.loading = "lazy";
+  photo.alt = "Открытка глазами героя";
+  photo.src = image;
+  row.querySelector(".journal-postcard")?.remove();
+  row.append(photo);
+}
+function renderImpulseResult(snapshot) {
+  const event = [...(snapshot.events || [])].reverse().find(event => event.kind === "possession_impulse");
+  if (!event || event.seq <= impulseResultSeq || !event.details?.label) return;
+  impulseResultSeq = event.seq;
+  if (snapshot.tick - event.tick > 8 * TICKS_PER_SECOND) return;
+  const result = el("impulse-result");
+  result.textContent = event.details.label;
+  result.hidden = false;
+  clearTimeout(impulseResultTimer);
+  impulseResultTimer = setTimeout(() => { result.hidden = true; }, 5500);
+}
+
 function drawSignCooldown(now) {
+  const arenaRemaining = Math.max(0, Math.min(1,
+    ((state.arena_ready_at_tick || 0) - displayTick(now)) / (state.arena_cooldown_ticks || 1)));
+  arenaButton.style.setProperty("--arena-cooldown", `${arenaRemaining}turn`);
   const remainingTicks = state.sign_ready_tick - displayTick(now);
   const duration = state.sign_cooldown_ticks ?? 10 * TICKS_PER_SECOND;
   const remaining = Math.max(0, Math.min(1, remainingTicks / duration));
@@ -1390,7 +1704,8 @@ function positionEffectTooltip() {
   effectTooltipName.textContent = name;
   effectTooltipDescription.textContent = description;
   effectTooltipMeta.textContent = [source && `Источник — ${source}`, remaining].filter(Boolean).join(" · ");
-  effectTooltip.dataset.kind = badge.dataset.kind || "blessing";
+  effectTooltip.dataset.kind = badge.dataset.kind;
+  effectTooltip.dataset.tone = badge.dataset.tone;
   effectTooltip.hidden = false;
   const anchor = (panel || button).getBoundingClientRect();
   const margin = 8;
@@ -1438,6 +1753,7 @@ function effectBadge(icon, kind) {
   const badge = document.createElement("li");
   badge.className = "active-effect";
   badge.dataset.kind = kind;
+  badge.dataset.tone = kind === "curse" ? "debuff" : "buff";
   badge.hidden = true;
   const button = document.createElement("button");
   button.className = "effect-trigger";
@@ -1448,10 +1764,12 @@ function effectBadge(icon, kind) {
   const counter = document.createElement("span");
   counter.className = "effect-remaining";
   counter.setAttribute("aria-hidden", "true");
-  button.append(pictogram, counter);
+  const label = document.createElement("span");
+  label.className = "effect-name";
+  button.append(pictogram, label, counter);
   badge.append(button);
   activeEffects.append(badge);
-  const entry = {badge, button, counter};
+  const entry = {badge, button, counter, label};
   button.addEventListener("pointerenter", event => {
     if (event.pointerType !== "touch") showEffectTooltip(entry);
   });
@@ -1483,19 +1801,50 @@ const signBadges = [
   ["foe_barrier", "Оберег противника", "по противнику", "shield", "curse"],
   ["headwind", "Встречный ветер", "Задерживает героя на месте, пока действует знак.", "wind", "curse"],
 ].map(([id, name, description, icon, kind]) => Object.assign(effectBadge(icon, kind), {id, name, description}));
+const effectIcons = {
+  tipsy: "mug", drunk: "mug", legless: "mug", full: "meal",
+  rested: "moon", broken_sleep: "moon", sleepless: "moon", night_fatigue: "moon",
+  sunny: "sun", storm_fear: "storm", soaked: "drop", dungeon_chill: "drop",
+};
 const statusBadges = new Map();
+const compactEffects = matchMedia("(max-width: 560px)");
+const moreEffects = document.createElement("li");
+moreEffects.className = "active-effect-more";
+moreEffects.hidden = true;
+const moreEffectsButton = document.createElement("button");
+moreEffectsButton.type = "button";
+moreEffectsButton.setAttribute("aria-expanded", "false");
+moreEffects.append(moreEffectsButton);
+activeEffects.append(moreEffects);
+moreEffectsButton.addEventListener("click", () => {
+  const expanded = activeEffects.toggleAttribute("data-expanded");
+  moreEffectsButton.setAttribute("aria-expanded", String(expanded));
+  limitEffectBadges();
+});
+compactEffects.addEventListener("change", limitEffectBadges);
+
+function limitEffectBadges() {
+  const entries = [...activeEffects.querySelectorAll(".active-effect:not([hidden])")];
+  const expanded = activeEffects.hasAttribute("data-expanded");
+  const limit = compactEffects.matches ? 3 : 5;
+  entries.forEach((entry, index) => entry.toggleAttribute("data-overflow", !expanded && index >= limit));
+  moreEffects.hidden = entries.length <= limit;
+  moreEffectsButton.textContent = expanded ? "Свернуть" : `Ещё ${entries.length - limit}`;
+  if (activeEffects.lastElementChild !== moreEffects) activeEffects.append(moreEffects);
+}
 
 function effectTime(seconds) {
   if (seconds < 60) return `${seconds} с`;
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function updateEffectBadge(entry, count, details) {
+function updateEffectBadge(entry, count, details, level) {
   entry.details = details;
   entry.badge.hidden = false;
   entry.counter.hidden = !count;
   if (entry.counter.textContent !== count) entry.counter.textContent = count;
-  if (entry.button.getAttribute("aria-label") !== details.name) entry.button.setAttribute("aria-label", details.name);
+  const name = [details.name, ["", "Ⅰ", "Ⅱ", "Ⅲ"][level]].filter(Boolean).join(" ");
+  if (entry.label.textContent !== name) entry.label.textContent = name;
 }
 
 function renderActiveEffects(snapshot) {
@@ -1517,28 +1866,36 @@ function renderActiveEffects(snapshot) {
   const companionSkills = (snapshot.party || []).filter(member => member.buff?.id).map(member => ({
     ...member.buff, kind: "blessing", source: member.name, expires_tick: null, inactive: true,
   }));
+  const rage = snapshot.rage?.until_tick > snapshot.tick ? [{
+    id: "rage", name: "Ярость", description: "Герой только нападает. Урон обеих сторон повышен.",
+    icon: "sword", kind: "blessing", tone: "neutral", source: "Охота", expires_tick: snapshot.rage.until_tick,
+  }] : [];
   const shown = new Set();
-  for (const effect of [...(snapshot.status_effects || []), ...companionSkills]) {
+  for (const effect of [...(snapshot.status_effects || []), ...rage, ...companionSkills]) {
     if (shown.has(effect.id)) continue;
     const permanent = effect.expires_tick === null;
     const remaining = permanent ? 0 : Math.ceil((effect.expires_tick - snapshot.tick) / TICKS_PER_SECOND);
     if (!permanent && remaining <= 0) continue;
     shown.add(effect.id);
-    if (!statusBadges.has(effect.id)) statusBadges.set(effect.id, effectBadge(effect.icon, effect.kind));
+    if (!statusBadges.has(effect.id)) {
+      statusBadges.set(effect.id, effectBadge(effectIcons[effect.id] || effect.icon || "spark", effect.kind));
+    }
     const entry = statusBadges.get(effect.id);
+    entry.badge.dataset.tone = effect.tone || (effect.kind === "curse" ? "debuff" : "buff");
     entry.badge.toggleAttribute("data-inactive", Boolean(effect.inactive));
     const count = permanent ? "" : effectTime(remaining);
     updateEffectBadge(entry, count, {
       name: effect.name, description: effect.description, source: effect.source,
       remaining: effect.inactive ? "Применяется в бою · сейчас не действует"
         : permanent ? "Постоянный эффект" : `Осталось ${count}`,
-    });
+    }, effect.level);
   }
   for (const [id, {badge}] of statusBadges) {
     if (shown.has(id)) continue;
     badge.remove();
     statusBadges.delete(id);
   }
+  limitEffectBadges();
   activeEffects.hidden = !shown.size && signBadges.every(({badge}) => badge.hidden);
   if (tooltipEffect) positionEffectTooltip();
 }
@@ -1619,7 +1976,7 @@ function renderSceneDialogue(snapshot) {
   panel.hidden = !conversation?.line;
   if (panel.hidden) return;
 
-  const {npc: id, seq, line, speaker} = conversation;
+  const {npc: id, seq, line, speaker, speaker_name: speakerName, speaker_role: speakerRole} = conversation;
   const ownHero = id === "hero";
   const adventurer = [...(snapshot.party || []), ...(snapshot.guild_adventurers || []),
     ...(snapshot.shared_actors || [])].find(actor => actor.id === id);
@@ -1635,13 +1992,19 @@ function renderSceneDialogue(snapshot) {
     if (portraitUrl) dialoguePortrait.src = portraitUrl;
     else dialoguePortrait.removeAttribute("src");
   }
-  el("dialogue-speaker").textContent = ownHero ? snapshot.name : adventurer?.name ?? speaker;
-  el("dialogue-character").hidden = level == null;
+  el("dialogue-speaker").textContent = ownHero ? snapshot.name : adventurer?.name ?? speakerName ?? speaker;
+  const role = el("dialogue-role");
+  role.textContent = speakerRole ?? "";
+  role.hidden = !speakerRole;
+  el("dialogue-character").hidden = level == null && !speakerRole;
   const classBadge = el("dialogue-class");
+  classBadge.hidden = level == null;
   classBadge.textContent = classMarks[icon] ?? "◇";
   classBadge.title = className || "Без класса";
   classBadge.setAttribute("aria-label", classBadge.title);
-  el("dialogue-level").textContent = level == null ? "" : `${level} ур.`;
+  const levelBadge = el("dialogue-level");
+  levelBadge.hidden = level == null;
+  levelBadge.textContent = level == null ? "" : `${level} ур.`;
 
   const message = el("dialogue-line");
   const key = `${id}:${seq}`;
@@ -1652,20 +2015,33 @@ function renderSceneDialogue(snapshot) {
   }
 }
 
+function updateSceneSnapshot(snapshot) {
+  window.heroRemoteSnapshot = JSON.stringify({
+    ...snapshot, less_motion: lessMotion.checked, combat_blood: combatBlood.checked,
+  });
+}
+
 function render(snapshot) {
   if (state && snapshot.revision < state.revision) return;
   frameTime = performance.now();
   playEventAudio(state, snapshot);
+  renderShowcase(snapshot, !state);
+  renderImpulseResult(snapshot);
   state = snapshot;
   syncDialogue();
-  window.heroRemoteSnapshot = JSON.stringify(snapshot);
+  updateSceneSnapshot(snapshot);
   el("welcome").hidden = true;
   el("game").hidden = false;
   usage.hidden = false;
   el("sound-settings").hidden = false;
+  renderTradeOffer(state);
+  renderConversationThread(state);
+  renderMarketAuction(state);
+  renderArena(state);
   updateEventFeed(state.feed || [], state.events || []);
   status(state.paused ? "Пауза" : "Мир активен", state.paused ? "idle" : "live");
-  const hero = state.hero;
+  const hero = state.arena?.phase === "fight" ? {...state.hero,
+    hp: state.arena.hero_hp ?? state.hero.hp, max_hp: state.arena.hero_max_hp ?? state.hero.max_hp} : state.hero;
   renderCharacterFrame(el("hero-card"), {
     ...hero, name: state.name, gender: state.gender, appearance: state.appearance,
     class: state.hero_class, class_icon: state.hero_class_icon,
@@ -1715,8 +2091,8 @@ function render(snapshot) {
   }));
   renderBackpack(state.inventory || [], state.inventory_capacity ?? 0, state.healing_cooldown ?? 0);
   renderAmmunition(state.ammunition || []);
-  renderShopStock(state.smith_stock || [], state.ammunition_stock || []);
   renderEquipment(state);
+  renderDiscoveries(state);
   el("prana").textContent = state.prana > 0 && state.prana < 1
     ? state.prana.toLocaleString("ru") : Math.floor(state.prana);
   pranaMeter.value = state.prana;
@@ -1738,13 +2114,25 @@ function render(snapshot) {
   el("location-label").textContent = position;
   el("location").title = position;
   renderMapClock(state);
-  const fight = state.combat;
+  const rival = state.arena?.phase === "fight" ? state.arena.opponent : null;
+  const fight = rival ? {enemy_id: "arena-opponent", enemy_hp: rival.hp, enemy_max_hp: rival.max_hp,
+    level: rival.level, round_id: state.arena.round} : state.combat;
   const target = el("target-panel");
   target.hidden = !fight;
   if (fight) {
     const kind = fight.enemy_id.split("-")[0];
-    const enemyName = enemyNames[kind] || "Противник";
-    renderTargetPortrait(kind);
+    const enemyName = rival?.name || enemyNames[kind] || "Противник";
+    if (rival) {
+      const portrait = el("target-portrait");
+      const image = portrait.querySelector("img");
+      const source = speakerPortrait(rival);
+      if (source && image.getAttribute("src") !== source) image.src = source;
+      image.hidden = !source;
+      portrait.querySelector("span").hidden = Boolean(source);
+      window.heroRemoteTargetPreview = "";
+    } else {
+      renderTargetPortrait(kind);
+    }
     const mark = rarities[fight.rarity]?.mark;
     target.dataset.rarity = fight.rarity || "";
     el("target-name").textContent = mark ? `${mark} ${enemyName}` : enemyName;
@@ -1777,12 +2165,13 @@ function render(snapshot) {
   }[state.pastime?.action];
   const healingWait = Math.ceil((state.healing_ready_tick - state.tick) / TICKS_PER_SECOND);
   renderSceneDialogue(state);
-  activity.textContent = state.sign_wait_until > state.tick ? "Ветер задержал героя. Возражения унесло."
+  activity.textContent = state.arena?.phase === "search" ? "Ищет соперника на Сыпучем круге"
+    : state.sign_wait_until > state.tick ? "Ветер задержал героя. Возражения унесло."
     : state.travel?.portal
     ? ({stairs: "Переходит на другой этаж", exit: "Выходит на поверхность",
         enter: "Входит в подземелье"}[state.travel.portal_direction] ?? "Идёт через переход")
     : fight
-    ? `Бой · раунд ${fight.round_id}${fight.night_empowered ? " · Ночное усиление врага" : ""}${threat}${skill ? ` · ${skill}` : ""}${aid}`
+    ? `${rival ? "Арена" : "Бой"} · раунд ${fight.round_id}${fight.night_empowered ? " · Ночное усиление врага" : ""}${threat}${skill ? ` · ${skill}` : ""}${aid}`
     : state.travel ? state.travel.purpose || "В пути"
     : state.chest_visit?.phase === "approach" ? "Осматривает сундук"
     : state.praying ? "Молится в храме"
@@ -2606,6 +2995,14 @@ async function start() {
     paintedPortraits = portraits?.version === 1 && portraits.portraits === 2960;
     neuralSpeech = view.neural_speech;
     gameEffects = view.sound_effects;
+    const animation = new URLSearchParams(location.search).get("animation");
+    if (view.godot && ["bench", "bench-legacy"].includes(animation)) {
+      const scene = new URL(view.scene_url, location.origin);
+      scene.searchParams.set("animation", animation);
+      location.replace(scene);
+      return;
+    }
+    window.heroRemoteAnimation = ["legacy", "mixamo"].includes(animation) ? animation : view.animation ?? "legacy";
     if (view.godot) {
       const scene = el("scene");
       window.addEventListener("message", (event) => {
@@ -2621,6 +3018,37 @@ async function start() {
           if (state?.combat?.enemy_id.split("-")[0] === event.data.target) renderTargetPortrait(event.data.target);
         } else if (event.data === "hero-remote-impact") {
           playSound("hit");
+        } else if (event.data?.type === "hero-remote-combat-sound" &&
+                   (combatSounds.includes(event.data.cue) || event.data.cue === "portal")) {
+          playSound(event.data.cue);
+        } else if (event.data?.type === "hero-remote-resident-greeting" && typeof event.data.line === "string") {
+          const greeting = el("resident-greeting");
+          greeting.textContent = `«${event.data.line}»`;
+          greeting.hidden = false;
+          el("event-empty").hidden = true;
+          clearTimeout(greeting.dismiss);
+          greeting.dismiss = setTimeout(() => {
+            greeting.hidden = true;
+            el("event-empty").hidden = eventList.childElementCount > 0 || !el("trade-offer").hidden;
+          }, 5200);
+        } else if (event.data?.type === "hero-remote-postcard" && Number.isInteger(event.data.seq) &&
+                   typeof event.data.image === "string" && event.data.image.length <= 70000 &&
+                   event.data.image.startsWith("data:image/jpeg;base64,")) {
+          const sequence = event.data.seq;
+          const entry = state?.events?.find(item => item.seq === sequence);
+          if (!entry?.details?.postcard) return;
+          postcards[postcardKey(sequence)] = event.data.image;
+          for (const key of Object.keys(postcards).slice(0, -20)) delete postcards[key];
+          try { localStorage.setItem(postcardStorage, JSON.stringify(postcards)); } catch {}
+          for (const row of document.querySelectorAll(`li[data-seq="${sequence}"]`)) attachPostcard(row, entry);
+          api("/api/world/postcard", {seq: sequence, image: event.data.image.split(",")[1]}).catch(() => {});
+        } else if (event.data?.type === "hero-remote-thunder") {
+          const delay = Number(event.data.delay);
+          if (!Number.isFinite(delay) || delay < 1000 || delay > 3000) return;
+          const since = state?.weather?.since_tick;
+          setTimeout(() => {
+            if (state?.weather?.kind === "storm" && state.weather.since_tick === since) playSound("thunder");
+          }, delay);
         }
       });
       creatorViewUrl = view.scene_url;

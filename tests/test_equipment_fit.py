@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from hero_remote import equipment_fit
-from hero_remote.equipment import FAMILIES_BY_SLOT
+from hero_remote.equipment import FAMILIES_BY_SLOT, RECIPE_CATALOG, RECIPE_PAIRS
 from hero_remote.game_server import create_app
 from test_server import asgi_request
 
@@ -102,6 +102,33 @@ class EquipmentFitTests(unittest.TestCase):
         self.assertEqual(without_visual, FIXED)
         lantern = next(family for family in catalog["off_hand"] if family["id"] == "npc_lantern")
         self.assertEqual(lantern["items"][0]["visual"]["shape"], "lantern")
+
+    def test_recipe_catalog_groups_pairs_by_base_and_covers_five_ranks(self):
+        ranks_by_pair = {}
+        for slot, groups in equipment_fit.catalog().items():
+            for group in groups:
+                if not group.get("recipes"):
+                    continue
+                for item in group["items"]:
+                    recipe = RECIPE_CATALOG[item["id"]]
+                    pair = f"{recipe.base}.{recipe.conversion}"
+                    self.assertEqual((recipe.slot, recipe.base, recipe.origin), (slot, group["shape"], "smith"))
+                    self.assertEqual((item["name"], item["level"]), (recipe.name, recipe.level))
+                    self.assertEqual(item["visual"], recipe.visual())
+                    ranks_by_pair.setdefault(pair, []).append(recipe.level)
+        self.assertEqual(ranks_by_pair, {pair: [1, 2, 3, 4, 5] for pair in RECIPE_PAIRS})
+
+    def test_recipe_and_base_corrections_round_trip_alongside_previous_keys(self):
+        entries = {
+            "male/off_hand/door": SHIELD,
+            "male/off_hand/door/door_guard": SHIELD,
+            "female/off_hand/door/stowed": SHIELD,
+            "female/off_hand/door/door_guard/stowed": SHIELD,
+            "female/off_hand/kite_shield": SHIELD,
+            "male/2/outfit/apron_padded": SHIELD,
+        }
+        self.assertEqual(equipment_fit.save(document(entries), ""), document(entries))
+        self.assertEqual(equipment_fit.load(), document(entries))
 
 
 class FitEndpointTests(unittest.TestCase):

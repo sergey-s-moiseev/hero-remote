@@ -1,11 +1,17 @@
 import asyncio
+from contextlib import closing
 import json
+import os
 import unittest
 from logging import INFO, LogRecord
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from hero_remote.game_server import _log_http_request, accepted_encodings, create_app
-from hero_remote.session import CLIENT_VERSION
+from hero_remote.narrative import NarrativeJournal
+from hero_remote.session import CLIENT_VERSION, SessionStore
 
 
 def asgi_request(app, method, path, body=None, headers=()):
@@ -95,6 +101,48 @@ class AcceptEncodingTests(unittest.TestCase):
             response = fetch(header)
             self.assertNotIn("Content-Encoding", response.headers, header)
             self.assertTrue(str(response.path).endswith(".wasm"), header)
+
+
+class ProviderStartupTests(unittest.TestCase):
+    def test_zero_impulse_budget_disables_the_optional_provider(self):
+        async def start():
+            with TemporaryDirectory() as directory:
+                path = Path(directory)
+                with (patch.dict(os.environ, {"HERO_REMOTE_JEV_IMPULSE_BUDGET_USD": "0"}, clear=True),
+                      patch("hero_remote.game_server.SILERO_MODEL", path / "no-voice-model"),
+                      patch("hero_remote.game_server.load_credential", return_value="configured") as credential):
+                    app = create_app(path / "worlds.sqlite3")
+                    async with app.router.lifespan_context(app):
+                        self.assertIsNone(app.state.store._submit_impulse)
+                    credential.assert_not_called()
+        asyncio.run(start())
+
+
+class PossessionApiTests(unittest.TestCase):
+    def test_hunt_ends_possession_and_preserves_live_updates(self):
+        with (TemporaryDirectory() as directory,
+              closing(SessionStore(Path(directory) / "worlds.sqlite3", clock=lambda: 100.0)) as store):
+            owner = store.create("Илья", "male", 42)
+            app = create_app()
+            app.state.store = store
+            app.state.journal = NarrativeJournal()
+            headers = (("cookie", f"hero_owner={owner}"),)
+            heartbeat = {"tab_id": "tab", "seq": 1, "visible_ready": True, "client_version": CLIENT_VERSION}
+            self.assertEqual(asgi_request(app, "POST", "/api/heartbeat", heartbeat, headers)[0], 200)
+            campaign = next(iter(store._sessions.values())).campaign
+            campaign.location = "forest"
+            campaign._start_combat("forest", 100.0)
+            control = {"tab_id": "tab", "control_id": "control", "action": "start"}
+            self.assertEqual(asgi_request(app, "POST", "/api/possession", control, headers)[0], 200)
+            hunt = {**control, "action": "impulse", "impulse": "hunt", "request_id": "hunt"}
+            status, _, result = asgi_request(app, "POST", "/api/possession", hunt, headers)
+            self.assertEqual(status, 200)
+            state = json.loads(result)
+            event = next(event for event in state["feed"] if event["kind"] == "possession_ended")
+            self.assertEqual(event["details"]["reason"], "hunt")
+            self.assertIn("Вселение закончилось.", event["text"])
+            self.assertIsNone(campaign.possession.active)
+            self.assertEqual(asgi_request(app, "POST", "/api/heartbeat", {**heartbeat, "seq": 2}, headers)[0], 200)
 
 
 class CacheControlTests(unittest.TestCase):

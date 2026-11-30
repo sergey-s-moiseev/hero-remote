@@ -2,6 +2,7 @@
 import unittest
 from unittest import mock
 
+from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.campaign import (ADVENTURERS, DANGERS, SURFACE_COMBAT, SURFACE_HUNTS_BEFORE_CELLAR,
                                   SURFACE_HUNTS_BEFORE_DELVE, Campaign, Quest, Travel)
 from hero_remote.campaign_map import (CELLAR_ROOMS, EDGES, FORTRESS_PORTALS, SURFACE, UNDERGROUND,
@@ -74,6 +75,7 @@ class CampaignTest(unittest.TestCase):
     def test_unready_hero_completes_safe_civic_work_before_retrying_dungeon(self):
         campaign = Campaign(42)
         world = campaign.world
+        world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.quest = Quest(7, "antechamber", "accepted", 5)
         campaign.completed_quests = 3
         campaign.local_quests = dict.fromkeys(("ford_sign", "quarry_log", "ferry_manifest", "market_weights"), "rewarded")
@@ -82,7 +84,7 @@ class CampaignTest(unittest.TestCase):
         world.hero.level, world.hero.max_hp, world.hero.hp = 7, 130, 30
         world.hero.potions = 0
         campaign.backpack.clear()
-        campaign.surface_claims.update({target: {"respawn": 100} for target in SURFACE_COMBAT})
+        campaign.surface_claims.update({target: {"respawn": world.tick + DAYLIGHT_TICKS} for target in SURFACE_COMBAT})
         campaign._depart()
         self.assertEqual(campaign.local_goal, "quarry_markers")
 

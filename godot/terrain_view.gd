@@ -3,7 +3,8 @@ extends Node3D
 const GRASS := Color("#68744a")
 const MOUNTAIN := preload("res://assets/environment/cliff.glb")
 const GROUND := preload("res://assets/environment/ground.gdshader")
-const EARTH := preload("res://assets/environment/paving-grain.png")
+const WIND := preload("res://assets/environment/vegetation_wind.gdshader")
+const LAND_SURFACES := preload("res://assets/environment/surfaces-land.png")
 const BRIDGE := preload("res://assets/environment/bridge.glb")
 const MEADOW := preload("res://assets/environment/meadow.png")
 const WATER := preload("res://assets/environment/water.gdshader")
@@ -46,6 +47,7 @@ const PROPS := {
 
 
 static var vessel_material: ShaderMaterial
+var ground_material: ShaderMaterial
 
 func build(layout: Dictionary) -> void:
 	_ground(layout)
@@ -66,6 +68,15 @@ func build(layout: Dictionary) -> void:
 	_scenery(layout.scenery)
 	_landmarks(layout.get("landmarks", []))
 	_ground_cover(layout)
+
+
+func set_wetness(value: float) -> void:
+	if ground_material != null:
+		ground_material.set_shader_parameter("wetness", value)
+
+
+func set_wind(value: float) -> void:
+	RenderingServer.global_shader_parameter_set("weather_wind", value)
 
 
 static func _coast_x(z: float, shore: Array) -> float:
@@ -278,6 +289,7 @@ func _ground(layout: Dictionary) -> void:
 	var row_width := right - left + 1
 	var shores := PackedFloat32Array()
 	var shades := PackedColorArray()
+	var biomes := PackedVector2Array()
 	for y in range(top, bottom + 1):
 		shores.append(_coast_x(y, shore))
 		for x in range(left, right + 1):
@@ -291,6 +303,9 @@ func _ground(layout: Dictionary) -> void:
 			for peak in layout.get("mountains", []):
 				var distance := Vector2(x - peak[0], y - peak[1]).length() / float(peak[2])
 				scree = maxf(scree, 1.0 - smoothstep(0.8, 1.72, distance + noise.get_noise_2d(x, y) * 0.14))
+			var quarry := 1.0 - smoothstep(0.75, 1.55, Vector2((x - 27.3) / 6.0, (y - 18.0) / 7.0).length())
+			scree = maxf(scree, quarry)
+			biomes.append(Vector2(clampf(canopy * 0.72, 0.0, 1.0), clampf(scree, 0.0, 1.0)))
 			shade = shade.lerp(foothill_color, scree * 0.80)
 			var distance_to_edge := mini(mini(x - left, right - x), mini(y - top, bottom - y))
 			shades.append(GRASS.lerp(shade, smoothstep(0.0, 3.0, distance_to_edge)))
@@ -309,6 +324,7 @@ func _ground(layout: Dictionary) -> void:
 				var column := x + offset.x - left
 				surface.set_normal(Vector3.UP)
 				surface.set_color(shades[row * row_width + column])
+				surface.set_uv2(biomes[row * row_width + column])
 				var world_x := maxf(x + offset.x, shores[row])
 				surface.set_uv(Vector2(world_x, y + offset.y) * 0.43)
 				surface.add_vertex(Vector3(world_x, -0.025, y + offset.y))
@@ -316,10 +332,11 @@ func _ground(layout: Dictionary) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = GROUND
 	material.set_shader_parameter("meadow", MEADOW)
-	material.set_shader_parameter("earth", EARTH)
+	material.set_shader_parameter("land", LAND_SURFACES)
 	material.set_shader_parameter("transitions", _transition_texture(layout, Rect2i(left, top, right - left, bottom - top)))
 	material.set_shader_parameter("map_rect", Vector4(left, top, right - left, bottom - top))
 	mesh.material_override = material
+	ground_material = material
 
 
 func _transition_texture(layout: Dictionary, area: Rect2i) -> ImageTexture:
@@ -394,6 +411,7 @@ func _ground_cover(layout: Dictionary) -> void:
 		var spot := Vector2(rng.randf_range(layout.bounds[0], layout.bounds[2]),
 			rng.randf_range(layout.bounds[1], layout.bounds[3]))
 		if (town.has_point(spot) or spot.x < _coast_x(spot.y, shore) + 2.0
+				or spot.distance_squared_to(Vector2(66, 0)) < 4.23 * 4.23
 				or _on_path(spot, layout)):
 			continue
 		var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled_local(Vector3.ONE * rng.randf_range(0.72, 1.39))
@@ -402,8 +420,8 @@ func _ground_cover(layout: Dictionary) -> void:
 			flowers.append(at)
 		else:
 			grass.append(at)
-	batch_scene(self, TUFTS[0], grass, false)
-	batch_scene(self, TUFTS[1], flowers, false)
+	batch_scene(self, TUFTS[0], grass, false, 1.6)
+	batch_scene(self, TUFTS[1], flowers, false, 1.6)
 
 
 func _on_path(point: Vector2, layout: Dictionary) -> bool:
@@ -490,26 +508,45 @@ func _scenery(features: Array) -> void:
 		var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled_local(size)
 		placements[kind].append(Transform3D(basis, spot))
 	for kind in PROPS:
-		batch_scene(self, PROPS[kind], placements[kind])
+		batch_scene(self, PROPS[kind], placements[kind], true, 0.6 if kind in ["tree", "pine"] else 0.0)
 
 
-static func batch_scene(parent: Node3D, scene: PackedScene, transforms: Array[Transform3D], shadows := true) -> void:
+static func batch_scene(parent: Node3D, scene: PackedScene, transforms: Array[Transform3D],
+		shadows := true, bend := 0.0, finish: Material = null) -> void:
 	if transforms.is_empty():
 		return
 	var sample := scene.instantiate()
 	var model: MeshInstance3D = sample.get_child(0)
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.mesh = model.mesh
+	batch.mesh = _wind_mesh(model.mesh, bend) if bend > 0.0 else model.mesh
 	batch.instance_count = transforms.size()
 	for index in range(transforms.size()):
 		batch.set_instance_transform(index, transforms[index] * model.transform)
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = batch
+	if finish != null:
+		instance.material_override = finish
 	if not shadows:
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	sample.free()
+
+
+static func _wind_mesh(source: Mesh, bend: float) -> Mesh:
+	var mesh := source.duplicate() as Mesh
+	for surface in range(mesh.get_surface_count()):
+		var base := source.surface_get_material(surface) as StandardMaterial3D
+		if base == null:
+			continue
+		var sway := ShaderMaterial.new()
+		sway.shader = WIND
+		sway.set_shader_parameter("painted_texture", base.albedo_texture)
+		sway.set_shader_parameter("painted_color", base.albedo_color)
+		sway.set_shader_parameter("roughness", base.roughness)
+		sway.set_shader_parameter("bend", bend)
+		mesh.surface_set_material(surface, sway)
+	return mesh
 
 
 func _add_mesh(mesh: Mesh, color: Color) -> MeshInstance3D:

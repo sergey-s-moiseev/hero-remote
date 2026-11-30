@@ -32,6 +32,8 @@
     #heroes li + li { border-top: 1px solid #4f574a; }
     #heroes small { display: block; overflow-wrap: anywhere; }
     #heroes button { margin: 0; color: #ffe1d9; background: #663d36; }
+    #heroes .hero-actions { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: flex-end; }
+    #heroes .demo-action { color: #e4f4e9; background: #365d50; }
     #status { min-height: 1.5em; margin-bottom: 0; }
   </style>
 </head>
@@ -193,17 +195,51 @@
     const heroesStatus = document.querySelector("#heroes-status");
     async function loadHeroes() {
       try {
-        const {heroes: entries} = await request("/api/admin/heroes");
+        const {heroes: entries, fortress_demo_enabled: demoEnabled} = await request("/api/admin/heroes");
         heroes.replaceChildren(...entries.map(hero => {
           const row = document.createElement("li");
           const identity = document.createElement("div");
           const name = document.createElement("strong");
           const id = document.createElement("small");
+          const actions = document.createElement("div");
           const remove = document.createElement("button");
-          name.textContent = hero.name;
-          id.textContent = hero.id.slice(0, 12);
+          actions.className = "hero-actions";
+          name.textContent = hero.demo ? `${hero.name} · демо` : hero.name;
+          id.textContent = demoEnabled ? hero.id : hero.id.slice(0, 12);
           id.title = hero.id;
           identity.append(name, id);
+          const url = `/api/admin/heroes/${encodeURIComponent(hero.id)}`;
+          if (demoEnabled && !hero.demo) {
+            const demo = document.createElement("button");
+            demo.type = "button";
+            demo.textContent = "Демо крепости";
+            demo.className = "demo-action";
+            demo.addEventListener("click", async () => {
+              const confirm = window.prompt(`Введите идентификатор героя «${hero.name}» для запуска демо крепости.\n${hero.id}`);
+              if (confirm === null) return;
+              if (confirm !== hero.id) {
+                heroesStatus.textContent = "Идентификатор подтверждения не совпадает.";
+                return;
+              }
+              demo.disabled = remove.disabled = true;
+              try {
+                await request(`${url}/demo/fortress`, {
+                  method: "POST",
+                  headers: {"Content-Type": "application/json"},
+                  body: JSON.stringify({confirm}),
+                });
+                name.textContent = `${hero.name} · демо`;
+                demo.remove();
+                heroesStatus.textContent = "Демо крепости готово.";
+              } catch (error) {
+                heroesStatus.textContent = error.message;
+                demo.disabled = false;
+              } finally {
+                remove.disabled = false;
+              }
+            });
+            actions.append(demo);
+          }
           remove.type = "button";
           remove.textContent = "Удалить";
           remove.setAttribute("aria-label", `Удалить героя «${hero.name}»`);
@@ -211,7 +247,7 @@
             if (!window.confirm(`Удалить героя «${hero.name}» и его сохранение?`)) return;
             remove.disabled = true;
             try {
-              await request(`/api/admin/heroes/${encodeURIComponent(hero.id)}`, {method: "DELETE"});
+              await request(url, {method: "DELETE"});
               row.remove();
               heroesStatus.textContent = heroes.children.length ? "Герой удалён." : "Герои отсутствуют.";
             } catch (error) {
@@ -219,7 +255,8 @@
               remove.disabled = false;
             }
           });
-          row.append(identity, remove);
+          actions.append(remove);
+          row.append(identity, actions);
           return row;
         }));
         heroesStatus.textContent = entries.length ? "" : "Герои отсутствуют.";

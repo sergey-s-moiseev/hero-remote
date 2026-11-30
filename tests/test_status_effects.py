@@ -1,11 +1,14 @@
 import json
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from hero_remote.campaign import Campaign
+from hero_remote.campaign import ADVENTURERS, Campaign
+from hero_remote.shared_world import SharedWorld
+from hero_remote.solo_adventures import independent_campaign
 from hero_remote.status_effects import BOSS_CURSES, TEMPLE_BLESSINGS
 from hero_remote.store import dump_campaign, load_campaign
-from hero_remote.world import TICK_SECONDS, World
+from hero_remote.world import Actor, TICK_SECONDS, World
 
 
 class StatusEffectsTest(unittest.TestCase):
@@ -23,7 +26,8 @@ class StatusEffectsTest(unittest.TestCase):
             campaign._pray()
             roll.randrange.assert_called_once_with(4)
             roll.choice.assert_not_called()
-            self.assertEqual(world.status_effects, {})
+            self.assertEqual(set(world.status_effects), {"faith"})
+            self.assertEqual(world.status_effects["faith"].effect_id, "prayer_calm")
 
             roll.randrange.return_value = 0
             for blessing in ("wisdom", "renewal"):
@@ -31,7 +35,7 @@ class StatusEffectsTest(unittest.TestCase):
                 while world.tick < world.healing_ready_tick:
                     world.advance(0)
                 campaign._pray()
-                self.assertEqual(set(world.status_effects), {"temple"})
+                self.assertEqual(set(world.status_effects), {"temple", "faith"})
                 active = world.status_effects["temple"]
                 self.assertEqual(active.effect_id, blessing)
                 self.assertEqual(active.expires_tick - world.tick, 300 / TICK_SECONDS)
@@ -73,8 +77,76 @@ class StatusEffectsTest(unittest.TestCase):
 
         world.apply_status("temple", "wisdom", "caretaker", replace_existing=True)
         world.hero.xp = 0
-        self.assertEqual(world.award_xp(20), 25)
-        self.assertEqual(world.hero.xp, 25)
+        self.assertEqual(world.award_xp(20), 22)
+        self.assertEqual(world.hero.xp, 22)
+
+    def test_reward_xp_is_allocated_before_personal_bonuses(self):
+        leader, companion = Campaign(19), Campaign(42)
+        realm = SharedWorld()
+        realm.attach("leader", SimpleNamespace(campaign=leader, dirty=False))
+        realm.attach("companion", SimpleNamespace(campaign=companion, dirty=False))
+        leader.world.apply_status("temple", "wisdom", "caretaker")
+        actor = companion.shared_actor_id
+        no_personal_bonus = leader._party_reward(200, 10, (actor,))
+        self.assertEqual((no_personal_bonus["xp"], no_personal_bonus["shares"][actor]["xp"]), (110, 100))
+        companion.world.apply_status("temple", "wisdom", "caretaker")
+        jointly_blessed = leader._party_reward(200, 10, (actor,))
+        self.assertEqual((jointly_blessed["xp"], jointly_blessed["shares"][actor]["xp"]), (110, 110))
+
+        solo_leader = Campaign(19)
+        member = "party_lada"
+        solo = independent_campaign(solo_leader, member, ADVENTURERS[member])
+        solo.world.apply_status("temple", "wisdom", "caretaker")
+        awarded = solo_leader._party_reward(200, 0, (member,))
+        self.assertEqual((awarded["xp"], awarded["shares"][member]["xp"]), (100, 110))
+        self.assertEqual(solo_leader.adventurer_stock[member]["xp"], 110)
+        self.assertEqual(solo.world.adjusted_xp(9), 9)
+
+    def test_stacked_temporary_damage_is_capped_after_combining_attack_modifiers(self):
+        world = World()
+        target = Actor("foe", "forest", 50, 50, 5)
+        for action, spell in (("attack", "might"), ("magic", "insight")):
+            with self.subTest(action=action):
+                world.status_effects.clear()
+                baseline = world.attack_damage(world.hero, target, action)
+                world.apply_status("temple", spell, "caretaker")
+                world.apply_status("party", "assist_focus", "party_taya")
+                world.apply_life_status("adrenaline", "combat")
+                world.apply_life_status("gear_pride", "equipment")
+                self.assertEqual(world.attack_damage(world.hero, target, action), baseline + 4)
+
+    def test_staggered_regeneration_and_learning_respect_combined_caps_across_reload(self):
+        campaign = Campaign()
+        world = campaign.world
+        world.hero.hp = 20
+        world.apply_status("temple", "renewal", "caretaker")
+        half_minute = int(30 / TICK_SECONDS)
+        for _ in range(half_minute):
+            world.advance(0)
+        for effect in ("full", "treated", "rested", "inspired", "prayer_calm", "purpose"):
+            world.apply_life_status(effect, "status_test")
+        self.assertEqual(world.effect_modifier("learning"), 25)
+        for _ in range(half_minute):
+            world.advance(0)
+        self.assertEqual(world.hero.hp, 25)
+        restored = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        world = restored.world
+        world.set_paused(False, 0)
+        for _ in range(2 * half_minute - 1):
+            world.advance(0)
+        self.assertEqual(world.hero.hp, 25)
+        world.advance(0)
+        self.assertEqual(world.hero.hp, 30)
+
+    def test_status_healing_and_incoming_reduction_apply_caps_to_actual_points(self):
+        world = World()
+        world.hero.hp = 20
+        world.apply_status("temple", "mercy", "caretaker")
+        self.assertEqual(world.restore_health(world.hero), 6)
+        world.apply_status("temple", "sanctuary", "caretaker", replace_existing=True)
+        world.apply_status("party", "assist_bless", "party_klim")
+        world.apply_life_status("treated", "hospital")
+        self.assertEqual(world.hero_damage_taken(8), 5)
 
     def test_only_a_successful_boss_attack_can_apply_a_timed_curse(self):
         world = World()

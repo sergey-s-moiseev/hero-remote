@@ -17,6 +17,7 @@ var dragging := false
 var focus := HOME_FOCUS
 var look := ""
 var keys := {}
+var key_fallbacks := {}
 var keys_seen := ""
 var last_input := ""
 var input_seq := -1
@@ -134,6 +135,8 @@ func _pick(intent: Dictionary) -> String:
 	var view := get_viewport().get_visible_rect().size
 	var at := Vector2(float(intent.get("x", 0)) * view.x, float(intent.get("y", 0)) * view.y)
 	var candidates: Array = ITEM_TARGETS.duplicate()
+	if keys.has("off_hand/stowed"):
+		candidates[candidates.find("off_hand")] = "off_hand/stowed"
 	if is_instance_valid(avatar.meshy) and avatar.meshy.catalog:
 		candidates.append_array(avatar.meshy.catalog.pick_order())
 	for candidate in candidates:
@@ -164,7 +167,8 @@ func _covers(node: Node3D, at: Vector2) -> bool:
 
 func _move(world: Vector3) -> void:
 	var node := _target(target)
-	if node == null:
+	var key: String = keys.get(target, "")
+	if node == null or key.is_empty():
 		return
 	var local: Vector3
 	if node is MeshInstance3D:
@@ -173,7 +177,7 @@ func _move(world: Vector3) -> void:
 	else:
 		var parent := node.get_parent() as Node3D
 		local = parent.to_local(parent.global_position + world) - parent.to_local(parent.global_position)
-	var entry: Dictionary = EquipmentFit.entries.get(keys.get(target, ""), {}).duplicate(true)
+	var entry := EquipmentFit.correction(key, key_fallbacks.get(target, "")).duplicate(true)
 	var moved := EquipmentFit.offset(entry) + local
 	entry["offset"] = [snappedf(moved.x, .0001), snappedf(moved.y, .0001), snappedf(moved.z, .0001)]
 	_store(entry)
@@ -245,22 +249,29 @@ func _mark() -> void:
 func _publish_keys() -> void:
 	# The scene owns the rules of the keys; the page only stores what it is told.
 	var seen := {}
+	var fallbacks := {}
 	if is_instance_valid(avatar.meshy):
 		if avatar.meshy.catalog:
 			seen.merge(avatar.meshy.catalog.fit_keys())
+			fallbacks.merge(avatar.meshy.catalog.fit_fallbacks())
 		for side in ["R", "L"]:
 			seen["hand." + side] = EquipmentFit.grip_key(avatar.fit_profile, side)
 	for slot in ["main_hand", "off_hand", "accessory"]:
 		var model: Node3D = avatar.generated.get(slot)
 		if model and model.has_meta("fit_key"):
 			var key: String = model.get_meta("fit_key")
-			seen[slot + "/stowed" if key.ends_with("/stowed") else slot] = key
+			var item_target: String = slot + "/stowed" if key.ends_with("/stowed") else slot
+			seen[item_target] = key
+			var fallback: String = model.get_meta("fit_fallback", "")
+			if fallback != key and not fallback.is_empty():
+				fallbacks[item_target] = fallback
 	seen["body"] = avatar.fit_profile + "/body"
-	var text := JSON.stringify(seen)
+	var text := JSON.stringify([seen, fallbacks])
 	if text != keys_seen:
 		keys_seen = text
 		keys = seen
-		_post({"type": "hero-remote-fitting-keys", "keys": seen})
+		key_fallbacks = fallbacks
+		_post({"type": "hero-remote-fitting-keys", "keys": seen, "fallbacks": fallbacks})
 
 
 func _read(name: String) -> String:

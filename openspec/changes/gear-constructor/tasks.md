@@ -48,7 +48,7 @@
 ## 8. Иконки
 - [ ] 8.1 Рендер-референсы моделей для пилотных 15 силуэтов и подготовить лист заданий ImageGen ([icons.md](references/icons.md), раздел «Пилот»).
 - [ ] 8.2 Сергей: сгенерировать иконки; исполнитель собирает атлас `gear-icons.webp` и манифест `gear-icons.json`, сверяет по критериям приёмки.
-- [ ] 8.3 Строка в `LICENCES.md` для иконок (изменение asset-licence-register).
+- [ ] 8.3 При добавлении иконок указать их фактические источники по [правилу пополнения реестра](../../../LICENCES.md#пополнение-реестра).
 
 ## 9. Тексты
 - [ ] 9.1 `tools/validate_gear_texts.py`: структурная проверка, редактор DeepSeek, отчёт в `openspec/changes/gear-constructor/reports/` ([text-validation.md](references/text-validation.md)).

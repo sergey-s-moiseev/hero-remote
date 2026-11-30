@@ -11,6 +11,7 @@ from types import MappingProxyType
 from typing import Mapping
 
 from .local_quests import SURFACE_QUESTS
+from .sign_impact import decision_bias
 
 
 def _bounded(value: int) -> int:
@@ -149,7 +150,8 @@ class Mind:
                    outlook=Outlook.from_seed(actor_id, seed))
 
     def remember(self, event_id, outcome, tags=(), *, important=False,
-                 direction=None, success=None, interpretation_id=None, trust_change=None, relations=None):
+                 direction=None, success=None, interpretation_id=None, trust_change=None, relations=None,
+                 courage_modifier=0):
         """Принимает только события, наблюдавшиеся этим персонажем."""
         if event_id in self._seen:
             return
@@ -168,10 +170,10 @@ class Mind:
         for actor_id, change in (relations or {}).items():
             self.relationships[actor_id] = _bounded(self.relationships.get(actor_id, 50) + change)
         if outcome == "defeat":
-            self.fear = _bounded(self.fear + 15)
+            self.fear = _bounded(self.fear + max(0, 15 - courage_modifier // 5))
             self.confidence = _bounded(self.confidence - 10)
         elif outcome == "ambushed":
-            self.fear = _bounded(self.fear + 10)
+            self.fear = _bounded(self.fear + max(0, 10 - courage_modifier // 5))
         elif outcome == "victory":
             self.fear = _bounded(self.fear - 5)
             self.confidence = _bounded(self.confidence + 5)
@@ -229,7 +231,8 @@ class Mind:
 
     def observe(self, situation, goal, facts, actions, tags=()) -> Observation:
         actions = tuple(actions)
-        if not actions or len(set(actions)) != len(actions) or any(a not in ACTION_CATALOG for a in actions):
+        allowed = {row["action"] for row in facts["candidates"]} if situation == "gear_choice" else ACTION_CATALOG
+        if not actions or len(set(actions)) != len(actions) or any(a not in allowed for a in actions):
             raise ValueError("Требуется непустой набор различных допустимых действий каталога")
         context = set(tags) | {goal, situation}
         memories = self.recollections(context)
@@ -248,7 +251,20 @@ class Decision:
     interpretation_id: str | None = None
 
 
+def gear_action(action):
+    if not isinstance(action, str):
+        return None
+    if action == "keep":
+        return action
+    base, _, uid = action.partition(":")
+    if base == "equip" and uid.isascii() and uid.isdecimal() and not uid.startswith("0"):
+        return base
+    return None
+
+
 ACTION_CATALOG = {
+    "impulse_accept": "accept", "impulse_busy": "busy", "impulse_tired": "tired",
+    "impulse_no_mood": "no_mood", "impulse_principle": "principle",
     "attack": "fight", "strike": "melee", "magic": "magic", "distract": "cunning",
     "defend": "safety", "flee": "escape", "potion": "heal", "first_aid": "heal",
     "open_chest": "loot", "bypass": "safety", "return_town": "regroup", "leave_loot": "travel",
@@ -260,18 +276,22 @@ ACTION_CATALOG = {
     "assist_bless": "prepare", "assist_focus": "prepare",
     "barter_gear": "prepare", "sell_to_peer": "profit", "buy_from_peer": "prepare",
     "accept_trade": "profit", "decline_trade": "save",
+    "bid_market": "prepare", "decline_market": "save", "list_market": "profit",
     "keep_gold": "save", "pray": "faith", "persist": "continue", "reconsider": "reassess",
     "skip_prayer": "continue", "defer_quest": "decline",
     "hunt_forest": "hunt", "hunt_creek": "hunt", "hunt_quarry": "hunt",
     "hunt_meadow_burrows": "hunt", "hunt_old_cellar": "hunt", "hunt_fallow_orchard": "hunt",
     "hunt_birch_edge": "hunt", "hunt_river_stones": "hunt",
-    "tavern_drink": "unwind", "guild_chat": "socialize", "pursue_quest": "progress",
+    "tavern_drink": "unwind", "tavern_meal": "recover", "guild_chat": "socialize", "pursue_quest": "progress",
     "talk_klim": "socialize", "talk_vara": "socialize", "talk_taya": "socialize",
     "talk_lada": "socialize", "talk_miron": "socialize", "talk_host": "socialize",
     "accept_chat": "socialize", "decline_chat": "decline",
     "cards_gold": "profit", "cards_trophy": "unwind", "cards_gear": "risk",
     "rest_tavern": "recover", "rest_temple": "recover", "accept_quest": "progress",
     "take_loot": "loot", "upgrade_weapon": "prepare", "upgrade_outfit": "prepare",
+    "seek_shelter": "safety", "take_road": "safety", "sober_up": "recover", "get_treated": "heal",
+    "rest": "recover", "sleep": "recover", "surface_break": "safety", "make_peace": "socialize",
+    "no_cards": "safety", "take_quest": "progress",
     "upgrade_offhand": "prepare", "upgrade_accessory": "prepare",
     "work": "duty", "take_break": "recover",
     "class_knight": "melee", "class_mage": "magic", "class_trickster": "cunning",
@@ -286,9 +306,14 @@ SIGN_OPTIONS = {
     "negative_sign": {"persist": "trial", "reconsider": "call_to_change", "pray": "unclear"},
 }
 SIGN_TRUST = {"approval": 1, "trial": 1, "call_to_change": -1, "unclear": 0}
+_OUTING_WEATHER_BIAS = {"clear": 6, "rain": -6, "fog": -4, "storm": -12}
+_SOCIAL_WEATHER_BIAS = {"rain": 8, "fog": 4, "storm": 16}
 
 
 def decision_options(observation: Observation) -> tuple[Decision, ...]:
+    if observation.situation == "gear_choice":
+        reasons = {row["action"]: row["reason"] for row in observation.facts["candidates"]}
+        return tuple(Decision(action, reasons[action]) for action in observation.actions)
     interpretations = SIGN_OPTIONS.get(observation.situation)
     return tuple(
         Decision(action, ACTION_CATALOG[action], interpretations[action] if interpretations else None)
@@ -317,15 +342,23 @@ def validate_response(observation: Observation, response: dict | str) -> Decisio
 def prior_scores(observation: Observation) -> dict[str, float]:
     """Оценки линейной политики в исходной шкале."""
     o = observation
+    if o.situation == "impulse":
+        preferred = o.facts["local_impulse_action"]
+        return {action: 100 if action == preferred else 0 for action in o.actions}
+    if o.situation == "gear_choice":
+        return {row["action"]: row.get("preference", row["rating"]) for row in o.facts["candidates"]}
     if o.situation == "commission":
         return {action: -index * 10 for index, action in enumerate(o.actions)}
+    if o.situation == "life_response":
+        return {action: o.facts["response_weights"].get(action, o.facts.get("continue_score", 30))
+                for action in o.actions}
     t = o.traits
     facts = o.facts
     hp = facts.get("hp", 100) / max(1, facts.get("max_hp", 100))
     context = set(o.tags) | {o.situation, o.goal}
     related = [m for m in o.memories if context.intersection(m.tags)]
     losses = sum(m.outcome == "defeat" for m in related)
-    courage = t.bravery + (o.confidence - o.fear) / 3 - 5 * losses
+    courage = t.bravery + (o.confidence - o.fear) / 3 - 5 * losses + facts.get("courage_modifier", 0)
     warning = sum(m.outcome == "negative_sign" for m in related)
     reward = t.greed + (10 if o.quirk == "spoon_collector" and "spoon" in context else 0)
     curiosity = t.curiosity + (10 if o.quirk == "map_collector" and "map" in context else 0)
@@ -378,6 +411,9 @@ def prior_scores(observation: Observation) -> dict[str, float]:
         "assist_bless": 100, "assist_focus": 100,
         "barter_gear": 100, "sell_to_peer": 79, "buy_from_peer": 84,
         "accept_trade": 72 + reward / 8, "decline_trade": 45,
+        "bid_market": 55 + min(15, facts.get("gold", 0) - facts.get("limit", 0)),
+        "decline_market": 57 + t.greed / 15,
+        "list_market": 78 + curiosity / 5 + min(12, facts.get("value", 0)) - (12 if not facts.get("gold") else 0),
         "take_break": 25 + t.vanity / 5 + (20 if facts.get("shift", 0) % 3 == 2 else 0),
         "class_knight": aptitudes["brawn"],
         "class_mage": aptitudes["magic"] + (curiosity - t.curiosity) / 3,
@@ -417,8 +453,16 @@ def prior_scores(observation: Observation) -> dict[str, float]:
             action = "assist_attack" if remembered.outcome == "victory" else "assist_guard"
             scores[action] += 8
     if o.situation == "pastime":
+        weather = facts.get("weather")
+        social = _SOCIAL_WEATHER_BIAS.get(weather, 0)
+        scores["tavern_drink"] += social
+        scores["guild_chat"] += social
         for action, variation in facts["variation"].items():
-            scores[action] += variation
+            scores[action] = scores.get(action, 40 + curiosity / 5) + variation
+            if ACTION_CATALOG.get(action) == "hunt":
+                scores[action] += _OUTING_WEATHER_BIAS.get(weather, 0)
+    if o.situation == "weather_departure":
+        scores["take_break"] = 62 + prudence - (courage - 50) / 3
     if o.situation == "route":
         for action, interest in facts.get("route_interest", {}).items():
             scores[action] += interest
@@ -431,6 +475,7 @@ def prior_scores(observation: Observation) -> dict[str, float]:
         scores["persist"] += (o.confidence - o.fear + o.trust - 50) / 5 + facts["reaction_roll"]
         scores["reconsider"] += (1 - hp) * 18
     if o.situation == "outing":
+        weather = facts.get("weather")
         for action, target in facts["local_goals"].items():
             approach = (t.bravery / 8 if target["combat_detour"]
                         else t.bravery / 15 + max(0, curiosity - t.bravery - 15) / 3)
@@ -440,6 +485,8 @@ def prior_scores(observation: Observation) -> dict[str, float]:
                               + {"available": 0, "accepted": 8, "objective_complete": 25}[target["status"]])
             if target["combat_detour"]:
                 scores[action] -= prudence * (2 - hp)
+            if target["status"] == "available" and target.get("outdoors"):
+                scores[action] += _OUTING_WEATHER_BIAS.get(weather, 0)
             if outlook.priority == "discovery" and target.get("new_lead"):
                 scores[action] += 5
             if outlook.priority == "duty" and target["status"] != "available":
@@ -489,6 +536,10 @@ def prior_scores(observation: Observation) -> dict[str, float]:
             scores["decline_party"] += 20
     if o.situation == "guild_trade":
         scores["accept_trade"] += regard / 3
+    if o.situation == "auction_bid" and facts.get("upgrade"):
+        scores["bid_market"] += 15
+    if o.situation == "auction_list" and facts.get("immediate"):
+        scores["sell"] = 70 + outlook.prudence / 3 + (10 if not facts.get("gold") else 0)
     if facts.get("enemy_kind") == "boss":
         if facts.get("max_hp", 0) - facts.get("hp", 0) >= 25:
             scores["potion"] += 55
@@ -501,9 +552,20 @@ def prior_scores(observation: Observation) -> dict[str, float]:
     # ситуации) получают умеренный скор любопытства, чтобы выбор не падал.
     for action in o.actions:
         scores.setdefault(action, 40 + curiosity / 5)
+    if o.situation in {"route", "surface_route"}:
+        shift = facts.get("courage_modifier", 0) / 2
+        if "explore" in scores:
+            scores["explore"] += shift
+        if "familiar_route" in scores:
+            scores["familiar_route"] -= shift
+    for action, bonus in decision_bias(o.situation, facts).items():
+        if action in scores:
+            scores[action] += bonus
     return {choice.action_id: scores[choice.action_id] for choice in choices}
 
 
 def choose(observation: Observation) -> Decision:
     scores = prior_scores(observation)
+    if observation.situation == "gear_choice":
+        return max(decision_options(observation), key=lambda choice: scores[choice.action_id])
     return max(decision_options(observation), key=lambda choice: (scores[choice.action_id], choice.action_id))

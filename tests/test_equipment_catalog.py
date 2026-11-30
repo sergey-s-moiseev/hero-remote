@@ -4,7 +4,7 @@ from collections import Counter
 from random import Random
 
 from hero_remote.campaign import Campaign
-from hero_remote.equipment import CATALOG, FAMILIES, random_equipment
+from hero_remote.equipment import CATALOG, FAMILIES, RECIPE_CATALOG, random_equipment
 from hero_remote.inventory import RARITY_RANK
 from hero_remote.store import dump_campaign, load_campaign
 
@@ -60,7 +60,7 @@ class EquipmentCatalogTest(unittest.TestCase):
         campaign.location = "boss_room"
         campaign._drop_loot(("junk",), 5, source="boss")
         drop = campaign.loot["boss_room"][0]
-        self.assertIn(CATALOG[drop["item"]].level, (4, 5))
+        self.assertIn(RECIPE_CATALOG[drop["item"]].level, (4, 5))
         self.assertGreaterEqual(RARITY_RANK[drop["rarity"]], RARITY_RANK["purple"])
 
         campaign.location = "smithy"

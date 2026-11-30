@@ -64,5 +64,6 @@ Blender и Godot запускаются по одному и не паралле
 - [ ] 7.1 `ANIMATION_DEFAULT = "mixamo"`, следующее свободное `CLIENT_VERSION`, `./tools/export_web.sh`; размер библиотеки и рост `index.pck` в задаче.
 - [ ] 7.2 Корневой `README.md`: раздел про библиотеку анимаций, пересборку `tools/build_animation_library.sh`, флаг и стенд замера.
 - [ ] 7.3 Полный набор unittest без новых тестов, lean-review по diff, `openspec validate animation-library --strict`.
+- [ ] 7.4 Указать поставляемые запечённые треки и манифест источников по [правилу пополнения реестра](../../../LICENCES.md#пополнение-реестра).
 
 Критерий выхода: `godot/assets/animations/animation_library.res` не больше 1 048 576 байт и `tools/check_animation_library.gd` проходит; в живом клиенте на стенде с `?animation=mixamo` видны двенадцать поз чек-листа, все 20 NPC заняты своими петлями с реквизитом, герой спит, молится и сидит на якорях, все шесть тел стоят стопами на полу; рост времени кадра на контрольной сцене не больше 1,5 мс; с `HERO_REMOTE_ANIMATION=legacy` игра выглядит как до изменения; 2D-режим работает; `openspec validate animation-library --strict` и unittest проходят.

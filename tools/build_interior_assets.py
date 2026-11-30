@@ -345,20 +345,6 @@ def anvil(x, z):
 
 def tavern_ground():
     bucket(-2.86, -2.82, .23)
-    table(-2.83,-4.62,1.18,.67)
-    bench(-2.83,-5.26,1.16)
-    pot(-2.60,-4.55,.82,"terracotta")
-    for index in range(11):
-        height = 2.35*(index+1)/11
-        z = -1.15-(index+.5)*2.51/11
-        block("Tread and riser",-1.88,z,height*.5,1.03,2.51/11+.014,height,
-              "oak" if index%2 else "oak_shadow")
-        block("Tread nosing",-1.88,z+.045,height-.038,1.06,2.51/11+.024,.078,"oak_edge",.018)
-    for i in range(4):
-        t = i/3
-        block("Banister post",-2.42,-1.20-2.4*t,2.35*t+.39,.096,.11,.78,"oak_shadow")
-    rail = block("Shaped handrail",-2.42,-2.40,1.945,.13,3.36,.13,"oak_edge")
-    rail.rotation_euler.x = .75
 
 
 def tavern_upper():

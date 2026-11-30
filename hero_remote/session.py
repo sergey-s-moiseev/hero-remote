@@ -3,14 +3,17 @@
 import hashlib
 import json
 import math
+import os
 import secrets
 import sqlite3
 import time
 import unicodedata
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from logging import getLogger
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import RLock
 
 from .balance import Balance, DEFAULT_BALANCE
@@ -22,7 +25,8 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 68
+CLIENT_VERSION = 71
+ANIMATION_DEFAULT = "legacy"
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
 # один отставший мир не должен блокировать общий замок на десятки тысяч тиков.
@@ -74,6 +78,7 @@ class Session:
     last_activity_at: float | None = None
     dirty: bool = False
     shared_meta: dict | None = None
+    fortress_demo: bool = False
 
 
 def _default_campaign(seed):
@@ -99,13 +104,15 @@ def _owner_key(owner):
     return hashlib.sha256(owner.encode()).hexdigest()
 
 
-def _envelope(session, dump):
+def _envelope(session, dump, *, shared_roster=None):
     campaign = session.campaign
     realm = getattr(campaign, "shared_world", None)
-    host = not realm or realm.is_host(campaign)
+    host = (not realm or realm.is_host(campaign)) if shared_roster is None else shared_roster
     state = dump(campaign, include_roster=host) if dump is dump_campaign else dump(campaign)
     envelope = {"schema": SCHEMA_VERSION, "rules": RULES_VERSION, "catalog": CATALOG_VERSION,
                 "state": state, "last_activity_at": session.last_activity_at}
+    if session.fortress_demo:
+        envelope["fortress_demo"] = True
     if realm:
         actor = campaign.shared_actor_id
         envelope["shared"] = {"tick": realm.phase.tick, "roster": host, "roster_seed": realm.roster_seed}
@@ -121,7 +128,7 @@ class SessionStore:
 
     def __init__(self, path=None, *, postgres_dsn=None, clock=time.monotonic, wall_clock=time.time,
                  create=_default_campaign, restore=load_campaign, dump=dump_campaign,
-                 submit_teacher=None):
+                 submit_teacher=None, submit_sign_analysis=None, submit_impulse=None):
         self.path = None
         self._postgres = None
         if postgres_dsn:
@@ -134,13 +141,15 @@ class SessionStore:
         self.clock = clock
         self.wall_clock = wall_clock
         self._submit_teacher = submit_teacher
+        self._submit_sign_analysis = submit_sign_analysis
+        self._submit_impulse = submit_impulse
         self._create = create
         self._restore = restore
         self._dump = dump
         self._lock = RLock()
         self._sessions: dict[str, Session | None] = {}
         self._closed = False
-        self._realm = SharedWorld()
+        self._realm = SharedWorld(arena_pair_heroes=os.environ.get("HERO_REMOTE_ARENA_PAIR_HEROES", "1") != "0")
         try:
             with self._db() as db:
                 if not self._postgres:
@@ -154,7 +163,8 @@ class SessionStore:
             for key, *row in worlds:
                 try:
                     session = self._sessions[key] = self._restore_session(key, row, now)
-                    self._realm.attach(key, session, saved=session.shared_meta)
+                    if not session.fortress_demo:
+                        self._realm.attach(key, session, saved=session.shared_meta)
                 except IncompatibleSave:
                     LOG.warning("Несовместимое сохранение пропущено планировщиком")
             self._realm.bind()
@@ -194,8 +204,60 @@ class SessionStore:
 
     def list_heroes(self):
         with self._lock, self._db() as db:
-            rows = db.execute("SELECT owner,name,gender FROM worlds ORDER BY name,owner")
-            return [{"id": key, "name": name, "gender": gender} for key, name, gender in rows]
+            rows = db.execute("SELECT owner,name,gender FROM worlds ORDER BY name,owner").fetchall()
+            result = []
+            for key, name, gender in rows:
+                session = self._sessions.get(key)
+                demo = session.fortress_demo if session else False
+                if session is None:
+                    row = db.execute("SELECT data FROM worlds WHERE owner=?", (key,)).fetchone()
+                    if row is None:
+                        continue
+                    try:
+                        demo = json.loads(row[0]).get("fortress_demo") is True
+                    except (ValueError, TypeError, AttributeError):
+                        pass
+                result.append({"id": key, "name": name, "gender": gender, "demo": demo})
+            return result
+
+    def prepare_fortress_demo(self, key):
+        with self._lock:
+            source = self._get(key)
+            campaign = source.campaign
+            if source.fortress_demo:
+                raise ValueError("Герой уже находится в демо-мире")
+            if not self._realm.compatible(campaign) or campaign.world.combat or campaign.possession.active:
+                raise ValueError("Завершите бой или вселение перед запуском демо")
+            realm = campaign.shared_world
+            if realm and (campaign.party or campaign.ambush or realm.expedition_snapshot(campaign)
+                          or any(claim.get("actor") == campaign.shared_actor_id
+                                 for claim in campaign.surface_claims.values())):
+                raise ValueError("Завершите совместную вылазку или найм спутников перед запуском демо")
+
+            # Prepare and write a detached copy first. A failed preparation or write
+            # leaves the source campaign and the shared roster intact.
+            row = (source.name, source.gender, source.revision, _envelope(source, self._dump))
+            demo = self._restore_session(key, row, self.clock())
+            demo.shared_meta = None
+            demo.fortress_demo = True
+            demo.tabs = source.tabs
+            demo.campaign.prepare_fortress_demo()
+            was_host = realm and realm.is_host(campaign)
+            successor = next((item for item in realm.players.values() if item is not source), None) if was_host else None
+            with self._db() as db:
+                self._write_save(db, key, demo)
+                if successor:
+                    successor_key = next(owner for owner, item in self._sessions.items() if item is successor)
+                    self._write_save(db, successor_key, successor, shared_roster=True)
+            if realm:
+                realm.players.pop(campaign.shared_actor_id)
+                if was_host:
+                    realm.host = successor.campaign if successor else None
+                    realm.bind()
+            if successor:
+                self._mark_saved(successor)
+            self._mark_saved(demo)
+            self._sessions[key] = demo
 
     def delete_hero(self, key):
         with self._lock:
@@ -203,12 +265,13 @@ class SessionStore:
                 deleted = db.execute("DELETE FROM worlds WHERE owner=?", (key,)).rowcount
                 if not deleted:
                     raise SessionNotFound("Гостевой мир не найден")
-                if self._realm.detach(key):
+                remaining_host = self._realm.detach(key)
+                if remaining_host:
                     for owner, session in self._sessions.items():
                         if owner != key and session is not None and session.dirty:
                             self._write_save(db, owner, session)
             self._sessions.pop(key, None)
-            if self._realm.host:
+            if remaining_host:
                 for session in self._realm.players.values():
                     if session.dirty:
                         self._mark_saved(session)
@@ -244,9 +307,15 @@ class SessionStore:
             campaign.world.balance = self.balance
             campaign.world.hero.gold += self.balance.starting_gold - DEFAULT_BALANCE.starting_gold
             campaign.world.event_clock = self.wall_clock
+            if hasattr(campaign, "_arena_clock"):
+                campaign._arena_clock = self.wall_clock
             if hasattr(campaign, "learning"):
                 campaign.learning.submit = self._submit_teacher
                 campaign.learning.world_id = key
+            if self._submit_sign_analysis and hasattr(campaign, "submit_sign_analysis"):
+                campaign.submit_sign_analysis = partial(self._submit_sign_analysis, key)
+            if self._submit_impulse and hasattr(campaign, "possession"):
+                campaign.possession.submit_impulse = partial(self._submit_impulse, key)
             now = self.clock()
             next_tick = now + TICK_SECONDS
             if self._realm.host and self._realm.compatible(campaign):
@@ -270,10 +339,11 @@ class SessionStore:
             if row is None:
                 raise SessionNotFound("Гостевой мир не найден")
             session = self._sessions[key] = self._restore_session(key, row, self.clock())
-            if self._realm.host and self._realm.compatible(session.campaign):
-                session.next_tick = min(other.next_tick for other in self._realm.players.values())
-            self._realm.attach(key, session, saved=session.shared_meta)
-            self._realm.bind()
+            if not session.fortress_demo:
+                if self._realm.host and self._realm.compatible(session.campaign):
+                    session.next_tick = min(other.next_tick for other in self._realm.players.values())
+                self._realm.attach(key, session, saved=session.shared_meta)
+                self._realm.bind()
         return session
 
     def _restore_session(self, key, row, now):
@@ -287,20 +357,29 @@ class SessionStore:
             campaign.hero_gender = gender
             campaign.world.balance = self.balance
             campaign.world.event_clock = self.wall_clock
+            if hasattr(campaign, "_arena_clock"):
+                campaign._arena_clock = self.wall_clock
             if hasattr(campaign, "learning"):
                 campaign.learning.submit = self._submit_teacher
                 campaign.learning.world_id = key
+            if self._submit_sign_analysis and hasattr(campaign, "submit_sign_analysis"):
+                campaign.submit_sign_analysis = partial(self._submit_sign_analysis, key)
+            if self._submit_impulse and hasattr(campaign, "possession"):
+                campaign.possession.submit_impulse = partial(self._submit_impulse, key)
             campaign.world.set_paused(False, now)
         except (KeyError, ValueError, TypeError, IndexError, OverflowError) as error:
             if isinstance(error, IncompatibleSave):
                 raise
             raise IncompatibleSave("Сохранение несовместимо или повреждено") from None
-        return Session(name, gender, campaign, now + TICK_SECONDS, now + SAVE_INTERVAL, revision,
-                       last_activity_at=envelope.get("last_activity_at"), shared_meta=envelope.get("shared"))
+        restart_receipts = envelope["state"].get("possession_memory", {}).get("receipts", ())
+        recovered_impulse = any(receipt.get("result") == "pending" for _, _, _, receipt in restart_receipts)
+        return Session(name, gender, campaign, now + TICK_SECONDS, now + SAVE_INTERVAL, revision, dirty=recovered_impulse,
+                       last_activity_at=envelope.get("last_activity_at"), shared_meta=envelope.get("shared"),
+                       fortress_demo=envelope.get("fortress_demo") is True)
 
-    def _write_save(self, db, key, session):
+    def _write_save(self, db, key, session, *, shared_roster=None):
         cursor = db.execute("UPDATE worlds SET revision=revision+1,data=? WHERE owner=? AND revision=?",
-                            (_envelope(session, self._dump), key, session.revision))
+                            (_envelope(session, self._dump, shared_roster=shared_roster), key, session.revision))
         if cursor.rowcount != 1:
             raise SessionBusy("Мир уже обновился в другом процессе")
 
@@ -464,6 +543,34 @@ class SessionStore:
                                                      for index in range(end - 1, start - 1, -1)],
                     "before": events[start].seq if start else None}
 
+    def _postcard_event(self, session, seq):
+        world = session.campaign.world
+        index = seq - world.event_offset - 1
+        if 0 <= index < len(world.events):
+            event = world.events[index]
+            if (event.seq == seq and event.kind == "possession_impulse"
+                    and isinstance(event.details.get("postcard"), dict)):
+                return event
+        return None
+
+    def save_postcard(self, owner, seq, image):
+        with self._lock:
+            key = _owner_key(owner)
+            session = self._get(key)
+            event = self._postcard_event(session, seq)
+            if event is None:
+                return False
+            if "_postcard_image" not in event.details:
+                event.details["_postcard_image"] = image
+                self._save(key, session)
+            return True
+
+    def read_postcard(self, owner, seq):
+        with self._lock:
+            session = self._get(_owner_key(owner))
+            event = self._postcard_event(session, seq)
+            return event.details.get("_postcard_image") if event else None
+
     def save_generated_line(self, world_id, seq, npc, speaker, line):
         with self._lock:
             if self._closed:
@@ -482,6 +589,13 @@ class SessionStore:
             if npc:
                 if saved_generated_speech(event) or not valid_generated_line(line, npc, event.kind):
                     return
+                campaign = session.campaign
+                host = campaign._surface_host
+                if thread := host.conversations.get(event.details.get("_thread")):
+                    if not thread.refine(seq, line):
+                        return
+                    if campaign.shared_world and host is not campaign:
+                        campaign.shared_world.players[host.shared_actor_id].dirty = True
                 event.details["_generated_speech"] = {"npc": npc, "speaker": speaker, "line": line,
                                                        "source": "deepseek"}
             else:
@@ -555,7 +669,26 @@ class SessionStore:
             if len(campaign.world.events) != event_count:
                 session.last_activity_at = self.wall_clock()
                 self._save(key, session)
-            return {**self._snapshot(session), "intervention": asdict(effect) if effect else None}
+            receipt = asdict(effect) if effect else None
+            if receipt:
+                for key in ("_sign_activity", "conclusion", "reaction_tick", "speech"):
+                    receipt["details"].pop(key, None)
+            return {**self._snapshot(session), "intervention": receipt}
+
+    def call_arena(self, owner, request_id):
+        if not isinstance(request_id, str) or not 1 <= len(request_id) <= 64 or not request_id.isascii():
+            raise ValueError("Некорректный вызов арены")
+        with self._lock:
+            key = _owner_key(owner)
+            session = self._get(key)
+            self._sync(key, session, self.clock(), before_command=True)
+            campaign = session.campaign
+            repeated = request_id in campaign.arena_receipts
+            effect = campaign.call_arena(request_id, session.name)
+            if effect and not repeated:
+                session.last_activity_at = self.wall_clock()
+                self._save(key, session)
+            return {**self._snapshot(session), "arena_call": asdict(effect) if effect else None}
 
     def control_possession(self, owner, tab_id, control_id, action, impulse=None, request_id=None):
         if (any(not isinstance(value, str) or not 1 <= len(value) <= 64 or not value.isascii()
@@ -625,6 +758,7 @@ class SessionStore:
                     continue
                 campaign = session.campaign
                 metrics = campaign.learning.metrics()
+                metrics["signs"] = campaign.sign_metrics()
                 if campaign.shared_world and not self._realm.is_host(campaign):
                     hero = metrics["characters"].get("hero")
                     metrics["characters"] = {"hero": hero} if hero else {}
@@ -653,6 +787,56 @@ class SessionStore:
                                        source.execute("SELECT id,data FROM game_balance"))
             else:
                 source.backup(target)
+
+    def wipe(self, backup_path):
+        """Удаляет миры после проверки и публикации новой резервной копии."""
+        backup_path = Path(backup_path)
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("Хранилище закрыто")
+            if backup_path.exists() or backup_path.is_symlink():
+                raise FileExistsError(f"Путь резервной копии уже занят: {backup_path}")
+            self._checkpoint()
+            with self._db() as db, TemporaryDirectory(prefix=".wipe-", dir=backup_path.parent) as directory:
+                if self._postgres:
+                    db.execute("LOCK TABLE worlds, game_balance IN SHARE ROW EXCLUSIVE MODE")
+                else:
+                    db.execute("BEGIN IMMEDIATE")
+                expected, = db.execute("SELECT COUNT(*) FROM worlds").fetchone()
+                balance = db.execute("SELECT data FROM game_balance WHERE id=1").fetchone()
+                staged = Path(directory) / "worlds.sqlite"
+                self.backup(staged)
+                self._verify_wipe_backup(staged, expected, balance)
+                staged.chmod(0o600)
+                with staged.open("rb") as file:
+                    os.fsync(file.fileno())
+                # Publish the verified file without replacing an existing backup.
+                os.link(staged, backup_path)
+                directory_fd = os.open(backup_path.parent, os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+                deleted = db.execute("DELETE FROM worlds").rowcount
+                remaining, = db.execute("SELECT COUNT(*) FROM worlds").fetchone()
+                if deleted != expected or remaining:
+                    raise RuntimeError("Удаление сохранило неожиданное число миров")
+            self._sessions.clear()
+            self._realm = SharedWorld(arena_pair_heroes=self._realm.arena_pair_heroes)
+            return deleted
+
+    @staticmethod
+    def _verify_wipe_backup(path, expected, balance):
+        with closing(sqlite3.connect(path)) as backup:
+            if backup.execute("PRAGMA journal_mode=DELETE").fetchone() != ("delete",):
+                raise ValueError("Резервная копия зависит от журнала WAL")
+            if backup.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                raise ValueError("Резервная копия не прошла проверку целостности")
+            copied, = backup.execute("SELECT COUNT(*) FROM worlds").fetchone()
+            if copied != expected:
+                raise ValueError(f"В резервной копии {copied} миров, ожидалось {expected}")
+            if backup.execute("SELECT data FROM game_balance WHERE id=1").fetchone() != balance:
+                raise ValueError("Настройки баланса в резервной копии отличаются от исходных")
 
     def import_sqlite(self, path):
         """Import one SQLite snapshot without overwriting an existing world or setting."""

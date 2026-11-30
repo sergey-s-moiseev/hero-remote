@@ -9,7 +9,35 @@ const LARGE_SHIELD_SCALE := {"kite_shield": 1.4, "tower_shield": 1.2}
 const SHIELD_CLEARANCE := .090
 const PIN := preload("res://assets/rolling_pin.glb")
 const LID := preload("res://assets/pot_lid.glb")
+const RECIPE_WEAPONS := {
+	"sword": "sword", "dagger": "dagger", "axe": "axe", "spear": "spear", "great_axe": "double_axe",
+	"war_hammer": "hammer", "bow": "bow", "crossbow": "crossbow", "sling": "sling", "staff": "staff", "wand": "wand",
+}
+const RECIPE_CLOTH := {"padded": "quilt", "light": "leather", "heavy": "plate", "cloth": "robe"}
+const GearSurfaces = preload("res://assets/gear/gear_surfaces.gd")
+const RARITY_SHADER := preload("res://assets/gear/gear_rarity.gdshader")
+const RARITY_FX_SHADER := preload("res://assets/gear/gear_rarity_fx.gdshader")
+const WEAR_MASK := "res://assets/gear/wear_mask.png"
+const FX_ATLAS := "res://assets/fx/atlas.png"
+const RARITY_LOOK := {
+	"gray": {"scale": 0.82, "saturation": 0.55, "brightness": 0.80, "wear": 0.70, "mip": 0.0, "glow": 0.0,
+		"color": Color("#d2c8b7")},
+	"white": {"scale": 0.90, "saturation": 0.75, "brightness": 0.92, "wear": 0.45, "mip": 0.0, "glow": 0.0,
+		"color": Color("#fff0d5")},
+	"green": {"scale": 1.00, "saturation": 1.00, "brightness": 1.00, "wear": 0.20, "mip": 0.0, "glow": 0.0,
+		"color": Color("#9cdaa5")},
+	"blue": {"scale": 1.00, "saturation": 1.05, "brightness": 1.03, "wear": 0.0, "mip": -0.5, "glow": 0.05,
+		"color": Color("#a9d0ff")},
+	"purple": {"scale": 1.03, "saturation": 1.08, "brightness": 1.06, "wear": 0.0, "mip": -0.5, "glow": 0.18,
+		"color": Color("#dfbbff")},
+	"gold": {"scale": 1.06, "saturation": 1.10, "brightness": 1.10, "wear": 0.0, "mip": -1.0, "glow": 0.35,
+		"color": Color("#ffd47d")},
+}
 static var packed_gear := {}
+static var _wear_texture: Texture2D
+static var _effect_texture: Texture2D
+static var _rarity_fx_materials: Dictionary = {}
+static var _less_motion := false
 
 
 
@@ -19,6 +47,11 @@ static func build(parent: Node3D, slot: String, visual: Dictionary, female: bool
 	var base := Color(visual.color).lightened((int(visual.level) - 1) * 0.035)
 	var trim := Color(visual.accent)
 	var shape: String = visual.shape
+	if visual.has("conversion"):
+		_recipe(model, slot, visual, Color(visual.color), trim, female)
+		GearSurfaces.apply(model, visual)
+		_finish_rarity(model, slot, visual)
+		return model
 	if slot in ["main_hand", "off_hand", "accessory"]:
 		var model_name: String = visual.get("asset", shape)
 		var item := _mesh_item(model_name)
@@ -56,6 +89,278 @@ static func build(parent: Node3D, slot: String, visual: Dictionary, female: bool
 				0.28 if female else 0.26)
 	else:
 		_armour(model, shape, base, trim, 0.20 if female else 0.16)
+	_finish_rarity(model, slot, visual)
+	return model
+
+
+static func set_less_motion(enabled: bool) -> void:
+	if _less_motion == enabled:
+		return
+	_less_motion = enabled
+	for material: ShaderMaterial in _rarity_fx_materials.values():
+		material.set_shader_parameter("less_motion", enabled)
+
+
+static func rarity_material(source: StandardMaterial3D, rarity: String, color: Color,
+		cloth_weave := false) -> Material:
+	if not RARITY_LOOK.has(rarity) or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return source
+	var look: Dictionary = RARITY_LOOK[rarity]
+	if _wear_texture == null and ResourceLoader.exists(WEAR_MASK):
+		_wear_texture = load(WEAR_MASK) as Texture2D
+	var finish := ShaderMaterial.new()
+	finish.shader = RARITY_SHADER
+	finish.set_shader_parameter("material_texture", source.albedo_texture)
+	finish.set_shader_parameter("material_color", color)
+	finish.set_shader_parameter("quality_color", look.color)
+	finish.set_shader_parameter("wear_mask", _wear_texture)
+	finish.set_shader_parameter("texture_scale", Vector2(source.uv1_scale.x, source.uv1_scale.y))
+	finish.set_shader_parameter("texture_offset", Vector2(source.uv1_offset.x, source.uv1_offset.y))
+	finish.set_shader_parameter("cloth_weave", cloth_weave)
+	finish.set_shader_parameter("vertex_color", source.vertex_color_use_as_albedo)
+	finish.set_shader_parameter("mapped_normal", source.normal_enabled and source.normal_texture != null)
+	finish.set_shader_parameter("normal_texture", source.normal_texture)
+	finish.set_shader_parameter("normal_depth", source.normal_scale)
+	finish.set_shader_parameter("base_roughness", 0.86 if cloth_weave else source.roughness)
+	finish.set_shader_parameter("base_metallic", source.metallic)
+	finish.set_shader_parameter("base_specular", source.metallic_specular)
+	finish.set_shader_parameter("saturation", look.saturation)
+	finish.set_shader_parameter("brightness", look.brightness)
+	finish.set_shader_parameter("wear_strength", look.wear if _wear_texture else 0.0)
+	finish.set_shader_parameter("mip_bias", look.mip)
+	finish.set_shader_parameter("glow", look.glow)
+	return finish
+
+
+static func rarity_effect(parent: Node3D, rarity: String, at: Vector3, size: float) -> MeshInstance3D:
+	if rarity not in ["purple", "gold"]:
+		return null
+	if _effect_texture == null and ResourceLoader.exists(FX_ATLAS):
+		_effect_texture = load(FX_ATLAS) as Texture2D
+	if _effect_texture == null and rarity != "gold":
+		return null
+	var phase := posmod(parent.get_instance_id(), 8)
+	var key := "%s:%d" % [rarity, phase]
+	if not _rarity_fx_materials.has(key):
+		var finish := ShaderMaterial.new()
+		finish.shader = RARITY_FX_SHADER
+		finish.set_shader_parameter("effect_atlas", _effect_texture)
+		finish.set_shader_parameter("has_atlas", _effect_texture != null)
+		finish.set_shader_parameter("quality_color", RARITY_LOOK[rarity].color)
+		finish.set_shader_parameter("legendary", rarity == "gold")
+		finish.set_shader_parameter("phase", float(phase))
+		finish.set_shader_parameter("less_motion", _less_motion)
+		_rarity_fx_materials[key] = finish
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2.ONE * size
+	var effect := MeshInstance3D.new()
+	effect.name = "RarityEffect"
+	effect.set_meta("rarity_effect", true)
+	effect.mesh = mesh
+	effect.material_override = _rarity_fx_materials[key]
+	effect.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	effect.position = at
+	parent.add_child(effect)
+	return effect
+
+
+static func _finish_rarity(model: Node3D, slot: String, visual: Dictionary) -> void:
+	var rarity: String = visual.get("rarity", "")
+	if not RARITY_LOOK.has(rarity):
+		return
+	if slot != "outfit":
+		model.scale *= float(RARITY_LOOK[rarity].scale)
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var part := node as MeshInstance3D
+		if part.material_override:
+			var override := part.material_override as StandardMaterial3D
+			if override:
+				part.material_override = rarity_material(override, rarity, override.albedo_color)
+		elif part.mesh:
+			for index in part.mesh.get_surface_count():
+				var source := part.get_active_material(index) as StandardMaterial3D
+				if source:
+					part.set_surface_override_material(index, rarity_material(source, rarity, source.albedo_color))
+	var anchor := model.find_child("FastenerAnchor", true, false) as Node3D
+	if anchor:
+		rarity_effect(anchor, rarity, Vector3.ZERO, clampf(float(visual.get("length", 0.45)) * 0.70, 0.35, 1.12))
+	else:
+		rarity_effect(model, rarity, Vector3(0, 0.14, 0.025), 0.49)
+
+
+static func _recipe(model: Node3D, slot: String, visual: Dictionary, base: Color, trim: Color, female: bool) -> void:
+	var shape: String = visual.shape
+	var conversion: String = visual.conversion
+	var span := maxf(0.12, float(visual.get("length", 0.4)))
+	var authored := _mesh_item(visual.asset)
+	if authored != null:
+		model.add_child(authored)
+		model.set_meta("textured", true)
+	else:
+		model.set_meta("recipe_grip", true)
+		_recipe_placeholder(model, slot, shape, conversion, span, base, trim, female)
+	if slot == "accessory":
+		var wear: String = visual.get("wear", "chest")
+		model.position = Vector3(0.18 if wear == "belt" else 0.0,
+			0.76 if wear == "belt" else 1.28 if wear == "neck" else 1.14, 0.29 if female else 0.26)
+	model.set_meta("asset_slot", visual.asset)
+
+
+static func _recipe_placeholder(model: Node3D, slot: String, shape: String, conversion: String,
+		span: float, base: Color, trim: Color, female: bool) -> void:
+	if slot == "outfit":
+		_armour(model, RECIPE_CLOTH[conversion], base, trim, 0.20 if female else 0.16)
+	elif RECIPE_WEAPONS.has(shape):
+		_weapon(model, RECIPE_WEAPONS[shape], base, trim)
+		var grip := procedural_grip(shape)
+		for part: Node3D in model.get_children():
+			part.position -= grip
+	elif shape == "shield":
+		_offhand(model, "round_shield", base, trim)
+		_fit_shield_handle(model, "round_shield")
+	elif shape in ["tome", "ledger", "lantern"]:
+		_offhand(model, "tome" if shape == "ledger" else shape, base, trim)
+	else:
+		_household_recipe(model, shape, conversion, span, base, trim)
+	var anchor_position := Vector3(0.03, span * 0.18, 0.065)
+	if slot == "outfit":
+		anchor_position = Vector3(0.12, 1.05, 0.25)
+	for label in ["StampAnchor", "ScarAnchor", "FastenerAnchor"]:
+		var anchor := Marker3D.new()
+		anchor.name = label
+		anchor.position = anchor_position
+		model.add_child(anchor)
+		anchor_position.x += 0.052
+
+
+static func _household_recipe(node: Node3D, shape: String, conversion: String,
+		span: float, base: Color, trim: Color) -> void:
+	match shape:
+		"door", "shutter", "signboard", "baking_tray", "grater", "trough", "crate", "bench":
+			_recipe_panel(node, shape, span, base, trim)
+		"frying_pan", "barrel_lid", "millstone", "wheel", "colander", "horseshoe":
+			_recipe_round(node, shape, span, base, trim)
+		"ladle", "spoon", "crutch", "broom", "mop", "oar", "scythe", "rake", "shovel", "pitchfork", "pick", "crowbar":
+			_recipe_tool(node, shape, span, base, trim)
+		"mug", "kettle", "bell", "chamber_pot", "seal":
+			_recipe_vessel(node, shape, span, base, trim)
+		"fish", "herring", "cabbage", "net", "rope":
+			_recipe_organic(node, shape, span, base, trim)
+		"wet_towel", "scroll", "key", "candle", "medallion":
+			_recipe_small(node, shape, span, base, trim)
+		"anchor":
+			_disk(node, Vector3(0, span * 0.16, 0), 0.047, span * 0.75, base, false, 8)
+			for side in [-1.0, 1.0]:
+				var arm := _box(node, Vector3(span * side * 0.26, span * 0.42, 0), Vector3(span * 0.34, 0.11, 0.072), trim)
+				arm.rotation.z = side * -0.62
+	if conversion == "guard":
+		_box(node, Vector3(0, 0.0, 0.0), Vector3(0.14, 0.042, 0.039), trim)
+	elif conversion == "two_handed":
+		_disk(node, Vector3(0, -0.135, 0), 0.053, 0.085, trim, false, 8)
+
+
+static func _recipe_panel(node: Node3D, shape: String, span: float, base: Color, trim: Color) -> void:
+	var width := span * (0.62 if shape in ["door", "shutter", "signboard"] else 0.82)
+	var center := Vector3(0, 0, 0.12)
+	_box(node, center, Vector3(width, span, 0.058), base)
+	for side in [-1.0, 1.0]:
+		_box(node, center + Vector3(side * width * 0.46, 0, 0.041), Vector3(0.032, span, 0.036), trim)
+		_box(node, center + Vector3(0, side * span * 0.44, 0.041), Vector3(width, 0.032, 0.036), trim)
+	if shape in ["door", "shutter"]:
+		_box(node, center + Vector3(width * 0.26, span * 0.06, 0.064), Vector3(0.12, 0.042, 0.057), trim)
+		for hinge_y in [-0.31, 0.31]:
+			_box(node, center + Vector3(-width * 0.36, span * hinge_y, 0.055), Vector3(width * 0.23, 0.04, 0.035), trim)
+	elif shape == "grater":
+		for row in range(4):
+			for column in range(3):
+				_disk(node, center + Vector3((column - 1) * width * 0.23, (row - 1.5) * span * 0.17, 0.035),
+					0.018, 0.013, trim.darkened(0.30), true, 6)
+	elif shape in ["crate", "bench", "trough"]:
+		_box(node, center + Vector3(0, 0, 0.07), Vector3(width, 0.06, 0.065), trim).rotation.z = 0.35
+
+
+static func _recipe_round(node: Node3D, shape: String, span: float, base: Color, trim: Color) -> void:
+	var radius := span * (0.33 if shape == "frying_pan" else 0.5)
+	var center := Vector3(0, radius + 0.04 if shape == "frying_pan" else 0.0, 0.12)
+	_disk(node, center, radius, 0.060, trim, true, 16)
+	_disk(node, center + Vector3.BACK * 0.03, radius * 0.86, 0.035, base, true, 16)
+	if shape == "frying_pan":
+		_box(node, Vector3(0, -0.035, 0.08), Vector3(0.057, 0.26, 0.05), trim)
+	elif shape in ["wheel", "millstone", "horseshoe"]:
+		for spoke in range(3):
+			_box(node, center + Vector3.BACK * 0.053, Vector3(0.040, radius * 1.7, 0.022), trim).rotation.z = spoke * PI / 3.0
+	else:
+		_disk(node, center + Vector3.BACK * 0.063, radius * 0.26, 0.068, trim, true, 9)
+
+
+static func _recipe_tool(node: Node3D, shape: String, span: float, base: Color, trim: Color) -> void:
+	var head := Vector3(0, span * 0.52, 0)
+	_disk(node, Vector3(0, span * 0.1, 0), 0.034, span * 0.82, base, false, 9)
+	match shape:
+		"ladle", "spoon":
+			_gem(node, head, Vector3(span * 0.42, span * 0.52, 0.064), trim)
+		"broom", "mop":
+			_box(node, head, Vector3(0.29, 0.24, 0.093), trim)
+			for stripe in range(5):
+				_box(node, head + Vector3((stripe - 2) * 0.055, 0, 0.056), Vector3(0.018, 0.21, 0.026), base)
+		"rake", "pitchfork":
+			_box(node, head, Vector3(0.28, 0.052, 0.07), trim)
+			for tine in range(4):
+				_box(node, head + Vector3((tine - 1.5) * 0.072, 0.10, 0), Vector3(0.028, 0.23, 0.038), trim)
+		"scythe", "pick", "crutch", "crowbar":
+			_box(node, head + Vector3(0.15, 0.03, 0), Vector3(0.37, 0.07, 0.052), trim).rotation.z = -0.35
+		"oar", "shovel":
+			_gem(node, head, Vector3(0.23, 0.33, 0.065), trim)
+
+
+static func _recipe_vessel(node: Node3D, shape: String, span: float, base: Color, trim: Color) -> void:
+	var center := Vector3(0, span * 0.09, 0.12)
+	_disk(node, center, span * 0.37, span * 0.50, base, false, 12)
+	_disk(node, center + Vector3.UP * span * 0.24, span * 0.39, 0.034, trim, false, 12)
+	if shape in ["mug", "kettle", "chamber_pot"]:
+		_box(node, center + Vector3.RIGHT * span * 0.45, Vector3(span * 0.29, 0.047, 0.045), trim)
+	if shape == "kettle":
+		_box(node, center + Vector3.LEFT * span * 0.49, Vector3(span * 0.31, 0.053, 0.044), trim).rotation.z = -0.53
+	elif shape == "bell":
+		_disk(node, center + Vector3.DOWN * span * 0.21, span * 0.47, 0.056, trim, false, 12)
+
+
+static func _recipe_organic(node: Node3D, shape: String, span: float, base: Color, trim: Color) -> void:
+	var center := Vector3(0, span * 0.20, 0.08)
+	_gem(node, center, Vector3(span * 0.52, span * 0.74, span * 0.40), base)
+	if shape in ["fish", "herring"]:
+		for fin in [-1.0, 1.0]:
+			_box(node, center + Vector3(fin * span * 0.12, -span * 0.36, 0),
+				Vector3(span * 0.22, span * 0.27, 0.054), trim).rotation.z = fin * -0.48
+		_disk(node, center + Vector3(0.072, span * 0.23, span * 0.20), 0.023, 0.017, Color("#e5ddbf"), true, 8)
+	else:
+		for band in range(3):
+			_disk(node, center + Vector3.UP * (band - 1) * span * 0.18, span * 0.27, 0.025, trim, false, 10)
+
+
+static func _recipe_small(node: Node3D, shape: String, span: float, base: Color, trim: Color) -> void:
+	if shape == "key":
+		_disk(node, Vector3.ZERO, span * 0.18, 0.036, trim, true, 9)
+		_box(node, Vector3(0, span * 0.35, 0), Vector3(0.036, span * 0.72, 0.04), base)
+		_box(node, Vector3(0.047, span * 0.62, 0), Vector3(0.094, 0.056, 0.039), trim)
+	elif shape == "medallion":
+		_disk(node, Vector3.ZERO, span * 0.46, 0.048, trim, true, 12)
+		_disk(node, Vector3.BACK * 0.028, span * 0.33, 0.016, base, true, 9)
+	else:
+		_disk(node, Vector3(0, span * 0.22, 0.02), span * 0.18, span * 0.80, base, false, 10)
+		_disk(node, Vector3(0, span * 0.55, 0.02), span * 0.19, 0.042, trim, false, 10)
+
+
+static func projectile(parent: Node3D, shape: String) -> Node3D:
+	var model := Node3D.new()
+	parent.add_child(model)
+	var color := Color("#a57446") if shape in ["broom", "trough", "mop", "boot"] else Color("#91a5ab")
+	var trim := color.darkened(0.32)
+	if shape == "boot":
+		_box(model, Vector3(0, 0.12, 0), Vector3(0.13, 0.27, 0.13), color)
+		_box(model, Vector3(0, 0.012, 0.072), Vector3(0.15, 0.11, 0.25), trim)
+	else:
+		_household_recipe(model, shape, "blunt", 0.35, color, trim)
 	return model
 
 

@@ -3,6 +3,7 @@ extends Node3D
 enum Lighting { SURFACE, INTERIOR, DUNGEON }
 
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
+const EquipmentVisual = preload("res://equipment_visuals.gd")
 const HeroPreview = preload("res://hero_preview.gd")
 const HeroCreator = preload("res://hero_creator.gd")
 const HeroEquipment = preload("res://hero_equipment.gd")
@@ -14,10 +15,19 @@ const GuildCardTable = preload("res://guild_card_table.gd")
 const Town = preload("res://town.gd")
 const WalkRoute = preload("res://walk_route.gd")
 const StreetLife = preload("res://street_life.gd")
+const SurfaceMaterials = preload("res://surface_materials.gd")
+const WetCellar = preload("res://wet_cellar.gd")
+const PossessionVisuals = preload("res://possession_visuals.gd")
+const ArenaScene = preload("res://arena_scene.gd")
+const Landmarks = preload("res://landmark_ensemble.gd")
 const Terrain = preload("res://terrain_view.gd")
 const SignVisuals = preload("res://sign_visuals.gd")
 const ActorPerformance = preload("res://actor_performance.gd")
 const SurfaceAtmosphere = preload("res://surface_atmosphere.gd")
+const SurfaceWeatherProps = preload("res://surface_weather_props.gd")
+const AnimationSet = preload("res://assets/animation_set.gd")
+const AnimationBenchmark = preload("res://animation_benchmark.gd")
+const NpcProps = preload("res://assets/npc_props.gd")
 const CLASS_ICONS = preload("res://assets/class_icons.png")
 const PROJECTILES := {
 	"arrow": preload("res://assets/gear/arrow.glb"),
@@ -27,6 +37,7 @@ const PROJECTILES := {
 const CLASS_ICON_SIZE := 32
 const ACTOR_NAME_PRIORITY := 10
 const ACTOR_NAME_HEIGHT := 2.43
+const NPC_DOOR_PLANE := -0.63
 const FIGHT_PLACES := {
 	"field": ["training"], "forest": ["forest", "boar", "fungus"], "antechamber": ["dungeon", "crawler"],
 	"creek": ["rat"], "quarry": ["fungus"],
@@ -69,6 +80,8 @@ const TABLE_SERVICE := {
 const SURFACE_POSTS := ["ferry", "quarry_office", "west_post", "charcoal_camp", "forest_camp", "east_post",
 	"sea_pier", "trade_port"]
 const PORT_STATIONS := {"harbor_master": Vector3(0.8, 0, 0.6), "dockworker": Vector3(-1.05, 0.016, 0.75)}
+const MARKET_POSTS := {"auctioneer": Vector3(-4.65, 0.44, 5.0), "arrow_merchant": Vector3(-5.68, 0, 3.0),
+	"herbalist": Vector3(-3.68, 0, 1.75), "fishmonger": Vector3(2.83, 0, 1.03), "potter": Vector3(5.59, 0, 2.19)}
 const TICKS_PER_SECOND := 4.0
 const LIGHT_TRANSITION_TICKS := 20.0 * TICKS_PER_SECOND
 const CAMERA_OFFSET := Vector3(0.8, 14.8, 12.4)
@@ -85,8 +98,16 @@ var camera := Camera3D.new()
 var points := {}
 var town_points := {}
 var town: Node3D
+var terrain: Node3D
+var weather_props: Node3D
 var street_life := StreetLife.new()
 var npc_locations := {}
+var npc_routines := {}
+var npc_walks := {}
+var npc_room_walks := {}
+var npc_seats := {}
+var resident_ids := {}
+var npc_prop_keys := {}
 var civilian_attacks := {}
 var background_opponents := {}
 var pursuit := {}
@@ -122,16 +143,35 @@ var dungeon_open := false
 var dungeon_biome := ""
 var daylight_ticks := 1800.0
 var day_cycle_ticks := 2400.0
+var dawn_hour := 5.0
+var debug_hour := -1.0
+var debug_pose := ""
 var phase_offset := 0.0
+var surface_weather: Dictionary = {}
+var less_motion := false
 var lighting_mode := -1
 var surface_floor: MeshInstance3D
+var wet_cellar: Node3D
+var impulse_visuals := PossessionVisuals.new()
+var last_impulse_event := 0
+var rage_until := 0.0
+var public_arena: Node3D
+var landmarks: Node3D
+var match_arena: Node3D
+var arena_fight := false
+var arena_id := ""
+var last_arena_event := 0
+var arena_outcome := ""
+var arena_outcome_until := 0.0
+var arena_end_label := Label3D.new()
+var deferred_arena := {}
+var arena_visual_hold := 0.0
 var praying := false
 var prayer_weight := 0.0
 var outdoor_mobs := {}
 var chests := {}
 var chest_visit := {}
-var corpse_models := {}
-var recent_corpses: Array = []
+var combat_departures: Array[Dictionary] = []
 var map_signature := ""
 var last_payload := ""
 var combat_actor: Node3D
@@ -154,7 +194,10 @@ var guild_waiting := {}
 var deferred_defeat: Dictionary = {}
 var hero_look := {}
 var round_shot := {}
+var victory_clip := &""
+var victory_seconds := 0.0
 var last_sign_event := 0
+var last_find_event := 0
 var sign_light := OmniLight3D.new()
 var prayer_light := OmniLight3D.new()
 
@@ -172,9 +215,11 @@ var ground_position := Vector3.ZERO
 var camera_focus := TOWN_FOCUS
 var camera_scale := 1.0
 var camera_offset := CAMERA_OFFSET
+var animation_benchmark_mode := ""
 
 
 func _ready() -> void:
+	_set_animation_mode()
 	if OS.has_feature("web"):
 		EquipmentFit.load_saved()
 		match JavaScriptBridge.eval("location.search"):
@@ -190,10 +235,32 @@ func _ready() -> void:
 				set_process(false)
 				add_child(HeroFitting.new())
 				return
+		var hour: Variant = JavaScriptBridge.eval("""
+			new URLSearchParams(location.search).get('time') ??
+			new URLSearchParams(window.parent.location.search).get('time')
+		""")
+		if hour is String and hour.is_valid_float():
+			var value := float(hour)
+			if value >= 0.0 and value < 24.0:
+				debug_hour = value
+		var pose: Variant = JavaScriptBridge.eval("""
+			new URLSearchParams(location.search).get('pose') ??
+			new URLSearchParams(window.parent.location.search).get('pose')
+		""")
+		if pose is String:
+			debug_pose = pose
 	add_child(stage)
 	add_child(places)
 	add_child(dungeon_actors)
 	add_child(street_life)
+	add_child(impulse_visuals)
+	add_child(arena_end_label)
+	arena_end_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	arena_end_label.modulate = Color("#ffe2a3")
+	arena_end_label.font_size = 42
+	arena_end_label.pixel_size = .007
+	arena_end_label.outline_size = 6
+	arena_end_label.hide()
 	add_child(camera)
 	camera.fov = 46.0
 	camera.far = 130.0
@@ -206,6 +273,10 @@ func _ready() -> void:
 	atmosphere.attach(self, environment)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 35.0
+	sun.directional_shadow_blend_splits = true
+	sun.shadow_blur = 1.2
+	sun.shadow_normal_bias = 2.0
+	sun.shadow_bias = 0.05
 	add_child(sun)
 	_update_camera(0.0, true)
 	surface_floor = mesh_instance(self, Terrain.ground_base([]), Vector3.ZERO, Color.WHITE)
@@ -221,6 +292,7 @@ func _ready() -> void:
 	combat_label.hide()
 	add_child(performance)
 	performance.impact.connect(_announce_impact)
+	performance.sound_cue.connect(_announce_combat_sound)
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.47
 	ring.outer_radius = 0.51
@@ -238,15 +310,62 @@ func _ready() -> void:
 	prayer_light.light_energy = 0.0
 	avatar.add_child(prayer_light)
 	prayer_light.position = Vector3(0, 1.05, 0)
+	if not animation_benchmark_mode.is_empty():
+		_start_animation_benchmark()
+		return
 	if OS.has_feature("web"):
 		add_child(HeroPreview.new(_make_actor))
 		JavaScriptBridge.eval("window.parent.postMessage('hero-remote-scene-ready', window.location.origin)")
 	else:
 		var args := OS.get_cmdline_user_args()
-		if not args.is_empty():
+		if not args.is_empty() and not args[0].begins_with("--"):
 			var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
 			if data is Dictionary:
 				apply_snapshot(data)
+
+
+func _set_animation_mode() -> void:
+	var mode: Variant = "legacy"
+	if OS.has_feature("web"):
+		mode = JavaScriptBridge.eval("""
+			new URLSearchParams(location.search).get('animation') ??
+			window.parent.heroRemoteAnimation ?? 'legacy'
+		""")
+	else:
+		var flags := OS.get_cmdline_user_args()
+		for index in range(flags.size()):
+			if flags[index].begins_with("--animation="):
+				mode = flags[index].get_slice("=", 1)
+			elif flags[index] == "--animation" and index + 1 < flags.size():
+				mode = flags[index + 1]
+	if mode in ["bench", "bench-legacy"]:
+		animation_benchmark_mode = mode
+		mode = "mixamo" if mode == "bench" else "legacy"
+	HeroAvatar.ANIMATION = mode if mode in ["legacy", "mixamo"] else "legacy"
+
+
+func _start_animation_benchmark() -> void:
+	set_process(false)
+	AnimationBenchmark.configure_render_target(get_window())
+	var fixture := AnimationBenchmark.fixture()
+	if fixture.is_empty():
+		push_error("Missing animation benchmark fixture.")
+		if OS.get_cmdline_user_args().has("--animation-bench-quit"):
+			get_tree().quit(1)
+		return
+	surface_weather = fixture.weather
+	rebuild_map(fixture.known_map, {}, int(surface_weather.placement_seed))
+	street_life.hide()
+	location = "square"
+	ground_position = points[location]
+	render_tick = 700.0
+	_update_lighting(false)
+	var focus := ground_position + Vector3.UP * 0.45
+	camera.position = focus + CAMERA_OFFSET * 0.91
+	camera.look_at(focus)
+	var benchmark := AnimationBenchmark.new()
+	add_child(benchmark)
+	benchmark.setup(animation_benchmark_mode, fixture.actors, ground_position, avatar)
 
 
 func mesh_instance(parent: Node, shape: Mesh, where: Vector3, color: Color) -> MeshInstance3D:
@@ -260,7 +379,7 @@ func mesh_instance(parent: Node, shape: Mesh, where: Vector3, color: Color) -> M
 	return node
 
 
-func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}) -> void:
+func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}, placement_seed: int = 0) -> void:
 	for child in stage.get_children():
 		stage.remove_child(child)
 		child.queue_free()
@@ -276,14 +395,27 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}) -> void:
 	stage.add_child(guild_details)
 	dungeon_details = Node3D.new()
 	stage.add_child(dungeon_details)
+	public_arena = null
+	match_arena = null
 	var buildings: Dictionary = map_data.get("terrain", {}).get("town_buildings", {})
 	var biome: String = map_data.get("dungeon", {}).get("biome", "")
+	wet_cellar = null
+	if biome == "cellar":
+		wet_cellar = WetCellar.new()
+		dungeon_details.add_child(wet_cellar)
+		wet_cellar.water_cue.connect(_announce_combat_sound)
 	var town_labels := {}
 	for node in map_data.get("nodes", []):
 		var center := Vector3(node.x, 0.0, node.y)
 		var arrival: Array = node.get("arrival", [node.x, node.y])
 		points[node.id] = Vector3(arrival[0], float(node.get("height", 0)), arrival[1])
 		if node.id == "crossroads":
+			continue
+		if node.id == "arena":
+			public_arena = ArenaScene.new()
+			stage.add_child(public_arena)
+			public_arena.position = center
+			public_arena.build()
 			continue
 		if node.zone == "town" or buildings.has(node.id):
 			town_points[node.id] = center
@@ -298,6 +430,7 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}) -> void:
 			var model: Node3D = scene.instantiate()
 			parent.add_child(model)
 			model.position = center
+			SurfaceMaterials.apply(model, "guild")
 		if node.id == "guild_board":
 			places.build_guild(guild_details, center, map_data.get("terrain", {}).get("guild_furnishings", []))
 		elif node.id == "guild_kennel":
@@ -306,6 +439,8 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}) -> void:
 			dungeon_rooms[node.id] = true
 			var fixtures: Array = node.get("fixtures", [])
 			places.build_dungeon_room(dungeon_details, node.id, fixtures, biome, node.get("supply", false))
+			if wet_cellar != null and node.id.begins_with("cellar_"):
+				wet_cellar.add_room(node.id, center, placement_seed, node.get("water_tiles", []))
 			if not fixtures.is_empty():
 				chest_posts[node.id] = Vector3(fixtures[0][0], 0, fixtures[0][1])
 		var label := Label3D.new()
@@ -338,14 +473,23 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}) -> void:
 			label.position = center + Vector3(-0.25, 4.35, 3.35)
 	InteriorLighting.include(guild_details)
 	if not surface_built and map_data.has("terrain"):
-		var terrain := Terrain.new()
+		terrain = Terrain.new()
 		surface_floor.mesh = Terrain.ground_base(map_data.terrain.get("cellar_opening", []))
 		add_child(terrain)
 		terrain.build(map_data.terrain)
 		town = Town.new()
 		add_child(town)
+		town.surface_seed = placement_seed
 		town.build(town_points, map_data.terrain, town_labels)
+		weather_props = SurfaceWeatherProps.new()
+		add_child(weather_props)
+		weather_props.build(map_data.terrain, town, placement_seed)
 		street_life.build(map_data.terrain.get("street_loops", {}), street_looks)
+		landmarks = Landmarks.new()
+		add_child(landmarks)
+		landmarks.fx = performance.fx
+		landmarks.stage_sound = _announce_combat_sound
+		landmarks.build(points, map_data.terrain)
 		if map_data.terrain.has("guild") and points.has("guild_gate"):
 			_build_guild(map_data.terrain.guild)
 		surface_built = true
@@ -355,10 +499,12 @@ func _build_guild(spec: Array) -> void:
 	guild = GUILD_SHELL.instantiate()
 	add_child(guild)
 	guild.position = Vector3(spec[0], 0.0, spec[1])
+	SurfaceMaterials.apply(guild, "guild")
 	InteriorLighting.include(guild)
 	guild_radius = spec[2]
 	guild_roof = GUILD_ROOF.instantiate()
 	guild.add_child(guild_roof)
+	SurfaceMaterials.apply(guild_roof, "guild")
 	guild_lights = Node3D.new()
 	guild.add_child(guild_lights)
 	places.build_guild_lighting(guild_lights)
@@ -454,6 +600,8 @@ func _set_first_person(enabled: bool) -> void:
 	if first_person == enabled:
 		return
 	first_person = enabled
+	if lighting_mode == Lighting.DUNGEON:
+		atmosphere.show_dungeon_fog(environment, first_person)
 	for overlay: Node3D in get_tree().get_nodes_in_group("actor_overlays"):
 		overlay.visible = not enabled
 	for mob: Node3D in underground_mobs.values():
@@ -550,64 +698,83 @@ func position_chests(entries: Array) -> void:
 			chests.erase(room)
 
 
-func _set_corpses(entries: Array) -> void:
-	recent_corpses = entries
-	var remaining := {}
-	for corpse in entries:
-		var id: String = corpse.enemy_id
-		remaining[id] = true
-		if corpse_models.has(id) or not points.has(corpse.location):
-			continue
-		var kind: String = corpse.kind
-		var model := _new_actor(kind)
-		model.set_enemy_size(corpse)
-		var height_scale := model.scale.y
-		var field_mob: Node3D = outdoor_mobs.get(_mob_key(kind, corpse.location, 0))
-		var outdoor_position: Variant = corpse.get("position")
-		model.position = Vector3(outdoor_position[0], 0, outdoor_position[1]) if outdoor_position is Array \
-			else _room_mob_post(corpse.location, int(corpse.get("slot", 0)))
-		var offset: Vector3 = model.position - points[corpse.location]
-		model.rotation.y = field_mob.rotation.y if field_mob != null else atan2(-offset.x, -offset.z)
-		if kind == "forest":
-			model.scale.y *= 0.19
-		elif kind in ["boar", "rat", "bat", "crawler"]:
-			model.rotate_object_local(Vector3.FORWARD, 1.37)
-			model.position.y = (0.42 if kind == "boar" else 0.30) * height_scale
-			if kind == "bat":
-				model.body.position.y = 0.18
-		else:
-			model.rotate_object_local(Vector3.RIGHT, -PI / 2.0)
-			model.position.y = (0.47 if kind in ["fungus", "sporeling", "mimic"] else 0.30) * height_scale
-		corpse_models[id] = model
-	for id in corpse_models.keys():
-		if not remaining.has(id):
-			corpse_models[id].queue_free()
-			corpse_models.erase(id)
-	_update_corpses()
+func _show_interrupted_enemy(model: Node3D) -> void:
+	if not model is EncounterModel or model.exit_duration("interrupted") <= 0.0:
+		return
+	var departing: Node3D = model.departure_copy()
+	model.get_parent().add_child(departing)
+	var direction := ground_position.direction_to(model.position)
+	combat_departures.append({"model": departing, "age": 0.0, "direction": direction})
 
 
-func _update_corpses() -> void:
-	for corpse in recent_corpses:
-		if not corpse_models.has(corpse.enemy_id):
-			continue
-		var staging_death: bool = performance.round_active() and performance.opponent_id == corpse.enemy_id
-		var outdoors: bool = corpse.get("position") is Array
-		var inside := dungeon_open
-		corpse_models[corpse.enemy_id].visible = not staging_death and (outdoors or inside)
+func _update_combat_departures(delta: float) -> void:
+	for index in range(combat_departures.size() - 1, -1, -1):
+		var row: Dictionary = combat_departures[index]
+		row.age += delta
+		if row.model.animate_exit("interrupted", row.age, row.direction):
+			row.model.queue_free()
+			combat_departures.remove_at(index)
 
 
 func position_npcs(entries: Array) -> void:
 	civilian_attacks.clear()
+	npc_seats.clear()
+	var tavern_guest := 0
 	for npc in entries:
 		var look: Dictionary = npc.get("look", {})
+		var id: String = npc.id
+		var routine: String = npc.get("routine", "")
+		npc_routines[id] = routine
+		var transition: Variant = npc.get("transition")
 		if look.is_empty():
 			continue
+		if transition is Dictionary:
+			var moving := _npc_avatar(npc, look)
+			npc_room_walks.erase(id)
+			var previous: Dictionary = npc_walks.get(id, {})
+			if previous.is_empty() or previous.leg.start_tick != transition.start_tick:
+				var route := WalkRoute.new()
+				if transition.has("path"):
+					route.set_path(transition.path, transition.get("heights", []))
+				else:
+					route.add(Vector3(transition.origin[0], 0, transition.origin[1]))
+					route.add(Vector3(transition.target[0], 0, transition.target[1]))
+				npc_walks[id] = {"leg": transition, "route": route}
+				moving.position = route.at(route.length * float(transition.progress))
+				moving.clear_anchor()
+				moving.set_seated(false)
+				moving.set_activity("walk", {"actor_id": id, "role": "npc"})
+				moving.visible = _adventurer_visible(moving.position, true, NPC_DOOR_PLANE)
+			npc_locations.erase(id)
+			if npc_prop_keys.erase(id):
+				moving.clear_props()
+			continue
+		if routine == "sleep":
+			npc_locations.erase(id)
+			npc_room_walks.erase(id)
+			var inbound: Dictionary = npc_walks.get(id, {})
+			if not inbound.is_empty() and inbound.leg.get("to") == npc.location \
+					and _leg_fraction(inbound.leg, render_tick + phase_offset) < 1.0:
+				inbound["hide_on_arrival"] = true
+				continue
+			npc_walks.erase(id)
+			if npcs.has(id):
+				var sleeper: HeroAvatar = npcs[id]
+				if npc_prop_keys.erase(id):
+					sleeper.clear_props()
+				sleeper.clear_anchor()
+				sleeper.set_seated(false)
+				sleeper.hide()
+			continue
+		var arriving := npc_walks.erase(id)
 		if npc.location == null:
 			npc_locations.erase(npc.id)
 			if npcs.has(npc.id):
 				npcs[npc.id].hide()
+				if npc_prop_keys.erase(npc.id):
+					npcs[npc.id].clear_props()
 			continue
-		if TABLE_SERVICE.has(npc.id):
+		if TABLE_SERVICE.has(id) and routine in ["", "work"]:
 			if not npcs.has(npc.id):
 				var server := HeroAvatar.new()
 				add_child(server)
@@ -623,48 +790,118 @@ func position_npcs(entries: Array) -> void:
 				_add_actor_overlay(server, nameplate)
 				npcs[npc.id] = server
 			npc_locations[npc.id] = npc.location
+			npcs[npc.id].set_activity(npc.get("activity", "serve"),
+				{"actor_id": npc.id, "role": "npc", "indoors": true})
 			continue
 		if not points.has(npc.location):
 			continue
-		if not npcs.has(npc.id):
-			var actor := HeroAvatar.new()
-			add_child(actor)
-			actor.configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
-			InteriorLighting.include(actor)
-			actor.rotation.y = 0.36 if npc.id == "guard" else -0.16
-			if PORT_STATIONS.has(npc.id):
-				var nameplate := Label3D.new()
-				nameplate.text = npc.label
-				_style_actor_name(nameplate)
-				nameplate.font_size = 40
-				nameplate.pixel_size = 0.0055
-				nameplate.position.y = ACTOR_NAME_HEIGHT
-				_add_actor_overlay(actor, nameplate)
-			npcs[npc.id] = actor
-		npc_locations[npc.id] = npc.location
+		var actor := _npc_avatar(npc, look)
+		var previous := actor.position
+		npc_locations[id] = npc.location
 		var injury: Dictionary = npc.get("injury", {})
+		var seated: bool = routine in ["meal", "tavern"] and town != null and town.rooms.has(npc.location)
+		actor.clear_anchor()
+		actor.set_seated(seated)
+		actor.set_activity(npc.get("activity", "idle"), {
+			"actor_id": id, "role": "npc", "indoors": town != null and town.rooms.has(npc.location), "seated": seated,
+			"injured": not injury.is_empty(), "tick": snapshot_tick,
+		})
 		if not injury.is_empty() and snapshot_tick < float(injury.flee):
 			civilian_attacks[npc.id] = injury
-		if GUILD_POSTS.has(npc.location):
+		if npc.location == "market" and MARKET_POSTS.has(id) and routine in ["", "work"]:
+			actor.position = MARKET_POSTS[id]
+			actor.visible = not dungeon_open
+		elif GUILD_POSTS.has(npc.location):
 			npcs[npc.id].position = points[npc.location] + GUILD_POSTS[npc.location]
 			npcs[npc.id].visible = guild_open
 		elif town != null and town.rooms.has(npc.location):
-			npcs[npc.id].position = town.npc_position(npc.location, npc.id)
-			npcs[npc.id].visible = town.room_is_open(npc.location)
-		elif npc.location in SURFACE_POSTS:
-			npcs[npc.id].position = points[npc.location] + PORT_STATIONS.get(npc.id, Vector3(0.95, 0, 0.52))
-			npcs[npc.id].visible = not dungeon_open
+			actor.position = town.npc_position(npc.location, id)
+			actor.visible = town.room_is_open(npc.location)
+			if routine == "tavern":
+				var station: Dictionary = town.tavern_guest(tavern_guest)
+				tavern_guest += 1
+				actor.position = station.position
+				actor.set_seated(station.seated)
+				npc_seats[id] = station
+		elif npc.location in SURFACE_POSTS or not routine.is_empty():
+			var anchor: Array = npc.get("position", [])
+			actor.position = Vector3(anchor[0], 0, anchor[1]) if anchor.size() >= 2 else points[npc.location]
+			actor.position += PORT_STATIONS.get(id, Vector3(0.95, 0, 0.52)) if routine in ["", "work"] else Vector3.ZERO
+			actor.visible = not dungeon_open
 		else:
-			npcs[npc.id].hide()
+			actor.hide()
+		_update_npc_props(actor, id, npc.location, npc.get("activity", "idle"))
+		if arriving and town != null and town.rooms.has(npc.location):
+			var exit := WalkRoute.new()
+			for step: Vector3 in town.room_path(npc.location, previous, actor.position):
+				exit.add(step)
+			if exit.length > 0.20:
+				npc_room_walks[id] = {"route": exit, "distance": 0.0}
+		if npc_room_walks.has(id):
+			actor.position = previous
+
+
+func _npc_avatar(npc: Dictionary, look: Dictionary) -> HeroAvatar:
+	var id: String = npc.id
+	if npcs.has(id):
+		return npcs[id]
+	var actor := HeroAvatar.new()
+	add_child(actor)
+	if TABLE_SERVICE.has(id):
+		actor.prepare_table_service(look, Color("#dfc6a1") if id == "tavern_server" else Color("#ad8c5d"))
+	else:
+		actor.configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
+	InteriorLighting.include(actor)
+	actor.rotation.y = 0.36 if id == "guard" else -0.16
+	if TABLE_SERVICE.has(id) or PORT_STATIONS.has(id):
+		var nameplate := Label3D.new()
+		nameplate.text = npc.get("label", "")
+		_style_actor_name(nameplate)
+		nameplate.font_size = 40
+		nameplate.pixel_size = 0.0055
+		nameplate.position.y = ACTOR_NAME_HEIGHT
+		_add_actor_overlay(actor, nameplate)
+	npcs[id] = actor
+	return actor
+
+
+func _update_npc_props(actor: HeroAvatar, id: String, site: String, activity: String) -> void:
+	if not actor.uses_mixamo():
+		return
+	var station: Dictionary = AnimationSet.STATIONS.get(id, AnimationSet.DEFAULT_STATION)
+	actor.position += Vector3(station.offset)
+	actor.rotation.y = float(station.yaw)
+	var key := [site, activity]
+	if npc_prop_keys.get(id) == key:
+		return
+	npc_prop_keys[id] = key
+	actor.clear_props()
+	var pose: Dictionary = AnimationSet.NPC.get(activity, {})
+	var held: Dictionary = pose.get("actor_props", {}).get(id, pose.get("held", {}))
+	for side: String in held:
+		NpcProps.hold(actor, held[side], side)
+	var outside := site in SURFACE_POSTS
+	if pose.has("outdoor_station_prop") and outside:
+		NpcProps.place(actor, pose.outdoor_station_prop, actor.to_global(Vector3(0, 0, 0.55)), actor.rotation.y)
+	if pose.has("placed"):
+		NpcProps.place(actor, pose.placed, actor.to_global(Vector3(0, 0.88, 0.48)), actor.rotation.y)
+	if pose.has("linked") and station.rope_anchor is Vector3:
+		var anchor := actor.to_global(station.rope_anchor)
+		NpcProps.place(actor, pose.station_prop, Vector3(anchor.x, actor.global_position.y, anchor.z))
+		NpcProps.link(actor, pose.linked, anchor)
 
 
 func _update_table_service(delta: float) -> void:
 	for id in TABLE_SERVICE:
 		var server: Node3D = npcs.get(id)
-		if server == null or not server.visible:
+		if server == null or not server.visible or npc_routines.get(id, "") not in ["", "work"]:
 			continue
 		var route: Array = TABLE_SERVICE[id]
 		var clock := render_tick / TICKS_PER_SECOND / 3.0
+		if server is HeroAvatar and server.uses_mixamo():
+			var progress := fposmod(clock, route.size() + 2.0)
+			server.set_activity("serve", {"actor_id": id, "role": "npc", "indoors": true, "service_stop": progress < 2.0})
+			clock = maxf(0.0, progress - 2.0)
 		var index := posmod(floori(clock), route.size())
 		var next_index := (index + 1) % route.size()
 		var from: Vector3 = route[index]
@@ -747,6 +984,10 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 		var model: Node3D = adventurers[id]
 		model.configure(member.get("gender", "male"), member.get("equipment", {}), member.get("equipment_details", {}), false,
 			member.get("appearance", {}))
+		model.set_activity(member.get("activity", "idle"), {
+			"actor_id": id, "role": "party", "class_id": member.get("class_id", ""),
+			"seated": member.get("activity", "") in ["sit", "drink", "cards", "social"], "tick": snapshot_tick,
+		})
 		InteriorLighting.include(model)
 		if member.get("pet") is String and not companion_pets.has(id):
 			var pet := _new_actor(member.pet)
@@ -850,12 +1091,9 @@ func _update_adventurers(delta: float) -> void:
 					and int(pastime.get("until", 0)) > int(outing.tick)):
 				table_age = (walk.solo_tick - float(pastime.get("started", outing.tick))) / TICKS_PER_SECOND
 				if outing.location == "tavern" and tavern_slot < 4 and town != null:
-					if tavern_slot < 2:
-						seat = town.tavern_seat([[1.71, -1.07], [1.71, -2.47]][tavern_slot])
-						table = town.tavern_seat([1.71, -1.77])
-					elif party_members.is_empty() or not dining:
-						seat = town.tavern_seat(Town.PARTY_TAVERN_SEATS[tavern_slot - 2])
-						table = town.tavern_seat([2.78, -3.98])
+					var station: Dictionary = town.tavern_guest(tavern_slot + 22)
+					seat = station.position
+					table = station.facing
 					tavern_slot += 1
 					sip = pastime.get("action") == "tavern_drink"
 		elif not walk.solo_leg.is_empty():
@@ -886,7 +1124,7 @@ func _update_adventurers(delta: float) -> void:
 			if (dining and location == "tavern" and travel.is_empty() and index > 0
 					and index <= Town.PARTY_TAVERN_SEATS.size()):
 				seat = town.tavern_seat(Town.PARTY_TAVERN_SEATS[index - 1])
-				table = town.tavern_seat([2.78, -3.98])
+				table = town.tavern_seat(Town.HERO_TAVERN_TABLE)
 				table_age = (render_tick - dining_since) / TICKS_PER_SECOND + index * 0.6
 		model.set_seated(seat != Vector3.INF)
 		var name_anchor: Node3D = walk.name_anchor
@@ -908,6 +1146,8 @@ func _update_adventurers(delta: float) -> void:
 				else:
 					model.card_game_pose(table_age, seat - model.position, card_seat.seat)
 				name_anchor.position = model.to_local(seat) + Vector3.UP * (ACTOR_NAME_HEIGHT - 0.31)
+			else:
+				model.clear_anchor()
 			if solo_outings.get(id, {}).get("praying", false):
 				model.prayer_pose(1.0, idle_clock)
 		if pet != null:
@@ -991,13 +1231,13 @@ func _update_pursuit(chase: Dictionary, delta: float, other_foes: Array[Node3D])
 	return foe
 
 
-func _adventurer_visible(at: Vector3, independent: bool) -> bool:
+func _adventurer_visible(at: Vector3, independent: bool, room_front := -0.40) -> bool:
 	if dungeon_open:
 		return not independent
 	if guild != null and at.distance_to(guild.position) < guild_radius:
 		return guild_open
 	if town != null:
-		var room: String = town.interior_at(at)
+		var room: String = town.interior_at(at, room_front)
 		return room.is_empty() or town.room_is_open(room)
 	return true
 
@@ -1078,9 +1318,174 @@ func _announce_impact() -> void:
 		JavaScriptBridge.eval("window.parent.postMessage('hero-remote-impact', window.location.origin)")
 
 
+func _announce_combat_sound(cue: String) -> void:
+	if OS.has_feature("web"):
+		var data := JSON.stringify({"type": "hero-remote-combat-sound", "cue": cue})
+		JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin)" % data)
+
+
+func _capture_postcard(sequence: int) -> void:
+	await RenderingServer.frame_post_draw
+	if not first_person:
+		return
+	var picture := get_viewport().get_texture().get_image()
+	if picture == null or picture.is_empty():
+		return
+	picture.resize(320, 180, Image.INTERPOLATE_LANCZOS)
+	var encoded := Marshalls.raw_to_base64(picture.save_jpg_to_buffer(0.67))
+	var data := JSON.stringify({"type": "hero-remote-postcard", "seq": sequence,
+		"image": "data:image/jpeg;base64," + encoded})
+	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin)" % data)
+
+
+func _arena_portal(at: Vector3, arrival: bool) -> void:
+	var effect := Node3D.new()
+	add_child(effect)
+	effect.position = at
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.37, 0.85, .79, .51)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var torus := TorusMesh.new()
+	torus.inner_radius = .39
+	torus.outer_radius = .45
+	torus.rings = 36
+	torus.ring_segments = 5
+	for index in range(1 if arrival else 3):
+		var ring := MeshInstance3D.new()
+		ring.mesh = torus
+		ring.material_override = material
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.position.y = .083
+		effect.add_child(ring)
+		ring.scale = Vector3.ONE * (3.4 if arrival else .12)
+		var time := ring.create_tween()
+		time.tween_property(ring, "scale", Vector3.ONE * (.12 if arrival else 3.4), .88).set_delay(index * 1.05)
+		time.tween_callback(ring.queue_free)
+	var count := 8 if less_motion else 16
+	var mote := BoxMesh.new()
+	mote.size = Vector3(.048, .08, .048)
+	var particles := MultiMesh.new()
+	particles.transform_format = MultiMesh.TRANSFORM_3D
+	particles.mesh = mote
+	particles.instance_count = count
+	for index in range(count):
+		var angle := TAU * index / count
+		var position := Vector3(cos(angle) * .69, .08 + .03 * index, sin(angle) * .69)
+		particles.set_instance_transform(index, Transform3D(Basis(Vector3.UP, angle), position))
+	var sparks := MultiMeshInstance3D.new()
+	sparks.multimesh = particles
+	sparks.material_override = material
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	effect.add_child(sparks)
+	sparks.create_tween().tween_property(sparks, "position:y", .91, .93)
+	if not less_motion:
+		performance.fx.burst(at + Vector3.UP * .8, 8 if arrival else 0, Color("#91f4dc"), .62, .72)
+	_announce_combat_sound("portal")
+	effect.create_tween().tween_callback(effect.queue_free).set_delay(.95 if arrival else 4.0)
+
+
+func _apply_arena(facts: Variant, events: Array) -> void:
+	var next: Dictionary = facts if facts is Dictionary else {}
+	var fighting: bool = String(next.get("phase", "")) in ["fight", "fighting"]
+	var next_id := str(next.get("id", ""))
+	if not next_id.is_empty() and next_id != arena_id and not fighting:
+		_arena_portal(avatar.position, false)
+	arena_id = next_id
+	if fighting and points.has("arena"):
+		if not is_instance_valid(match_arena):
+			match_arena = ArenaScene.new()
+			stage.add_child(match_arena)
+			match_arena.position = points.arena
+			match_arena.build()
+			_arena_portal(points.arena - Vector3.RIGHT * 1.18, true)
+			_arena_portal(points.arena + Vector3.RIGHT * 1.18, true)
+		match_arena.set_match(next)
+		if not arena_fight:
+			avatar.rotation.y = PI * .5
+		if is_instance_valid(public_arena):
+			public_arena.hide()
+	elif is_instance_valid(match_arena):
+		performance.interrupt_round()
+		if is_instance_valid(match_arena.competitor):
+			match_arena.competitor.queue_free()
+		match_arena.queue_free()
+		match_arena = null
+		if is_instance_valid(public_arena):
+			public_arena.show()
+		_arena_portal(avatar.position, true)
+	arena_fight = fighting
+	for event: Dictionary in events:
+		if not event.kind.begins_with("arena_") or int(event.seq) <= last_arena_event:
+			continue
+		last_arena_event = int(event.seq)
+		if int(event.tick) < int(snapshot_tick) - 8:
+			continue
+		if event.kind == "arena_round" and is_instance_valid(match_arena) and is_instance_valid(match_arena.competitor):
+			var details: Dictionary = event.details
+			if details.has("choices") and details.has("damage"):
+				performance.play_round(details, match_arena.competitor, "arena-opponent", avatar.ranged_weapon, {})
+				match_arena.applaud(int(event.seq))
+		elif event.kind == "arena_finished":
+			arena_outcome = {"victory": "Победа на арене", "win": "Победа на арене",
+				"defeat": "Поражение на арене", "loss": "Поражение на арене",
+				"draw": "Ничья на арене"}.get(event.details.get("outcome", ""), "Поединок завершён")
+			arena_outcome_until = snapshot_tick + 12
+
+
+func _update_npcs(delta: float) -> void:
+	for id in npcs:
+		var actor: HeroAvatar = npcs[id]
+		var walk: Dictionary = npc_walks.get(id, {})
+		var step := 0.0
+		if not walk.is_empty():
+			var route: WalkRoute = walk.route
+			var fraction := _leg_fraction(walk.leg, render_tick + phase_offset)
+			var next := route.at(route.length * fraction)
+			var motion := next - actor.position
+			step = motion.length()
+			if step > 0.001:
+				actor.rotation.y = lerp_angle(actor.rotation.y, atan2(motion.x, motion.z), 1.0 - exp(-delta * 12.0))
+			actor.position = next
+			if fraction >= 1.0 and walk.get("hide_on_arrival", false):
+				actor.hide()
+				npc_walks.erase(id)
+				continue
+			actor.visible = _adventurer_visible(next, true, NPC_DOOR_PLANE)
+		elif npc_room_walks.has(id):
+			var progress: Dictionary = npc_room_walks[id]
+			var path: WalkRoute = progress.route
+			step = minf(2.4 * delta, path.length - float(progress.distance))
+			progress.distance += step
+			var next := path.at(progress.distance)
+			var motion := next - actor.position
+			if motion.length_squared() > .0001:
+				actor.rotation.y = lerp_angle(actor.rotation.y, atan2(motion.x, motion.z), 1.0 - exp(-delta * 12.0))
+			actor.position = next
+			actor.set_seated(false)
+			actor.set_activity("walk", {"actor_id": id, "role": "npc"})
+			if progress.distance >= path.length:
+				npc_room_walks.erase(id)
+		if not actor.visible or (TABLE_SERVICE.has(id) and npc_routines.get(id, "") in ["", "work"]):
+			continue
+		actor.rotation.z = 0.0 if actor.uses_mixamo() else sin(idle_clock * 1.7 + actor.position.x) * 0.021
+		actor.animate(delta, step, step / maxf(delta, 0.001), "idle", 1.0)
+		if npc_seats.has(id) and not npc_room_walks.has(id):
+			var seat: Dictionary = npc_seats[id]
+			var direction: Vector3 = seat.facing - actor.position
+			actor.rotation.y = atan2(direction.x, direction.z)
+			if seat.seated:
+				actor.sit_at_table(idle_clock, Vector3.ZERO, true)
+		if resident_ids.has(id) and npc_routines.get(id) != "sleep" and not dungeon_open and actor.position.distance_squared_to(ground_position) < 4.0:
+			var line := street_life.greeting(id, render_tick)
+			if not line.is_empty() and OS.has_feature("web"):
+				var data := JSON.stringify({"type": "hero-remote-resident-greeting", "line": line})
+				JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin)" % data)
+
+
 func _incoming_round(snapshot: Dictionary, at: String) -> Dictionary:
 	var result := {}
-	var kinds: Array = FIGHT_PLACES.get(at, [])
+	var kinds: Array = FIGHT_PLACES.get(at, []).duplicate()
 	if kinds.is_empty():
 		for entry in snapshot.get("encounters", []) + snapshot.get("corpses", []):
 			if entry.location == at:
@@ -1094,6 +1499,10 @@ func _incoming_round(snapshot: Dictionary, at: String) -> Dictionary:
 		for actor_id in event.details.choices:
 			if str(actor_id).get_slice("-", 0) in kinds:
 				result = {"details": event.details, "enemy_id": actor_id, "slot": event.details.get("room_slot")}
+	if not result.is_empty() and result.details.get("enemy_defeated", false):
+		for event in snapshot.get("events", []):
+			if event.kind == "victory_act" and event.details.encounter_id == result.details.encounter_id:
+				result["victory_clip"] = event.details.clip
 	return result
 
 
@@ -1101,10 +1510,26 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	if not deferred_defeat.is_empty():
 		deferred_defeat = snapshot
 		return
+	if not deferred_arena.is_empty():
+		deferred_arena = snapshot
+		return
+	if (arena_fight and snapshot.get("arena") == null and is_instance_valid(match_arena)
+			and is_instance_valid(match_arena.competitor)):
+		for event: Dictionary in snapshot.get("events", []):
+			if (event.kind == "arena_round" and int(event.seq) > last_arena_event
+					and int(event.tick) >= int(snapshot.get("tick", 0)) - 8):
+				performance.play_round(event.details, match_arena.competitor, "arena-opponent", avatar.ranged_weapon, {})
+				match_arena.applaud(int(event.seq))
+				last_arena_event = int(event.seq)
+				arena_outcome = "Поединок завершён"
+				arena_outcome_until = render_tick + 5.0
+				deferred_arena = snapshot
+				arena_visual_hold = 1.2
+				return
 	var graph: Dictionary = snapshot.get("known_map", {})
 	var signature := JSON.stringify(graph.get("nodes", []))
 	if signature != map_signature:
-		rebuild_map(graph, snapshot.get("street_looks", {}))
+		rebuild_map(graph, snapshot.get("street_looks", {}), int(snapshot.get("weather", {}).get("placement_seed", 0)))
 		map_signature = signature
 	var dungeon: Dictionary = graph.get("dungeon", {})
 	dungeon_biome = dungeon.get("biome", "")
@@ -1119,10 +1544,13 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			dungeon.get("biome", ""))
 		floor_signature = next_floor
 	var next_location: String = snapshot.get("location", "")
+	var arena_match: Variant = snapshot.get("arena")
+	if arena_match is Dictionary and arena_match.get("phase", "") in ["fight", "fighting"] and points.has("arena"):
+		next_location = "arena"
 	if not points.has(next_location):
 		return
 	var possession: Variant = snapshot.get("possession")
-	_set_first_person(possession is Dictionary and possession.get("yours", false))
+	_set_first_person(not arena_match is Dictionary and possession is Dictionary and possession.get("yours", false))
 	var defeated_here: bool = (
 		has_position and not paused and not snapshot.get("paused", false)
 		and combat_actor != null and location != next_location and int(snapshot.get("recovery_end_tick", 0)) > 0
@@ -1156,7 +1584,18 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	paused = snapshot.get("paused", false)
 	daylight_ticks = float(snapshot.get("daylight_ticks", daylight_ticks))
 	day_cycle_ticks = float(snapshot.get("day_cycle_ticks", day_cycle_ticks))
+	dawn_hour = float(snapshot.get("dawn_hour", dawn_hour))
 	phase_offset = float(snapshot.get("phase_tick", snapshot.get("tick", 0))) - float(snapshot.get("tick", 0))
+	surface_weather = snapshot.get("weather", {})
+	less_motion = bool(snapshot.get("less_motion", false))
+	EquipmentVisual.set_less_motion(less_motion)
+	performance.less_motion = less_motion
+	performance.blood = bool(snapshot.get("combat_blood", true))
+	var effects: Array = snapshot.get("status_effects", [])
+	performance.fx.show_statuses(avatar, [] if first_person else effects)
+	avatar.set_soaked(effects.any(func(effect: Dictionary) -> bool: return effect.id == "soaked"))
+	var rage: Variant = snapshot.get("rage")
+	rage_until = float(rage.get("until_tick", 0.0)) if rage is Dictionary else 0.0
 	praying = snapshot.get("praying", false)
 	snapshot_tick = float(snapshot.get("tick", 0))
 	snapshot_age = 0.0
@@ -1199,6 +1638,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	pursuit = chase if chase is Dictionary else {}
 	encounters = snapshot.get("encounters", [])
 	room_encounters = snapshot.get("room_encounters", [])
+	if combat_actor != null and live_combat != null and snapshot.get("combat") == null and recent.is_empty():
+		_show_interrupted_enemy(combat_actor)
+		performance.interrupt_round()
 	live_combat = snapshot.get("combat")
 	var visible_combat: Variant = live_combat
 	if not recent.is_empty():
@@ -1207,13 +1649,31 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		visible_combat = {"enemy_id": performance.opponent_id, "slot": performance.opponent_slot}
 	position_mobs(encounters, visible_combat)
 	position_chests(snapshot.get("chests", []))
-	position_npcs(snapshot.get("npcs", []))
+	avatar.set_activity(snapshot.get("activity", "idle"), {
+		"actor_id": "hero", "role": "hero", "indoors": dungeon_rooms.has(location) or location == "guild_board"
+			or (town != null and town.rooms.has(location)),
+		"seated": dining, "injured": int(snapshot.get("hero", {}).get("hp", 100)) <
+			float(snapshot.get("hero", {}).get("max_hp", 100)) * 0.5,
+		"chest_phase": chest_visit.get("phase", ""), "tick": snapshot_tick,
+		"night": fposmod(snapshot_tick + phase_offset, day_cycle_ticks) >= daylight_ticks,
+	})
+	var extras: Array = snapshot.get("extras", [])
+	resident_ids.clear()
+	for resident: Dictionary in extras:
+		resident_ids[resident.id] = true
+	var surface_clock: Dictionary = snapshot.get("surface_clock", {})
+	street_life.set_facts(snapshot.has("extras"), float(surface_clock.get("hour", 12.0)),
+		str(surface_clock.get("weather", surface_weather.get("kind", "clear"))))
+	position_npcs(snapshot.get("npcs", []) + extras)
+	if landmarks != null:
+		var auction: Variant = snapshot.get("market_auction")
+		landmarks.update_market(auction if auction is Dictionary else {})
 	_set_adventurers(snapshot.get("party", []), snapshot.get("guild_adventurers", []) + snapshot.get("shared_actors", []))
 	_set_guild_cards(activity if dining else null)
 	places.update_board(snapshot.get("quest"), snapshot.get("guild_adventurers", []))
+	_apply_arena(arena_match, snapshot.get("events", []))
 	if combat_actor != null and not recent.is_empty():
 		_play_combat_round(recent)
-	_set_corpses(snapshot.get("corpses", []))
 	var conversation: Variant = snapshot.get("conversation")
 	var talk_event := int(conversation.seq) if conversation is Dictionary else 0
 	var speaker: Node3D
@@ -1228,14 +1688,36 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		if speaker != null:
 			performance.play_talk(speaker)
 	for event in snapshot.get("events", []):
+		if event.kind == "possession_impulse" and int(event.seq) > last_impulse_event:
+			last_impulse_event = int(event.seq)
+			if int(event.tick) >= int(snapshot_tick) - 8 and event.details.has("activity"):
+				impulse_visuals.play(event.details, float(event.tick), avatar, less_motion)
+				if not less_motion and event.details.get("impulse") == "unwind":
+					for observer: Dictionary in event.details.get("nearby", []):
+						var bystander: HeroAvatar = npcs.get(observer.id)
+						if is_instance_valid(bystander) and bystander.visible:
+							bystander.play_presentation_clip(&"laugh" if posmod(hash(observer.id), 2) else &"wave")
+				if event.details.has("postcard") and first_person and OS.has_feature("web"):
+					_capture_postcard(int(event.seq))
+		if event.kind == "loot" and int(event.seq) > last_find_event and event.details.get("showcase", false):
+			last_find_event = int(event.seq)
+			if not less_motion and round_shot.is_empty() and int(event.tick) >= int(snapshot_tick) - 8:
+				avatar.present_find(event.details.get("card", {}))
 		if event.kind == "sign" and int(event.seq) > last_sign_event:
 			last_sign_event = int(event.seq)
 			if int(event.tick) >= int(snapshot_tick) - 8:
+				var effect := str(event.details.effect)
+				var good: bool = event.details.kind_of_sign == "positive"
 				var target := avatar.position
-				if event.details.effect.begins_with("foe_") and combat_actor != null:
+				if effect.begins_with("foe_") and combat_actor != null:
 					target = combat_actor.position
-				sign_light.light_color = SignVisuals.play(self, target, event.details.effect, int(event.seq))
-				sign_light.light_energy = 3.2
+				sign_light.light_color = SignVisuals.play(self, avatar.position, effect, int(event.seq), good, less_motion)
+				sign_light.light_energy = 0.65 if less_motion else 2.3
+				var band := 6 if effect in ["heal", "mend_gear", "ward"] else 8
+				if not less_motion:
+					performance.fx.burst(target + Vector3.UP * 0.96, band, sign_light.light_color, 0.58, 0.68)
+				if not less_motion and round_shot.is_empty():
+					avatar.play_presentation_clip(&"show" if good else &"startle")
 
 
 func _show_hero_equipment() -> void:
@@ -1252,6 +1734,10 @@ func _show_hero_equipment() -> void:
 
 func _play_combat_round(recent: Dictionary) -> void:
 	var details: Dictionary = recent.details
+	if victory_seconds > 0.0:
+		avatar.clear_presentation_clip()
+	victory_seconds = 0.0
+	victory_clip = StringName(recent.get("victory_clip", ""))
 	var shot: Variant = details.get("shot")
 	var previous_shot := not round_shot.is_empty()
 	round_shot = shot if shot is Dictionary else {}
@@ -1259,7 +1745,7 @@ func _play_combat_round(recent: Dictionary) -> void:
 		_show_hero_equipment()
 	var resolved: bool = details.get("escaped", []).is_empty()
 	var ranged: bool = not round_shot.is_empty() if details.has("shot") else avatar.ranged_weapon and resolved
-	performance.play_round(details, combat_actor, recent.enemy_id, ranged)
+	performance.play_round(details, combat_actor, recent.enemy_id, ranged, adventurers)
 	if not resolved:
 		return
 	var assists: Dictionary = details.get("assist_shots", {})
@@ -1295,6 +1781,9 @@ func _show_projectile(origin: Vector3, target: Vector3, ammunition := "arrow") -
 
 
 func _set_travel(leg: Dictionary) -> void:
+	if leg.get("portal", false) and victory_seconds > 0.0:
+		avatar.clear_presentation_clip()
+		victory_seconds = 0.0
 	travel = leg
 	visual_distance = 0.0
 	_load_walk_route(hero_route, travel)
@@ -1366,6 +1855,10 @@ func _update_camera(delta: float, snap: bool) -> void:
 		dungeon_details.visible = dungeon_open
 	if surface_floor != null:
 		surface_floor.visible = not dungeon_open
+	if terrain != null:
+		terrain.visible = not dungeon_open
+	if landmarks != null:
+		landmarks.visible = not dungeon_open
 	for mob in outdoor_mobs.values():
 		if dungeon_open:
 			mob.hide()
@@ -1402,10 +1895,12 @@ func _update_camera(delta: float, snap: bool) -> void:
 				distance_scale = 0.47
 		for id in npc_locations:
 			var post: String = npc_locations[id]
-			if post in SURFACE_POSTS:
-				npcs[id].visible = not dungeon_open
+			if GUILD_POSTS.has(post) or post == "guild_board":
+				npcs[id].visible = guild_open
+			elif town.rooms.has(post) and post not in SURFACE_POSTS:
+				npcs[id].visible = town.room_is_open(post)
 			else:
-				npcs[id].visible = guild_open if GUILD_POSTS.has(post) or post == "guild_board" else town.room_is_open(post)
+				npcs[id].visible = not dungeon_open
 	if guild_weight > 0.0:
 		var framing := lerpf(1.34, 1.53, smoothstep(guild_radius - 1.0, guild_radius + 1.0, guild_distance))
 		distance_scale = lerpf(1.0, maxf(framing, minf(1.68, 1.89 / maxf(aspect, 0.85))), guild_weight)
@@ -1426,7 +1921,6 @@ func _update_camera(delta: float, snap: bool) -> void:
 			focus = _hero_table_seat() + Vector3(0, 0.40, -0.55)
 			distance_scale = minf(distance_scale, 0.68)
 	_update_lighting(guild_open or not room.is_empty())
-	_update_corpses()
 	dungeon_actors.visible = dungeon_open
 	if combat_actor != null and combat_actor.position.distance_squared_to(ground_position) < 32.0:
 		focus = ground_position.lerp(combat_actor.position, 0.48) + Vector3.UP * 0.32
@@ -1434,14 +1928,18 @@ func _update_camera(delta: float, snap: bool) -> void:
 	if has_position:
 		selection.visible = not first_person and not performance.round_active() and not resting and not dining
 	for id in place_labels:
-		var show_label := not first_person
+		var show_label := not first_person and not arena_fight
 		if id == "guild_gate":
 			show_label = show_label and not guild_open
 		elif id != "dungeon_entry":
 			show_label = show_label and (combat_actor == null or id != location) and (id != "guild_board" or not guild_open)
 		place_labels[id].visible = show_label
 	var offset := CAMERA_OFFSET
-	if not guild_open and guild_weight > 0.0:
+	if arena_fight or location == "arena":
+		focus = points.arena + Vector3.UP * 0.67
+		offset = Vector3(4.4, 4.1, 10.5)
+		distance_scale = .91
+	elif not guild_open and guild_weight > 0.0:
 		offset = offset.lerp(Vector3(-10.8, 12.1, 11.1), guild_weight)
 	var easing := 1.0 - exp(-delta * 3.5)
 	camera_focus = focus if snap else camera_focus.lerp(focus, easing)
@@ -1453,7 +1951,7 @@ func _update_camera(delta: float, snap: bool) -> void:
 		_update_eye_camera(delta, snap or not previous_first_person)
 	else:
 		camera.fov = 46.0
-		camera.position = camera_focus + camera_offset * camera_scale
+		camera.position = camera_focus + camera_offset * camera_scale + camera.basis.x * performance.camera_kick()
 		camera.look_at(camera_focus)
 	previous_first_person = first_person
 
@@ -1464,6 +1962,11 @@ func _update_eye_camera(delta: float, snap: bool) -> void:
 	var eye := avatar.global_position + Vector3.UP * 1.64
 	if dining:
 		eye = _hero_table_seat() + Vector3.UP * 1.08
+	if town != null and not town.active_room.is_empty():
+		var previous := eye - forward * 0.30
+		if not snap and camera.position.distance_squared_to(eye) < 0.81:
+			previous = camera.position
+		eye = town.clip_eye(previous, eye)
 	camera.fov = 68.0
 	camera.position = eye
 	camera.look_at(eye + forward - Vector3.UP * 0.10)
@@ -1546,25 +2049,47 @@ func _update_lighting(interior: bool) -> void:
 	var next_mode := Lighting.DUNGEON if dungeon_open else Lighting.INTERIOR if interior else Lighting.SURFACE
 	var phase_tick := render_tick + phase_offset
 	var cycle_tick := fposmod(phase_tick, day_cycle_ticks)
+	if debug_hour >= 0.0:
+		cycle_tick = fposmod(debug_hour - dawn_hour, 24.0) * day_cycle_ticks / 24.0
 	var strength := smoothstep(daylight_ticks, daylight_ticks + LIGHT_TRANSITION_TICKS, cycle_tick)
-	if phase_tick >= day_cycle_ticks and cycle_tick < LIGHT_TRANSITION_TICKS:
+	if (debug_hour >= 0.0 or phase_tick >= day_cycle_ticks) and cycle_tick < LIGHT_TRANSITION_TICKS:
 		strength = 1.0 - smoothstep(0.0, LIGHT_TRANSITION_TICKS, cycle_tick)
 	if town != null:
 		town.set_night_lighting(strength)
+	if landmarks != null:
+		landmarks.set_night(strength)
 	if next_mode == Lighting.SURFACE:
+		if lighting_mode != next_mode:
+			atmosphere.restore_surface_fog(environment)
 		sun.show()
-		atmosphere.update_surface(environment, sun, phase_tick, cycle_tick, daylight_ticks, strength)
+		atmosphere.update_surface(environment, sun, phase_tick, cycle_tick, daylight_ticks, day_cycle_ticks,
+			strength, surface_weather, less_motion)
+		var seconds := phase_tick / TICKS_PER_SECOND
+		if terrain != null:
+			terrain.set_wetness(atmosphere.wetness)
+			terrain.set_wind(atmosphere.wind)
+		if town != null:
+			town.set_surface_weather(atmosphere.wetness, atmosphere.wind, seconds)
+		if weather_props != null:
+			weather_props.show_weather(atmosphere.wetness, atmosphere.weather_view.y, seconds)
 		lighting_mode = next_mode
 		return
 	if lighting_mode == next_mode:
 		return
 	lighting_mode = next_mode
 	atmosphere.hide_surface(environment)
+	if weather_props != null:
+		weather_props.hide()
+	if terrain != null:
+		terrain.set_wind(0.0)
+	if town != null:
+		town.set_surface_weather(atmosphere.wetness, 0.0, 0.0)
 	sun.hide()
 	if next_mode == Lighting.DUNGEON:
 		environment.background_color = Color("#1c232b")
 		environment.ambient_light_color = Color("#b7c3ce")
 		environment.ambient_light_energy = 0.55
+		atmosphere.show_dungeon_fog(environment, first_person)
 		return
 	if next_mode == Lighting.INTERIOR:
 		environment.background_color = Color("#303a32")
@@ -1593,6 +2118,13 @@ func _process(delta: float) -> void:
 				apply_snapshot(snapshot)
 	if not has_position:
 		return
+	_update_combat_departures(delta)
+	if not deferred_arena.is_empty():
+		arena_visual_hold -= delta
+		if arena_visual_hold <= 0.0:
+			var returned := deferred_arena
+			deferred_arena = {}
+			apply_snapshot(returned)
 	sign_light.light_energy = move_toward(sign_light.light_energy, 0.0, delta * 12.0)
 	if paused:
 		_update_camera(delta, false)
@@ -1608,11 +2140,13 @@ func _process(delta: float) -> void:
 	# reverses a step or jumps the pose to another part of the cycle.
 	var clock_error := estimated_tick - render_tick - delta * TICKS_PER_SECOND
 	render_tick += delta * (TICKS_PER_SECOND + clampf(clock_error * 3.0, -1.0, 1.0))
+	victory_seconds = maxf(0.0, victory_seconds - delta)
 	var previous := avatar.position
 	if not travel.is_empty():
 		var before := visual_distance
-		visual_distance = _advance_walk(visual_distance, _route_fraction() * hero_route.length,
-			hero_route.length, travel, delta)
+		if victory_seconds <= 0.0:
+			visual_distance = _advance_walk(visual_distance, _route_fraction() * hero_route.length,
+				hero_route.length, travel, delta)
 		avatar.position = _route_position(visual_distance)
 		var private_stairs := "tavern_upper" in [travel.origin, travel.destination]
 		party_downstairs = private_stairs
@@ -1625,6 +2159,12 @@ func _process(delta: float) -> void:
 		avatar.position = _chest_position(render_tick)
 	else:
 		avatar.position = points[location]
+	if arena_fight:
+		avatar.position = points.arena - Vector3.RIGHT * 1.18
+	arena_end_label.visible = render_tick < arena_outcome_until
+	if arena_end_label.visible:
+		arena_end_label.text = arena_outcome
+		arena_end_label.position = avatar.position + Vector3.UP * 2.58
 	ground_position = avatar.position
 	if travel.is_empty() and location != "tavern_upper":
 		party_downstairs = false
@@ -1633,6 +2173,8 @@ func _process(delta: float) -> void:
 		_position_combat_label()
 	var step := avatar.position - previous
 	var speed := step.length() / maxf(delta, 0.0001)
+	if wet_cellar != null and dungeon_open:
+		wet_cellar.advance(location, idle_clock, speed, less_motion)
 	if speed > 0.08:
 		var yaw := atan2(step.x, step.z)
 		avatar.rotation.y = lerp_angle(avatar.rotation.y, yaw, 1.0 - exp(-delta * 12.0))
@@ -1641,7 +2183,14 @@ func _process(delta: float) -> void:
 		avatar.rotation.y = lerp_angle(avatar.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-delta * 12.0))
 		var enemy_yaw := atan2(-facing.x, -facing.z)
 		combat_actor.rotation.y = lerp_angle(combat_actor.rotation.y, enemy_yaw, 1.0 - exp(-delta * 8.0))
+		if combat_actor is EncounterModel and live_combat is Dictionary and not performance.round_active():
+			var began := float(live_combat.get("round_start_tick", render_tick))
+			combat_actor.prepare_telegraph(String(live_combat.get("telegraph", "")), (render_tick - began) / 4.0)
 	idle_clock += delta
+	if landmarks != null and not dungeon_open:
+		landmarks.advance(idle_clock)
+	if impulse_visuals.update_effects(avatar, render_tick, idle_clock, rage_until, less_motion):
+		_announce_combat_sound("rage")
 	background_opponents.clear()
 	street_life.advance(delta, ground_position, not dungeon_open)
 	var pursuing: Array[Node3D] = []
@@ -1658,25 +2207,38 @@ func _process(delta: float) -> void:
 			if mob.visible and mob not in pursuing and (not performance.round_active() or performance.opponent != mob):
 				mob.animate_pet(delta, 0.0, 0.0, 0.0)
 	_update_camera(delta, false)
-	for id in npcs:
-		var npc: Node3D = npcs[id]
-		if npc.visible:
-			npc.rotation.z = sin(idle_clock * 1.7 + npc.position.x) * 0.021
-			if npc is HeroAvatar and not TABLE_SERVICE.has(id):
-				npc.animate(delta, 0.0, 0.0, "idle", 1.0)
+	_update_npcs(delta)
 	_update_table_service(delta)
+	if arena_fight and is_instance_valid(match_arena):
+		match_arena.advance(delta, idle_clock)
+		var rival: HeroAvatar = match_arena.competitor
+		if is_instance_valid(rival):
+			rival.animate(delta, 0.0, 0.0, performance.enemy_action if performance.round_active() else "idle", performance.round_age)
 	var action := performance.hero_action if performance.round_active() else "idle"
 	var time := performance.round_age
 	if chest_visit.get("phase") == "approach" and _chest_fraction(render_tick) >= 0.78:
 		action = "distract"
 		time = 0.30
-	avatar.animate(delta, step.length(), speed, action, time)
+	if not debug_pose.is_empty() and avatar.uses_mixamo():
+		var pose_action := debug_pose if AnimationSet.ROUND_CLIPS.has(debug_pose) else "idle"
+		var pose_activity := debug_pose if AnimationSet.HERO.has(debug_pose) else "idle"
+		avatar.set_activity(pose_activity, {"actor_id": "hero", "role": "hero", "seated": debug_pose == "sit"})
+		avatar.animate(delta, 0.0, 1.45 if debug_pose in ["walk", "run"] else 0.0, pose_action, fposmod(idle_clock, 2.0))
+	else:
+		avatar.animate(delta, step.length(), speed, action, time)
 	if resting and town != null:
 		var bed: Vector3 = town.tavern_seat([1.52, -1.98]) + Vector3.UP * 3.07
 		avatar.rotation.y = town.rooms.tavern.anchor.rotation.y
-		avatar.present(bed - avatar.position, -PI / 2.0)
+		if avatar.uses_mixamo():
+			avatar.set_anchor(bed - avatar.position, 0.0)
+		else:
+			avatar.present(bed - avatar.position, -PI / 2.0)
 	elif dining:
+		avatar.clear_anchor()
 		_pose_at_table()
+	else:
+		avatar.clear_anchor()
+	avatar.animate_find(delta, performance.round_active() or resting or less_motion)
 	_update_adventurers(delta)
 	for id in civilian_attacks:
 		var injury: Dictionary = civilian_attacks[id]
@@ -1702,10 +2264,14 @@ func _process(delta: float) -> void:
 			var altar: Vector3 = town.rooms.temple.anchor.to_global(Vector3(0, 0, -2.86))
 			var facing := altar - avatar.position
 			avatar.rotation.y = lerp_angle(avatar.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-delta * 10.0))
-		avatar.prayer_pose(prayer_weight, idle_clock)
+		if not avatar.uses_mixamo():
+			avatar.prayer_pose(prayer_weight, idle_clock)
 	if performance.round_active():
 		performance.animate_round(delta, avatar)
 		if not performance.round_active():
+			if victory_clip != &"" and avatar.play_presentation_clip(victory_clip):
+				victory_seconds = 2.0
+			victory_clip = &""
 			if not round_shot.is_empty():
 				round_shot = {}
 				_show_hero_equipment()

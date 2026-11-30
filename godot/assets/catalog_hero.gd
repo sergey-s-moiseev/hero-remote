@@ -14,7 +14,16 @@ const OUTFIT := {"Shirt": "cloth", "Tunic hem": "cloth", "Trousers": "pants",
 const GARMENT_COLORS := {"garment_cloth": "cloth", "garment_trim": "hem"}
 const CLOTH_SHADER := preload("res://assets/catalog_cloth.gdshader")
 const EquipmentFit = preload("res://equipment_fit.gd")
+const EquipmentVisual = preload("res://equipment_visuals.gd")
 const LIMBS := ["upper_arm", "forearm", "thigh", "shin"]
+# The first pass reuses the closest skinned garment; the requested silhouette keeps its own fit key.
+const RECIPE_GARMENTS := {
+	"wet_towel_cloth": "coat", "robe_cloth": "robe", "net_cloth": "scout",
+	"apron_padded": "workwear", "scroll_padded": "quilt",
+	"leather_light": "leather", "boot_light": "scout",
+	"crate_heavy": "brigandine", "ledger_heavy": "lamellar", "signboard_heavy": "plate",
+	"mail_heavy": "mail", "shutter_heavy": "scales", "bell_heavy": "guard",
+}
 
 var rig: Skeleton3D
 var face: MeshInstance3D
@@ -25,6 +34,9 @@ var fitted_profile := ""
 var fitted_build := -1
 var worn_style := ""
 var garment: MeshInstance3D
+var _outfit_fx_anchor: BoneAttachment3D
+var _outfit_fx: MeshInstance3D
+var _outfit_fx_grade := ""
 var layers: Array[MeshInstance3D] = []
 var shaped := {}
 var outfit_palette := {}
@@ -65,6 +77,9 @@ func _mount_model(profile: String, build: int) -> void:
 		remove_child(actor)
 		actor.queue_free()
 	garment = null
+	_outfit_fx_anchor = null
+	_outfit_fx = null
+	_outfit_fx_grade = ""
 	worn_style = ""
 	layers.clear()
 	var model := load(MODELS + profile + BODY_SUFFIX[build] + ".glb") as PackedScene
@@ -104,6 +119,13 @@ func fit_keys() -> Dictionary:
 	if is_instance_valid(garment):
 		keys[worn_style] = EquipmentFit.garment_key(fitted_profile, fitted_build, worn_style)
 	return keys
+
+
+func fit_fallbacks() -> Dictionary:
+	if not is_instance_valid(garment):
+		return {}
+	var fallback := _garment_fallback(garment)
+	return {worn_style: fallback} if not fallback.is_empty() else {}
 
 
 func layer(name: String) -> MeshInstance3D:
@@ -186,7 +208,12 @@ func _fit_layer(part: MeshInstance3D) -> void:
 	# The saved offset is in metres around the character, while the mesh is drawn in rig units.
 	var units := (global_transform.affine_inverse() * rig.global_transform).basis.x.length()
 	EquipmentFit.shape(part, rig, shaped,
-		EquipmentFit.garment_key(fitted_profile, fitted_build, String(part.name)), units)
+		EquipmentFit.garment_key(fitted_profile, fitted_build, String(part.name)), units, _garment_fallback(part))
+
+
+func _garment_fallback(part: MeshInstance3D) -> String:
+	var authored: String = part.get_meta("fit_fallback_style", "")
+	return EquipmentFit.garment_key(fitted_profile, fitted_build, authored) if not authored.is_empty() else ""
 
 
 func play_idle(still: bool) -> void:
@@ -238,14 +265,26 @@ func wear(style: String) -> bool:
 
 static func make_garment(profile: String, build: int, style: String) -> MeshInstance3D:
 	var parts := _take_garments(profile, build, [style])
-	return parts[0] if not parts.is_empty() else null
+	if not parts.is_empty() or not RECIPE_GARMENTS.has(style):
+		return parts[0] if not parts.is_empty() else null
+	parts = _take_garments(profile, build, [style], "gear_")
+	if not parts.is_empty():
+		return parts[0]
+	var fallback: String = RECIPE_GARMENTS[style]
+	parts = _take_garments(profile, build, [fallback])
+	if parts.is_empty():
+		return null
+	var replacement := parts[0]
+	replacement.name = style
+	replacement.set_meta("fit_fallback_style", fallback)
+	return replacement
 
 
-static func _take_garments(profile: String, build: int, names: Array) -> Array[MeshInstance3D]:
+static func _take_garments(profile: String, build: int, names: Array, prefix := "") -> Array[MeshInstance3D]:
 	var parts: Array[MeshInstance3D] = []
 	if names == [""]:
 		return parts
-	var path: String = WARDROBE + profile + BODY_SUFFIX[build] + ".glb"
+	var path: String = WARDROBE + prefix + profile + BODY_SUFFIX[build] + ".glb"
 	if not wardrobe_scenes.has(path):
 		wardrobe_scenes[path] = load(path) if ResourceLoader.exists(path) else null
 	var scene: PackedScene = wardrobe_scenes[path]
@@ -277,6 +316,7 @@ func color_outfit(palette: Dictionary) -> void:
 
 
 func _color_garment() -> void:
+	_sync_outfit_effect()
 	if garment == null:
 		return
 	for index in garment.mesh.get_surface_count():
@@ -287,6 +327,12 @@ func _color_garment() -> void:
 
 
 func _tint_cloth(part: MeshInstance3D, index: int, original: StandardMaterial3D, color: Color) -> void:
+	var rarity: String = outfit_palette.get("rarity", "")
+	if original and EquipmentVisual.RARITY_LOOK.has(rarity):
+		var tint := original.albedo_color if color == Color.WHITE else color
+		var weave := original.albedo_texture != null and color != Color.WHITE
+		part.set_surface_override_material(index, EquipmentVisual.rarity_material(original, rarity, tint, weave))
+		return
 	if not original or color == Color.WHITE:
 		part.set_surface_override_material(index, null)
 	elif original.albedo_texture:
@@ -299,6 +345,24 @@ func _tint_cloth(part: MeshInstance3D, index: int, original: StandardMaterial3D,
 		var finish := original.duplicate() as StandardMaterial3D
 		finish.albedo_color = color
 		part.set_surface_override_material(index, finish)
+
+
+func _sync_outfit_effect() -> void:
+	var rarity: String = outfit_palette.get("rarity", "") if is_instance_valid(garment) else ""
+	if rarity == _outfit_fx_grade:
+		return
+	if is_instance_valid(_outfit_fx):
+		_outfit_fx.hide()
+		_outfit_fx.queue_free()
+		_outfit_fx = null
+	_outfit_fx_grade = rarity
+	if rarity not in ["purple", "gold"]:
+		return
+	if not is_instance_valid(_outfit_fx_anchor):
+		_outfit_fx_anchor = BoneAttachment3D.new()
+		_outfit_fx_anchor.bone_name = "spine"
+		rig.add_child(_outfit_fx_anchor)
+	_outfit_fx = EquipmentVisual.rarity_effect(_outfit_fx_anchor, rarity, Vector3(0.05, 0.12, 0.12), 0.66)
 
 
 func _tint(part: MeshInstance3D, index: int, tint: Color) -> void:

@@ -50,6 +50,11 @@ TOWN_LOOKS = {
     "charcoal_burner": _look("female", 2, 8, 7, "#65504b", "#b9896f"),
     "forest_keeper": _look("male", 2, 4, 9, "#596147", "#af8b56", "scout"),
     "east_lookout": _look("female", 1, 6, 2, "#7c6343", "#bbad7b", "scout"),
+    "auctioneer": _look("male", 2, 3, 4, "#715034", "#b29155", "scholar"),
+    "arrow_merchant": _look("male", 0, 8, 5, "#605e3d", "#ab9e66"),
+    "herbalist": _look("female", 1, 4, 7, "#4f7455", "#cebc8e", "healer"),
+    "fishmonger": _look("female", 2, 1, 5, "#455e74", "#9fae99"),
+    "potter": _look("male", 1, 6, 8, "#947053", "#bea07a"),
 }
 STREET_LOOKS = {
     "villager_basket": _look("female", 2, 4, 6, "#876354", "#c5ad7a", "workwear",
@@ -97,7 +102,8 @@ def npc_look(seed, actor):
 
 def street_looks(seed):
     rng = Random(f"street-look-v1:{seed}")
-    return {actor: _civilian(replace(look, face=rng.randrange(10), hair=rng.randrange(10)), seed, actor)
+    return {actor: dict(_civilian(replace(look, face=rng.randrange(10), hair=rng.randrange(10)), seed, actor),
+                        activity="errand")
             for actor, look in STREET_LOOKS.items()}
 
 

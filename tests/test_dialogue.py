@@ -9,6 +9,7 @@ from xml.etree.ElementTree import fromstring
 from hero_remote.campaign import ADVENTURERS, NPCS, Campaign, Quest
 from hero_remote.game_server import DialogueSpeech, Heartbeat, create_app
 from hero_remote.narrative import NarrativeJournal
+from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.session import CLIENT_VERSION, SessionStore, _owner_key
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.speech import VOICES, speech_markup
@@ -23,6 +24,7 @@ class DialogueTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.now = 100
         self.campaign = Campaign(42)
+        self.campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         self.campaign.location = "guild_reception"
         self.event = self.campaign.world.record("quest_available", "hero")
         self.store = SessionStore(Path(directory.name) / "worlds.sqlite", clock=lambda: self.now,
@@ -38,6 +40,7 @@ class DialogueTest(unittest.TestCase):
         restored = load_campaign(dump_campaign(self.campaign))
         self.assertEqual(restored.hero_gender, "female")
         for actor, ending in ((restored, "вам одной"), (Campaign(42), "вам одному")):
+            actor.world.tick = 4 * HOUR_TICKS
             actor.location = "guild_reception"
             lines = [actor._dialogue_line(actor.world.record("quest_accepted", "hero"))["line"]
                      for _ in range(20)]
@@ -49,6 +52,7 @@ class DialogueTest(unittest.TestCase):
 
     def test_remembered_npc_line_agrees_with_the_visitor(self):
         host = Campaign(42)
+        host.world.tick = 4 * HOUR_TICKS
         solo = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"])
         solo.location = "temple"
         event = solo.world.record("arrived", "hero", destination="temple")
@@ -100,7 +104,8 @@ class DialogueTest(unittest.TestCase):
         self.assertFalse(journal.use_dialogue(conversation, "world", "Вымышленная реплика."))
         self.assertTrue(journal.use_dialogue(conversation, "world", conversation["line"]))
         entry = journal.entry(self.event, "world")
-        self.assertEqual(entry["speech"], {"speaker": conversation["speaker"], "line": conversation["line"]})
+        self.assertEqual(entry["speech"], {"speaker": conversation["speaker"], "line": conversation["line"],
+                                           "speaker_name": "Фрол", "speaker_role": "писарь гильдии"})
         self.assertNotIn(conversation["line"], entry["text"])
 
     def test_smith_speaks_once_per_visit_and_stalled_audio_expires(self):
@@ -110,6 +115,8 @@ class DialogueTest(unittest.TestCase):
         first = world.record("smith_trade", "hero", action="sell_gear")
         first.details["speech"] = campaign._dialogue_line(first)
         self.assertIsNotNone(first.details["speech"])
+        self.assertEqual(campaign._conversation()["speaker_name"], "Семён")
+        self.assertEqual(campaign._conversation()["speaker_role"], "кузнец")
         campaign.playing_dialogues = {first.seq}
         world.tick += int(8 / TICK_SECONDS)
         self.assertIsNone(campaign._conversation())
@@ -147,6 +154,7 @@ class DialogueTest(unittest.TestCase):
 
     def test_registrar_speaks_once_for_a_batch_of_ready_quests(self):
         campaign = Campaign(42)
+        campaign.world.tick = 4 * HOUR_TICKS
         campaign.location = "guild_reception"
         campaign.quest = Quest(1, "forest", "objective_complete")
         campaign.side_quest = Quest(2, "reliquary", "objective_complete")

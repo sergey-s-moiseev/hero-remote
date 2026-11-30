@@ -3,7 +3,7 @@
 from random import Random
 
 from .campaign_map import ARRIVALS, GUILD_PLACES, PLACES, SAFE_ZONES, UNDERGROUND
-from .equipment import ammunition_for, item_id
+from .equipment import GEAR_CONTENT, ammunition_for
 from .inventory import GEAR, add, count, gear_allowed, remove
 from .progression import allocate_aptitudes, next_level_xp, preferred_adventurer_class
 from .world import RECOVERY_DESTINATION, RECOVERY_TICKS, TICK_SECONDS
@@ -16,11 +16,6 @@ GUILD_WAIT_CYCLE = int(26 / TICK_SECONDS)
 GUILD_WAIT_STOPS = ("guild_reception", "guild_training", "guild_office")
 PATRONS = {"party_taya": "Хранительнице звёзд", "party_klim": "Тихой Свече",
            "party_vara": "Кузнецу грома", "party_miron": "Стражу рассвета", "party_lada": "Покровительнице троп"}
-STARTER_FAMILIES = {
-    "mage_staff": "staff", "healer_staff": "staff", "mage_robe": "spell_robe", "healer_robe": "spell_robe",
-    "war_axe": "wood_axe", "longsword": "long_sword", "plate_armor": "full_plate",
-    "paladin_plate": "full_plate", "steel_shield": "kite_shield", "hunting_bow": "bow", "leather_armor": "rogue_leather",
-}
 
 
 def next_outing_tick(seed, member, tick, trips=0):
@@ -45,15 +40,16 @@ def _start(campaign, member, adventurer, stock):
     hero.hp = hero.max_hp = 100 + 5 * (hero.level - 1)
     hero.aptitudes = allocate_aptitudes(solo.minds["hero"], hero.level)
     for item in adventurer.equipment.values():
-        if item in STARTER_FAMILIES:
-            item = item_id(STARTER_FAMILIES[item], 1, 2)
+        item = GEAR_CONTENT["adventurers"].get(item, item)
         if item in GEAR and gear_allowed(item, hero.specialization):
             solo._equip_upgrade(item)
     if hero.specialization == "class_hunter":
         ammunition = ammunition_for(solo.equipment["main_hand"])
         solo.ammunition[ammunition or "arrow"] = 8
         if ammunition is None:
-            solo._equip_upgrade(item_id("bow", 1, 2))
+            solo._equip_upgrade(GEAR_CONTENT["adventurers"]["hunter_fallback"])
+    for stack in solo.backpack:
+        solo._forget_item(stack.uid)
     solo.backpack.clear()
     hero.potions = 0
     return solo
@@ -96,7 +92,7 @@ def _load_earnings(solo, stock):
         for rarity, quantity in tuple(qualities.items()):
             stored = 0
             for _ in range(quantity):
-                if not add(solo.backpack, item, rarity=rarity if item in GEAR else None):
+                if not solo._add_pack_item(item, rarity=rarity if item in GEAR else None, acquisition="loot"):
                     break
                 stored += 1
             if stored == quantity:
@@ -149,7 +145,7 @@ def advance_outings(campaign, roster, now):
     tick = campaign._surface_tick()
     night = bool(campaign.world.night_ticks_left)
     for member, adventurer in roster.items():
-        if member in campaign.party:
+        if member in campaign.party or campaign._arena_reserved(member):
             continue
         stock = campaign.adventurer_stock[member]
         solo = campaign.solo_worlds.get(member)
@@ -174,12 +170,6 @@ def advance_outings(campaign, roster, now):
             _load_earnings(solo, stock)
             stock["night_social" if night else "outing"] = True
 
-        # Old saves can contain a private-room visit from before it was reserved for the hero.
-        if solo.travel and solo.travel.destination == "tavern_upper":
-            solo.travel = None
-        if solo.location == "tavern_upper" and not solo.travel:
-            solo.rest_until = solo.rest_paid = 0
-            solo._move("tavern")
         solo.world.set_paused(False, now)
         hero = solo.world.hero
         # Новый отрезок отсчитываем по seq: за время advance история могла обрезаться.

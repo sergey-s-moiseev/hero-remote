@@ -2,6 +2,7 @@ import json
 import unittest
 
 from hero_remote.campaign import Campaign, Quest
+from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import DAY_CYCLE_TICKS, DAYLIGHT_TICKS, HEALING_COOLDOWN_TICKS, TICK_SECONDS
 
@@ -11,6 +12,7 @@ class TavernTest(unittest.TestCase):
         campaign = Campaign()
         campaign.location = "tavern"
         campaign.world.tick = DAYLIGHT_TICKS
+        campaign.npc_jobs["innkeeper"] = "work"
         hero = campaign.world.hero
         hero.hp = 40
         campaign.advance(TICK_SECONDS)
@@ -36,7 +38,7 @@ class TavernTest(unittest.TestCase):
         snapshot = campaign.snapshot()
         self.assertIsNone(snapshot["conversation"])
         innkeeper = next(npc for npc in snapshot["npcs"] if npc["id"] == "innkeeper")
-        self.assertEqual(innkeeper["location"], "tavern")
+        self.assertIn(innkeeper["routine"], ("walk", "sleep"))
         for tick in range(campaign.world.tick + 1, campaign.rest_until + 1):
             campaign.advance(tick * TICK_SECONDS)
         self.assertEqual(hero.hp, 58)
@@ -44,6 +46,7 @@ class TavernTest(unittest.TestCase):
 
     def test_daytime_recovery_uses_potion_hospital_and_prayer(self):
         campaign = Campaign()
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.location = "tavern"
         hero = campaign.world.hero
         hero.hp = 40

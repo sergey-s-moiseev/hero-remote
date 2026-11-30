@@ -9,7 +9,7 @@ from uuid import uuid4
 from .routing import Charge, allowed
 
 
-CAMPAIGN_RUNS = ("live-combat", "campaign-narrative", "campaign-behavior", "campaign-teacher")
+CAMPAIGN_RUNS = ("live-combat", "campaign-narrative", "campaign-behavior", "campaign-teacher", "campaign-impulse")
 _CAMPAIGN_PLACEHOLDERS = ", ".join("?" for _ in CAMPAIGN_RUNS)
 USAGE_PATH = Path(__file__).resolve().parents[1] / ".bench" / "usage.sqlite3"
 _LEDGER_LOCK = 0x4865726F41494C

@@ -2,6 +2,7 @@ extends Node3D
 
 const InteriorLighting := preload("res://interior_lighting.gd")
 const Terrain := preload("res://terrain_view.gd")
+const SurfaceMaterials := preload("res://surface_materials.gd")
 const CELLAR_ENTRY := preload("res://assets/environment/cellar-entrance.glb")
 const CELLAR_WALL := preload("res://assets/environment/cellar-wall.glb")
 const CELLAR_TILE := preload("res://assets/environment/cellar-tile.glb")
@@ -271,8 +272,8 @@ func _build_cellar_floor(parent: Node3D, tiles: Dictionary, openings: Dictionary
 			var side := Vector3(direction.x, 0, direction.y)
 			var orientation := Basis(Vector3.UP, PI * 0.5 if direction.x else 0.0)
 			walls.append(Transform3D(orientation, base + side * 0.5))
-	Terrain.batch_scene(parent, CELLAR_TILE, paving)
-	Terrain.batch_scene(parent, CELLAR_WALL, walls)
+	Terrain.batch_scene(parent, CELLAR_TILE, paving, true, 0.0, SurfaceMaterials.make(1, Color("#707871"), true))
+	Terrain.batch_scene(parent, CELLAR_WALL, walls, true, 0.0, SurfaceMaterials.make(0, Color("#6a6260"), true, true))
 
 
 func _stone_batch(parent: Node3D, asset: String, transforms: Array, size: Vector3, color: Color) -> void:

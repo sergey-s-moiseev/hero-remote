@@ -1,6 +1,7 @@
 extends Node3D
 
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
+const EquipmentVisual = preload("res://equipment_visuals.gd")
 
 var avatar := HeroAvatar.new()
 var camera := Camera3D.new()
@@ -66,6 +67,7 @@ func _process(delta: float) -> void:
 
 
 func apply_look(request: Dictionary) -> void:
+	EquipmentVisual.set_less_motion(bool(request.get("less_motion", false)))
 	avatar.configure(request.get("gender", "male"), request.get("equipment", {}),
 		request.get("details", {}), false, request.get("appearance", {}))
 	target_angle = float(request.get("angle", -0.30))
@@ -86,6 +88,8 @@ func _frame_equipment(blend: float) -> void:
 			continue
 		for child in item.find_children("*", "MeshInstance3D", true, false):
 			var mesh := child as MeshInstance3D
+			if mesh.has_meta("rarity_effect"):
+				continue
 			var bounds := mesh.global_transform * mesh.get_aabb()
 			left = minf(left, bounds.position.x)
 			right = maxf(right, bounds.end.x)

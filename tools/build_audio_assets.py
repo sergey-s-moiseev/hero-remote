@@ -80,6 +80,12 @@ def effects():
     portal_wind = grain(486, .037)
     forge = grain(487, .25)
     wind = grain(488, .037)
+    thunder = grain(489, .075)
+    whoosh = grain(490, .48)
+    heavy_wind = grain(491, .19)
+    wood = grain(492, .28)
+    shield = grain(493, .52)
+    splash = grain(494, .21)
     EFFECTS.mkdir(parents=True, exist_ok=True)
     clips = {
         "steps": (.29, lambda t: dirt() * (.33 * envelope(t, .028) + .24 * envelope(t - .14, .038))
@@ -121,10 +127,33 @@ def effects():
                    + .21 * resonator(t - .12, 112, .14, 1.88, .03)),
         "wind": (.51, lambda t: .66 * wind() * envelope(t, .146, .075)
                   + .075 * resonator(t, 440, .13, 2.12, .07)),
+        "thunder": (2.1, lambda t: .80 * thunder() *
+                    (envelope(t, .60, .016) + .45 * envelope(t - .22, .59, .08)) +
+                    .16 * sin(TAU * (54 * t - 8 * t * t)) * envelope(t, .67, .07)),
         "forge": (.42, lambda t: .29 * forge() * (envelope(t, .023) + envelope(t - .15, .024))
                    + .30 * resonator(t, 670, .073, 1.61) + .24 * resonator(t - .15, 795, .063, 1.78)),
         "prayer": (.67, lambda t: .22 * resonator(t, 293, .15, 2.72, .017)
                     + .11 * resonator(t - .13, 439, .20, 2.39, .016)),
+        "whoosh_light": (.22, lambda t: .83 * whoosh() * envelope(t, .058, .046)),
+        "whoosh_heavy": (.36, lambda t: .85 * heavy_wind() * envelope(t, .096, .069)
+                        + .13 * resonator(t, 118, .095, 1.57, .045)),
+        "impact_wood": (.26, lambda t: .33 * wood() * envelope(t, .025)
+                        + .51 * resonator(t, 104, .059, 1.71)),
+        "shield_block": (.34, lambda t: .33 * shield() * envelope(t, .035)
+                         + .38 * resonator(t, 790, .086, 1.69)),
+        "projectile_hit": (.26, lambda t: .39 * resonator(t, 185, .065, 2.23)
+                           + .24 * resonator(t - .026, 640, .063, 1.37)),
+        "cast_charge": (.24, lambda t: .34 * sin(TAU * (206 * t + 620 * t * t)) * envelope(t, .24, .073)),
+        "heal": (.51, lambda t: motif(t, (65, 69, 72), .10, .093)),
+        "status": (.23, lambda t: .44 * resonator(t, 830, .064, 1.38)),
+        "cellar_drip": (.21, lambda t: .18 * resonator(t, 582, .042, 1.37)
+                        + .11 * resonator(t - .018, 389, .033)),
+        "cellar_splash": (.26, lambda t: .24 * splash() * envelope(t, .052, .009)
+                         + .15 * resonator(t - .017, 156, .052, 1.64)),
+        "rage": (1.16, lambda t: .27 * resonator(t, 64, .45, 1.67, .14)
+                 + .17 * resonator(t, 83, .38, 1.37, .20)),
+        "auction_gavel": (.29, lambda t: .32 * resonator(t, 270, .048, 1.57)
+                          + .22 * resonator(t - .041, 110, .063, 2.40)),
     }
     for name, (duration, sample) in clips.items():
         write(name, duration, lambda t: sample(t) * min(1, (duration - t) / .016), EFFECTS)

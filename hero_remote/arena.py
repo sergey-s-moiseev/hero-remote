@@ -1,0 +1,150 @@
+"""Изолированный поединок с фиксированным снаряжением участников."""
+
+from copy import deepcopy
+from dataclasses import asdict, dataclass, field
+from random import Random
+
+from .equipment import RECIPE_CATALOG, RECIPE_ORIGINS, random_recipe, recipe_id, recipe_pool
+from .inventory import GEAR, contextual_rating, gear_allowed, item_rarity
+from .world import ATTACKS, CLASS_ABILITIES, DIRECTIONS, Actor, World, TICK_SECONDS
+
+
+ARENA_PRANA = 100
+ARENA_TRUST_COST = 15
+ARENA_COOLDOWN_SECONDS = 3 * 60 * 60
+ARENA_COOLDOWN_TICKS = int(ARENA_COOLDOWN_SECONDS / TICK_SECONDS)
+ARENA_SEARCH_TICKS = int(4 / TICK_SECONDS)
+ARENA_ROUND_TICKS = int(3 / TICK_SECONDS)
+ARENA_MAX_ROUNDS = 12
+
+
+def equipment_score(equipment, rarities, specialization):
+    return max(1, sum(contextual_rating(item, item_rarity(item, rarities.get(slot)), specialization)[0]
+                      for slot, item in equipment.items() if item in GEAR and gear_allowed(item, specialization)))
+
+
+def comparable(first_level, first_score, second_level, second_score):
+    return abs(first_level - second_level) <= 3 and max(first_score, second_score) <= 1.5 * min(first_score, second_score)
+
+
+def arena_prize(seed, level, specialization):
+    rng = Random(f"arena-prize:{seed}")
+    roll = rng.random()
+    if roll >= .17:
+        return None
+    rarity = "gold" if roll < .02 else "purple"
+    options = [(origin, pairs) for origin in RECIPE_ORIGINS
+               if (pairs := recipe_pool(origin, specialization=specialization))]
+    origin, pairs = rng.choice(options)
+    recipe = RECIPE_CATALOG[random_recipe(rng, origin, level, pairs=pairs)]
+    rank = 5 if rarity == "gold" else min(4, recipe.tier)
+    return {"item": recipe_id(recipe.base, recipe.conversion, origin, rank), "rarity": rarity}
+
+
+def freeze_fighter(campaign, actor_id, name, *, player):
+    actor = deepcopy(campaign.world.hero)
+    actor.actor_id = actor_id
+    actor.next_ability_round = 0
+    actor.distraction = 0
+    actor.potions = 0
+    return {"id": actor_id, "player": player, "name": name, "actor": asdict(actor), "entry_hp": actor.hp,
+            "score": equipment_score(campaign.equipment, campaign.equipment_rarity, actor.specialization),
+            "gender": campaign.hero_gender, "appearance": campaign.appearance.copy(),
+            "equipment": campaign.equipment.copy(), "equipment_details": campaign._equipped_details()}
+
+
+@dataclass
+class ArenaMatch:
+    id: str
+    fighters: list[dict]
+    transfer_tick: int
+    phase: str = "search"
+    next_round_tick: int = 0
+    rounds: list[dict] = field(default_factory=list)
+    spectators: list[dict] = field(default_factory=list)
+    outcome: str | None = None
+
+    def __post_init__(self):
+        if self.phase not in {"search", "fight"} or len(self.fighters) != 2 or len(self.rounds) > ARENA_MAX_ROUNDS:
+            raise ValueError("Состояние поединка повреждено")
+        if self.fighters[0]["id"] == self.fighters[1]["id"] or not self.players:
+            raise ValueError("Участники поединка повреждены")
+        for row in self.fighters:
+            Actor(**row["actor"])
+
+    @property
+    def players(self):
+        return tuple(fighter["id"] for fighter in self.fighters if fighter["player"])
+
+    def opponent(self, actor_id):
+        return next(row for row in self.fighters if row["id"] != actor_id)
+
+    def snapshot(self, actor_id, *, position):
+        opponent = self.opponent(actor_id)
+        stats = opponent["actor"]
+        hero = next(row["actor"] for row in self.fighters if row["id"] == actor_id)
+        return {"id": self.id, "phase": self.phase, "round": len(self.rounds) + int(self.phase == "fight"),
+                "hero_hp": hero["hp"], "hero_max_hp": hero["max_hp"],
+                "spectators": self.spectators,
+                "opponent": {**{key: opponent[key] for key in ("id", "name", "gender", "appearance", "equipment",
+                                                               "equipment_details")},
+                             "level": stats["level"], "hp": stats["hp"], "max_hp": stats["max_hp"],
+                             "position": position}}
+
+    def resolve(self, decide):
+        if self.outcome is not None:
+            return self.rounds[-1]
+        round_id = len(self.rounds) + 1
+        fighters = [Actor(**row["actor"]) for row in self.fighters]
+        model = World()
+        choices = {}
+        for index, actor in enumerate(fighters):
+            opponent = fighters[1 - index]
+            model.hero = actor
+            actions = ("attack", "defend")
+            if actor.specialization and actor.next_ability_round <= round_id:
+                ability = CLASS_ABILITIES[actor.specialization]
+                if ability != "first_aid" or actor.hp < self.fighters[index]["entry_hp"]:
+                    actions += (ability,)
+            attacks = {action: model.attack_damage(actor, opponent, action) for action in actions if action in ATTACKS}
+            facts = {"hp": actor.hp, "max_hp": actor.max_hp, "enemy_hp": opponent.hp,
+                     "enemy_max_hp": opponent.max_hp, "enemy_kind": "arena", "enemy_damage": opponent.damage,
+                     "potions": 0, "level": actor.level, "enemy_level": opponent.level,
+                     "attack_damage": attacks, "incoming_damage": max(1, opponent.damage - actor.armor),
+                     "previous_action": self.rounds[-1]["choices"].get(actor.actor_id) if self.rounds else None,
+                     "opening": bool(actor.distraction), "reserve_hp": 0}
+            choice = decide(actor.actor_id, facts, actions)
+            choices[actor.actor_id] = choice if choice in actions else "attack"
+        opening = {actor.actor_id: bool(actor.distraction) for actor in fighters}
+        damage, care = {}, {}
+        for index, actor in enumerate(fighters):
+            model.hero = actor
+            action = choices[actor.actor_id]
+            actor.distraction = 0
+            if action in (*DIRECTIONS, "first_aid"):
+                actor.next_ability_round = round_id + 4
+            if action == "distract":
+                actor.distraction = 1
+            if action == "first_aid":
+                healed = min(self.fighters[index]["entry_hp"] - actor.hp, model.first_aid_health())
+                actor.hp += healed
+                care[actor.actor_id] = "bandage"
+            if action in ATTACKS:
+                opponent = fighters[1 - index]
+                defending = choices[opponent.actor_id] == "defend" and not opening[actor.actor_id]
+                damage[opponent.actor_id] = model.attack_damage(actor, opponent, action, defending)
+        defeated = []
+        for index, actor in enumerate(fighters):
+            actor.hp -= damage.get(actor.actor_id, 0)
+            if actor.hp <= 1:
+                actor.hp = 1
+                defeated.append(actor.actor_id)
+            self.fighters[index]["actor"] = asdict(actor)
+        if len(defeated) == 1:
+            self.outcome = next(actor.actor_id for actor in fighters if actor.actor_id not in defeated)
+        elif defeated or round_id >= ARENA_MAX_ROUNDS:
+            self.outcome = "draw"
+        facts = {"round_id": round_id, "choices": choices, "damage": damage, "care": care,
+                 "defeated": defeated, "hp": {actor.actor_id: actor.hp for actor in fighters}}
+        self.rounds.append(facts)
+        return facts

@@ -1,5 +1,5 @@
 """Факты дневника, авторские шутки и фоновые реплики DeepSeek."""
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from dataclasses import dataclass
 import json
 import re
@@ -9,23 +9,31 @@ from sqlite3 import Error as SQLiteError
 from threading import Lock, Thread
 from time import monotonic, time
 
-from .campaign import ADVENTURERS, NPCS, QUESTS
+from .campaign import ADVENTURERS, NPCS, QUESTS, npc_identity
 from .campaign_map import PLACES
-from .equipment import AMMUNITION
-from .flavor import DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES, is_guild_contract_speech
+from .conversation import TOPICS, valid_mentions
+from .equipment import AMMUNITION, PROJECTILE_BASES, RECIPE_BASES
+from .flavor import (DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES, WEATHER_FACTS, WEATHER_LINES, is_guild_contract_speech,
+                     repeats_dialogue)
 from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
 from .inventory import GEAR, ITEM_NAMES, describe_item, item_rarity
 from .ledger import LedgerError
+from .life_effects import LIFE_REVIEWS
 from .local_quests import FORTRESS_QUESTS, SURFACE_QUESTS
 from .providers import ProviderError, _encode, _post
-from .status_effects import EFFECTS
+from .settlement import ACCUSATIVE
+from .sign_impact import CAUSES, LESSONS
+from .status_effects import EFFECTS, LIFE_EFFECTS
 
 LOG = getLogger(__name__)
+CAST_NAMES = tuple(row[0] for row in NPCS.values()) + tuple(actor.name for actor in ADVENTURERS.values())
+THREAD_INSTRUCTIONS = " Продолжай тему. Упоминай разрешённые имена и вещи."
 
 @dataclass(frozen=True)
 class Scene:
     fact: str
     lines: tuple[str, ...] = ()
+    curated: bool = False
 
 
 COMBAT_ACTIONS = {
@@ -35,6 +43,23 @@ COMBAT_ACTIONS = {
     "assist_attack": "удар", "assist_spell": "заклинание", "assist_shoot": "выстрел",
     "assist_hunt": "помощь питомца", "assist_guard": "прикрытие", "assist_heal": "лечение",
     "assist_bless": "защитное благословение", "assist_focus": "усиление атак",
+}
+MOVESET_LABELS = {
+    "slash": "клинок", "thrust": "укол", "blunt": "замах", "polearm": "древко",
+    "two_handed": "двуручный замах", "ranged": "выстрел", "cast": "заклинание",
+}
+GEAR_CHOICE_REASONS = {
+    "stronger": ("Лучше по характеристикам.", "Дадим цифрам повоевать."),
+    "class_fit": ("Подходит классу.", "Наконец-то форма по должности."),
+    "rule_applies": ("Сработал бонус для текущих условий.", "Мелкий шрифт наконец пригодился."),
+    "familiar": ("При равных характеристиках эта вещь привычнее.", "Рука уже знает, где держать."),
+    "fallback_best": ("Лучший доступный вариант.", "Всё дело в примерке."),
+    "equal": ("По характеристикам находка не лучше.", "Мерить ещё раз будем у зеркала."),
+    "empty_slot": ("Подходит на свободное место.", "Пустой слот тоже хотел обновку."),
+    "condition": ("При равных характеристиках вещь меньше изношена.", "Дырки оставим на потом."),
+    "quality": ("При равных характеристиках вещь выше качеством.", "Даже швы держатся с достоинством."),
+    "ammunition": ("Для другого оружия нет боеприпасов.", "Пустой колчан внушает страх только мне."),
+    "usable": ("Другую вещь сейчас нельзя использовать.", "Рюкзак справится с ней лучше."),
 }
 JOURNAL_NAMES = tuple(sorted(set(ENEMY_NAMES.values()) | {name for name, _, _ in NPCS.values()}
                              | {member.name for member in ADVENTURERS.values()}, key=lambda name: (-len(name), name)))
@@ -65,6 +90,13 @@ def is_russian_line(line) -> bool:
 def valid_generated_line(line, actor, kind):
     if not is_russian_line(line):
         return False
+    if re.search(r"\bоракул(?:а|у|ом|е|ы|ов|ам|ами|ах)?\b", line, re.IGNORECASE):
+        return False
+    if re.search(r"\bоракулов[а-яё]*\b", line, re.IGNORECASE) and re.search(
+            r"\b(?:назвал[а-яё]*|назван[а-яё]*|имен[а-яё]*\s+(?:в\s+честь|взято))\b", line, re.IGNORECASE):
+        return False
+    if kind == "weather_remark":
+        return any(line in variants for variants in WEATHER_LINES.values())
     if not is_guild_contract_speech(actor, kind):
         return True
     # A survey marker is a local commission, not part of the registrar's combat contracts.
@@ -83,27 +115,12 @@ def saved_generated_speech(event):
     details = event["details"] if isinstance(event, dict) else event.details
     saved = details.get("_generated_speech")
     if saved and valid_generated_line(saved.get("line"), saved.get("npc"), kind):
+        if kind == "weather_remark" or details.get("item_scene"):
+            scene = scene_for(event, item_dialogue=True)
+            if scene is None or saved["line"] not in scene.lines:
+                return None
         return saved
     return None
-
-
-def _dialogue_words(line):
-    return re.findall(r"\w+", line.casefold().replace("ё", "е"))
-
-
-def _phrase_windows(words):
-    length = 5
-    return {tuple(words[index:index + length]) for index in range(len(words) - length + 1)}
-
-
-def _repeats_dialogue(line, recent, fact):
-    words = _dialogue_words(line)
-    phrases = _phrase_windows(words) - _phrase_windows(_dialogue_words(fact))
-    for previous in recent:
-        previous_words = _dialogue_words(previous)
-        if words == previous_words or phrases.intersection(_phrase_windows(previous_words)):
-            return True
-    return False
 
 
 def _actor_label(actor):
@@ -125,11 +142,67 @@ def _party_share_text(details):
     return f" Доли спутников — {rows}."
 
 
-def scene_for(event) -> Scene | None:
+def scene_for(event, *, item_dialogue=False) -> Scene | None:
     kind = event["kind"] if isinstance(event, dict) else event.kind
     details = event["details"] if isinstance(event, dict) else event.details
+    if kind == "possession_impulse":
+        fact = details.get("fact") or details.get("label")
+        return Scene(f"{fact.rstrip('.')}.") if fact else None
+    if kind == "rage_outcome":
+        return Scene(f'Ярость. Раундов {details["rounds"]}. Получено урона {details["received"]}.')
+    if kind == "arena_called":
+        return Scene(f'Вызов на арену. Соперник — {details["opponent"]}. Прана −{details["prana"]}.')
+    if kind == "arena_transferred":
+        return Scene("Бойцы перенеслись на арену «Сыпучий круг».")
+    if kind == "arena_round":
+        damage = details["damage"]
+        return Scene(f'Арена. Раунд {details["round_id"]}. Сопернику нанесено {damage.get("arena-opponent", 0)}, '
+                     f'герою — {damage.get("hero", 0)} урона.')
+    if kind == "arena_finished":
+        outcome = {"victory": "Победа", "defeat": "Поражение", "draw": "Ничья"}[details["outcome"]]
+        lines = [f'Арена. {outcome}. Соперник — {details["opponent"]}.']
+        if details["gold"]:
+            lines.append(f'Золото +{details["gold"]}.')
+        if (prize := details.get("prize")) and not prize.get("converted_gold"):
+            lines.append(f'Приз — {ITEM_NAMES[prize["item"]]}.')
+        return Scene(" ".join(lines))
+    if kind == "arena_cancelled":
+        return Scene("Поединок отменён. Прана и доверие возвращены.")
+    if (item_dialogue or kind.startswith("item_")) and (item := details.get("item_scene")):
+        outcomes = {"item_found": "Найден предмет", "item_equipped": "Герой выбрал предмет",
+                    "item_rule_helped": "Правило предмета помогло в выигранном бою", "item_scarred": "У предмета появился след",
+                    "item_repaired": "Кузнец починил предмет", "item_broke": "Предмет сломался",
+                    "item_keepsake": "Герой оставил предмет на память", "item_sold": "Герой продал предмет",
+                    "item_omen": "Герой посчитал предмет счастливой приметой"}
+        facts = [f'{outcomes[item["outcome"]]}. {item["name"]}.']
+        if item.get("origin"):
+            facts.append(item["origin"])
+        facts.extend(item.get("scar_notes", ()))
+        if item.get("previous") in outcomes and item.get("events_ago") is not None:
+            facts.append(f'Герой помнит более раннее событие. {outcomes[item["previous"]]}.')
+        return Scene(" ".join(facts), tuple(item["options"]), curated=True)
+    if kind == "gear_choice":
+        reason, _ = GEAR_CHOICE_REASONS[details["reason"]]
+        label = {True: "Надето", False: "Оставлено"}.get(details.get("equipped"), "Выбрано")
+        return Scene(f'{label} «{ITEM_NAMES[details["item"]]}». {reason}')
+    if kind == "item_discovered":
+        return Scene(f'В описи появилась новая запись. {ITEM_NAMES[details["item"]]}.')
+    if kind == "keepsake_set":
+        return Scene(f'Оставлено на память. {ITEM_NAMES[details["item"]]}.')
+    if kind == "keepsake_sold":
+        return Scene(f'Памятный предмет продан. {ITEM_NAMES[details["item"]]}. Золото +{details["price"]}.')
+    if kind == "weather_remark" and (weather := details.get("weather")) in WEATHER_FACTS:
+        authored = WEATHER_LINES[weather]
+        options = (details.get("_reaction") or {}).get("options", authored)
+        return Scene(WEATHER_FACTS[weather], tuple(line for line in options if line in authored))
     if kind == "shared_meeting":
         return Scene(f'Герои встретились и поговорили. Собеседник — {details["companion"]}.')
+    if kind == "conversation_turn":
+        return Scene(f'Собеседники продолжают разговор. Тема — {details["topic"]}.')
+    if kind == "conversation_ended":
+        return Scene(details["thread"]["summary"])
+    if kind == "conversation_promise":
+        return Scene(details["line"])
     if kind == "shared_expedition_started":
         return Scene(f'Герои отправились в совместный поход. Спутник — {details["companion"]}.')
     if kind == "shared_expedition_outcome":
@@ -237,9 +310,10 @@ def scene_for(event) -> Scene | None:
             "voluntary": "Божество отстранилось.",
             "connection": "Связь божества с героем прервалась.",
             "prayer": "Герой начал молиться. Вселение закончилось.",
+            "hunt": "Герой бросился на охоту. Вселение закончилось.",
             "unavailable": "Герой больше недоступен для вселения.",
             "low_trust": "Герой вытеснил божество. Остаток праны рассеялся.",
-        }[reason])
+        }.get(reason, "Вселение закончилось."))
     if kind == "possession_impulse":
         action = {"caution": "Осторожнее", "hurry": "Поторопись",
                   "look": "Осмотрись", "rest": "Передохни"}[details["impulse"]]
@@ -370,10 +444,22 @@ def scene_for(event) -> Scene | None:
                      f'Предмет получает {_actor_label(winner)}.')
     if kind == "round_resolved":
         facts = [f'Раунд {details["round_id"]}.'] if "round_id" in details else []
+        spells = {cast["actor"]: RECIPE_BASES[cast["object"]]["name"] for cast in details.get("spell", ())
+                  if cast["object"] in PROJECTILE_BASES}
+        movesets = details.get("movesets", {})
+        care = details.get("care", {})
         for field in ("choices", "assistance"):
             for actor, action in details.get(field, {}).items():
-                if action in COMBAT_ACTIONS:
-                    facts.append(f"{_actor_label(actor)} — {COMBAT_ACTIONS[action]}.")
+                name = _actor_label(actor)
+                if actor in spells:
+                    facts.append(f"{name} метает предмет «{spells[actor]}».")
+                elif care.get(actor) == "bandage":
+                    facts.append(f"{name} — перевязка.")
+                elif action in COMBAT_ACTIONS:
+                    move = MOVESET_LABELS.get(movesets.get(actor)) if action in (
+                        "attack", "strike", "assist_attack", "assist_shoot", "assist_hunt") else None
+                    effect = f" ({move})" if move and move != COMBAT_ACTIONS[action] else ""
+                    facts.append(f"{name} — {COMBAT_ACTIONS[action]}{effect}.")
         for actor, damage in details.get("damage", {}).items():
             facts.append(f"{_actor_label(actor)} теряет {damage} здоровья.")
         for actor, damage in details.get("companion_damage", {}).items():
@@ -395,6 +481,8 @@ def scene_for(event) -> Scene | None:
         elif escaped:
             facts.append(f"{_actor_label(escaped[0])} сбежал.")
         return Scene(" ".join(facts)) if facts else None
+    if kind == "victory_act":
+        return Scene(f'Жест после победы — «{details["name"]}».')
     if kind == "combat_lesson":
         actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
         lesson = {"guard": "как противник держит защиту", "heavy_hit": "насколько опасны удары противника",
@@ -488,8 +576,16 @@ def scene_for(event) -> Scene | None:
         if details.get("healed"):
             fact += f' Здоровье +{details["healed"]}.'
         return Scene(fact)
+    if kind == "tavern_meal":
+        return Scene(f'Герой пообедал в таверне. Золото −{details["cost"]}.')
+    if kind in {"life_response", "status_removed"} and details.get("effect_id") in LIFE_EFFECTS:
+        name = LIFE_EFFECTS[details["effect_id"]].name
+        return Scene(f'Герой заметил своё состояние «{name}».' if kind == "life_response"
+                     else f'Состояние «{name}» прошло.')
     if kind == "status_applied":
         effect = EFFECTS[details["effect_id"]]
+        if details["effect_id"] in LIFE_EFFECTS:
+            return Scene(f'{effect.name}. {effect.description}')
         if details["slot"] == "fortress_key":
             return Scene(f'Герой получил постоянный эффект «{effect.name}». {effect.description}')
         actor = event.get("actor_id", "") if isinstance(event, dict) else event.actor_id
@@ -501,6 +597,12 @@ def scene_for(event) -> Scene | None:
         return Scene(f'На аукционе предложили {details["price"]} золота.')
     if kind == "auction_sold":
         return Scene(f'Аукцион завершён. Продано предметов {details["quantity"]}. Золото +{details["gold"]}.')
+    if kind == "auction_bought":
+        return Scene(f'Куплен лот «{ITEM_NAMES[details["item"]]}». Золото −{details["price"]}.')
+    if kind == "auction_returned":
+        return Scene(f'Лот «{ITEM_NAMES[details["item"]]}» вернулся владельцу.')
+    if kind == "market_trade":
+        return Scene(f'Куделя продала зелье. Золото −{details["price"]}.')
     if kind == "potion_used":
         return Scene(f'Герой выпил «Ещё поживём». Здоровье {details["hp"]}.')
     if kind == "chest_examined":
@@ -556,7 +658,7 @@ def scene_for(event) -> Scene | None:
         return Scene(f'Герой отдаёт предмет «{item}» в обмен на зелье. Партнёр по обмену — {partner}.')
     if kind == "sign":
         item = ITEM_NAMES.get(details.get("item"), "")
-        return Scene({
+        text = {
             "heal": f'Небеса удовлетворили ходатайство о продлении жизни. Здоровье {details["hp"]}.',
             "lightning": f'Сверху пришла резолюция молнией. Здоровье {details["hp"]}.',
             "gold_gain": f'Небеса выделили внеплановую премию. Золото {details["gold"]}.',
@@ -572,7 +674,11 @@ def scene_for(event) -> Scene | None:
             "foe_exposed": "Знак ослабил противника. Следующие два попадания нанесут ему больше урона.",
             "foe_barrier": "Божественный щит ослабит два следующих попадания по противнику.",
             "headwind": "Ветер потребовал подождать. Возражения унесло.",
-        }[details["effect"]])
+            "resolve_gear": "Знак помог решиться, какое снаряжение оставить.",
+        }[details["effect"]]
+        if activity := details.get("activity_label"):
+            text = f"{text} {activity}."
+        return Scene(text)
     if kind == "sign_interpreted":
         fact = {
             "approval": "Герой счёл знак одобрением.",
@@ -585,7 +691,7 @@ def scene_for(event) -> Scene | None:
             "Герой записал толкование и оставил место под резолюцию.",
         ))
     if kind == "trip_finished":
-        return Scene("Герой вернулся в город.", (
+        return Scene(f"Герой вернулся в {ACCUSATIVE}.", (
             "Пропуск на подвиг сдан. Добыча сдаче не подлежит.",
             "На вопрос, как прошло, герой предъявил себя целиком.",
         ))
@@ -732,7 +838,9 @@ class DeepSeekNarrator:
                         'и со speaker_gender для речи говорящего о себе. female обозначает женский род, male мужской. '
                         'В факте слово «герой» обозначает роль. Если пол не указан, выбирай нейтральную формулировку. '
                         'Служебные идентификаторы и значения шкал не произноси. '
-                        'Никаких указаний герою, вопросов о его действиях, новых условий, обещаний, '
+                        'Поле weather описывает погоду сейчас. Не комментируй её в этой реплике. '
+                        'Поле settlement содержит только название и тип поселения. Не объясняй происхождение названия. '
+                        'Никаких прогнозов погоды, указаний герою, вопросов о его действиях, новых условий, обещаний, '
                         'чисел или ремарок. Не описывай будущих действий и не пересказывай условия задания. '
                         'Спокойная реакция годится. Шутка уместна, если вытекает из текущего факта. '
                         'Проверь, что у каждой части фразы есть связь с текущей сценой. '
@@ -740,6 +848,8 @@ class DeepSeekNarrator:
         state = {"fact": scene.fact, "speaker": speaker,
                  "voice": NPC_VOICES.get(npc, "Герой говорит от первого лица."),
                  "tone": tone, "personality": personality or {}}
+        if personality and personality.get("thread"):
+            instructions += THREAD_INSTRUCTIONS
         fields = self._complete(instructions, state, world_id, deadline)
         if fields and set(fields) == {"line"} and isinstance(fields["line"], str):
             line = fields["line"].strip()
@@ -748,7 +858,36 @@ class DeepSeekNarrator:
                 return line
         return None
 
-    def _complete(self, instructions, state, world_id, deadline):
+    def describe_sign(self, world_id, facts, lesson, deadline, *, on_request=None):
+        cause = lesson["cause"]
+        wording = LESSONS[cause][2] if lesson["fair"] else LESSONS["no_fault"][2]
+        state = {"facts": facts, "cause": CAUSES[cause], "fair": lesson["fair"], "lesson": wording}
+        return self._describe_lesson(world_id, state, deadline, on_request=on_request)
+
+    def describe_life(self, world_id, facts, lesson, deadline, *, on_request=None):
+        cause, conclusion = LIFE_REVIEWS[facts["effect"]]
+        state = {"facts": facts, "cause": cause if lesson["rule"] else "Неясно.",
+                 "lesson": conclusion if lesson["rule"] else "Герой пока не делает вывода."}
+        return self._describe_lesson(world_id, state, deadline, on_request=on_request)
+
+    def _describe_lesson(self, world_id, state, deadline, *, on_request=None):
+        instructions = ('Напиши по фактам короткую реплику героя (до 135 знаков) и его вывод в дневнике '
+                        '(до 200 знаков). Согласуй род. Герой, считающий знак несправедливым, вправе '
+                        'оспорить его. Используй слова мира и не добавляй событий, чисел или ремарок. '
+                        'Верни JSON с двумя строками: line и conclusion.')
+        fields = self._complete(instructions, state, world_id, deadline, on_request=on_request)
+        if not fields or fields.keys() != {"line", "conclusion"}:
+            return None
+        lines = []
+        for key, length in (("line", 135), ("conclusion", 200)):
+            line = fields[key]
+            if (not is_russian_line(line) or len(line.strip()) > length or not line.strip().isprintable()
+                    or any(char.isascii() and char.isalpha() or char.isnumeric() or char in "<>" for char in line)):
+                return None
+            lines.append(line.strip())
+        return tuple(lines)
+
+    def _complete(self, instructions, state, world_id, deadline, *, on_request=None):
         body = {
             "model": self.model, "max_tokens": self.max_output_tokens,
             "thinking": {"type": "disabled"}, "response_format": {"type": "json_object"},
@@ -770,6 +909,8 @@ class DeepSeekNarrator:
             if remaining <= 0:
                 self._budget.settle(reservation, self._rate.cost(0, 0), input_tokens=0, output_tokens=0)
                 return None
+            if on_request:
+                on_request("deepseek")
             response = self._transport(self.url, self._key, body, remaining)
             usage = response["usage"]
             inputs, outputs = usage["prompt_tokens"], usage["completion_tokens"]
@@ -801,6 +942,11 @@ class NarrativeJournal:
         self._last_dialogue = OrderedDict()
         self._dialogue = OrderedDict()
         self._spoken = OrderedDict()
+        self._thread_metrics = Counter()
+
+    def thread_metrics(self):
+        with self._lock:
+            return dict(self._thread_metrics)
 
     def _world_caches(self):
         return (self._last_seen, self._recent_lines, self._published,
@@ -836,9 +982,12 @@ class NarrativeJournal:
             if spoken or saved:
                 return spoken[2] if spoken else saved["line"]
         if (self._provider is None or (npc not in NPC_VOICES and npc != "hero") or not conversation["line"]
-                or kind in ("adventurer_trade", "room_ready")):
+                or kind in ("adventurer_trade", "room_ready", "conversation_promise")):
             return None
-        scene = scene_for(event) if event else None
+        scene = scene_for(event, item_dialogue=True) if event else None
+        context = conversation.get("_thread_context")
+        if context and not context["remaining"]:
+            return None
         if scene is None:
             return None
         with self._lock:
@@ -854,8 +1003,19 @@ class NarrativeJournal:
                 spoken_recent = tuple(line for _, (actor, _, line) in sorted(spoken_lines.items(), reverse=True)
                                       if actor == npc)[:4]
                 recent = tuple(dict.fromkeys((*spoken_recent, *recent_lines)))[:4]
+                personality = conversation.get("_voice")
+                if context:
+                    thread = {"topic": TOPICS[context["topic"]], "place": context["location"],
+                              "summary": " ".join(context["summary"].split()[:9]),
+                              "turns": [" ".join(line.split()[:5]) for line in context["turns"]],
+                              "allowed": context["allowed"][-6:]}
+                    if context["reminder"]:
+                        thread["reminder"] = " ".join(context["reminder"].split()[:9])
+                    personality = {**(personality or {}), "thread": thread}
+                    self._thread_metrics["attempts"] += 1
+                    self._thread_metrics["context_bytes"] += len(_encode(thread)) + len(THREAD_INSTRUCTIONS.encode())
                 args = (world_id, seq, scene, speaker, npc, kind, tone, recent, monotonic() + 5,
-                        conversation.get("_voice"))
+                        personality, context)
                 self._last_dialogue[world_id] = seq
                 self._pending = (world_id, seq)
                 self._track_world(world_id)
@@ -899,11 +1059,22 @@ class NarrativeJournal:
             return NPCS[actor][0]
         return _actor_label(actor)
 
-    def _run_dialogue(self, world_id, seq, scene, speaker, npc, kind, tone, recent, deadline, personality):
+    def _run_dialogue(self, world_id, seq, scene, speaker, npc, kind, tone, recent, deadline, personality, context):
         try:
-            line = self._provider.speak(scene, speaker, npc, tone, world_id, deadline, personality=personality)
-            if (monotonic() < deadline and valid_generated_line(line, npc, kind)
-                    and not _repeats_dialogue(line, recent, scene.fact)):
+            if kind == "weather_remark" or scene.curated:
+                options = tuple(line for line in scene.lines if not repeats_dialogue(line, recent, scene.fact))
+                line = self._provider.select(Scene(scene.fact, options), world_id, personality, deadline)
+                if line not in options:
+                    return
+            else:
+                line = self._provider.speak(scene, speaker, npc, tone, world_id, deadline, personality=personality)
+            valid = monotonic() < deadline and valid_generated_line(line, npc, kind)
+            if valid and context and not valid_mentions(line, allowed=context["allowed"], known_names=CAST_NAMES,
+                                                        known_items=ITEM_NAMES.values(), fact=scene.fact):
+                with self._lock:
+                    self._thread_metrics["rejected_mentions"] += 1
+                return
+            if valid and not repeats_dialogue(line, recent, scene.fact):
                 with self._lock:
                     self._remember(self._dialogue, world_id, seq, (npc, speaker, line))
                 if self._save_line:
@@ -987,17 +1158,26 @@ class NarrativeJournal:
             generated = self._dialogue.get(world_id, {}).get(seq)
             speech = generated or self._spoken.get(world_id, {}).get(seq)
         if saved := saved_generated_speech(event):
-            dialogue = {"speaker": saved["speaker"], "line": saved["line"], "source": saved["source"]}
+            dialogue = {"speaker": saved["speaker"], "line": saved["line"], "source": saved["source"],
+                        **npc_identity(saved.get("npc"))}
         elif speech:
-            _, speaker, quote = speech
-            dialogue = {"speaker": speaker, "line": quote}
+            actor, speaker, quote = speech
+            dialogue = {"speaker": speaker, "line": quote, **npc_identity(actor)}
             if generated:
                 dialogue["source"] = "deepseek"
+        elif kind == "gear_choice" and "equipped" in details:
+            dialogue = {"speaker": hero_name, "line": GEAR_CHOICE_REASONS[details["reason"]][1],
+                        **npc_identity("hero")}
         elif authored := details.get("speech"):
-            dialogue = {"speaker": authored["speaker"], "line": authored["line"]}
+            actor = authored.get("npc")
+            dialogue = {"speaker": hero_name if actor == "hero" else authored["speaker"],
+                        "line": authored["line"], **npc_identity(actor)}
+            if source := authored.get("source"):
+                dialogue["source"] = source
         elif (reaction := details.get("_reaction")) and reaction.get("location", "legacy") is not None \
                 and is_russian_line(reaction.get("line", "")):
-            dialogue = {"speaker": self._speaker(reaction["actor"], hero_name), "line": reaction["line"]}
+            actor = reaction["actor"]
+            dialogue = {"speaker": self._speaker(actor, hero_name), "line": reaction["line"], **npc_identity(actor)}
         else:
             dialogue = None
         text = f"{fact} {line}" if fact and line and not dialogue else fact

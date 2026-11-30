@@ -6,8 +6,8 @@ from collections import Counter
 from hero_remote.campaign import CORPSE_TICKS, Campaign, Quest, Travel
 from hero_remote.campaign_map import DUNGEON
 from hero_remote.decisions import Traits
-from hero_remote.equipment import CATALOG
-from hero_remote.inventory import MAX_DURABILITY, RARITY_ROLLS, Stack, count, roll_rarity
+from hero_remote.equipment import CATALOG, RECIPE_CATALOG
+from hero_remote.inventory import MAX_DURABILITY, RARITY_RANK, RARITY_ROLLS, Stack, count, roll_rarity
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import DAYLIGHT_TICKS, ROUND_TICKS, TICK_SECONDS
 
@@ -140,7 +140,8 @@ class ExpeditionTest(unittest.TestCase):
                 if result == "open":
                     self.assertIsNone(campaign.world.combat)
                     equipment, supplies = campaign.loot["pantry"]
-                    self.assertIn(equipment["item"], CATALOG)
+                    self.assertEqual(RECIPE_CATALOG[equipment["item"]].base, "door")
+                    self.assertGreaterEqual(RARITY_RANK[equipment["rarity"]], RARITY_RANK["blue"])
                     self.assertEqual(supplies, "junk")
                 else:
                     self.assertEqual(campaign.snapshot()["chests"], [])
@@ -156,15 +157,16 @@ class ExpeditionTest(unittest.TestCase):
         campaign.location = "forest"
         campaign.backpack = [Stack("junk", 5) for _ in range(8)]
         campaign.durability["main_hand"] = 12
+        uid = campaign.equipment_uid["main_hand"]
         weapon = "long_sword.3.0"
         campaign.loot["forest"] = [{"item": weapon, "rarity": "white"}, "junk"]
         self.assertTrue(campaign._collect_loot())
         self.assertEqual(campaign.equipment["main_hand"], weapon)
         self.assertEqual(campaign.world.hero.damage, 11)
         self.assertEqual(len(campaign.backpack), 8)
-        self.assertEqual(campaign.backpack[-1], Stack("rolling_pin", durability=12, rarity="white"))
-        self.assertEqual([event.kind for event in campaign.world.events][-3:],
-                         ["loot_discarded", "loot", "equipped"])
+        self.assertEqual(campaign.backpack[-1], Stack("rolling_pin", durability=12, rarity="white", uid=uid))
+        self.assertEqual([event.kind for event in campaign.world.events][-4:],
+                         ["loot_discarded", "loot", "equipped", "gear_choice"])
 
     def test_chest_waits_until_room_is_clear_and_then_always_opens(self):
         campaign = Campaign()
@@ -268,7 +270,8 @@ class ExpeditionTest(unittest.TestCase):
         self.assertTrue(world.submit("hero", world.combat_token("hero"), "attack", 0))
         for tick in range(1, ROUND_TICKS + 1):
             world.advance(tick * TICK_SECONDS)
-        self.assertEqual(world.events[-1].details["damage"][target], 13)
+        self.assertEqual(world.status_effects["mood"].effect_id, "gear_pride")
+        self.assertEqual(world.events[-1].details["damage"][target], 14)
         restored._set_durability("main_hand", 0)
         self.assertNotIn("attack", world.hero.skill_bonuses)
 

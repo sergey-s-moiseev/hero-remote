@@ -16,10 +16,12 @@ FEED_EVENTS = frozenset((
     "quest_accepted", "quest_objective", "quest_reward", "local_goal_chosen", "local_quest_accepted", "local_quest_evidence",
     "local_quest_objective", "local_quest_reward", "journey_stop", "surface_ambush", "surface_escape",
     "victory", "defeat", "combat_lesson", "combat_practice", "adventurer_solo_practice",
-    "gear_broken", "gear_repaired", "gear_replaced",
-    "sign", "hospital_treatment", "auction_sold", "hire_hunt_started", "delve_started", "smith_trade",
+    "gear_choice", "gear_broken", "gear_repaired", "gear_replaced",
+    "sign", "hospital_treatment", "auction_sold", "auction_bought", "auction_returned", "market_trade",
+    "hire_hunt_started", "delve_started", "smith_trade",
     "possession_ended", "possession_impulse", "learning_rule", "shared_meeting",
     "shared_expedition_started", "shared_expedition_outcome", "shared_expedition_ended",
+    "weather_remark", "demo_world", "life_response", "tavern_meal",
 ))
 BATTLE_BOUNDARIES = (BATTLE_EVENTS - {"combat_lesson", "combat_practice", "adventurer_solo_practice", "loot_roll"}
                     | {"travel_started", "arrived", "chest_opened"})
@@ -71,15 +73,21 @@ def episode_ref(events, index):
         else:
             departure = _previous(events, index, {"travel_started", "defeat"})
             key = f"smith:{departure.seq}" if departure and departure.details.get("destination") == "smithy" else f"smith:{seq}"
-    elif kind in ("auction_opened", "auction_bid", "auction_sold"):
+    elif kind in ("auction_opened", "auction_bid", "auction_sold", "auction_bought", "auction_returned"):
         category = "auction"
         opening = event if kind == "auction_opened" else _previous(events, index, {"auction_opened", "auction_sold"})
         key = f"auction:{opening.seq}" if opening and opening.kind == "auction_opened" else f"auction:{seq}"
+        if "lot" in details:
+            key = f"auction:lot:{details['lot']}"
     elif kind.startswith("shared_expedition_"):
         category, key = "trip", details["interaction"]
+    elif kind in ("conversation_ended", "conversation_promise"):
+        category, key = "conversation", details["thread"]["id"] if kind == "conversation_ended" else details["thread"]
     elif kind in ("trip_started", "trip_finished"):
         category = "trip"
         key = f"trip:{details.get('trip', details.get('trips', seq))}"
+    elif kind in ("sign_interpreted", "sign_lesson", "rest_interrupted") and details.get("sign_seq") is not None:
+        key = f"event:{details['sign_seq']}"
 
     escape = kind == "round_resolved" and bool(details.get("escaped"))
     feed = _in_feed(event)
@@ -97,7 +105,11 @@ def journal_event(events, index, episode=None):
     event = events[index]
     episode = episode or episode_ref(events, index)
     row = asdict(event)
+    if row["details"].pop("_postcard_image", None):
+        row["details"]["postcard"]["asset"] = f"/api/world/postcard/{event.seq}"
     row["episode"] = episode
+    if event.kind == "demo_world":
+        row["text"] = event.details["text"]
     if event.kind == "travel_started" and episode["category"] in ("quest", "smith"):
         origin = PLACES.get(event.details.get("origin"))
         destination = PLACES.get(event.details.get("destination"))

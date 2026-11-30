@@ -2,6 +2,8 @@ extends Node3D
 
 const CatalogHero = preload("res://assets/catalog_hero.gd")
 const EquipmentFit = preload("res://equipment_fit.gd")
+const AnimationSet = preload("res://assets/animation_set.gd")
+const PoseMixer = preload("res://assets/pose_mixer.gd")
 
 const MODELS := {
 	"male": preload("res://assets/avatar_meshy.glb"),
@@ -40,7 +42,23 @@ var gear := {}
 var female := false
 var gender := ""
 var heroine_finishes: Array[ShaderMaterial] = []
+var mixer: PoseMixer
+var _mix_attempted := false
+var _rest_bones: Array[int] = []
+var _rest_parents: Array[Quaternion] = []
+var _rest_factors: Array[Quaternion] = []
+var _body_rests: Array[Quaternion] = []
+var _rest_inverses: Array[Quaternion] = []
+var _mix_hand_indices: Array[int] = []
+var _mix_hand_rolls: Array[Quaternion] = []
+var _hip_index := -1
+var _hip_origin := Vector3.ZERO
+var _leg_ratio := 1.0
 static var walk: Dictionary
+static var _reference_rests: Dictionary = {}
+static var _reference_hips := Vector3.ZERO
+static var _reference_leg := 0.0
+static var _mix_warning := false
 
 
 func configure(profile: String, appearance: Dictionary) -> void:
@@ -184,6 +202,116 @@ func _rotate(name: String, rotation: Vector3, phase: float = 0, weight: float = 
 		* local)
 
 
+static func _leg_length(rig: Skeleton3D) -> float:
+	var hip := rig.get_bone_global_rest(rig.find_bone("thigh.R")).origin
+	var knee := rig.get_bone_global_rest(rig.find_bone("shin.R")).origin
+	var ankle := rig.get_bone_global_rest(rig.find_bone("foot.R")).origin
+	return hip.distance_to(knee) + knee.distance_to(ankle)
+
+
+static func _load_reference() -> bool:
+	if not _reference_rests.is_empty():
+		return true
+	var scene := load(CatalogHero.MODELS + "male.glb") as PackedScene
+	if not scene:
+		return false
+	var root := scene.instantiate()
+	var rigs := root.find_children("*", "Skeleton3D", true, false)
+	if rigs.size() != 1:
+		root.free()
+		return false
+	var rig := rigs[0] as Skeleton3D
+	for index in rig.get_bone_count():
+		_reference_rests[String(rig.get_bone_name(index))] = rig.get_bone_global_rest(index).basis.get_rotation_quaternion()
+	_reference_hips = rig.get_bone_rest(rig.find_bone("hips")).origin
+	_reference_leg = _leg_length(rig)
+	root.free()
+	return true
+
+
+func enable_mix(seed: int) -> bool:
+	if _mix_attempted:
+		return mixer != null
+	_mix_attempted = true
+	if not catalog:
+		return false
+	var player := catalog.animation
+	var candidate := PoseMixer.new()
+	var available := player.has_animation_library(PoseMixer.LIBRARY_NAME) or ResourceLoader.exists(PoseMixer.LIBRARY_PATH)
+	if not available or not _load_reference() or not candidate.configure(player, null, seed):
+		if not _mix_warning:
+			push_warning("Библиотека анимаций недоступна. Используются прежние позы персонажей.")
+			_mix_warning = true
+		return false
+	mixer = candidate
+	var deltas: Array[Quaternion] = []
+	for index in skeleton.get_bone_count():
+		var name := String(skeleton.get_bone_name(index))
+		var actual := skeleton.get_bone_global_rest(index).basis.get_rotation_quaternion()
+		var reference: Quaternion = _reference_rests.get(name, actual)
+		_body_rests.append(actual)
+		_rest_inverses.append(actual.inverse())
+		deltas.append((reference.inverse() * actual).normalized())
+	for index in skeleton.get_bone_count():
+		var parent := skeleton.get_bone_parent(index)
+		var left := deltas[parent].inverse() if parent >= 0 else Quaternion.IDENTITY
+		var right := deltas[index]
+		if not left.is_equal_approx(Quaternion.IDENTITY) or not right.is_equal_approx(Quaternion.IDENTITY):
+			_rest_bones.append(index)
+			_rest_parents.append(left)
+			_rest_factors.append(right)
+	_hip_index = skeleton.find_bone("hips")
+	_hip_origin = skeleton.get_bone_rest(_hip_index).origin
+	_leg_ratio = _leg_length(skeleton) / _reference_leg if _reference_leg > 0.0 else 1.0
+	for side in ["R", "L"]:
+		_mix_hand_indices.append(bones["hand." + side])
+		var sign_x: float = AnimationSet.HAND_ROLL_SIGN[side]
+		_mix_hand_rolls.append(Quaternion(Vector3.UP, sign_x * AnimationSet.HAND_ROLL))
+	return true
+
+
+func mix_model_scale() -> float:
+	return skeleton.global_basis.x.length()
+
+
+func mix_anchor() -> Vector3:
+	return _hip_origin + mixer.stance_anchor() * _leg_ratio
+
+
+func apply_mix(source: Node3D, joints: Dictionary, delta: float, arm_pose: Dictionary = {},
+		arm_weight := 0.0, hold_bow := false, carry_shield := false, two_handed := false) -> void:
+	transform = source.transform
+	mixer.advance(delta)
+	for slot in _rest_bones.size():
+		var index := _rest_bones[slot]
+		var local := skeleton.get_bone_pose_rotation(index)
+		skeleton.set_bone_pose_rotation(index, (_rest_parents[slot] * local * _rest_factors[slot]).normalized())
+	if not is_equal_approx(_leg_ratio, 1.0) or not _hip_origin.is_equal_approx(_reference_hips):
+		var shift := skeleton.get_bone_pose_position(_hip_index) - _reference_hips
+		skeleton.set_bone_pose_position(_hip_index, _hip_origin + shift * _leg_ratio)
+	for slot in _mix_hand_indices.size():
+		var index := _mix_hand_indices[slot]
+		skeleton.set_bone_pose_rotation(index, (skeleton.get_bone_pose_rotation(index) * _mix_hand_rolls[slot]).normalized())
+	if arm_weight > 0.0:
+		var round_active := mixer.overlay_priority() == PoseMixer.Priority.ROUND
+		if (hold_bow and mixer.active_overlay() == &"shoot") or (carry_shield and round_active):
+			arm_weight = 0.0
+		elif two_handed and round_active:
+			arm_weight *= AnimationSet.TWO_HANDED_ROUND_WEIGHT
+	if arm_weight > 0.0:
+		for name in arm_pose:
+			var index: int = bones[name]
+			var parent := skeleton.get_bone_parent(index)
+			var parent_rest := _body_rests[parent] if parent >= 0 else Quaternion.IDENTITY
+			var bone_rest := _body_rests[index]
+			var preserved := (parent_rest * skeleton.get_bone_pose_rotation(index) * _rest_inverses[index]).normalized()
+			var replacement := Quaternion.from_euler(arm_pose[name])
+			var delta_pose := preserved.slerp(replacement, arm_weight)
+			var inverse_parent := _rest_inverses[parent] if parent >= 0 else Quaternion.IDENTITY
+			skeleton.set_bone_pose_rotation(index, (inverse_parent * delta_pose * bone_rest).normalized())
+	_sync_sockets(source, joints)
+
+
 func pose(source: Node3D, joints: Dictionary, phase: float, walking: float, time: float) -> void:
 	transform = source.transform
 	var stride := sin(phase * TAU) * walking
@@ -205,6 +333,10 @@ func pose(source: Node3D, joints: Dictionary, phase: float, walking: float, time
 		_rotate("thigh." + side, Vector3(foot_swing, 0, 0), phase, walking)
 		_rotate("shin." + side, Vector3(knee, 0, 0), phase, walking)
 		_rotate("foot." + side, Vector3(-foot_swing * 0.64 - knee, 0, 0), phase, walking)
+	_sync_sockets(source, joints)
+
+
+func _sync_sockets(source: Node3D, joints: Dictionary) -> void:
 	skeleton.force_update_all_bone_transforms()
 	for side in ["R", "L"]:
 		var arm: Node3D = joints["Arm" + side][0]

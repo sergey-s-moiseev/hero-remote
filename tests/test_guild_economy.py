@@ -1,6 +1,7 @@
 """Campaign progression, divine intervention, and market accounting."""
 import unittest
 
+from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.campaign import Campaign, DANGERS, Quest
 from hero_remote.campaign_map import DUNGEON, GUILD_PLACES
 from hero_remote.inventory import SLOTS, Stack, count, gear_price
@@ -31,6 +32,7 @@ class GuildEconomyTest(unittest.TestCase):
 
     def test_smith_repairs_multiple_items_in_one_conversation_with_limited_gold(self):
         campaign = Campaign()
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.location = "smithy"
         campaign.quest = Quest(1, "field", "accepted")
         campaign.world.hero.guild_training = 1
@@ -51,6 +53,7 @@ class GuildEconomyTest(unittest.TestCase):
 
     def test_bulk_potion_sale_keeps_one_potion_and_records_one_trade(self):
         campaign = Campaign()
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.location = "tavern"
         campaign.quest = Quest(1, "field", "accepted")
         campaign.world.hero.guild_training = 1
@@ -236,13 +239,12 @@ class GuildEconomyTest(unittest.TestCase):
         campaign.backpack.append(Stack("junk", 2))
         campaign._run_auction()
         campaign = load_campaign(dump_campaign(campaign))
-        campaign.world.tick += 4
-        campaign._run_auction()
-        lot = campaign.auction.copy()
+        lot = campaign.snapshot()["market_auction"]["lot"]
         campaign.world.tick = lot["end_tick"]
         gold = campaign.world.hero.gold
-        campaign._run_auction()
-        campaign._run_auction()
-        self.assertEqual(campaign.world.hero.gold - gold, lot["price"])
+        campaign._advance_market_auction()
+        campaign._advance_market_auction()
+        result = campaign.snapshot()["market_auction"]["last_result"]
+        self.assertEqual(campaign.world.hero.gold - gold, result["price"] - result["fee"])
         self.assertEqual(0, count(campaign.backpack, "junk"))
         self.assertEqual(1, sum(event.kind == "auction_sold" for event in campaign.world.events))

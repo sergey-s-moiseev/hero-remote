@@ -5,6 +5,9 @@ const EquipmentFit = preload("res://equipment_fit.gd")
 const CatalogHero = preload("res://assets/catalog_hero.gd")
 const AvatarParts = preload("res://assets/avatar_parts.gd")
 const MeshyHero = preload("res://assets/meshy_hero.gd")
+const AnimationSet = preload("res://assets/animation_set.gd")
+const PoseMixer = preload("res://assets/pose_mixer.gd")
+const SOAKED := preload("res://assets/environment/soaked_clothing.gdshader")
 const BODIES := {
 	"male": preload("res://assets/avatar_male.glb"),
 	"female": preload("res://assets/avatar_female.glb"),
@@ -50,6 +53,9 @@ const SHAPE_STYLES := {
 	"scales": "scales", "mail": "mail", "lamellar": "lamellar", "brigandine": "brigandine", "plate": "plate",
 }
 const BASE_LAYER := {"cloth": Color("#cfc3ad"), "pants": Color("#88776b")}
+const ROUND_SECONDS := 0.95
+
+static var ANIMATION := "legacy"
 
 var fit_profile := ""
 var fitted_parts := {}
@@ -62,6 +68,10 @@ var armor_pieces: Array[MeshInstance3D] = []
 var robe_panels := {}
 var worn := {}
 var generated := {}
+var found_item: Node3D
+var found_age := 0.0
+var soaked_overlay: ShaderMaterial
+var soaked_parts: Array[MeshInstance3D] = []
 var ranged_weapon := false
 var holding_bow := false
 var holding_two_handed := false
@@ -76,6 +86,21 @@ var idle_time := 0.0
 var action_weight := 0.0
 var active_action := "idle"
 var visual_height := 0.0
+var _activity := "idle"
+var _activity_context: Dictionary = {}
+var _actor_seed := 0
+var _mix_action := "idle"
+var _mix_elapsed := 1.0
+var _round_serial := 0
+var _anchor_offset := Vector3.ZERO
+var _anchor_height := AnimationSet.SEAT_HIPS_HEIGHT
+var _anchor_lean := 0.0
+var _has_anchor := false
+var _anchor_releasing := false
+var _held_props: Dictionary = {}
+var _placed_props: Array[Node3D] = []
+var _linked_prop: Node3D
+var _link_anchor := Vector3.ZERO
 
 
 func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: Dictionary = {},
@@ -87,6 +112,9 @@ func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: D
 
 
 func _fit_body(requested: String, appearance: Dictionary) -> void:
+	clear_props()
+	_mix_action = "idle"
+	_mix_elapsed = 1.0
 	if is_instance_valid(meshy):
 		remove_child(meshy)
 		meshy.queue_free()
@@ -169,23 +197,30 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 	var shield: Variant = equipment.get("off_hand", STARTER_GEAR.off_hand)
 	var clothing: Variant = equipment.get("outfit", STARTER_GEAR.outfit)
 	var accessory: Variant = equipment.get("accessory")
-	var weapon_visual := _hand_visual(weapon, weapon_detail.get("visual", {})) if weapon != null else {}
-	var shield_visual := _hand_visual(shield, details.get("off_hand", {}).get("visual", {}))
-	var outfit_visual: Dictionary = details.get("outfit", {}).get("visual", {})
+	var shield_detail: Dictionary = details.get("off_hand", {})
+	var outfit_detail: Dictionary = details.get("outfit", {})
+	var accessory_detail: Dictionary = details.get("accessory", {})
+	var weapon_visual := _visual_with_rarity(_hand_visual(weapon, weapon_detail.get("visual", {})), weapon_detail)
+	var shield_visual := _visual_with_rarity(_hand_visual(shield, shield_detail.get("visual", {})), shield_detail)
+	var outfit_visual := _visual_with_rarity(outfit_detail.get("visual", {}), outfit_detail)
 	var palette: Dictionary = BASE_LAYER if clothing == null else OUTFIT_FINISHES.get(clothing, {})
 	if outfit_visual.has("color"):
 		var cloth := Color(outfit_visual.color)
 		palette = {"cloth": cloth, "hem": Color(outfit_visual.accent), "pants": cloth.darkened(0.30)}
+	if clothing != null and outfit_detail.has("rarity"):
+		palette = palette.duplicate()
+		palette["rarity"] = outfit_detail.rarity
 	var style: String = outfit_visual.get("style",
 		OUTFIT_STYLES.get(clothing, SHAPE_STYLES.get(outfit_visual.get("shape"), "")))
 	var fitted := is_instance_valid(meshy) and meshy.dress(style, palette)
 	var weapon_shape: String = weapon_visual.get("shape", "")
 	holding_bow = weapon_shape == "bow"
-	holding_two_handed_melee = weapon_shape in TWO_HANDED_MELEE
-	holding_two_handed = weapon_visual.get("two_handed", holding_two_handed_melee or holding_bow or weapon_shape == "crossbow")
-	var is_shield: bool = shield_visual.get("shape", "") in EquipmentVisual.SHIELDS
+	holding_two_handed = weapon_visual.get("two_handed",
+		weapon_shape in TWO_HANDED_MELEE or holding_bow or weapon_shape == "crossbow")
+	ranged_weapon = weapon_visual.get("ranged", weapon_shape in ["bow", "crossbow", "sling"])
+	holding_two_handed_melee = holding_two_handed and not ranged_weapon
+	var is_shield: bool = shield_visual.get("guard", shield_visual.get("shape", "") in EquipmentVisual.SHIELDS)
 	carrying_shield = is_shield and not holding_two_handed
-	ranged_weapon = weapon_shape in ["bow", "crossbow", "sling"]
 	if not worn.has("outfit") or worn.outfit != clothing or worn.get("palette") != palette:
 		outfit.show()
 		_tint(outfit, palette)
@@ -203,7 +238,7 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 	_update_generated("outfit", clothing, outfit_visual)
 	if generated.has("outfit"):
 		generated.outfit.visible = not fitted
-	_update_generated("accessory", accessory, details.get("accessory", {}).get("visual", {}))
+	_update_generated("accessory", accessory, _visual_with_rarity(accessory_detail.get("visual", {}), accessory_detail))
 	worn.outfit = clothing
 	worn.palette = palette
 	_update_hand_visibility()
@@ -217,11 +252,22 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 				panel.hide()
 
 
-func _process(_delta: float) -> void:
+func _visual_with_rarity(visual: Dictionary, detail: Dictionary) -> Dictionary:
+	if visual.is_empty() or not detail.has("rarity"):
+		return visual
+	var result := visual.duplicate()
+	result["rarity"] = detail.rarity
+	return result
+
+
+func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	if is_instance_valid(meshy):
-		meshy.pose(body, joints, gait_phase, gait_weight, idle_time)
+		if uses_mixamo():
+			_mix_pose(delta)
+		else:
+			meshy.pose(body, joints, gait_phase, gait_weight, idle_time)
 		var accessory: Node3D = generated.get("accessory")
 		if accessory and accessory.has_meta("collar_chain"):
 			var rig: Skeleton3D = meshy.skeleton
@@ -260,15 +306,26 @@ func _align_two_handed_weapon(weapon: Node3D) -> void:
 
 
 func _update_hand_visibility() -> void:
+	var mixing := is_instance_valid(meshy) and meshy.mixer != null
+	var drink := mixing and _activity == "drink" and not _held_props.has("R")
+	var tray := mixing and is_instance_valid(service_tray) and service_tray.visible
+	var link := mixing and is_instance_valid(_linked_prop)
+	var busy_r := _held_props.has("R") or drink or link
+	var busy_l := _held_props.has("L") or tray or link
 	for slot in ["main_hand", "off_hand"]:
-		if generated.has(slot):
-			generated[slot].visible = not seated
+		var item: Node3D = generated.get(slot)
+		if not item:
+			continue
+		item.visible = not seated
+		if mixing and ((busy_r and item.get_parent() == meshy.hand_sockets["R"])
+				or (busy_l and item.get_parent() == meshy.hand_sockets["L"])):
+			item.hide()
 	if is_instance_valid(meshy) and meshy.catalog:
 		var right_hand: Node3D = generated.get("main_hand")
-		var curl := 1.38 if right_hand != null and right_hand.has_meta("axe_grip") else 1.0
-		meshy.catalog.grip("R", not seated and right_hand != null and not holding_bow, curl)
-		meshy.catalog.grip("L", not seated and (holding_two_handed or generated.has("off_hand")))
-	table_mug.visible = seated
+		var curl := 1.38 if not busy_r and right_hand != null and right_hand.has_meta("axe_grip") else 1.0
+		meshy.catalog.grip("R", busy_r or (not seated and right_hand != null and not holding_bow), curl)
+		meshy.catalog.grip("L", busy_l or (not seated and (holding_two_handed or generated.has("off_hand"))))
+	table_mug.visible = drink if mixing else seated
 
 
 func set_seated(value: bool) -> void:
@@ -276,6 +333,210 @@ func set_seated(value: bool) -> void:
 		return
 	seated = value
 	_update_hand_visibility()
+
+
+func uses_mixamo() -> bool:
+	if ANIMATION not in ["mixamo", "bench"] or not is_instance_valid(meshy):
+		return false
+	if meshy.mixer:
+		return true
+	var seed := _actor_seed if not _activity_context.is_empty() else hash(name)
+	if meshy.enable_mix(seed):
+		_update_hand_visibility()
+		return true
+	return false
+
+
+func play_presentation_clip(clip: StringName) -> bool:
+	if not uses_mixamo() or not meshy.mixer.has_clip(clip):
+		return false
+	meshy.mixer.play_overlay(PoseMixer.Priority.ROUND, clip)
+	return true
+
+
+func present_find(card: Dictionary) -> void:
+	var visual: Dictionary = card.get("visual", {})
+	if visual.is_empty():
+		return
+	if is_instance_valid(found_item):
+		found_item.queue_free()
+	var wrist: Node3D = meshy.hand_sockets["R"] if uses_mixamo() else joints.ArmR[0]
+	found_item = EquipmentVisual.build(wrist, card.get("slot", "main_hand"), visual, false)
+	found_item.position = Vector3(0.0, 0.02, 0.0) if uses_mixamo() else Vector3(0.0, -0.52, 0.0)
+	found_item.scale *= 0.67
+	found_item.hide()
+	found_age = 0.0
+	if uses_mixamo():
+		meshy.mixer.play_overlay(PoseMixer.Priority.ROUND, &"pickup", &"upper")
+
+
+func animate_find(delta: float, interrupted: bool) -> void:
+	if not is_instance_valid(found_item):
+		return
+	var previous := found_age
+	found_age += delta
+	if interrupted or found_age >= 1.8:
+		found_item.queue_free()
+		found_item = null
+		return
+	if found_age < 0.30:
+		if not uses_mixamo():
+			_set_joint("ArmR", -1.0 - sin(found_age / .30 * PI) * .67)
+		return
+	found_item.show()
+	if uses_mixamo():
+		if previous < 0.30:
+			meshy.mixer.play_overlay(PoseMixer.Priority.ROUND, &"show", &"upper")
+	else:
+		_set_joint("ArmR", -1.75 - 0.35 * smoothstep(.30, .63, found_age))
+
+
+func clear_presentation_clip() -> void:
+	if uses_mixamo():
+		meshy.mixer.clear_overlay(PoseMixer.Priority.ROUND)
+
+
+func set_soaked(value: bool) -> void:
+	if not value:
+		for part in soaked_parts:
+			if is_instance_valid(part) and part.material_overlay == soaked_overlay:
+				part.material_overlay = null
+		soaked_parts.clear()
+		return
+	if soaked_overlay == null:
+		soaked_overlay = ShaderMaterial.new()
+		soaked_overlay.shader = SOAKED
+		soaked_overlay.set_shader_parameter("strength", 0.30)
+	var parts: Array = outfit.find_children("*", "MeshInstance3D", true, false)
+	if is_instance_valid(meshy) and is_instance_valid(meshy.catalog):
+		parts += meshy.catalog.layers
+		if is_instance_valid(meshy.catalog.garment):
+			parts.append(meshy.catalog.garment)
+	for part: MeshInstance3D in parts:
+		if part.visible and part.material_overlay == null:
+			part.material_overlay = soaked_overlay
+			soaked_parts.append(part)
+
+
+func set_activity(value: String, context: Dictionary = {}) -> void:
+	var changed := value != _activity
+	_activity = value
+	_activity_context = context
+	_actor_seed = hash(context.get("actor_id", name))
+	if changed and is_instance_valid(table_mug) and meshy and meshy.mixer:
+		_update_hand_visibility()
+
+
+func set_anchor(offset: Vector3, hips_height := AnimationSet.SEAT_HIPS_HEIGHT, lean := 0.0) -> void:
+	_anchor_offset = offset
+	_anchor_height = hips_height
+	_anchor_lean = lean
+	_has_anchor = true
+	_anchor_releasing = false
+
+
+func clear_anchor() -> void:
+	if _has_anchor:
+		_has_anchor = false
+		_anchor_releasing = true
+
+
+func _mix_pose(delta: float) -> void:
+	var pose: Dictionary = {}
+	if is_instance_valid(service_tray) and service_tray.visible:
+		pose = AnimationSet.ARM_POSES["tray"]
+	elif not seated and not _held_props.has("L") and not is_instance_valid(_linked_prop):
+		if holding_two_handed_melee:
+			if not _held_props.has("R"):
+				pose = AnimationSet.two_handed_pose(int(fitted_parts.get("torso", 0)))
+		elif carrying_shield:
+			pose = AnimationSet.ARM_POSES["shield"]
+		elif holding_bow:
+			pose = AnimationSet.ARM_POSES["bow"]
+	meshy.apply_mix(body, joints, delta, pose, 0.0 if pose.is_empty() else 1.0,
+		holding_bow, carrying_shield, holding_two_handed_melee)
+	if _anchor_releasing and not meshy.mixer.has_stance_anchor():
+		_anchor_releasing = false
+	if _has_anchor or _anchor_releasing:
+		var weight := meshy.mixer.stance_weight()
+		var hips := meshy.mix_anchor() * meshy.mix_model_scale()
+		var horizontal := global_basis.orthonormalized() * Vector3(hips.x, 0.0, hips.z)
+		var target := _anchor_offset - horizontal + Vector3.UP * (_anchor_height - hips.y)
+		present(target * weight, _anchor_lean * weight)
+		meshy.transform = body.transform
+	_sync_mix_props()
+
+
+func _sync_mix_props() -> void:
+	if table_mug.visible:
+		var hand: Node3D = meshy.hand_sockets["R"]
+		table_mug.global_transform = hand.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.107, -0.052, 0))
+	if is_instance_valid(service_tray) and service_tray.visible:
+		var hand: Node3D = meshy.hand_sockets["L"]
+		service_tray.global_basis = global_basis.orthonormalized()
+		service_tray.global_position = hand.global_position + service_tray.global_basis * Vector3(0, 0.11, 0.04)
+	if is_instance_valid(_linked_prop):
+		var left: Node3D = meshy.hand_sockets["L"]
+		var right: Node3D = meshy.hand_sockets["R"]
+		var hand := (left.global_position + right.global_position) * 0.5
+		var rope := _link_anchor - hand
+		if rope.length_squared() > 0.0001:
+			var axis := rope.normalized()
+			var cross := Vector3.FORWARD if absf(axis.dot(Vector3.RIGHT)) > 0.9 else Vector3.RIGHT
+			var z := cross.cross(axis).normalized()
+			_linked_prop.global_basis = Basis(axis.cross(z), rope, z)
+			_linked_prop.global_position = (hand + _link_anchor) * 0.5
+
+
+func hold_prop(prop: Node3D, side := "R") -> void:
+	if not uses_mixamo() or not meshy.hand_sockets.has(side):
+		return
+	var previous: Node3D = _held_props.get(side)
+	if previous == prop:
+		return
+	if is_instance_valid(previous):
+		previous.queue_free()
+	var parent: Node3D = meshy.hand_sockets[side]
+	if prop.get_parent():
+		prop.reparent(parent, false)
+	else:
+		parent.add_child(prop)
+	_held_props[side] = prop
+	_update_hand_visibility()
+
+
+func place_prop(prop: Node3D, anchor: Vector3, yaw := 0.0) -> void:
+	if not uses_mixamo():
+		return
+	if not prop.get_parent():
+		add_child(prop)
+	prop.global_position = anchor
+	prop.global_rotation.y = yaw
+	if not _placed_props.has(prop):
+		_placed_props.append(prop)
+
+
+func link_prop(prop: Node3D, anchor: Vector3) -> void:
+	if not uses_mixamo():
+		return
+	if is_instance_valid(_linked_prop) and _linked_prop != prop:
+		_linked_prop.queue_free()
+	if not prop.get_parent():
+		add_child(prop)
+	_linked_prop = prop
+	_link_anchor = anchor
+	_update_hand_visibility()
+
+
+func clear_props() -> void:
+	for prop in _held_props.values() + _placed_props + [_linked_prop]:
+		if is_instance_valid(prop):
+			prop.queue_free()
+	_held_props.clear()
+	_placed_props.clear()
+	_linked_prop = null
+	if is_instance_valid(table_mug) and meshy and meshy.mixer:
+		_update_hand_visibility()
 
 
 func _hand_visual(item: Variant, visual: Dictionary) -> Dictionary:
@@ -309,12 +570,13 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 		parent = meshy.hand_sockets[side] if is_instance_valid(meshy) else joints["Arm" + side][0]
 	var model := EquipmentVisual.build(parent, slot, visual, fit_profile == "female")
 	if held:
-		_mount_gripped_item(model, side, shape)
+		_mount_gripped_item(model, side, shape, visual.get("grip", ""))
 	elif stowed:
-		var back_offset := EquipmentVisual.SHIELD_CLEARANCE - .276 if shape in EquipmentVisual.SHIELDS else -.24
+		var is_shield: bool = visual.get("guard", shape in EquipmentVisual.SHIELDS)
+		var back_offset := EquipmentVisual.SHIELD_CLEARANCE - .276 if is_shield else -.24
 		model.position = Vector3(0, .99, back_offset) * EquipmentFit.body_size(fit_profile)
 		model.rotation = Vector3(0, PI, .13)
-		if not model.has_meta("textured"):
+		if not model.has_meta("textured") and not model.has_meta("recipe_grip"):
 			model.position -= model.basis * EquipmentVisual.procedural_grip(shape)
 	elif slot == "outfit":
 		model.scale *= AvatarParts.clothing_fit(fitted_parts)
@@ -344,7 +606,7 @@ func refit(target := "") -> void:
 		meshy.refit(target)
 
 
-func _mount_gripped_item(model: Node3D, side: String, shape: String) -> void:
+func _mount_gripped_item(model: Node3D, side: String, shape: String, grip_style := "") -> void:
 	var forward := Vector3.RIGHT if side == "L" else Vector3.LEFT
 	var up := Vector3.DOWN
 	var basis := Basis()
@@ -356,7 +618,7 @@ func _mount_gripped_item(model: Node3D, side: String, shape: String) -> void:
 		up = Vector3.UP
 	if shape == "bow":
 		basis = Basis(forward, up, forward.cross(up))
-	elif shape in UPRIGHT_HAND_GEAR:
+	elif grip_style == "upright" or shape in UPRIGHT_HAND_GEAR:
 		basis = Basis(up.cross(forward), up, forward)
 	else:
 		var blade := (forward + Vector3.BACK * (0.06 if shape == "axe" else 0.22) if is_instance_valid(meshy)
@@ -376,7 +638,9 @@ func _mount_gripped_item(model: Node3D, side: String, shape: String) -> void:
 		if is_instance_valid(meshy):
 			# The shaft crosses the curl of the fingers, just inside the palm.
 			origin += Vector3(0, -0.029, 0.030)
-	var grip := Vector3.ZERO if model.has_meta("textured") else EquipmentVisual.procedural_grip(shape)
+	var grip := Vector3.ZERO
+	if not model.has_meta("textured") and not model.has_meta("recipe_grip"):
+		grip = EquipmentVisual.procedural_grip(shape)
 	var rotated := basis.scaled_local(model.scale)
 	model.transform = Transform3D(rotated, origin - rotated * grip)
 
@@ -403,6 +667,9 @@ func _tint(model: Node3D, palette: Dictionary) -> void:
 
 func pose_for_preview() -> void:
 	animate(0, 0, 0, "idle", 1)
+	if uses_mixamo():
+		_mix_pose(0.0)
+		return
 	for joint in joints["ArmR"]:
 		joint.rotation.z = -0.24
 	if is_instance_valid(meshy):
@@ -411,6 +678,9 @@ func pose_for_preview() -> void:
 
 func sit_at_table(clock: float, offset: Vector3 = Vector3.ZERO, drinking := true) -> void:
 	set_seated(true)
+	if uses_mixamo():
+		set_anchor(offset)
+		return
 	table_mug.visible = drinking
 	var phase := fposmod(clock, 5.6)
 	var sip := smoothstep(0.24, 0.90, phase) * (1.0 - smoothstep(1.33, 1.92, phase)) if drinking else 0.0
@@ -431,6 +701,9 @@ func sit_at_table(clock: float, offset: Vector3 = Vector3.ZERO, drinking := true
 
 
 func card_game_pose(clock: float, offset: Vector3, seat: int) -> void:
+	if uses_mixamo():
+		set_anchor(offset)
+		return
 	sit_at_table(0.0, offset, false)
 	var timing := clock - seat / 3.0
 	var deal := smoothstep(0.27, 0.67, timing) * (1.0 - smoothstep(1.12, 1.44, timing))
@@ -456,6 +729,8 @@ func prepare_table_service(look: Dictionary, apron_color: Color) -> void:
 
 
 func carry_tray() -> void:
+	if uses_mixamo():
+		return
 	_set_joint("ArmL", -1.25)
 	var arm: Node3D = joints["ArmL"][0]
 	var palm := arm.find_child("Palm*", false, false) as Node3D
@@ -493,6 +768,9 @@ func animate(delta: float, distance: float, speed: float, action: String, elapse
 	if fit_profile.is_empty():
 		return
 	idle_time += delta
+	if uses_mixamo():
+		_animate_mix(speed, action, elapsed)
+		return
 	gait_phase = fposmod(gait_phase + distance / 1.42, 1.0)
 	gait_weight = lerpf(gait_weight, smoothstep(0.08, 1.45, speed), 1.0 - exp(-delta * 12.0))
 	var swing := sin(gait_phase * TAU)
@@ -532,6 +810,88 @@ func animate(delta: float, distance: float, speed: float, action: String, elapse
 			joint.rotation.z = -.43
 	_set_foot("LegR", gait_phase)
 	_set_foot("LegL", fposmod(gait_phase + 0.5, 1.0))
+
+
+func _animate_mix(speed: float, action: String, elapsed: float) -> void:
+	var mixer := meshy.mixer
+	var role := String(_activity_context.get("role", "hero"))
+	var activity := _activity
+	var descriptor: Dictionary = AnimationSet.HERO.get(activity, AnimationSet.HERO["idle"])
+	if role == "party":
+		descriptor = AnimationSet.PARTY.get(activity, descriptor)
+	elif role == "npc":
+		descriptor = AnimationSet.NPC.get(activity, descriptor)
+	var at_table := seated or bool(_activity_context.get("seated", false))
+	var actor_id := String(_activity_context.get("actor_id", name))
+	var indoors := bool(_activity_context.get("indoors", false))
+	var moving := speed > 0.08
+	if activity == "serve" and is_instance_valid(service_tray):
+		var tray_visible := not bool(_activity_context.get("service_stop", false))
+		if service_tray.visible != tray_visible:
+			service_tray.visible = tray_visible
+			_update_hand_visibility()
+	var stance := StringName(descriptor.get("stance", &""))
+	var gait := StringName(descriptor.get("gait", &""))
+	if at_table:
+		stance = StringName(descriptor.get("seated_stance", stance))
+	if ranged_weapon and stance == &"":
+		stance = StringName(descriptor.get("ranged_stance", &""))
+	if indoors and activity == "write":
+		var choices: Dictionary = descriptor.get("actor_stances", {})
+		stance = StringName(choices.get(actor_id, descriptor["indoor_stance"]))
+	if activity == "recover" and not _has_anchor:
+		stance = StringName(descriptor.get("fallback_stance", stance))
+	if activity == "chest" and _activity_context.get("chest_phase") == "return":
+		gait = StringName(descriptor.get("return_gait", &""))
+	if activity == "walk" and _activity_context.get("injured", false):
+		gait = StringName(descriptor.get("injured_gait", gait))
+	if moving and stance == &"" and gait == &"" and activity in ["idle", "errand"]:
+		gait = &"walk"
+	mixer.set_base(stance, gait if moving else &"", speed, meshy.mix_model_scale())
+	mixer.set_variations(descriptor.get("variations", []), descriptor.get("variation_masks", {}),
+		bool(_activity_context.get("night", false)), activity != "combat")
+	_update_mix_overlays(descriptor, action, moving, indoors, elapsed)
+	visual_height = 0.0
+	for model in [body, outfit]:
+		model.position = Vector3.ZERO
+		model.rotation.x = 0.0
+
+
+func _update_mix_overlays(descriptor: Dictionary, action: String, moving: bool,
+		indoors: bool, elapsed: float) -> void:
+	var mixer := meshy.mixer
+	var work := StringName(descriptor.get("overlay", &""))
+	var mask := StringName(descriptor.get("mask", &""))
+	var clock := float(_activity_context.get("tick", idle_time * 4.0)) * 0.25
+	if _activity == "write" and not indoors:
+		work = StringName(descriptor.get("outdoor_overlay", work))
+	if _activity == "serve" and not moving and _activity_context.get("service_stop", false):
+		work = StringName(descriptor.get("service_overlay", work))
+	if descriptor.has("phase_overlays"):
+		var phases: Array = descriptor.phase_overlays
+		work = phases[posmod(floori(clock / 6.0), phases.size())]
+	var repeat := float(descriptor.get("repeat", 0.0))
+	if descriptor.has("pause"):
+		var pauses: Vector2 = descriptor.pause
+		repeat = lerpf(pauses.x, pauses.y, float(posmod(_actor_seed, 100)) / 99.0)
+	if _activity_context.get("interlude", false):
+		work = StringName(descriptor.get("interlude", work))
+	mixer.set_overlay(PoseMixer.Priority.WORK, work, mask, float(descriptor.get("speed", 1.0)), repeat)
+	var speech := StringName(_activity_context.get("gesture", &""))
+	if speech == &"" and (_activity == "talk" or action == "talk" or _activity_context.get("speaking", false)):
+		var choices: Array = descriptor.get("overlay_choices", [&"talk_a", &"talk_b"])
+		speech = choices[posmod(_actor_seed, choices.size())]
+	mixer.set_overlay(PoseMixer.Priority.TALK, speech, &"upper")
+	var new_action := action != _mix_action or elapsed < _mix_elapsed - 0.001
+	_mix_action = action
+	_mix_elapsed = elapsed
+	if new_action and elapsed < 0.65:
+		var armed := generated.has("main_hand")
+		var clip := AnimationSet.round_clip(action, armed, ranged_weapon, _actor_seed + _round_serial)
+		if clip != &"":
+			_round_serial += 1
+			var hold := maxf(ROUND_SECONDS - elapsed, 0.0) if clip == AnimationSet.ROUND_LENGTH_CLIP else 0.0
+			mixer.play_overlay(PoseMixer.Priority.ROUND, clip, &"", 1.0, hold)
 
 
 func _set_foot(limb: String, phase: float) -> void:
@@ -582,6 +942,8 @@ func present(offset: Vector3, lean: float) -> void:
 
 
 func prayer_pose(weight: float, time: float) -> void:
+	if uses_mixamo():
+		return
 	for model in [body, outfit]:
 		model.position.y -= 0.27 * weight
 		model.rotation.x = (0.29 + sin(time * 6.0) * 0.045) * weight

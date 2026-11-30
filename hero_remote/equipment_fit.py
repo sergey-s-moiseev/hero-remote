@@ -9,7 +9,8 @@ import threading
 from pathlib import Path
 
 from .actor_appearance import STREET_LOOKS, TOWN_LOOKS
-from .equipment import CATALOG, FAMILIES, FAMILIES_BY_SLOT, item_id
+from .equipment import (CATALOG, FAMILIES, FAMILIES_BY_SLOT, RECIPE_BASES, RECIPE_CATALOG,
+                        RECIPE_PAIRS, RECIPE_TIERS, item_id, recipe_id)
 from .inventory import GEAR, ITEM_NAMES
 
 FIT_VERSION = 1
@@ -111,18 +112,34 @@ def normalize(document):
 
 
 def catalog():
-    """Everything the fitting room can put on: catalogue families, starter gear and townsfolk props."""
+    """Recipe pairs by base, plus the items and props with existing fitting keys."""
     slots = {slot: [] for slot in FAMILIES_BY_SLOT}
+    bases = {slot: {} for slot in slots}
+    for pair in RECIPE_PAIRS.values():
+        base, conversion = pair["base"], pair["conversion"]
+        items = []
+        for level in sorted(RECIPE_TIERS):
+            key = recipe_id(base, conversion, "smith", level)
+            recipe = RECIPE_CATALOG[key]
+            items.append({"id": key, "name": recipe.name, "level": level, "visual": recipe.visual()})
+        label = RECIPE_BASES[base]["name"]
+        group = bases[recipe.slot].setdefault(base, {
+            "id": f"recipe_{base}", "name": label[:1].upper() + label[1:],
+            "shape": base, "recipes": True, "items": [],
+        })
+        group["items"].extend(items)
+    for slot, groups in bases.items():
+        slots[slot].extend(sorted(groups.values(), key=lambda group: (group["name"], group["id"])))
     for slot, families in FAMILIES_BY_SLOT.items():
         for family_id in families:
             family = FAMILIES[family_id]
-            slots[slot].append({"id": family_id, "name": family.name, "shape": family.shape,
+            slots[slot].append({"id": family_id, "name": family.name, "shape": family.shape, "legacy": True,
                                 "items": [{"id": item_id(family_id, level, 0), "level": level,
                                            "visual": CATALOG[item_id(family_id, level, 0)].visual()}
                                           for level in range(1, LEVELS + 1)]})
     for gear_id, slot in GEAR.items():
         # Starter gear carries no visual: the client knows its look.
-        if gear_id not in CATALOG:
+        if gear_id not in CATALOG and gear_id not in RECIPE_CATALOG:
             slots[slot].append({"id": gear_id, "name": ITEM_NAMES[gear_id],
                                 "items": [{"id": gear_id, "level": 1, "visual": None}]})
     props = {}

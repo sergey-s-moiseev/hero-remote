@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements-postgres.txt \
 
 COPY hero_remote/ hero_remote/
 COPY godot/assets/*.wav godot/assets/
-COPY tools/migrate_worlds.py tools/migrate_worlds.py
+COPY tools/migrate_worlds.py tools/wipe_worlds.py tools/
 COPY .bench/godot/ .bench/godot/
 
 USER hero

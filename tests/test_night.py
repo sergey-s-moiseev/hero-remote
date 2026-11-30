@@ -136,6 +136,7 @@ class NightTest(unittest.TestCase):
             with self.subTest(independent=independent):
                 host = Campaign(42)
                 host.world.tick = DAYLIGHT_TICKS + 1
+                host.npc_jobs["blacksmith"] = "work"
                 actor = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"]) if independent else host
                 actor.location = "smithy"
                 actor.world.hero.gold = 15
@@ -148,6 +149,7 @@ class NightTest(unittest.TestCase):
                 self.assertGreater(actor.durability["outfit"], MAX_DURABILITY["outfit"] // 2)
                 gold = actor.world.hero.gold
                 actor._set_durability("outfit", 1)
+                host.npc_jobs.pop("blacksmith")
                 host.world.tick = DAY_CYCLE_TICKS - HALF_NIGHT_TICKS
                 self.assertFalse(actor._smith())
                 self.assertEqual(actor.world.hero.gold, gold)
@@ -156,10 +158,12 @@ class NightTest(unittest.TestCase):
                 actor.location = "hospital"
                 actor.world.hero.gold = 20
                 actor.world.hero.hp = 39
+                host.npc_jobs["physician"] = "take_break"
                 actor._rest()
                 self.assertEqual(actor.world.hero.gold, 20)
                 self.assertEqual(actor.world.hero.hp, 39)
                 actor.travel = None
+                host.npc_jobs.pop("physician")
                 host.world.tick = DAYLIGHT_TICKS + 1
                 self.assertTrue(actor._rest())
                 self.assertEqual(actor.world.events[-1].kind, "hospital_treatment")
@@ -175,14 +179,14 @@ class NightTest(unittest.TestCase):
             self.assertGreater(len(off_duty), len(NPCS) // 2)
             asleep.append(off_duty)
         self.assertIn("blacksmith", asleep[1])
-        self.assertNotIn("innkeeper", asleep[0] | asleep[1])
+        self.assertIn("innkeeper", asleep[0] & asleep[1])
         self.assertGreater(len(asleep[0] & asleep[1]), len(NPCS) // 2)
         host.location = "temple"
         host.world.hero.hp = 40
         self.assertIn("caretaker", asleep[1])
         host._pray()
         self.assertEqual(host.world.hero.hp, 50)
-        self.assertIsNone(host.snapshot()["conversation"])
+        self.assertEqual(host.snapshot()["conversation"]["npc"], "caretaker")
 
     def test_auction_waits_for_dawn_across_a_save(self):
         campaign = Campaign(42)
@@ -193,16 +197,18 @@ class NightTest(unittest.TestCase):
         self.assertIsNone(campaign.auction)
         campaign.world.tick = DAYLIGHT_TICKS - 3
         campaign._run_auction()
-        self.assertEqual(campaign.auction["end_tick"], DAY_CYCLE_TICKS + 5)
+        self.assertEqual(campaign.snapshot()["market_auction"]["queued"], 1)
         restored = load_campaign(dump_campaign(campaign))
         restored.world.tick = DAY_CYCLE_TICKS - 1
         gold = restored.world.hero.gold
         restored._run_auction()
         self.assertEqual(restored.world.hero.gold, gold)
-        self.assertEqual(count(restored.backpack, "junk"), 1)
+        self.assertEqual(count(restored.backpack, "junk"), 0)
         self.assertIsNotNone(restored.auction)
-        restored.world.tick = DAY_CYCLE_TICKS + 5
-        restored._run_auction()
+        restored.world.tick = DAY_CYCLE_TICKS
+        restored._advance_market_auction()
+        restored.world.tick = restored.snapshot()["market_auction"]["lot"]["end_tick"]
+        restored._advance_market_auction()
         self.assertGreater(restored.world.hero.gold, gold)
         self.assertFalse(count(restored.backpack, "junk"))
         self.assertIsNone(restored.auction)
@@ -229,7 +235,6 @@ class NightTest(unittest.TestCase):
         self.assertEqual(events.count("tavern_drink"), 1)
         self.assertEqual(events.count("rest_started"), 1)
         self.assertGreater(events.index("tavern_chat"), events.index("rested"))
-        self.assertIn("guild_chat", events)
         self.assertNotIn("encounter_started", events)
         self.assertTrue(all(stock.get("night_social") and not stock.get("outing")
                             for stock in campaign.adventurer_stock.values()))

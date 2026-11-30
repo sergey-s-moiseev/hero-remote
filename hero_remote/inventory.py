@@ -1,12 +1,15 @@
 """Рюкзак, торговые цены и экипировка автономного героя."""
 from dataclasses import dataclass
 
-from .equipment import CATALOG, TWO_HANDED_SHAPES
+from .equipment import (CATALOG, GEAR_SCARS, GEAR_SCAR_INDEX, RECIPE_CATALOG, RECIPE_ORIGINS, STARTER_EQUIPMENT,
+                        TWO_HANDED_SHAPES, item_full_name)
+from .gear_rules import RULE_VALUES, RuleContext, rule_bonus
 from .progression import CLASSES
 
 
 SLOTS = 8
 STACK_LIMIT = 5
+MAX_SCARS = 3
 SELL_PRICE = {"junk": 2, "potion": 3, "fine_rolling_pin": 7, "fine_outfit": 7,
               "ironbound_rolling_pin": 9, "guard_outfit": 9,
               "rolling_pin": 2, "starter_outfit": 2, "pot_lid": 2}
@@ -21,12 +24,13 @@ ITEM_NAMES = {"junk": "Вещественные доказательства", "
               "starter_outfit": "Выходная одежда на каждый день", "pot_lid": "Крышка от котла полевой обороны",
               "fine_rolling_pin": "Улучшенная скалка", "ironbound_rolling_pin": "Окованная скалка",
               "fine_outfit": "Улучшенная одежда", "guard_outfit": "Доспех дозорного"}
-GEAR.update({item: entry.slot for item, entry in CATALOG.items()})
-SELL_PRICE.update({item: entry.sell_price for item, entry in CATALOG.items()})
-ITEM_NAMES.update({item: entry.name for item, entry in CATALOG.items()})
-WEAPON_DAMAGE.update({item: entry.damage for item, entry in CATALOG.items() if entry.slot == "main_hand"})
-OUTFIT_ARMOR.update({item: entry.armor for item, entry in CATALOG.items() if entry.slot == "outfit"})
-SHIELD_ARMOR = {"pot_lid": 1, **{item: entry.armor for item, entry in CATALOG.items()
+_EQUIPMENT = CATALOG | RECIPE_CATALOG
+GEAR.update({item: entry.slot for item, entry in _EQUIPMENT.items()})
+SELL_PRICE.update({item: entry.sell_price for item, entry in _EQUIPMENT.items()})
+ITEM_NAMES.update({item: entry.name for item, entry in _EQUIPMENT.items()})
+WEAPON_DAMAGE.update({item: entry.damage for item, entry in _EQUIPMENT.items() if entry.slot == "main_hand"})
+OUTFIT_ARMOR.update({item: entry.armor for item, entry in _EQUIPMENT.items() if entry.slot == "outfit"})
+SHIELD_ARMOR = {"pot_lid": 1, **{item: entry.armor for item, entry in _EQUIPMENT.items()
                                  if entry.slot == "off_hand"}}
 UNARMED_DAMAGE = 4
 REPLACEMENTS = {
@@ -53,6 +57,11 @@ class Stack:
     quantity: int = 1
     durability: int | None = None
     rarity: str | None = None
+    scars: tuple[str, ...] = ()
+    uid: int | None = None
+
+    def __post_init__(self):
+        self.scars = tuple(dict.fromkeys(self.scars))[:MAX_SCARS]
 
 
 def item_rarity(item, rarity=None):
@@ -64,7 +73,7 @@ def roll_rarity(value, level):
 
 
 def item_bonuses(item, rarity):
-    entry = CATALOG.get(item)
+    entry = _EQUIPMENT.get(item)
     quality = RARITY_BONUS[rarity]
     if entry:
         bonus = entry.bonus + quality
@@ -77,17 +86,21 @@ def gear_allowed(item, specialization):
         return True
     if item == "guard_outfit":
         return specialization == "class_knight"
+    if recipe := RECIPE_CATALOG.get(item):
+        return specialization in recipe.classes
     entry = CATALOG.get(item)
     return entry is None or entry.shape in CLASSES[specialization].gear_types
 
 
 def occupies_both_hands(item):
+    if recipe := RECIPE_CATALOG.get(item):
+        return recipe.two_handed
     entry = CATALOG.get(item)
     return entry is not None and entry.shape in TWO_HANDED_SHAPES
 
 
 def equipment_rating(item, rarity, specialization=None):
-    entry = CATALOG.get(item)
+    entry = _EQUIPMENT.get(item)
     if entry:
         base = entry.damage + entry.armor
         usable = (not specialization or entry.skill in ("attack", "defend", "healing", CLASSES[specialization].ability))
@@ -96,18 +109,56 @@ def equipment_rating(item, rarity, specialization=None):
     return base + RARITY_BONUS[rarity], RARITY_RANK[rarity]
 
 
-def describe_item(item, rarity=None, *, visual=False):
-    entry = CATALOG.get(item)
+def contextual_rating(item, rarity=None, specialization=None, *, context: RuleContext | None = None):
+    score, quality = equipment_rating(item, item_rarity(item, rarity), specialization)
+    recipe = RECIPE_CATALOG.get(item)
+    if recipe and context is not None:
+        modifiers = rule_bonus({"slot": recipe.slot, "rule": recipe.rule, "tags": recipe.tags}, context)
+        score += modifiers["damage"] + modifiers["armor"]
+        if not specialization or recipe.skill in ("attack", "defend", "healing", CLASSES[specialization].ability):
+            score += modifiers["bonus"] / 2
+    return score, quality
+
+
+def acceptable(scores):
+    if not scores:
+        return ()
+    best = max(scores.values())
+    minimum = best - max(1, round(0.08 * best))
+    return tuple(sorted((uid for uid, score in scores.items() if score >= minimum), key=lambda uid: (-scores[uid], uid)))
+
+
+def describe_item(item, rarity=None, *, visual=False, context: RuleContext | None = None, scars=()):
+    entry = _EQUIPMENT.get(item)
     slot = GEAR.get(item)
+    rarity = item_rarity(item, rarity)
     row = {"name": ITEM_NAMES[item], "slot": slot,
-           "bonuses": item_bonuses(item, item_rarity(item, rarity))}
+           "bonuses": item_bonuses(item, rarity)}
     if slot:
         row.update(level=entry.level if entry else 1, damage=WEAPON_DAMAGE.get(item, 0),
                    armor=OUTFIT_ARMOR.get(item, SHIELD_ARMOR.get(item, 0)))
+        if visual:
+            row["rarity"] = rarity
     if entry:
         row["shape"] = entry.shape
         if visual:
             row["visual"] = entry.visual()
+    if recipe := RECIPE_CATALOG.get(item):
+        origin = RECIPE_ORIGINS[recipe.origin]
+        rule = recipe.rule
+        descriptor = {"slot": slot, "rule": rule, "tags": recipe.tags}
+        active = rule == "sturdy" or (context is not None and any(rule_bonus(descriptor, context).values()))
+        row.update(origin=recipe.origin, origin_name=origin["name"], domain=recipe.domain,
+                   caption=recipe.caption, rule=rule, rule_text=origin["text"], rule_active=active)
+    marks = [mark for mark in scars if mark in GEAR_SCARS]
+    if marks:
+        row["scars"] = [{"id": mark, "name": GEAR_SCARS[mark]["name"], "note": GEAR_SCARS[mark]["note"]}
+                        for mark in marks]
+    if marks and (item in RECIPE_CATALOG or item in STARTER_EQUIPMENT):
+        row["name"] = item_full_name(item, marks)
+    if marks and "visual" in row:
+        row["visual"]["scars"] = marks
+        row["visual"]["scar_indices"] = [GEAR_SCAR_INDEX[mark] for mark in marks]
     return row
 
 
@@ -115,8 +166,15 @@ def shop_price(item):
     return BUY_PRICE[item] if item in BUY_PRICE else SELL_PRICE[item] * 3
 
 
+def max_durability(item):
+    capacity = MAX_DURABILITY[GEAR[item]]
+    if (recipe := RECIPE_CATALOG.get(item)) and recipe.rule == "sturdy":
+        return int(capacity * RULE_VALUES["sturdy"]["durability_multiplier"])
+    return capacity
+
+
 def gear_price(stack):
-    capacity = MAX_DURABILITY[GEAR[stack.item]]
+    capacity = max_durability(stack.item)
     durability = capacity if stack.durability is None else stack.durability
     price = SELL_PRICE[stack.item] + RARITY_BONUS[item_rarity(stack.item, stack.rarity)]
     return max(1, (price * durability + capacity - 1) // capacity)
@@ -128,7 +186,7 @@ def can_add(backpack, item):
     )
 
 
-def add(backpack, item, durability=None, rarity=None):
+def add(backpack, item, durability=None, rarity=None, *, scars=(), uid=None):
     if item not in GEAR:
         for stack in backpack:
             if stack.item == item and stack.quantity < STACK_LIMIT:
@@ -136,7 +194,7 @@ def add(backpack, item, durability=None, rarity=None):
                 return True
     if len(backpack) >= SLOTS:
         return False
-    backpack.append(Stack(item, durability=durability, rarity=rarity))
+    backpack.append(Stack(item, durability=durability, rarity=rarity, scars=scars, uid=uid))
     return True
 
 

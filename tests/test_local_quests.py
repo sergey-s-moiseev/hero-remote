@@ -1,7 +1,8 @@
 import json
 import unittest
 
-from hero_remote.campaign import NPCS, Campaign, Travel
+from hero_remote.npc_brain import HOUR_TICKS
+from hero_remote.campaign import MARKET_NPCS, NPCS, Campaign, Travel
 from hero_remote.campaign_map import POSITIONS, next_hop, travel_path
 from hero_remote.local_quests import CIVIC_QUESTS, LOCAL_QUESTS, NPC_COMMISSIONS, REPEATABLE_QUESTS
 from hero_remote.store import dump_campaign, load_campaign
@@ -13,11 +14,12 @@ class LocalQuestsTest(unittest.TestCase):
         templates = {}
         for key, quest in REPEATABLE_QUESTS.items():
             templates.setdefault(quest.giver, []).append(key)
-        self.assertEqual(set(templates), set(NPCS))
+        self.assertEqual(set(templates), NPCS.keys() - MARKET_NPCS.keys())
         for giver, keys in templates.items():
             with self.subTest(giver=giver):
                 self.assertGreaterEqual(len(keys), 2)
                 campaign = Campaign(42)
+                campaign.world.tick = 4 * HOUR_TICKS  # 09:00
                 campaign.world.hero.level = 10
                 previous = keys[0]
                 campaign.commission_history = [previous, *(options[0] for actor, options in templates.items()
@@ -50,6 +52,7 @@ class LocalQuestsTest(unittest.TestCase):
 
     def test_harbor_manifest_goes_from_the_office_to_the_pier_and_back(self):
         campaign = Campaign(42)
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.world.hero.level = 12
         campaign.location = "trade_port"
         key = "salt_manifest"
@@ -72,6 +75,7 @@ class LocalQuestsTest(unittest.TestCase):
 
     def test_high_level_civic_offer_replaces_old_board_job_and_survives_leveling(self):
         campaign = Campaign(42)
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.completed_quests = 1
         campaign.location = "town_hall"
         campaign.world.hero.level = 28
@@ -205,6 +209,8 @@ class LocalQuestsTest(unittest.TestCase):
     def test_autonomous_local_work_rotates_after_restoring_an_outing(self):
         campaign = Campaign(42)
         restored = False
+        rewards = []
+        coast = {"ferryman", "quarry_master", "harbor_master", "dockworker"}
         for tick in range(1, 60000):
             campaign.advance(tick * TICK_SECONDS)
             goal = campaign.local_goal
@@ -216,19 +222,21 @@ class LocalQuestsTest(unittest.TestCase):
                 self.assertEqual(campaign.snapshot()["goal_destination"], NPC_COMMISSIONS[goal].office)
                 self.assertEqual(campaign._local_quest_id(goal), quest_id)
                 restored = True
-            if campaign.commission_cursor == 9:
+            if campaign.commission_cursor > len(rewards):
+                reward = next(event for event in reversed(campaign.world.events)
+                              if event.kind == "local_quest_reward" and event.details["target"] in REPEATABLE_QUESTS)
+                rewards.append(reward)
+            if len(rewards) >= 9 and coast.issubset({event.actor_id for event in rewards}):
                 break
         self.assertTrue(restored)
-        rewards = [event for event in campaign.world.events
-                   if event.kind == "local_quest_reward" and event.details["target"] in REPEATABLE_QUESTS]
-        self.assertEqual(len(rewards), 9)
+        self.assertGreaterEqual(len(rewards), 9)
         self.assertGreaterEqual(len({event.actor_id for event in rewards}), 7)
-        self.assertTrue({"ferryman", "quarry_master", "harbor_master", "dockworker"}.issubset(
-            {event.actor_id for event in rewards}))
+        self.assertTrue(coast.issubset({event.actor_id for event in rewards}))
         self.assertEqual(len({event.details["quest_id"] for event in rewards}), len(rewards))
 
     def test_old_board_save_keeps_the_commission_id_and_moves_on_to_another_giver(self):
         campaign = Campaign(42)
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         key = "market_weights"
         campaign.world.hero.level = 10
         campaign.location = "town_hall"

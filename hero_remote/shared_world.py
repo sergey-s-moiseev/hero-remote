@@ -6,6 +6,7 @@ from itertools import combinations
 from math import dist
 from types import SimpleNamespace
 
+from .activities import hero_activity
 from .campaign_map import ARRIVALS, SURFACE_PLACES, UNDERGROUND
 from .decisions import decision_options, prior_scores
 from .progression import CLASSES
@@ -38,7 +39,7 @@ class Expedition:
 class SharedWorld:
     """Owns the outdoor phase, cast and cross-owner updates under SessionStore's lock."""
 
-    def __init__(self):
+    def __init__(self, *, arena_pair_heroes=True):
         self.players = {}
         self.host = None
         self.phase = SimpleNamespace(tick=0)
@@ -47,6 +48,7 @@ class SharedWorld:
         self.support = {}
         self._previous_contacts = {}
         self._restored_rosters = {}
+        self.arena_pair_heroes = arena_pair_heroes
 
     @staticmethod
     def compatible(campaign):
@@ -61,6 +63,12 @@ class SharedWorld:
         actor = public_actor(owner)
         self.players[actor] = session
         campaign.shared_world, campaign.shared_actor_id = self, actor
+        if match := campaign.arena_duel:
+            peers = (self.players.get(participant) for participant in match.players if participant != actor)
+            for peer in peers:
+                if peer and peer.campaign.arena_duel and peer.campaign.arena_duel.id == match.id:
+                    shared = max((match, peer.campaign.arena_duel), key=lambda active: (len(active.rounds), active.phase == "fight"))
+                    peer.campaign.arena_duel = campaign.arena_duel = shared
         self.phase.tick = max(self.phase.tick, (saved or {}).get("tick", campaign.world.tick))
         if self.host is None or saved and saved.get("roster"):
             self.host = campaign
@@ -88,11 +96,15 @@ class SharedWorld:
                 campaign.adventurer_stock = host.adventurer_stock
                 campaign.solo_worlds = host.solo_worlds
                 campaign.npc_jobs = host.npc_jobs
+                campaign.npc_life = host.npc_life
+                campaign.conversations = host.conversations
+                campaign.market_auction = host.market_auction
                 campaign.npc_injuries = host.npc_injuries
                 campaign.surface_claims = host.surface_claims
                 for member in (*NPCS, *ADVENTURERS):
                     campaign.minds[member] = host.minds[member]
             campaign.world.phase_clock = self.phase
+            campaign._refresh_equipment_rules()
         self.bind_solos()
         self._bind_learning()
         if self._restored_rosters:
@@ -129,6 +141,7 @@ class SharedWorld:
             solo._surface_actor = solo.shared_actor_id = member
             solo.shared_world = self
             solo.world.phase_clock = self.phase
+            solo._refresh_equipment_rules()
 
     def _bind_learning(self):
         if self.host is None:
@@ -195,6 +208,8 @@ class SharedWorld:
         if self.host is None:
             return None
         if actor in ADVENTURERS:
+            if self.host._arena_reserved(actor):
+                return None
             if leader := self.hired_by(actor):
                 solo = self.host.solo_worlds.get(actor)
                 return self._stationary(leader) if solo is None or solo.world.hero.hp > 0 else None
@@ -210,7 +225,7 @@ class SharedWorld:
     @staticmethod
     def _stationary(campaign):
         if (campaign.travel or campaign.ambush or campaign.world.combat or campaign.world.recovery_end_tick
-                or campaign.world.hero.hp <= 0):
+                or campaign.world.hero.hp <= 0 or campaign.arena_duel):
             return None
         location = campaign.location
         point = ARRIVALS.get(location)
@@ -260,8 +275,16 @@ class SharedWorld:
                 peer_name = self.players[other.shared_actor_id].name
                 speech = {"npc": other.shared_actor_id, "speaker": peer_name, "location": left.location,
                           "line": "Доброго пути. Как идут дела?"}
-                participant.world.record("shared_meeting", "hero", interaction=encounter, partner=other.shared_actor_id,
-                                         companion=peer_name, location=left.location, speech=speech)
+                event = participant.world.record("shared_meeting", "hero", interaction=encounter,
+                                                 partner=other.shared_actor_id, companion=peer_name,
+                                                 location=left.location, speech=speech)
+                if participant is left:
+                    participant._thread_for_event(event, speech)
+                    thread_id = event.details["_thread"]
+                else:
+                    event.details["_thread"] = thread_id
+                    thread = self.host.conversations[thread_id]
+                    thread.add(f"{partner}:{event.seq}", actor, peer_name, speech["line"], event.kind)
         if left.location in ENCOUNTERS:
             self.invite(left, right)
         elif left.location == "guild_board":
@@ -287,6 +310,9 @@ class SharedWorld:
         return choice.action_id == "accept_chat", receipt
 
     def interact(self):
+        if self.host:
+            self.host._advance_npc_life()
+            self.host._advance_market_auction()
         for left, right in combinations(sorted(self.players), 2):
             left_campaign, right_campaign = self.players[left].campaign, self.players[right].campaign
             if self.eligible_pair(left_campaign, right_campaign):
@@ -482,7 +508,7 @@ class SharedWorld:
     def credit(self, actor, share):
         if session := self.players.get(actor):
             world = session.campaign.world
-            world.award_xp(share["xp"])
+            share["xp"] = world.award_xp(share["xp"])
             world.hero.gold += share["gold"]
             session.dirty = True
             return True
@@ -496,6 +522,9 @@ class SharedWorld:
 
     @staticmethod
     def _can_see_outing(viewer, peer):
+        if ((viewer.arena_duel and viewer.arena_duel.phase == "fight")
+                or (peer.arena_duel and peer.arena_duel.phase == "fight")):
+            return False
         if viewer.location in UNDERGROUND or peer.location in UNDERGROUND:
             return False
         if "tavern_upper" in (viewer.location, peer.location):
@@ -533,6 +562,7 @@ class SharedWorld:
             profile = CLASSES.get(hero.specialization)
             actors.append({"id": actor, "name": session.name, "gender": session.gender,
                            "level": hero.level, "class": profile.name if profile else None,
+                           "activity": hero_activity(peer),
                            "class_icon": profile.icon if profile else None,
                            "equipment": peer.equipment.copy(), "equipment_details": peer._equipped_details(),
                            "appearance": peer.appearance.copy(), "outing": self._outing_projection(campaign, peer)})

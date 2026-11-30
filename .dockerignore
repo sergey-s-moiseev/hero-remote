@@ -10,6 +10,7 @@ hero_remote/**/__pycache__
 !godot/assets/*.wav
 !tools/
 !tools/migrate_worlds.py
+!tools/wipe_worlds.py
 !.bench/
 !.bench/godot/
 !.bench/godot/**

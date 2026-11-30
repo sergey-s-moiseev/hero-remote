@@ -41,12 +41,22 @@ COAST_SCENERY = (
     (-18.2, 28.9, .27, "tree"), (-23.4, 32.9, .49, "rock"),
 )
 TOWN_BUILDINGS = {
-    "tavern": (7.3, 5.2, 0.0), "town_hall": (5.0, 3.75, 0.0),
-    "temple": (4.28, 3.63, 0.70), "house_1": (3.78, 3.38, -0.08),
-    "house_2": (3.9, 3.48, 0.11), "house_3": (3.84, 3.38, 3.14159),
-    "house_4": (3.5, 3.15, 3.04), "smithy": (4.75, 3.68, 0.0),
-    "ferry": (3.45, 2.9, 3.14159), "quarry_office": (3.65, 3.0, 1.5708),
-    "hospital": (4.5, 3.8, 3.14159),
+    "tavern": (12.0, 8.0, 0.0), "town_hall": (9.0, 7.0, -1.570796),
+    "temple": (8.0, 7.0, 1.570796), "house_1": (7.0, 6.0, -1.570796),
+    "house_2": (7.0, 6.0, 0.0), "house_3": (7.0, 6.0, 3.141593),
+    "house_4": (7.0, 6.0, 3.141593), "smithy": (9.0, 7.0, 1.570796),
+    "ferry": (5.0, 4.0, 3.141593), "quarry_office": (6.0, 5.0, 1.570796),
+    "hospital": (9.0, 7.0, 3.141593),
+}
+TOWN_POSITIONS = {
+    "tavern": (0.0, -4.8), "town_hall": (10.5, -3.9), "temple": (-10.7, -11.0),
+    "house_1": (10.65, -17.0), "house_2": (-6.5, -19.0), "house_3": (10.3, 8.3),
+    "house_4": (10.4, 23.6), "smithy": (-11.9, 11.7), "hospital": (-3.3, 9.0),
+}
+ROOM_CAPACITY = {
+    "tavern": (30, 10), "guild_board": (16, 10), "temple": (10, 6),
+    "town_hall": (6, 6), "smithy": (4, 6), "hospital": (6, 4),
+    **{f"house_{n}": (3 + int(n == 1), 2) for n in range(1, 5)},
 }
 TOWN_VISITS = {
     "tavern": ((0, -1.0), (0, -2.04), (.40, -2.51)),
@@ -54,7 +64,7 @@ TOWN_VISITS = {
     "temple": ((0, -1.05), (0, -1.93)),
     "smithy": ((0, -1.01), (0, -1.73), (.27, -2.12)),
     "ferry": ((0, -1.0), (0, -1.68)), "quarry_office": ((0, -1.0), (0, -1.68)),
-    "hospital": ((0, -1.05), (0, -2.2)),
+    "hospital": ((0, -1.05), (0, -2.2), (0.62, -2.7)),
     **{f"house_{n}": ((0, -1.03), (0, -1.76)) for n in range(1, 5)},
 }
 TOWN_PROPS = {"well": (-0.7, 4.55), "stall": (-4.05, 4.65), "bench": (3.05, 1.7, -0.22)}
@@ -78,10 +88,10 @@ LANDMARKS = (
     ("river_stones", "rock", 31.60, 7.20, -0.42, 0.56),
 )
 TOWN_TREES = (
-    (-12.4, -5.8), (-11.8, -9.6), (-10.1, -12.8), (-7.1, -13.2),
-    (-3.8, -12.8), (-0.9, -12.6), (2.4, -12.6), (5.7, -10.6),
-    (8.7, -11.5), (12.2, -13.0), (16.1, -11.4), (-12.8, 1.5),
-    (-6.4, 7.1), (-10.6, 7.2), (3.5, 7.2), (7.0, 10.0), (10.0, 10.1),
+    (-19.2, -7.2), (-17.4, -9.6), (-12.2, -14.8), (-6.5, -16.1),
+    (-4.7, -15.0), (-0.9, -15.6), (2.4, -14.6), (7.7, -10.6),
+    (8.7, -12.8), (12.2, -12.7), (16.1, -11.4), (-8.8, 7.1),
+    (-6.4, 7.1), (-10.0, 8.3), (3.5, 7.2), (5.7, 11.0), (7.0, 16.5),
 )
 TOWN_BARRELS = ((-3.1, -4.15), (2.55, -4.25), (-2.45, 4.5), (1.45, 4.65), (-9.4, 5.75))
 TOWN_CLEARING = (-14, -14, 15, 11)
@@ -106,13 +116,14 @@ def _curved(line):
 
 # The road centre lines are shared by the renderer and the outdoor route planner.
 ROADS = tuple(map(_curved, (
-    ((6.1, 0.8), (12, 0.7), (15, 3.1), (19, 4.5), (25, 6.8), (30, 8.7),
+    ((6.1, 0.8), (10, 3.2), (14.6, 3.4), (19, 4.5), (25, 6.8), (30, 8.7),
      (34, 9), (39, 9), (44, 10.8), (48, 14.4), (50.7, 16), (53, 16)),
     ((13, 1.5), (16, -2.5), (18, -6.8), (23, -8.7), (27, -8.1), (31, -8),
      (36, -8), (39, -4.7), (42, 1.2), (45.5, 6.3), (44, 10.8)),
     ((43, 10.4), (49, 5.0), (59, 3.3), (71, 4.6), (76, 9), (75.9, 14.9), (76.7, 16.35), (79.7, 16.25)),
     ((26, 7.2), (24, 11.4), (24.5, 15.7), (26.5, 19.6), (27.6, 22.8), (28.5, 29), (30, 34)),
     ((59, 3.3), (61, -2), (65, -8), (64, -13), (62, -17), (60.8, -21), (62, -25)),
+    ((59, 3.3), (62.6, 2.5), (66, 0), (68.8, 2.1), (71, 4.6)),
 )))
 RIVER = _curved(((19, -30), (24, -24), (28, -18), (31, -13), (31, -8), (31, -3),
          (34, 3), (34, 9), (34, 13), (31, 17), (31, 22), (35, 28), (37, 34)))
@@ -367,7 +378,8 @@ class Surface:
                        "coast": {"label": "Великое море", "line": COAST, "deck": COAST_DECK, "models": COAST_MODELS},
                        "bridges": BRIDGES, "guild": GUILD, "guild_furnishings": GUILD_FURNISHINGS,
                        "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES, "scenery": scenery,
-                       "town_buildings": TOWN_BUILDINGS, "town_props": TOWN_PROPS, "town_clearing": TOWN_CLEARING,
+                       "town_buildings": TOWN_BUILDINGS, "room_capacity": ROOM_CAPACITY,
+                       "town_props": TOWN_PROPS, "town_clearing": TOWN_CLEARING,
                        "town_trees": TOWN_TREES, "town_barrels": TOWN_BARRELS, "outpost_props": OUTPOST_PROPS,
                        "dungeon_lodge": (*positions["dungeon_entry"], *DUNGEON_LODGE),
                        "cellar_entrance": (*positions["old_cellar"], *CELLAR_FOOTPRINT),
@@ -416,7 +428,7 @@ class Surface:
         return paths
 
     def sheltered(self, point):
-        return (_in_town(point) or dist(point, GUILD[:2]) <= GUILD[2] + 0.8
+        return (_in_town(point) or dist(point, (66, 0)) <= 4.1 or dist(point, GUILD[:2]) <= GUILD[2] + 0.8
                 or any(_near_line(point, road, ROAD_SAFE_RADIUS) for road in ROADS))
 
     def hostile_clear(self, start, end):

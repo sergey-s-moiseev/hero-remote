@@ -10,9 +10,10 @@ from functools import cache
 from hashlib import blake2s
 from random import Random
 
-from .decisions import ACTION_CATALOG, decision_options
+from .decisions import ACTION_CATALOG, decision_options, gear_action
+from .life_effects import learning_weight
 
-FEATURE_VERSION = 2
+FEATURE_VERSION = 3
 PRIOR_VERSION = "2026-11-29.3"
 PRIOR_SCORE_SCALE = 20
 MAX_DELTA = .25
@@ -33,12 +34,14 @@ FEATURE_NAMES = (
     "partner_setback", "belief_support", "magic_affinity", "strength_affinity",
     "agility_affinity", "animal_affinity",
     *(f"action_bit_{index}" for index in range(8)),
+    "gear_domain", "gear_material", "gear_origin", "gear_moveset", "gear_affection", "gear_taste",
 )
 MEASURES = ("hp", "gold", "durability", "quests", "potions")
 TEACHER_FACTS = (
     "hp", "max_hp", "potions", "own_health", "own_max_health", "durability", "durability_ratio",
     "enemy_kind", "elite_skill", "incoming_damage", "opponent_previous_action", "exit_available", "attack_damage",
-    "routes", "candidates", "night", "quest_pressure", "interlocutor", "party_members",
+    "routes", "candidates", "night", "quest_pressure", "interlocutor", "party_members", "impulse", "activity",
+    "life_effects", "learning_modifier", "sign_lessons",
 )
 OBSERVED_NOTES = {
     ("surface_route", "familiar_route"): "На знакомой дороге мои вылазки обходились легче.",
@@ -93,11 +96,15 @@ def encode(observation, scores, prior, context):
         route = f.get("routes", {}).get(action, {})
         peer = f.get("interlocutors", {}).get(action, f.get("interlocutor", f.get("visitor")))
         related = tuple(memory for memory in observation.memories if peer is not None and peer in memory.tags)
+        candidate = next((row for row in f.get("candidates", ()) if row.get("action") == action),
+                         {}) if observation.situation == "gear_choice" else {}
+        facets = candidate.get("facets", {})
         rows[action] = [
             *shared, min(1, route.get("ticks", 0) / 400), route.get("exposed_percent", 0) / 100,
             *mind, _bounded((scores.get(action, scores[prior] - PRIOR_SCORE_SCALE) - scores[prior])
                             / PRIOR_SCORE_SCALE),
-            _category(action), _category(ACTION_CATALOG[action]), _category(observation.situation),
+            _category(gear_action(action) if candidate else action),
+            _category(ACTION_CATALOG.get(action, option.reason_code)), _category(observation.situation),
             _category(o.priority), _category(f.get("enemy_kind", "")),
             min(1, f.get("incoming_damage", 0) / max(1, f.get("max_hp", 100))),
             f.get("enemy_hp", 100) / max(1, f.get("enemy_max_hp", 100)),
@@ -111,7 +118,9 @@ def encode(observation, scores, prior, context):
             min(1., sum(memory.outcome in {"defeat", "escaped", "hire_declined", "shared_defeat"}
                        for memory in related) / 3),
             belief, *affinities, animal,
-            *_action_bits(action),
+            *_action_bits(gear_action(action) if candidate else action),
+            *(_category(facets[key]) if key in facets else 0. for key in ("domain", "material", "origin", "moveset")),
+            candidate.get("affection", 0) / 30, _bounded(candidate.get("taste", 0)),
         ]
     return rows
 
@@ -124,7 +133,7 @@ def reward(outcome):
         + outcome.get("damage_dealt", 0) / 60 - .18 * outcome.get("escaped", 0)
         + outcome.get("ally_healing", 0) / 35 + outcome.get("ally_damage_prevented", 0) / 35
         + .35 * outcome.get("social", 0) + outcome.get("relationship_delta", 0) / 35
-        - outcome.get("defeat", 0)
+        - outcome.get("defeat", 0) + .5 * outcome.get("gear_outcome", 0) + .2 * outcome.get("impulse_outcome", 0)
     )
 
 
@@ -383,7 +392,8 @@ class CharacterLearning:
                                row["outcome"]["reward"], teacher_action=row.get("label", {}).get("action"),
                                confidence=row.get("label", {}).get("confidence", 0.),
                                rule=row.get("label", {}).get("rule"), actor_id=self.identity,
-                               scope=row["situation"], applied_rule=row["rule"])
+                               scope=row["situation"], applied_rule=row["rule"],
+                               importance=learning_weight(row.get("facts", {}).get("learning_modifier", 0)))
                 for row in batch
             ]
             if samples:
@@ -465,16 +475,19 @@ def _valid_row(row, current):
     if (not current or not isinstance(row, dict) or row.get("feature_version") != FEATURE_VERSION
             or row.get("prior_version") != PRIOR_VERSION
             or type(row.get("id")) is not int
-            or type(row.get("action")) is not str or type(row.get("prior_action")) is not str
-            or row.get("action") not in ACTION_CATALOG
-            or row.get("prior_action") not in ACTION_CATALOG):
+            or type(row.get("action")) is not str or type(row.get("prior_action")) is not str):
         return False
+    def permitted(action):
+        if row.get("situation") == "gear_choice":
+            return gear_action(action) is not None
+        return action in ACTION_CATALOG
+
     features = row.get("features", {})
     allowed = row.get("allowed")
     return (isinstance(features, dict) and row["action"] in features and row["prior_action"] in features
             and isinstance(allowed, list) and row["action"] in allowed and row["prior_action"] in allowed
             and all(isinstance(action, str) and action in features for action in allowed)
-            and all(action in ACTION_CATALOG and isinstance(vector, list) and len(vector) == len(FEATURE_NAMES)
+            and all(permitted(action) and isinstance(vector, list) and len(vector) == len(FEATURE_NAMES)
                     and all(type(value) in (int, float) and math.isfinite(value) for value in vector)
                     for action, vector in features.items()))
 

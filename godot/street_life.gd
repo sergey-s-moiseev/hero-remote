@@ -15,8 +15,24 @@ const HABITS := {
 	"dog": [5.0, 0.5, 1.25],
 	"chicken": [3.0, 0.7, 1.5],
 }
+const SHELTER := {
+	"cat": Vector3(-4.47, 0.11, 1.53),
+	"dog": Vector3(6.20, 0.01, 3.97),
+	"chicken": Vector3(-3.28, 0.01, 3.73),
+}
+const GREETINGS := [
+	"У колодца сегодня очередь с самого утра.", "Агата хлеб ещё тёплым подаёт.",
+	"Ветер с пристани опять солёный.", "Зайду за нитками, пока лавка открыта.",
+	"Ты тропой вдоль ручья ходил? Там тихо.", "Кот опять занял всё крыльцо.",
+	"У Семёна сегодня молот с рассвета стучит.", "С берега хорошо видно, как тянутся тучи.",
+	"Эту корзину я ещё утром набрал.", "На площади сегодня людно.",
+	"Пёс ищет, кто почешет за ухом.", "Не забыть бы занести травы Домне.",
+	"Пока не стемнело, надо к пристани.", "У ратуши лавочку недавно починили.",
+	"Скоро у Агаты у печки мест не будет.", "На рынке снова спорят о весах.",
+]
 
 class Walker:
+	var kind: String
 	var model: Node3D
 	var speed: float
 	var stride: float
@@ -76,6 +92,23 @@ class Walker:
 			head.rotation.x = sin(age * 5.0) * 0.18 if stopped else sin(phase * 2.0) * 0.09
 
 var walkers: Array[Walker] = []
+var authoritative := false
+var sheltering := false
+var sleeping := false
+var last_greeting := {}
+
+
+func set_facts(extras_present: bool, hour: float, weather: String) -> void:
+	authoritative = extras_present
+	sleeping = hour >= 23.0 or hour < 7.0
+	sheltering = sleeping or weather in ["rain", "storm"]
+
+
+func greeting(id: String, tick: float) -> String:
+	if tick < float(last_greeting.get(id, -100.0)) + 100.0:
+		return ""
+	last_greeting[id] = tick
+	return GREETINGS[posmod(hash(id) + int(tick / 100.0), GREETINGS.size())]
 
 
 func build(loops: Dictionary, looks: Dictionary = {}) -> void:
@@ -86,6 +119,7 @@ func build(loops: Dictionary, looks: Dictionary = {}) -> void:
 		var spec: Array = FIGURES[kind]
 		var habit: Array = HABITS[kind]
 		var walker := Walker.new()
+		walker.kind = kind
 		var look: Dictionary = looks.get(kind, {})
 		walker.model = spec[0].instantiate() if look.is_empty() else HeroAvatar.new()
 		walker.speed = spec[1]
@@ -127,5 +161,15 @@ func build(loops: Dictionary, looks: Dictionary = {}) -> void:
 
 func advance(delta: float, hero_position: Vector3, on_surface: bool) -> void:
 	for walker in walkers:
+		walker.model.visible = on_surface and (not authoritative or SHELTER.has(walker.kind))
+		if not walker.model.visible:
+			continue
+		if sheltering and SHELTER.has(walker.kind):
+			walker.model.position = SHELTER[walker.kind]
+			walker.model.scale.y = 0.65 if sleeping else 0.86
+			for index in range(walker.joints.size()):
+				walker.joints[index].rotation.x = walker.rest[index]
+			continue
+		walker.model.scale.y = 1.0
 		var nearby := on_surface and walker.model.position.distance_squared_to(hero_position) < 4.0
 		walker.advance(delta, nearby)

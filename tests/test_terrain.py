@@ -1,5 +1,7 @@
 """Surface routes and forest encounter presentation use the same map."""
 import json
+from itertools import combinations
+from math import cos, hypot, sin
 import unittest
 from unittest.mock import patch
 
@@ -8,7 +10,7 @@ from hero_remote.decisions import Decision
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.campaign_map import ARRIVALS, DUNGEON, EDGES, GUILD_INTERIOR, GUILD_PLACES, PORTALS, TAVERN_FLOORS, UNDERGROUND, POSITIONS, SURFACE, VISITS, dungeon_layout, open_route, travel_path
 from hero_remote.store import dump_campaign, load_campaign
-from hero_remote.terrain import ENCOUNTERS, HOSTILE_POST_BUFFER, ROADS, STREET_LOOPS, _near_line
+from hero_remote.terrain import ENCOUNTERS, HOSTILE_POST_BUFFER, ROOM_CAPACITY, ROADS, STREET_LOOPS, TOWN_BUILDINGS, _near_line
 from hero_remote.world import DAYLIGHT_TICKS, TICK_SECONDS
 
 
@@ -77,9 +79,27 @@ class TerrainTest(unittest.TestCase):
         for job in ("work", "take_break"):
             for npc in campaign.npc_jobs:
                 campaign.npc_jobs[npc] = job
-            outdoor_posts = {"sea_pier", "trade_port", "west_post", "charcoal_camp", "forest_camp", "east_post"}
+            outdoor_posts = {"sea_pier", "trade_port", "west_post", "charcoal_camp", "forest_camp", "east_post", "market"}
             self.assertTrue(all(npc["location"] in VISITS or npc["location"] in GUILD_PLACES
                                 or npc["location"] in outdoor_posts for npc in campaign.snapshot()["npcs"]))
+
+    def test_town_buildings_keep_clear_walkable_streets_and_publish_capacity(self):
+        bounds = {}
+        for name, (width, depth, yaw) in TOWN_BUILDINGS.items():
+            x, z = POSITIONS[name]
+            corners = [(x + dx * cos(yaw) + dz * sin(yaw), z - dx * sin(yaw) + dz * cos(yaw))
+                       for dx in (-width / 2, width / 2) for dz in (-0.63 - depth, -0.63)]
+            bounds[name] = tuple(extreme(corner[axis] for corner in corners)
+                                 for axis in (0, 1) for extreme in (min, max))
+        for first, second in combinations(bounds, 2):
+            left, right, north, south = bounds[first]
+            other_left, other_right, other_north, other_south = bounds[second]
+            gap = hypot(max(0, other_left - right, left - other_right),
+                        max(0, other_north - south, north - other_south))
+            self.assertGreaterEqual(gap, 4.0, (first, second))
+        self.assertEqual(ROOM_CAPACITY["tavern"], (30, 10))
+        self.assertEqual(SURFACE.layout["room_capacity"], ROOM_CAPACITY)
+        self.assertTrue(travel_path("guild_gate", "arena"))
 
     def test_great_sea_blocks_shortcuts_but_the_pier_is_walkable(self):
         campaign = Campaign(42)
@@ -193,9 +213,11 @@ class TerrainTest(unittest.TestCase):
     def test_exposed_civilian_is_injured_and_moves_to_the_hospital(self):
         campaign = Campaign(42)
         campaign.world.hero.level = FORTRESS_MIN_LEVEL
+        campaign.world.tick = DAYLIGHT_TICKS // 3
         campaign._attack_exposed_civilians()
         forester = next(row for row in campaign.snapshot()["npcs"] if row["id"] == "forest_keeper")
         self.assertNotIn("injury", forester)
+        self.assertEqual(forester["location"], "forest_camp")
         # Park the forest lair at its old spot beside the camp to expose the forester.
         with patch.dict(ENCOUNTERS, {"forest": (45.7, -12.7)}):
             campaign._attack_exposed_civilians()

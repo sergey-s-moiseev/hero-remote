@@ -156,6 +156,7 @@
   let catalog = null;
   let lookNames = null;
   let keys = {};
+  let fallbacks = {};
   let revision = "";
   let dirty = false;
   let ready = false;
@@ -278,8 +279,12 @@
       for (const family of catalog[slot]) {
         const single = family.items.length === 1;
         const group = document.createElement("optgroup");
-        group.label = single ? family.name : `${family.name} · ${family.shape}`;
-        group.append(...family.items.map(item => option(single ? family.name : `${family.name} · ${item.level} ур.`, item.id)));
+        group.label = family.legacy ? `${family.name} · прежний каталог` : family.name;
+        group.append(...family.items.map(item => {
+          const label = family.recipes ? `${item.name} · ранг ${item.level}`
+            : single ? family.name : `${family.name} · ${item.level} ур.`;
+          return option(label, item.id);
+        }));
         select.append(group);
       }
       select.value = state.equipment[slot] ?? "";
@@ -300,12 +305,14 @@
   function renderTargets() {
     const order = [...FIXED_TARGETS.slice(0, 4),
       ...Object.keys(keys).filter(name => !FIXED_TARGETS.includes(name)), ...FIXED_TARGETS.slice(4)];
+    const outfit = catalog?.outfit.flatMap(group => group.items).find(item => item.id === state.equipment.outfit);
     el("targets").replaceChildren(...order.filter(name => name in keys).map(name => {
       const item = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
       button.setAttribute("aria-pressed", String(name === state.target));
-      button.append(Object.assign(document.createElement("span"), {textContent: LABELS[name] ?? name}),
+      const label = LABELS[name] ?? (outfit?.visual?.style === name ? outfit.name : name);
+      button.append(Object.assign(document.createElement("span"), {textContent: label}),
         Object.assign(document.createElement("small"), {textContent: keys[name]}));
       button.addEventListener("click", () => select(name));
       item.append(button);
@@ -361,9 +368,11 @@
       return;
     }
     editor.hidden = false;
-    const entry = state.fit.entries[key] ?? {};
+    const inherited = state.fit.entries[fallbacks[state.target]];
+    const current = () => state.fit.entries[key] ?? inherited ?? {};
+    const entry = current();
     // The editor is not rebuilt on every keystroke, so each change reads the entry as it is now.
-    const patch = change => revise(key, {...state.fit.entries[key] ?? {}, ...change}, false);
+    const patch = change => revise(key, {...current(), ...change}, false);
     const fields = [];
     if (key.endsWith("/body")) {
       for (const [name, caption, first, second] of BODY) {
@@ -372,7 +381,7 @@
           pair.className = "pair";
           pair.append(...[first, second].map((label, index) =>
             slider(`${caption} · ${label}`, entry[name]?.[index] ?? 1, value => {
-              const next = [...(entry[name] ?? [1, 1])];
+              const next = [...(current()[name] ?? [1, 1])];
               next[index] = value;
               patch({[name]: next});
             })));
@@ -392,7 +401,7 @@
     row.className = "row";
     reset.type = "button";
     reset.className = "quiet";
-    reset.textContent = "Сбросить";
+    reset.textContent = inherited ? "Вернуть общую посадку" : "Сбросить";
     reset.addEventListener("click", () => revise(key, null, true));
     row.append(Object.assign(document.createElement("code"), {textContent: key}),
       Object.assign(document.createElement("span"), {className: "spacer"}), reset);
@@ -495,6 +504,7 @@
       for (const id of ["save", "download", "reset"]) el(id).disabled = false;
     } else if (data?.type === "hero-remote-fitting-keys") {
       keys = data.keys;
+      fallbacks = data.fallbacks ?? {};
       if (!(state.target in keys)) state.target = "";
       renderTargets();
       renderEditor();
