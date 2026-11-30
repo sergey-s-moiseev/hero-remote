@@ -178,7 +178,7 @@ class ProgressionTest(unittest.TestCase):
         hero.aptitudes = {"brawn": 3}
         hero.specialization = "class_knight"
         campaign._equip_upgrade("long_sword.3.4", durability=11, rarity="blue")
-        uid = campaign.equipment_uid["main_hand"]
+        sword = campaign._worn_stack("main_hand")
         campaign.backpack = [Stack("staff.3.3", durability=21), Stack("rolling_pin")]
         mind = campaign.minds["hero"]
         mind.traits = Traits(bravery=40, curiosity=40, greed=0)
@@ -189,7 +189,7 @@ class ProgressionTest(unittest.TestCase):
         self.assertEqual(hero.aptitudes["care"], 3)
         self.assertEqual(hero.gold, 90 - RESPEC_COST)
         self.assertEqual(campaign.world.events[-1].kind, "class_reset")
-        self.assertIn(Stack("long_sword.3.4", durability=11, rarity="blue", uid=uid), campaign.backpack)
+        self.assertIn(sword, campaign.backpack)
         restored = load_campaign(copy_save(campaign))
         restored.world.set_paused(False, 0)
         restored._equip_spare()
@@ -205,7 +205,7 @@ class ProgressionTest(unittest.TestCase):
     def test_legacy_class_save_keeps_incompatible_gear_even_with_full_pack(self):
         campaign = Campaign()
         campaign._equip_upgrade("tower_shield.3.1", durability=12, rarity="green")
-        uid = campaign.equipment_uid["off_hand"]
+        shield = campaign._worn_stack("off_hand")
         campaign.backpack = [Stack("junk")] * 8
         data = copy_save(campaign)
         hero_data = data["world"]["actors"]["hero"]
@@ -216,7 +216,7 @@ class ProgressionTest(unittest.TestCase):
         self.assertEqual(restored.world.hero.aptitudes, {"magic": 3})
         self.assertIsNone(restored.equipment["off_hand"])
         self.assertEqual(restored.world.hero.armor, 0)
-        self.assertIn(Stack("tower_shield.3.1", durability=12, rarity="green", uid=uid), restored.backpack)
+        self.assertIn(shield, restored.backpack)
         self.assertFalse(restored.snapshot()["inventory"][-1]["wearable"])
 
     def test_trade_speech_follows_the_partner_side_of_each_deal(self):

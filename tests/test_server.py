@@ -153,7 +153,7 @@ class ArenaApiTests(unittest.TestCase):
             owner = store.create("Илья", "male", 42)
             store.heartbeat(owner, "tab", 1, True)
             campaign = next(iter(store._sessions.values())).campaign
-            campaign.location = "cellar_vault"
+            campaign.location = "market"
             campaign.world.prana = 73.5
             trust = campaign.minds["hero"].trust
             app = create_app()
@@ -166,21 +166,18 @@ class ArenaApiTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 return json.loads(payload)
 
-            denied = call("outside")
-            self.assertIsNone(denied["arena_call"])
-            self.assertEqual(denied["arena_block"], "Герой должен быть в гильдии")
-            self.assertEqual((denied["prana"], denied["divine_trust"]), (73.5, trust))
-            self.assertEqual(campaign.arena_ready_at, 0)
-
-            campaign.location = "guild_board"
             denied = call("low-prana")
             self.assertIsNone(denied["arena_call"])
             self.assertEqual(denied["arena_block"], "Нужна полная прана")
+            self.assertEqual((denied["prana"], denied["divine_trust"]), (73.5, trust))
             campaign.world.prana = 100
+            campaign.minds["hero"].trust = 14
             approved = call("ready")
             self.assertEqual(approved["arena_call"]["kind"], "arena_called")
             self.assertEqual(approved["arena"]["phase"], "search")
-            self.assertEqual((approved["prana"], approved["divine_trust"]), (0, trust - 15))
+            self.assertEqual(approved["location"], "arena")
+            self.assertEqual(approved["arena_transfer_tick"], approved["tick"])
+            self.assertEqual((approved["prana"], approved["divine_trust"]), (0, 0))
             self.assertEqual(call("ready")["arena_call"], approved["arena_call"])
 
 

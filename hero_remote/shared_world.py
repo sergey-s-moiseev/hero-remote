@@ -10,6 +10,7 @@ from .activities import hero_activity
 from .campaign_map import ARRIVALS, SURFACE_PLACES, UNDERGROUND
 from .decisions import decision_options, prior_scores
 from .progression import CLASSES
+from .solo_adventures import standing_position
 from .terrain import ENCOUNTERS
 
 SOCIAL_DISTANCE = 6
@@ -522,8 +523,7 @@ class SharedWorld:
 
     @staticmethod
     def _can_see_outing(viewer, peer):
-        if ((viewer.arena_duel and viewer.arena_duel.phase == "fight")
-                or (peer.arena_duel and peer.arena_duel.phase == "fight")):
+        if (viewer.arena_duel and viewer.location == "arena") or (peer.arena_duel and peer.location == "arena"):
             return False
         if viewer.location in UNDERGROUND or peer.location in UNDERGROUND:
             return False
@@ -546,9 +546,14 @@ class SharedWorld:
                 "tick": viewer.world.tick, "travel": trip, "completed": [],
                 "fighting": bool(peer.world.combat or self.following(peer))}
 
-    def hired_outing(self, viewer, leader):
+    def hired_outing(self, viewer, leader, member):
+        from .campaign import ADVENTURERS
+
         if self._can_see_outing(viewer, leader):
-            return self._outing_projection(viewer, leader)
+            outing = self._outing_projection(viewer, leader)
+            if not outing["travel"] and not outing["fighting"]:
+                outing["standing_position"] = standing_position(leader.location, member, tuple(ADVENTURERS))
+            return outing
         return {"location": viewer.location, "position": None, "tick": viewer.world.tick}
 
     def public_presence(self, campaign):

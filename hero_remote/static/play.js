@@ -415,7 +415,7 @@ const usage = el("usage");
 const tokenFormat = new Intl.NumberFormat("ru-RU");
 const largeExperience = new Intl.NumberFormat("ru-RU", {notation: "scientific", maximumFractionDigits: 2});
 const usdFormat = new Intl.NumberFormat("ru-RU", {
-  style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 10,
+  style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2,
 });
 let usageLoading = false;
 
@@ -630,7 +630,9 @@ function renderItemCard(card, entry, titleId) {
     sections.push(itemCardSection("Характеристики", [metrics]));
   }
   const lines = [...notes];
-  if (recipe?.rule_text) lines.push(recipe.rule_active ? `${recipe.rule_text} · действует` : recipe.rule_text);
+  for (const property of recipe?.special_properties || []) {
+    lines.push(property.active ? `${property.text} · действует` : property.text);
+  }
   const properties = lines.map(line => {
     const paragraph = document.createElement("p");
     paragraph.textContent = line;
@@ -1791,7 +1793,7 @@ for (const panel of hudPanels) {
 }
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape" || event.defaultPrevented || heroSheet.open || questBook.open ||
-      settingsDialog.open || arenaDialog.open) return;
+      settingsDialog.open) return;
   if (!effectTooltip.hidden) closeEffectTooltip();
   else if (!journal.hidden) closeJournal(true);
   else {
@@ -1843,65 +1845,39 @@ const influence = el("positive").parentElement;
 const signStatus = el("sign-status");
 let drawnCooldown;
 const arenaButton = el("arena");
-const arenaDialog = el("arena-confirm");
-const arenaError = el("arena-error");
-const arenaSend = el("arena-send");
-const arenaBlocker = el("arena-blocker");
-let arenaRequest;
+const arenaSummary = el("arena-summary-text");
+let arenaRequest = null;
+let arenaError = "";
 
 function arenaReason(snapshot) {
   if (snapshot.arena?.phase === "search") return "Герой ищет соперника";
   if (snapshot.arena) return "Идёт поединок";
-  const cooling = Math.max(0, Math.ceil(((snapshot.arena_ready_at_tick || 0) - snapshot.tick) / TICKS_PER_SECOND));
-  if (cooling) {
-    const remaining = cooling >= 3600 ? `${Math.floor(cooling / 3600)} ч ${Math.floor(cooling % 3600 / 60)} мин`
-      : cooling >= 60 ? `${Math.floor(cooling / 60)} мин ${cooling % 60} с`
-      : `${cooling} с`;
-    return `Перерыв · ${remaining}`;
-  }
-  return snapshot.arena_block || (snapshot.prana < 100 ? "Нужна полная прана"
-    : snapshot.arena_cooldown_ticks == null ? "Арена недоступна" : "");
+  return snapshot.prana < 100 ? "Нужна полная прана" : (snapshot.arena_block || "");
 }
 
 function renderArena(snapshot) {
   const reason = arenaReason(snapshot);
-  const status = arenaRequest ? "Отправляем вызов…" : reason;
-  arenaButton.toggleAttribute("data-unavailable", Boolean(status));
-  arenaSend.disabled = Boolean(status);
-  const summary = el("arena-summary-text");
-  const label = status || "Доступна";
-  if (summary.textContent !== label) summary.textContent = label;
-  arenaBlocker.hidden = !status;
-  if (arenaBlocker.textContent !== status) arenaBlocker.textContent = status;
-  const prana = el("arena-prana");
-  prana.hidden = snapshot.prana >= 100;
-  const text = `Прана ${tokenFormat.format(snapshot.prana)} из 100. Герой восполняет её молитвой.`;
-  if (prana.textContent !== text) prana.textContent = text;
+  const busy = Boolean(arenaRequest);
+  arenaButton.disabled = busy || Boolean(reason);
+  const trustCost = Math.min(15, snapshot.divine_trust ?? 50);
+  const label = reason || (busy ? "Отправляем…" : arenaError ||
+    (trustCost ? `100 праны · −${trustCost} доверия` : "100 праны"));
+  if (arenaSummary.textContent !== label) arenaSummary.textContent = label;
 }
 
-arenaButton.addEventListener("click", () => {
-  if (!state || arenaDialog.open) return;
-  arenaError.hidden = true;
-  el("arena-prize").textContent = `Победа принесёт ${10 + 2 * state.hero.level} золота и +5 доверия. Шансы на вещь — 15% эпическая, 2% легендарная.`;
-  arenaDialog.showModal();
-  renderArena(state);
-});
-arenaSend.addEventListener("click", async () => {
-  if (arenaRequest || arenaReason(state)) return;
-  arenaError.hidden = true;
+arenaButton.addEventListener("click", async () => {
+  if (!state || arenaRequest || arenaReason(state)) return;
+  arenaError = "";
   arenaRequest = randomId();
   renderArena(state);
   try {
     const next = await api("/api/world/arena", {request_id: arenaRequest});
     render(next);
-    if (next.arena_call) arenaDialog.close();
-    else if (!arenaReason(next)) {
-      arenaError.textContent = "Вызов не состоялся. Попробуйте ещё раз.";
-      arenaError.hidden = false;
+    if (!next.arena_call && !arenaReason(next)) {
+      arenaError = "Вызов не состоялся. Попробуйте ещё раз.";
     }
   } catch (error) {
-    arenaError.textContent = error.message;
-    arenaError.hidden = false;
+    arenaError = error.message;
   } finally {
     arenaRequest = null;
     renderArena(state);
@@ -2047,9 +2023,6 @@ function renderImpulseResult(snapshot) {
 }
 
 function drawSignCooldown(now) {
-  const arenaRemaining = Math.max(0, Math.min(1,
-    ((state.arena_ready_at_tick || 0) - displayTick(now)) / (state.arena_cooldown_ticks || 1)));
-  arenaButton.style.setProperty("--arena-cooldown", `${arenaRemaining}turn`);
   const remainingTicks = state.sign_ready_tick - displayTick(now);
   const duration = state.sign_cooldown_ticks ?? 10 * TICKS_PER_SECOND;
   const remaining = Math.max(0, Math.min(1, remainingTicks / duration));

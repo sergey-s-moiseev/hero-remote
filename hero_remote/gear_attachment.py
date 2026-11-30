@@ -1,6 +1,6 @@
 """Оценки привязанности и грани вкуса персонажей."""
 
-from .equipment import GEAR_SCARS, RECIPE_BASES, RECIPE_CATALOG, RECIPE_ORIGINS, item_full_name
+from .equipment import GEAR_SCARS, RECIPE_BASES, RECIPE_CATALOG, item_full_name
 
 
 TRAIT_TASTES = {
@@ -76,10 +76,10 @@ def taste_score(taste, item):
     return sum(taste.get(key, 0) for key in taste_keys(item))
 
 
-def item_scene(item, scars):
+def item_scene(item, scars, properties=()):
     recipe = RECIPE_CATALOG.get(item)
     if recipe is None:
         return {}
     return {"name": item_full_name(item, scars), "name_gen": item_full_name(item, scars, "gen"),
-            "origin": RECIPE_ORIGINS[recipe.origin]["text"],
+            "properties": [prop["text"] for prop in properties],
             "scar_notes": [GEAR_SCARS[scar]["note"] for scar in scars if scar in GEAR_SCARS]}

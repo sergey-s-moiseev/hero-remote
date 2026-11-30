@@ -241,7 +241,7 @@ class ExpeditionTest(unittest.TestCase):
     def test_armor_break_loses_bonus_and_uses_intact_spare_with_saved_condition(self):
         campaign = Campaign()
         campaign._equip_upgrade("guard_outfit")
-        self.assertEqual(campaign.world.hero.armor, 3)
+        self.assertEqual(campaign.world.hero.armor, 5)
         campaign.backpack[0] = Stack("fine_outfit", durability=21)
         campaign.durability["outfit"] = 1
         campaign._wear_gear("defend", {"hero": 3})
@@ -251,7 +251,7 @@ class ExpeditionTest(unittest.TestCase):
         self.assertTrue(campaign._equip_spare())
         self.assertEqual(campaign.equipment["outfit"], "fine_outfit")
         self.assertEqual(campaign.durability["outfit"], 21)
-        self.assertEqual(campaign.world.hero.armor, 2)
+        self.assertEqual(campaign.world.hero.armor, 3)
 
     def test_rarity_odds_rise_with_enemy_level_and_skill_bonuses_follow_the_item(self):
         low = Counter(roll_rarity(roll, 1) for roll in range(RARITY_ROLLS))
@@ -272,7 +272,7 @@ class ExpeditionTest(unittest.TestCase):
         for tick in range(1, ROUND_TICKS + 1):
             world.advance(tick * TICK_SECONDS)
         self.assertEqual(world.status_effects["mood"].effect_id, "gear_pride")
-        self.assertEqual(world.events[-1].details["damage"][target], 14)
+        self.assertEqual(world.events[-1].details["damage"][target], 19)
         restored._set_durability("main_hand", 0)
         self.assertNotIn("attack", world.hero.skill_bonuses)
 

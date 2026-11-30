@@ -141,7 +141,8 @@ def _play(host, first, second, action, bet, table):
             stack = bet[1 - winner]
             scars = add_scar(stack.scars, "card_crease")
             if victor._add_pack_item(stack.item, stack.durability, stack.rarity,
-                                     scars=scars, acquisition="card", new_scar=scars != stack.scars):
+                                     scars=scars, acquisition="card", new_scar=scars != stack.scars,
+                                     property_ids=stack.property_ids):
                 take_equipment(loser.backpack, stack)
                 loser._forget_item(stack.uid)
                 loser.world.apply_life_status("card_loss", "cards_lost")

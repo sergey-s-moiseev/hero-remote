@@ -52,7 +52,7 @@ class EquipmentCatalogTest(unittest.TestCase):
         self.assertEqual(restored.durability["off_hand"], 14)
         restored._set_durability("main_hand", 0)
         self.assertEqual(restored.equipment["off_hand"], shield)
-        self.assertEqual(restored.world.hero.armor, CATALOG[shield].armor)
+        self.assertEqual(restored.world.hero.armor, CATALOG[shield].armor + 1)
         self.assertEqual(restored.world.hero.skill_bonuses["defend"], 2)
 
     def test_legendary_boss_and_smith_supply_different_slots(self):

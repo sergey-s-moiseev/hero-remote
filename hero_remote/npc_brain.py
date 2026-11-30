@@ -124,14 +124,14 @@ def decide(npc, context):
     clock = context.clock
     hour = clock // HOUR_TICKS
     role = _role(npc)
+    if role == "service":
+        return "work"
     if role == "on_call" and context.duty_event:
         return "work"
     if role == "auctioneer" and DAWN_HOUR <= hour < DUSK_HOUR:
         return "work"
     if context.needs.fatigue >= 90:
         return "sleep"
-    if role == "service" and SHIFT_START <= hour < 23:
-        return "work"
     if role == "guard":
         if hour < SHIFT_START or hour >= 18:
             on_duty = tuple(PATROL_ROUTES)[context.day % len(PATROL_ROUTES)]
@@ -224,7 +224,8 @@ def advance_routine(npc, context, state, *, activity=None):
     if activity is None:
         activity = decide(npc, context)
     target = destination(npc, context, activity)
-    if state is None:
+    if state is None or (_role(npc) == "service" and activity == "work"
+                         and (state["location"] != target or state.get("transition"))):
         return {"activity": activity, "location": target, "transition": None,
                 "needs": asdict(context.needs), "hour": hour}
     transition = state.get("transition")

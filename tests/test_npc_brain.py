@@ -68,12 +68,26 @@ class NpcRoutineTests(unittest.TestCase):
     def test_service_and_on_call_have_different_evening_obligations(self):
         for actor in TAVERN_STAFF:
             npc = Npc(actor, "tavern", "house_1")
-            self.assertEqual(decide(npc, at_hour(22)), "work")
-            self.assertEqual(decide(npc, at_hour(23)), "sleep")
+            for hour in range(24):
+                with self.subTest(actor=actor, hour=hour):
+                    context = at_hour(hour, needs=Needs(fatigue=100))
+                    self.assertEqual(decide(npc, context), "work")
         for actor in ON_CALL:
             npc = Npc(actor, "hospital", "house_1")
             self.assertEqual(decide(npc, at_hour(23)), "sleep")
             self.assertEqual(decide(npc, at_hour(23, duty_event=True)), "work")
+
+    def test_tavern_and_guild_staff_return_to_their_posts_from_old_saved_routines(self):
+        campaign = Campaign(42)
+        campaign.world.tick = at_hour(2).tick
+        for actor, work in (("innkeeper", "tavern"), ("tavern_server", "tavern"), ("guild_server", "guild_board")):
+            campaign.npc_life[actor] = {"activity": "sleep", "location": "house_2", "transition": None,
+                                        "needs": {"fatigue": 100, "sociability": 50}, "hour": 20}
+            self.assertTrue(campaign._npc_at_office(actor, work))
+        campaign._advance_npc_life()
+        for actor in TAVERN_STAFF:
+            self.assertEqual(campaign.npc_life[actor]["activity"], "work")
+            self.assertIsNone(campaign.npc_life[actor]["transition"])
 
     def test_patrol_rotates_without_switching_at_midnight_or_dawn(self):
         guards = [Npc(actor, route[0], route[0]) for actor, route in PATROL_ROUTES.items()]

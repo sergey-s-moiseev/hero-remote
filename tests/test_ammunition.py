@@ -53,6 +53,7 @@ class AmmunitionTest(unittest.TestCase):
         campaign = Campaign(42, solo_adventurer=True)
         weapon = self.equip(campaign, "crossbow", "bolt", 1)
         uid = campaign.equipment_uid["main_hand"]
+        properties = campaign.equipment_properties["main_hand"]
         campaign.ammunition["arrow"] = 4
         self.encounter(campaign)
 
@@ -62,7 +63,7 @@ class AmmunitionTest(unittest.TestCase):
         self.assertEqual(campaign.ammunition, {"arrow": 4, "bolt": 0, "sling_stone": 0})
         self.assertIsNone(campaign.equipment["main_hand"])
         self.assertEqual(campaign.world.hero.damage, UNARMED_DAMAGE)
-        self.assertIn(Stack(weapon, durability=8, rarity="blue", uid=uid), campaign.backpack)
+        self.assertIn(Stack(weapon, durability=8, rarity="blue", uid=uid, property_ids=properties), campaign.backpack)
         self.assertIsNone(self.resolve_round(campaign)["shot"])
 
     def test_full_backpack_disables_empty_weapon_and_increases_retreat_pressure(self):

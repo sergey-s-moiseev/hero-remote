@@ -18,7 +18,8 @@ class GearAttachmentTest(unittest.TestCase):
     def test_contextual_rating_and_inclusive_band(self):
         item = self.recipe("on_quest", "main_hand")
         base, quality = contextual_rating(item, "blue")
-        self.assertEqual(contextual_rating(item, "blue", context=RuleContext(on_quest=True)), (base + 1.5, quality))
+        self.assertEqual(contextual_rating(item, "blue", context=RuleContext(on_quest=True), property_ids=("guild", "smith")),
+                         (base + 1.5, quality))
         self.assertEqual(acceptable({7: 25, 3: 23, 1: 22.5, 4: 25}), (4, 7, 3))
         self.assertEqual(acceptable({2: 4, 1: 3}), (2, 1))
 
@@ -69,8 +70,8 @@ class GearAttachmentTest(unittest.TestCase):
         campaign.location = "forest"
         daytime = "wet_towel.cloth.guild.1"
         nighttime = "wet_towel.cloth.tavern.1"
-        campaign._equip_upgrade(daytime)
-        campaign._add_pack_item(nighttime)
+        campaign._equip_upgrade(daytime, rarity="green", property_ids=("guild",))
+        campaign._add_pack_item(nighttime, rarity="green", property_ids=("tavern",))
         seen = campaign.backpack[-1]
         self.assertFalse(campaign._consider_gear("outfit", found=seen))
         campaign.world.tick = DAYLIGHT_TICKS
@@ -134,7 +135,7 @@ class GearAttachmentTest(unittest.TestCase):
     def test_winning_with_an_active_rule_updates_taste_affection_and_memory(self):
         campaign = Campaign(19)
         item = self.recipe("on_quest", "main_hand")
-        campaign._equip_upgrade(item)
+        campaign._equip_upgrade(item, rarity="green", property_ids=("guild",))
         uid = campaign.equipment_uid["main_hand"]
         campaign.quest = Quest(1, "forest", "accepted")
         event = campaign.world.record("round_resolved", "hero", encounter_id=1, escaped=[],

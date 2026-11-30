@@ -1,10 +1,12 @@
 import unittest
 from itertools import combinations
 from math import dist
+from types import SimpleNamespace
 
 from hero_remote.campaign import ADVENTURERS, Campaign
 from hero_remote.campaign_map import ARRIVALS, GUILD_INTERIOR, SURFACE
 from hero_remote.solo_adventures import end_hire, independent_campaign, outing_snapshot
+from hero_remote.shared_world import SharedWorld
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
 
@@ -26,7 +28,7 @@ class AdventurerRoutesTest(unittest.TestCase):
                        for member, adventurer in ADVENTURERS.items()}
         board_positions = []
         for location, terrain in (("guild_board", GUILD_INTERIOR), ("guild_reception", GUILD_INTERIOR),
-                                  ("square", SURFACE), ("tavern", None)):
+                                  ("square", SURFACE), ("market", SURFACE), ("tavern", None)):
             with self.subTest(location=location):
                 arrival = ARRIVALS[location]
                 positions = []
@@ -44,6 +46,19 @@ class AdventurerRoutesTest(unittest.TestCase):
                     board_positions = positions
                 elif location == "guild_reception":
                     self.assertTrue(all(dist(a, b) >= 1.20 for a in positions for b in board_positions))
+                elif location == "market":
+                    self.assertTrue(all(dist(a, b) >= 2 for a, b in combinations(positions, 2)))
+
+    def test_remote_party_members_use_distinct_market_stops(self):
+        viewer, leader = Campaign(42), Campaign(43)
+        leader.location = viewer.location = "market"
+        realm = SharedWorld()
+        for owner, campaign in (("viewer", viewer), ("leader", leader)):
+            realm.attach(owner, SimpleNamespace(campaign=campaign))
+        leader.party = ["party_taya", "party_vara"]
+        positions = [viewer._adventurer(member)["outing"]["standing_position"] for member in leader.party]
+        self.assertGreaterEqual(dist(*positions), 2)
+        self.assertTrue(all(SURFACE.clear(ARRIVALS["market"], point) for point in positions))
 
     def test_standing_approaches_keep_the_same_solo_route_and_travel_ticks(self):
         campaign = Campaign(42)

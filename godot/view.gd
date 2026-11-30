@@ -161,7 +161,7 @@ var rage_until := 0.0
 var public_arena: Node3D
 var landmarks: Node3D
 var match_arena: Node3D
-var arena_fight := false
+var in_arena_match := false
 var arena_id := ""
 var last_arena_event := 0
 var arena_outcome := ""
@@ -1415,20 +1415,23 @@ func _arena_portal(at: Vector3, arrival: bool) -> void:
 func _apply_arena(facts: Variant, events: Array) -> void:
 	var next: Dictionary = facts if facts is Dictionary else {}
 	var fighting: bool = String(next.get("phase", "")) in ["fight", "fighting"]
+	var at_arena := not next.is_empty() and location == "arena"
 	var next_id := str(next.get("id", ""))
-	if not next_id.is_empty() and next_id != arena_id and not fighting:
+	if not next_id.is_empty() and next_id != arena_id and not at_arena:
 		_arena_portal(avatar.position, false)
 	arena_id = next_id
-	if fighting and points.has("arena"):
+	if at_arena:
 		if not is_instance_valid(match_arena):
 			match_arena = ArenaScene.new()
 			stage.add_child(match_arena)
 			match_arena.position = points.arena
 			match_arena.build()
 			_arena_portal(points.arena - Vector3.RIGHT * 1.18, true)
-			_arena_portal(points.arena + Vector3.RIGHT * 1.18, true)
-		match_arena.set_match(next)
-		if not arena_fight:
+		if fighting:
+			if not is_instance_valid(match_arena.competitor):
+				_arena_portal(points.arena + Vector3.RIGHT * 1.18, true)
+			match_arena.set_match(next)
+		if not in_arena_match:
 			avatar.rotation.y = PI * .5
 		if is_instance_valid(public_arena):
 			public_arena.hide()
@@ -1441,7 +1444,7 @@ func _apply_arena(facts: Variant, events: Array) -> void:
 		if is_instance_valid(public_arena):
 			public_arena.show()
 		_arena_portal(avatar.position, true)
-	arena_fight = fighting
+	in_arena_match = at_arena
 	for event: Dictionary in events:
 		if not event.kind.begins_with("arena_") or int(event.seq) <= last_arena_event:
 			continue
@@ -1540,7 +1543,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	if not deferred_arena.is_empty():
 		deferred_arena = snapshot
 		return
-	if (arena_fight and snapshot.get("arena") == null and is_instance_valid(match_arena)
+	if (in_arena_match and snapshot.get("arena") == null and is_instance_valid(match_arena)
 			and is_instance_valid(match_arena.competitor)):
 		for event: Dictionary in snapshot.get("events", []):
 			if (event.kind == "arena_round" and int(event.seq) > last_arena_event
@@ -1971,14 +1974,14 @@ func _update_camera(delta: float, snap: bool) -> void:
 		if selection.visible:
 			performance.fx.orbit_statuses(SELECTION_RADIUS, 0.0 if paused else delta, less_motion)
 	for id in place_labels:
-		var show_label := not first_person and not arena_fight
+		var show_label := not first_person and not in_arena_match
 		if id == "guild_gate":
 			show_label = show_label and not guild_open
 		elif id != "dungeon_entry":
 			show_label = show_label and (combat_actor == null or id != location) and (id != "guild_board" or not guild_open)
 		place_labels[id].visible = show_label
 	var offset := CAMERA_OFFSET
-	if arena_fight or location == "arena":
+	if location == "arena":
 		focus = points.arena + Vector3.UP * 0.67
 		offset = Vector3(4.4, 4.1, 10.5)
 		distance_scale = .91
@@ -2202,7 +2205,7 @@ func _process(delta: float) -> void:
 		avatar.position = _chest_position(render_tick)
 	else:
 		avatar.position = points[location]
-	if arena_fight:
+	if in_arena_match:
 		avatar.position = points.arena - Vector3.RIGHT * 1.18
 	arena_end_label.visible = render_tick < arena_outcome_until
 	if arena_end_label.visible:
@@ -2252,7 +2255,7 @@ func _process(delta: float) -> void:
 	_update_camera(delta, false)
 	_update_npcs(delta)
 	_update_table_service(delta)
-	if arena_fight and is_instance_valid(match_arena):
+	if in_arena_match and is_instance_valid(match_arena):
 		match_arena.advance(delta, idle_clock)
 		var rival: HeroAvatar = match_arena.competitor
 		if is_instance_valid(rival):

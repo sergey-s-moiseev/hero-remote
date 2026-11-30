@@ -26,7 +26,7 @@ TOPICS = {
     "route": "О дороге",
 }
 FACT_TOPICS = {
-    "arena_win": "arena", "arena_loss": "arena", "loot": "discovery", "camp_found": "trail",
+    "arena_win": "arena", "arena_loss": "arena", "arena_finished": "arena", "loot": "discovery", "camp_found": "trail",
     "hospital_treatment": "recovery", "healed": "recovery", "revived": "recovery",
     "local_quest_accepted": "commission", "local_quest_reward": "commission",
     "quest_accepted": "commission", "quest_reward": "commission",
@@ -92,6 +92,7 @@ class Conversation:
     summary: str = ""
     promoted: bool = False
     reminded: str | None = None
+    subject: str | None = None
 
     def add(self, seq, speaker, speaker_name, line, fact, *, mentions=()):
         if self.state != "open" or len(self.turns) >= MAX_TURNS or any(t["seq"] == seq for t in self.turns):

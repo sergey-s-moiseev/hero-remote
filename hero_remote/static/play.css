@@ -657,8 +657,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   cursor: default;
 }
 .sign-button:disabled::after { opacity: .35; }
-#arena { --sign-accent: #ffce94; --sign-tint: #6f502f; --button-cooldown: var(--arena-cooldown, 0turn); }
-#arena[data-unavailable] { --sign-tint: #474035; }
+#arena { --sign-accent: #ffce94; --sign-tint: #6f502f; }
 #arena:focus-visible { outline: 2px solid #ffe2a3; outline-offset: 2px; }
 #arena .sign-icon { font-size: 1rem; line-height: 1; }
 .arena-summary {
@@ -674,7 +673,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   line-height: 1.2;
 }
 .arena-summary strong { color: #ffe0a1; }
-:is(#positive, #negative, #arena)::after {
+:is(#positive, #negative)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -683,35 +682,6 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
     #e7e8df85 var(--button-cooldown, var(--sign-cooldown, 0turn)), transparent 0);
   pointer-events: none;
 }
-#arena-confirm {
-  width: min(430px, calc(100% - 24px));
-  max-width: none;
-  max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
-  padding: 0;
-  overflow: hidden;
-}
-#arena-confirm[open] { display: flex; }
-#arena-confirm h2 { font: 700 1.45rem/1.2 Georgia, serif; }
-#arena-confirm form { display: flex; flex-direction: column; width: 100%; min-height: 0; }
-#arena-confirm :is(header, footer) { flex: none; padding: 9px 13px; background: #eddbbb; }
-#arena-confirm header { border-bottom: 1px solid #a88d68; }
-#arena-confirm footer { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #a88d68; }
-.arena-body {
-  display: grid;
-  gap: 7px;
-  min-height: 0;
-  padding: 9px 13px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  font-size: .91rem;
-}
-#arena-send:disabled {
-  border-color: #9c886a;
-  background: #ded0b8;
-  color: #685d4c;
-}
-#arena-blocker { padding: 6px 8px; border: 1px solid #a57655; border-radius: 4px; background: #ead1af; font-weight: 700; }
-#arena-error { color: #a12f29; }
 #settings-dialog {
   color-scheme: dark;
   --sheet-ink: #f5e9d6;

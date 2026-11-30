@@ -186,7 +186,7 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
     if kind == "arena_called":
         return Scene(f'Вызов на арену. Соперник — {details["opponent"]}. Прана −{details["prana"]}.')
     if kind == "arena_transferred":
-        return Scene("Бойцы перенеслись на арену «Сыпучий круг».")
+        return Scene("Герой на арене «Сыпучий круг».")
     if kind == "arena_round":
         damage = details["damage"]
         return Scene(f'Арена. Раунд {details["round_id"]}. Сопернику нанесено {damage.get("arena-opponent", 0)}, '
@@ -209,8 +209,7 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
                     "item_omen": "Герой посчитал предмет счастливой приметой"}
         name = _spoken_scene_item(details) if item_dialogue else item["name"]
         facts = [f'{outcomes[item["outcome"]]}. {name.capitalize() if item_dialogue else name}.']
-        if item.get("origin"):
-            facts.append(item["origin"])
+        facts.extend(item.get("properties", ()))
         facts.extend(item.get("scar_notes", ()))
         if item.get("previous") in outcomes and item.get("events_ago") is not None:
             facts.append(f'Герой помнит более раннее событие. {outcomes[item["previous"]]}.')

@@ -3,7 +3,7 @@
 from dataclasses import asdict, dataclass
 from random import Random
 
-from .inventory import Stack
+from .inventory import Stack, roll_properties
 from .npc_brain import HOUR_TICKS, VILLAGERS
 from .world import DAY_CYCLE_TICKS, DAYLIGHT_TICKS
 
@@ -41,7 +41,7 @@ def commission(price):
 
 
 class MarketAuction:
-    def __init__(self):
+    def __init__(self, seed=0):
         self.pending = []
         self.lots = []
         self.claims = []
@@ -54,7 +54,8 @@ class MarketAuction:
         self.last_hour = -1
         self.trader_gold = dict.fromkeys(TRADERS, 200)
         self.trader_gold.update({villager.id: 20 for villager in VILLAGERS})
-        self.trader_stock = {actor: [Stack(item, rarity="green") for item in TRADER_GOODS.get(actor, ())]
+        self.trader_stock = {actor: [Stack(item, rarity="green", property_ids=roll_properties(
+            item, "green", seed=f"{seed}:{actor}:{item}")) for item in TRADER_GOODS.get(actor, ())]
                              for actor in self.trader_gold}
         self.trader_stock["herbalist"].append(Stack("potion", 12))
 

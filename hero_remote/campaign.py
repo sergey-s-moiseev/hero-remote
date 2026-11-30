@@ -8,8 +8,8 @@ from random import Random
 from time import time
 
 from .activities import hero_activity, npc_activity, party_activity
-from .arena import (ARENA_COOLDOWN_SECONDS, ARENA_COOLDOWN_TICKS, ARENA_PRANA, ARENA_ROUND_TICKS, ARENA_SEARCH_TICKS,
-                    ARENA_TRUST_COST, ArenaMatch, arena_prize, comparable, equipment_score, freeze_fighter)
+from .arena import (ARENA_PRANA, ARENA_ROUND_TICKS, ARENA_SEARCH_TICKS, ARENA_TRUST_COST, ArenaMatch,
+                    arena_prize, comparable, equipment_score, freeze_fighter)
 from .actor_appearance import TOWN_LOOKS, adventurer_look, hero_look, npc_look, street_looks
 from .auction import TRADERS, MarketAuction, is_open as market_is_open
 from .campaign_map import (ARRIVALS, CELLAR_ROOMS, DUNGEON, FORTRESS_FLOORS, FORTRESS_GUARD_ROOMS, FORTRESS_PACK_ROOMS, FORTRESS_PORTALS,
@@ -33,12 +33,12 @@ from .gear_attachment import IMPORTANT_ITEM_EVENTS, ITEM_LINES, initial_taste, i
 from .guild_cards import ACTION as CARDS_ACTION, plan_card_visit, start_game as start_card_game
 from .gear_scars import add_scars
 from .hero_tactics import PendingCombatDecision, combat_prior, observed_lessons, preferred_action as hero_preferred_action
-from .inventory import (BUY_PRICE, GEAR, ITEM_NAMES, MAX_DURABILITY, OUTFIT_ARMOR, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
-                        SELL_PRICE, SHIELD_ARMOR, SLOTS, SPOKEN_ITEM_NAMES, STACK_LIMIT, UNARMED_DAMAGE, WEAPON_DAMAGE,
+from .inventory import (BUY_PRICE, GEAR, ITEM_NAMES, MAX_DURABILITY, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
+                        SELL_PRICE, SLOTS, SPOKEN_ITEM_NAMES, STACK_LIMIT, UNARMED_DAMAGE,
                         Stack, acceptable, add, can_add, contextual_rating, count, describe_item, equipment_rating,
-                        gear_allowed, gear_price, item_bonuses,
+                        equipment_stats, gear_allowed, gear_price, gear_properties, item_bonuses,
                         item_rarity, max_durability,
-                        occupies_both_hands, remove, roll_rarity, shop_price, take_equipment)
+                        occupies_both_hands, property_skills, remove, roll_properties, roll_rarity, shop_price, take_equipment)
 from .item_journal import journal_catalog, silhouette_for
 from .learning import LearningState
 from .life_effects import (COUNTERACTIONS, LIFE_REVIEWS, RESPONSE_LINES, VOICE_LINES, advance_environment, counter_weight,
@@ -46,7 +46,7 @@ from .life_effects import (COUNTERACTIONS, LIFE_REVIEWS, RESPONSE_LINES, VOICE_L
 from .local_quests import (ARCHIVE_MAX_LEVEL, ARCHIVE_MIN_LEVEL, CIVIC_QUESTS, COAST_QUESTS, FORTRESS_HUNT_ENEMIES,
                           FORTRESS_MAX_LEVEL, FORTRESS_MIN_LEVEL, FORTRESS_QUESTS, HUNT_PACK_SIZE,
                           LOCAL_QUESTS, NPC_COMMISSIONS, REPEATABLE_QUESTS, SURFACE_QUESTS)
-from .npc_brain import (HOUR_TICKS as NPC_HOUR_TICKS, ON_CALL, VILLAGERS, Needs,
+from .npc_brain import (HOUR_TICKS as NPC_HOUR_TICKS, ON_CALL, TAVERN_STAFF, VILLAGERS, Needs,
                         Npc, RoutineContext, advance_needs, advance_routine, decide as npc_routine,
                         routine_snapshot, villager_look)
 from .policy import Context, DecisionPolicy
@@ -376,10 +376,8 @@ class Campaign:
         self.possession = HeroInfluence(self)
         self.arena_duel = None
         self.arena_charge = None
-        self.arena_ready_at = 0.
         self.arena_receipts = {}
         self.arena_metrics = {"calls": 0, "rounds": 0, "outcomes": {}, "rewards": {}}
-        self._arena_clock = time
         self.minds = {actor_id: Mind.from_seed(actor_id, seed) for actor_id in ("hero", *NPCS, *ADVENTURERS)}
         self.world.hero.aptitudes = allocate_aptitudes(self.minds["hero"], self.world.hero.level)
         self.policies = {actor_id: DecisionPolicy(actor_id, seed=seed) for actor_id in self.minds}
@@ -392,6 +390,7 @@ class Campaign:
         self.location = "square"
         self.scripted_finds = 0
         self.archive_find = False
+        self.equipment_properties = {}
         self.equipment_scars = {}
         self.travel = None
         self.quest = None
@@ -423,7 +422,7 @@ class Campaign:
         self.completed_quests = 0
         self.auction = None
         self.trophies_returned = False
-        self.market_auction = MarketAuction()
+        self.market_auction = MarketAuction(seed)
         self.prayer_until = 0
         self.watched_ticks = 0
         self.low_prana_ticks = 0
@@ -618,7 +617,7 @@ class Campaign:
                 "sign_modifiers": {name: effect["modifier"] for name, effect in signs.items()},
                 "status_effects": effects,
                 "sign_wait_until": self.sign_wait_until,
-                "durability": {slot: {"current": value, "max": max_durability(self.equipment[slot])}
+                "durability": {slot: {"current": value, "max": self._max_worn_durability(slot)}
                                for slot, value in self.durability.items() if self.equipment[slot]},
                 "equipment_rarity": self.equipment_rarity.copy(),
                 "sign_ready_tick": world.sign_ready_tick, "sign_cooldown_ticks": SIGN_COOLDOWN_TICKS,
@@ -762,52 +761,22 @@ class Campaign:
         return None
 
     def _arena_block(self):
-        world = self.world
-        realm = self.shared_world
         if self.arena_duel:
             return "Идёт поединок"
-        if world.paused:
-            return "Мир на паузе"
-        if world.combat:
-            return "Герой в бою"
-        if world.recovery_end_tick or world.hero.hp <= 1:
-            return "Герою нужно восстановиться"
-        if self.travel:
-            return "Герой в пути"
-        if self.party or realm and (realm.following(self) or self._surface_claimant() in realm.expeditions):
-            return "Герой в группе"
-        if world.pending_sign:
-            return "Герой осмысливает знак"
-        if self.possession.active:
-            return "Вселение активно"
-        if self.rest_until > world.tick:
-            return "Герой отдыхает"
-        if self.prayer_until > world.tick:
-            return "Герой молится"
-        if self._conversation():
-            return "Герой разговаривает"
-        if self.location not in GUILD_PLACES:
-            return "Герой должен быть в гильдии"
-        if world.prana < ARENA_PRANA:
+        if self.world.prana < ARENA_PRANA:
             return "Нужна полная прана"
-        if self._arena_clock() < self.arena_ready_at:
-            return "Перерыв арены"
-        if world.tick < world.sign_ready_tick:
-            return "Идёт общий перерыв знаков"
-        if not self._arena_peer() and not self._arena_candidates():
-            return "Нет подходящего свободного соперника"
         return None
 
     def _arena_snapshot(self):
         tick = self._surface_tick()
-        wait = max(0, ceil((self.arena_ready_at - self._arena_clock()) / TICK_SECONDS))
         match = self.arena_duel
-        transfer = self.world.tick + max(0, match.transfer_tick - tick) if match else None
+        transfer = self.world.tick if match else None
+        if match and self.location != "arena":
+            transfer += max(0, match.transfer_tick - tick)
         center = POSITIONS.get("arena", (66, 0))
         position = (center[0] + 1.3, center[1])
         return {"arena": match.snapshot(self._surface_claimant(), position=position) if match else None,
-                "arena_transfer_tick": transfer, "arena_ready_at_tick": self.world.tick + wait,
-                "arena_cooldown_ticks": ARENA_COOLDOWN_TICKS, "arena_block": self._arena_block()}
+                "arena_transfer_tick": transfer, "arena_block": self._arena_block()}
 
     def call_arena(self, request_id, name):
         if request_id in self.arena_receipts:
@@ -817,6 +786,7 @@ class Campaign:
         world = self.world
         actor_id = self._surface_claimant()
         fighter = freeze_fighter(self, actor_id, name, player=True)
+        fighter["actor"]["hp"] = fighter["entry_hp"] = max(1, fighter["entry_hp"])
         peer = self._arena_peer()
         transfer_tick = self._surface_tick() + ARENA_SEARCH_TICKS
         if peer is not None:
@@ -825,35 +795,103 @@ class Campaign:
             match.transfer_tick = transfer_tick
             for former in peer.arena_receipts.values():
                 if former.details["match_id"] == match.id:
-                    former.details.update(opponent=name, opponent_id=actor_id,
-                                          transfer_tick=peer.world.tick + ARENA_SEARCH_TICKS)
+                    former.details.update(opponent=name, opponent_id=actor_id)
             self.shared_world.players[peer._surface_claimant()].dirty = True
         else:
-            member = world.rng.choice(self._arena_candidates())
-            profile = ADVENTURERS[member]
-            solo = independent_campaign(self._surface_host, member, profile)
-            opponent = freeze_fighter(solo, member, profile.name, player=False)
-            opponent.update(gender=profile.gender, appearance=adventurer_look(self._weather_seed(), member))
+            opponent = self._arena_opponent()
             match = ArenaMatch(f"arena:{actor_id}:{world.event_offset + len(world.events) + 1}",
                                [fighter, opponent], transfer_tick)
         mind = self.minds["hero"]
-        loss = min(ARENA_TRUST_COST, mind.trust)
-        self.arena_charge = {"prana": ARENA_PRANA, "trust": loss, "sign_ready": world.sign_ready_tick,
-                             "ready_at": self.arena_ready_at, "location": self.location}
+        trust = min(ARENA_TRUST_COST, mind.trust)
+        self.arena_charge = {"prana": ARENA_PRANA, "trust": trust, "sign_ready": world.sign_ready_tick,
+                             "location": self.location}
         world.prana -= ARENA_PRANA
-        mind.trust -= loss
-        self.arena_ready_at = self._arena_clock() + ARENA_COOLDOWN_SECONDS
+        mind.trust -= trust
+        self._interrupt_for_arena()
         world.sign_ready_tick = world.tick + SIGN_COOLDOWN_TICKS
         self.arena_duel = match
         self.arena_metrics["calls"] += 1
         opponent = match.opponent(actor_id)
         event = world.record("arena_called", "hero", match_id=match.id, opponent=opponent["name"],
-                             opponent_id=opponent["id"], transfer_tick=world.tick + ARENA_SEARCH_TICKS,
-                             prana=ARENA_PRANA, trust_change=-loss)
+                             opponent_id=opponent["id"], transfer_tick=world.tick,
+                             prana=ARENA_PRANA, trust_change=-trust)
+        self._transfer_to_arena(match)
         self.arena_receipts[request_id] = event
         if len(self.arena_receipts) > 32:
             del self.arena_receipts[next(iter(self.arena_receipts))]
         return event
+
+    def _arena_opponent(self):
+        candidates = self._arena_candidates()
+        member = self.world.rng.choice(candidates or tuple(ADVENTURERS))
+        profile = ADVENTURERS[member]
+        if candidates:
+            solo = independent_campaign(self._surface_host, member, profile)
+            opponent = freeze_fighter(solo, member, profile.name, player=False)
+        else:
+            opponent = freeze_fighter(self, "arena-sparring", "Спарринг-партнёр", player=False)
+            opponent["actor"]["hp"] = opponent["entry_hp"] = self.world.hero.max_hp
+        opponent.update(gender=profile.gender, appearance=adventurer_look(self._weather_seed(), member))
+        return opponent
+
+    def _interrupt_for_arena(self):
+        world = self.world
+        if realm := self.shared_world:
+            if expedition := realm.following(self) or realm.expeditions.get(self._surface_claimant()):
+                realm.end(expedition)
+        if self.pastime and self.pastime.get("social_contact"):
+            self._finish_social_contact(self.pastime, "interrupted")
+        if self.pastime and self.pastime["action"] in {CARDS_ACTION, "meet"}:
+            if peer := self._conversation_actor(self.pastime.get("speaker_id")):
+                activity = peer.pastime
+                if activity and activity["action"] == self.pastime["action"] and (
+                        activity.get("game") == self.pastime.get("game")
+                        and activity.get("speaker_id") in {self._social_actor_id(), self._surface_actor}):
+                    peer.pastime = None
+        if dialogue := self._conversation():
+            self.finished_dialogue = dialogue["seq"]
+        if thread := self._surface_host.conversations.get(self.active_conversation):
+            self._close_thread(thread)
+        self.possession.stop("arena")
+        self.possession.hunt_run = world.rage = None
+        if fight := world.combat:
+            if fight.enemy_id != "boss":
+                world.actors.pop(fight.enemy_id, None)
+                self.minds.pop(fight.enemy_id, None)
+                self.policies.pop(fight.enemy_id, None)
+            for pending in self._combat_learning.values():
+                self._learning_discard(pending.row_id)
+            self._combat_learning.clear()
+            self.combat_selections.clear()
+            self.combat_stall.clear()
+            world.combat = None
+        self._release_surface()
+        self.policies["hero"].interrupt()
+        self.travel = self.journey = self.route_selection = self.pastime = self.ambush = None
+        self.room_ready = self.retreating = False
+        if self.rest_until > world.tick:
+            duration = self.rest_duration or ceil(world.balance.tavern_rest_seconds / TICK_SECONDS)
+            refund = self.rest_paid * min(duration, self.rest_until - world.tick) // max(1, duration)
+            world.hero.gold += refund
+            world.record("rest_interrupted", "hero", refund=refund, location=self.location)
+        self.rest_until = self.rest_paid = self.rest_duration = self.prayer_until = self.sign_wait_until = 0
+        world.pending_sign = self.sign_analysis = None
+        world.recovery_end_tick = 0
+        world.hero.hp = max(1, world.hero.hp)
+        world.set_paused(False, self._behavior_now)
+        if world.location != "town" or self.party or self.location in UNDERGROUND:
+            released = tuple(self.party)
+            world.return_to_town()
+            self._finish_trip(interrupted=True)
+            for member in released:
+                solo = self.solo_worlds[member]
+                if solo.location in UNDERGROUND:
+                    solo.location = "guild_gate"
+        self.local_goal = self.local_detour = None
+
+    def _transfer_to_arena(self, match):
+        self.location = "arena"
+        self.world.record("arena_transferred", "hero", match_id=match.id, location="arena")
 
     def _arena_player_campaigns(self, match):
         realm = self.shared_world
@@ -877,7 +915,7 @@ class Campaign:
         return rows[:12]
 
     def _arena_decision(self, actor_id, facts, actions):
-        mind = self.minds["hero"] if actor_id == self._surface_claimant() else self._mind(actor_id)
+        mind = self.minds["hero"] if actor_id in {self._surface_claimant(), "arena-sparring"} else self._mind(actor_id)
         attacks = facts["attack_damage"]
         if (facts["hp"] > facts["incoming_damage"] and max(attacks.values()) >= facts["enemy_hp"]):
             return max(attacks, key=attacks.get)
@@ -903,8 +941,8 @@ class Campaign:
             match.next_round_tick = tick + ARENA_ROUND_TICKS
             match.spectators = self._arena_spectators()
             for campaign in players.values():
-                campaign.location = "arena"
-                campaign.world.record("arena_transferred", "hero", match_id=match.id, location="arena")
+                if campaign.location != "arena":
+                    campaign._transfer_to_arena(match)
         elif tick >= match.next_round_tick:
             match.next_round_tick = tick + ARENA_ROUND_TICKS
 
@@ -961,7 +999,7 @@ class Campaign:
         charged_trust = self.arena_charge["trust"]
         self.arena_duel = self.arena_charge = None
         world = self.world
-        world.hero.hp = fighter["actor"]["hp"]
+        world.hero.hp = max(1, fighter["actor"]["hp"])
         if not opponent["player"]:
             solo = self._surface_host.solo_worlds.get(opponent["id"])
             if solo:
@@ -975,7 +1013,7 @@ class Campaign:
                              highlight_round=max(match.rounds, key=lambda facts: sum(facts["damage"].values()))["round_id"])
         tags = ("arena", opponent["id"])
         mind.remember(f"arena:{match.id}", f"arena_{result}", tags, important=True, trust_change=delta)
-        if not opponent["player"]:
+        if opponent["id"] in ADVENTURERS:
             inverse = {"victory": "defeat", "defeat": "victory", "draw": "draw"}[result]
             self._mind(opponent["id"]).remember(f"arena:{match.id}", f"arena_{inverse}", ("arena", actor_id), important=True)
         self.arena_metrics["outcomes"][result] = self.arena_metrics["outcomes"].get(result, 0) + 1
@@ -991,7 +1029,6 @@ class Campaign:
         self.world.prana = min(ARENA_PRANA, self.world.prana + charge["prana"])
         mind = self.minds["hero"]
         mind.trust = min(100, mind.trust + charge["trust"])
-        self.arena_ready_at = charge["ready_at"]
         self.world.sign_ready_tick = charge["sign_ready"]
         self.location = charge["location"]
         self.world.record("arena_cancelled", "hero", match_id=match.id if match else match_id,
@@ -999,8 +1036,11 @@ class Campaign:
 
     def _inventory_entry(self, stack):
         rarity = item_rarity(stack.item, stack.rarity)
-        context = self._gear_display_context() if stack.item in RECIPE_CATALOG else None
-        row = {**asdict(stack), **describe_item(stack.item, rarity, context=context, scars=stack.scars), "rarity": rarity}
+        context = self._gear_display_context() if stack.item in GEAR else None
+        row = asdict(stack)
+        row.pop("property_ids")
+        row.update(rarity=rarity, **describe_item(stack.item, rarity, context=context, scars=stack.scars,
+                                                 property_ids=stack.property_ids))
         if ammo := ammunition_for(stack.item):
             row["ammunition"] = self._ammunition_entry(ammo)
         if stack.item in GEAR:
@@ -1015,9 +1055,10 @@ class Campaign:
             if silhouette in catalog:
                 item = entry.get("item", catalog[silhouette]["item"])
                 rarity = item_rarity(item, entry.get("rarity"))
-                card = describe_item(item, rarity, scars=entry["scars"])
+                card = describe_item(item, rarity, scars=entry["scars"], property_ids=entry.get("property_ids", ()))
                 row = {**catalog[silhouette], **entry, **card, "rarity": rarity, "scars": card.get("scars", []),
                        "origins": [{"id": origin, "name": RECIPE_ORIGINS[origin]["name"]} for origin in entry["origins"]]}
+                row.pop("property_ids", None)
                 if place := PLACES.get(entry["first_place"]):
                     row["first_place_name"] = place.label
                 rows.append(row)
@@ -1025,7 +1066,8 @@ class Campaign:
 
     def _item_card(self, stack):
         rarity = item_rarity(stack.item, stack.rarity)
-        return {**describe_item(stack.item, rarity, visual=True, context=self._gear_display_context(), scars=stack.scars),
+        return {**describe_item(stack.item, rarity, visual=True, context=self._gear_display_context(),
+                                scars=stack.scars, property_ids=stack.property_ids),
                 "item": stack.item, "uid": stack.uid, "rarity": rarity, **self._item_attachment(stack.uid)}
 
     def _discover_item(self, stack):
@@ -1035,7 +1077,7 @@ class Campaign:
         if silhouette not in self.discovered:
             self.discovered[silhouette] = {"first_tick": self.world.tick, "first_place": self.location,
                                            "item": stack.item, "rarity": item_rarity(stack.item, stack.rarity),
-                                           "origins": [], "scars": []}
+                                           "origins": [], "scars": [], "property_ids": stack.property_ids}
             self.item_journal_metrics["item_discovered"] += 1
             self.world.record("item_discovered", "hero", silhouette=silhouette, item=stack.item,
                               rarity=item_rarity(stack.item, stack.rarity), location=self.location)
@@ -1096,7 +1138,7 @@ class Campaign:
         waiting = not any(stock.get(key) for key in ("outing", "return_to_board", "night_social"))
         outing = outing_snapshot(solo, tuple(ADVENTURERS)) if solo and member not in self.party else None
         if self.shared_world and (leader := self.shared_world.hired_by(member)) and leader is not self:
-            outing = self.shared_world.hired_outing(self, leader)
+            outing = self.shared_world.hired_outing(self, leader, member)
             waiting = False
             activity = party_activity(leader)
         elif member in self.party:
@@ -1229,7 +1271,8 @@ class Campaign:
             self.equipment[slot] = item
             self.equipment_uid[slot] = self._allocate_item_uid()
             self.equipment_rarity[slot] = item_rarity(item)
-            self.durability[slot] = max_durability(item)
+            self.equipment_properties[slot] = roll_properties(item, seed=f"{self.seed}:{self.equipment_uid[slot]}")
+            self.durability[slot] = self._max_worn_durability(slot)
         if ammo := ammunition_for(self.equipment["main_hand"]):
             self.ammunition[ammo] = max(self.ammunition[ammo], AMMUNITION[ammo].bundle)
         self._sync_equipment_bonuses()
@@ -1551,6 +1594,9 @@ class Campaign:
         npc = host._npc_profile(actor)
         override = host.npc_jobs.get(actor)
         state = None if override else host.npc_life.get(actor)
+        if actor in TAVERN_STAFF and state and (
+                state["activity"] != "work" or state["location"] != npc.work or state.get("transition")):
+            state = None
         if state is None:
             duty = actor in ON_CALL and self._npc_duty_event(actor, host._npc_visitors())
             context = RoutineContext(host._weather_seed(), tick, host._surface_weather()[0], self.location == npc.work,
@@ -1559,7 +1605,7 @@ class Campaign:
                                     activity="home" if override == "take_break" else override)
         snapshot = routine_snapshot(npc, state, tick)
         injury = host.npc_injuries.get(actor)
-        if injury and injury["flee"] <= tick < injury["until"]:
+        if injury and actor not in TAVERN_STAFF and injury["flee"] <= tick < injury["until"]:
             snapshot.update(routine="recover", location=RECOVERY_DESTINATION,
                             position=ARRIVALS[RECOVERY_DESTINATION], transition=None)
         return snapshot
@@ -1686,13 +1732,25 @@ class Campaign:
         tick = self._surface_tick()
         threads = self._surface_host.conversations
         social = event.kind in NIGHT_SOCIAL_LOCATIONS or event.kind == "shared_meeting"
+        previous_social = next((thread for thread in reversed(threads.values())
+                                if visitor in thread.pair and thread.turns
+                                and (thread.turns[0]["fact"] in NIGHT_SOCIAL_LOCATIONS
+                                     or thread.turns[0]["fact"] == "shared_meeting")), None) if social else None
         recent = []
-        for past in reversed(self.world.events):
-            if event.tick - past.tick >= DAY_CYCLE_TICKS:
-                break
-            if social and past.actor_id in {visitor, partner, "hero"} and past.seq < event.seq:
+        if social:
+            for past in islice(reversed(self.world.events), 48):
+                age = event.tick - past.tick
+                if age >= GAME_HOUR_TICKS or previous_social and tick - age <= previous_social.started_tick:
+                    break
+                if past.seq >= event.seq or past.actor_id not in {visitor, partner, "hero"}:
+                    continue
+                if past.kind == "loot" and (past.details.get("item") not in GEAR
+                                            or previous_social and previous_social.topic == "discovery"):
+                    continue
                 recent.append(past)
         topic = select_topic(event.kind, (past.kind for past in recent), weather=self._surface_weather()[0], social=social)
+        if event.kind == "tavern_chat" and topic == "meal" and previous_social and previous_social.topic == "meal":
+            topic = "work"
         previous = threads.get(self.active_conversation)
         if (previous and previous.location == self.location and previous.pair == tuple(sorted((visitor, partner)))
                 and tick - previous.started_tick <= TABLE_SCENE_TICKS and len(previous.turns) < MAX_TURNS
@@ -1709,13 +1767,15 @@ class Campaign:
                          if isinstance(item := event.details.get(field), str) and item in ITEM_NAMES)
         if topic == "discovery":
             item = next((past.details.get("item") for past in recent if past.kind == "loot"), None)
+            thread.subject = item
+            if item in GEAR:
+                mentions += (ITEM_NAMES[item],)
             if item in GEAR and self._owns_conversation_item(item):
                 peer = self._conversation_actor(partner)
                 if not peer or not peer._owns_conversation_item(item):
                     if not any(promise["kind"] == "show" and promise["item"] == item
                                and promise["recipient"] == partner for _, promise in self._pending_promises()):
                         thread.promise("show", visitor, partner, item=item)
-                    mentions += (ITEM_NAMES[item],)
         thread.add(event.seq, partner, name, speech["line"], event.kind, mentions=mentions)
         event.details["_thread"] = thread.id
 
@@ -1817,6 +1877,8 @@ class Campaign:
         if not self._speaker_nearby(speaker):
             return
         line = TABLE_LINES[thread.topic][len(thread.turns) - 1]
+        if thread.topic == "discovery" and thread.subject in GEAR and len(thread.turns) == 1:
+            line = f'Мне попалась вещь «{ITEM_NAMES[thread.subject]}». Теперь думаю, где её опробовать.'
         event = self.world.record("conversation_turn", speaker, topic=TOPICS[thread.topic],
                                   speech={"npc": speaker, "speaker": name, "line": line,
                                           "location": self.location}, _thread=thread.id)
@@ -1890,10 +1952,11 @@ class Campaign:
                     other = self._conversation_actor(peer)
                     if other and (other.pastime or other.rest_until):
                         continue
-                    for participant in (self, other):
+                    for participant, partner in ((self, peer), (other, self._social_actor_id())):
                         if participant:
                             participant.pastime = {"action": "meet", "target": thread.location,
-                                                  "until": participant.world.tick + TABLE_SCENE_TICKS, "night": True}
+                                                  "until": participant.world.tick + TABLE_SCENE_TICKS,
+                                                  "speaker_id": partner, "night": True}
                     self._promise_result(thread, promise, "fulfilled")
             elif kind == "show":
                 if not self._owns_conversation_item(item):
@@ -1937,10 +2000,13 @@ class Campaign:
         lines = NPC_LINES[event.kind]
         if event.details.get("silent_turn_in"):
             return None
-        if (event.kind in {"tavern_chat", "tavern_drink"} and self.location == "tavern"
-                and not self._surface_host._npc_at_office(npc, "tavern")):
-            npc = next((actor for actor in ADVENTURERS if self._speaker_nearby(actor)), None)
-            lines = ("Присаживайся, пока место у огня свободно.", "Давно хотелось посидеть и поболтать.")
+        if event.kind in {"tavern_chat", "tavern_drink"} and self.location == "tavern":
+            companion = event.details.get("speaker_id")
+            if not companion and not self._surface_host._npc_at_office(npc, "tavern"):
+                companion = self._tavern_tablemate()
+            if companion:
+                npc = companion
+                lines = ("Присаживайся, пока место у огня свободно.", "Давно хотелось посидеть и поболтать.")
         if self.location == "guild_reception" and event.kind in ("quest_available", "quest_accepted"):
             for index in range(event.seq - self.world.event_offset - 2, -1, -1):
                 previous = self.world.events[index]
@@ -2214,7 +2280,7 @@ class Campaign:
         worn = [slot for slot, item in self.equipment.items() if item]
         names = []
         if kind == "positive":
-            if any(max_durability(self.equipment[slot]) - self.durability[slot] >= 4 for slot in worn):
+            if any(self._max_worn_durability(slot) - self.durability[slot] >= 4 for slot in worn):
                 names.append("mend_gear")
             if trust >= 25 and hero.potions == 0 and can_add(self.backpack, "potion"):
                 names.append("supply_potion")
@@ -2255,11 +2321,11 @@ class Campaign:
         if effect in ("mend_gear", "wear_gear"):
             repairing = effect == "mend_gear"
             slots = [slot for slot, item in self.equipment.items() if item and (
-                     max_durability(item) - self.durability[slot] >= 4 if repairing else self.durability[slot] > 4)]
-            slot = min(slots, key=lambda key: self.durability[key] / max_durability(self.equipment[key]))
+                     self._max_worn_durability(slot) - self.durability[slot] >= 4 if repairing else self.durability[slot] > 4)]
+            slot = min(slots, key=lambda key: self.durability[key] / self._max_worn_durability(key))
             before = self.durability[slot]
             amount = scale_divine_effect((7 if repairing else 3) + hero.level, trust)
-            capacity = max_durability(self.equipment[slot])
+            capacity = self._max_worn_durability(slot)
             value = min(capacity, before + amount) if repairing else max(1, before - amount)
             self._set_durability(slot, value)
             return {"item": self.equipment[slot], "rarity": self.equipment_rarity[slot],
@@ -2476,7 +2542,7 @@ class Campaign:
         hero = campaign.world.hero
         equipped = [slot for slot, item in campaign.equipment.items() if item and slot in MAX_DURABILITY]
         durability = sum(campaign.durability.get(slot, 0) for slot in equipped)
-        maximum = sum(max_durability(campaign.equipment[slot]) for slot in equipped)
+        maximum = sum(campaign._max_worn_durability(slot) for slot in equipped)
         contracts = (campaign.quest, campaign.side_quest, campaign.tavern_quest)
         active_quest = any(quest and quest.status == "accepted" for quest in contracts) or campaign.local_goal
         phase = campaign.world.phase_clock or campaign.world
@@ -3322,7 +3388,9 @@ class Campaign:
                 return
         near_dawn = world.night_ticks_left < int(45 / TICK_SECONDS)
         if self.solo_adventurer:
-            tavern = self._surface_actor in tuple(ADVENTURERS)[::2]
+            roster = tuple(ADVENTURERS)
+            start = leisure["cycle"] % len(roster)
+            tavern = self._surface_actor in (roster[start:] + roster[:start])[::2]
         else:
             last = leisure.get("last")
             tavern = (last != "tavern_chat" if last else PLACES[self.location].zone == "town")
@@ -3358,7 +3426,7 @@ class Campaign:
                 needs = advance_needs(needs, previous_activity, tick // NPC_HOUR_TICKS - state["hour"])
             context = RoutineContext(seed, tick, weather, npc.work in present, npc.id in duty, needs)
             override = self.npc_jobs.get(npc.id)
-            if injury := self.npc_injuries.get(npc.id):
+            if (injury := self.npc_injuries.get(npc.id)) and npc.id not in TAVERN_STAFF:
                 if injury["flee"] <= tick < injury["until"]:
                     self.npc_life[npc.id] = {"activity": "recover", "location": RECOVERY_DESTINATION,
                                              "transition": None, "needs": asdict(needs), "hour": tick // NPC_HOUR_TICKS}
@@ -4983,7 +5051,8 @@ class Campaign:
             world.apply_life_status("full", "tavern_meal")
             event = world.record(action, "hero", location="tavern", cost=3)
         elif action == "tavern_chat":
-            event = world.record(action, "hero", location="tavern")
+            partner = self._tavern_tablemate()
+            event = world.record(action, "hero", location="tavern", **({"speaker_id": partner} if partner else {}))
         else:
             event = self._start_guild_chat(activity)
             if event is None:
@@ -5001,6 +5070,17 @@ class Campaign:
             activity["until"] = world.tick + TABLE_SCENE_TICKS
         self.minds["hero"].remember(event.seq, action, ("town", target))
         return True
+
+    def _tavern_tablemate(self):
+        visitor = self._social_actor_id()
+        candidates = {actor for actor in ADVENTURERS if self._speaker_nearby(actor)}
+        if not candidates:
+            return None
+        last_seen = {}
+        for thread in self._surface_host.conversations.values():
+            if thread.location == "tavern" and visitor in thread.pair:
+                last_seen.update((actor, thread.started_tick) for actor in thread.pair if actor in candidates)
+        return min(candidates, key=lambda actor: (last_seen.get(actor, -1), actor))
 
     def _spend_guild_wait(self, now, destination):
         if self.pastime and self.pastime["action"] == "guild_chat" and self._run_pastime(now):
@@ -6166,8 +6246,9 @@ class Campaign:
             return True
         if not current or not self._wearable_gear(current, self.durability[slot]):
             return False
-        old = self._gear_rating(stack.item, stack.rarity, stack.durability)[0]
-        new = self._gear_rating(current, self.equipment_rarity[slot], self.durability[slot])[0]
+        old = self._gear_rating(stack.item, stack.rarity, stack.durability, stack.property_ids)[0]
+        new = self._gear_rating(current, self.equipment_rarity[slot], self.durability[slot],
+                                self.equipment_properties.get(slot, ()))[0]
         return 0 not in acceptable({0: old, 1: new})
 
     def _sell_spares(self, spares):
@@ -6196,7 +6277,7 @@ class Campaign:
             missing, factor, full_cost = self._repair_quote(slot)
             cost = min(hero.gold, full_cost)
             restored = min(missing, int(cost * 2 / factor))
-            scar_repair = self.durability[slot] * 4 < max_durability(self.equipment[slot])
+            scar_repair = self.durability[slot] * 4 < self._max_worn_durability(slot)
             hero.gold -= cost
             self._set_durability(slot, self.durability[slot] + restored)
             items.append({"item": self.equipment[slot], "rarity": self.equipment_rarity[slot],
@@ -6209,10 +6290,9 @@ class Campaign:
                                    event=event, source="blacksmith")
 
     def _repair_quote(self, slot):
-        item = self.equipment[slot]
-        missing = max_durability(item) - self.durability[slot]
-        recipe = RECIPE_CATALOG.get(item)
-        factor = 1 - RULE_VALUES["sturdy"]["repair_discount"] if recipe and recipe.rule == "sturdy" else 1
+        missing = self._max_worn_durability(slot) - self.durability[slot]
+        sturdy = any(prop["rule"] == "sturdy" for prop in self._worn_properties(slot))
+        factor = 1 - RULE_VALUES["sturdy"]["repair_discount"] if sturdy else 1
         factor *= (100 + self.world.effect_modifier("price")) / 100
         return missing, factor, ceil(missing * factor / 2)
 
@@ -6356,8 +6436,8 @@ class Campaign:
         hero = self.world.hero
         spares = self._spare_gear()
         worn = sorted((slot for slot, item in self.equipment.items()
-                       if item and self.durability[slot] * 2 <= max_durability(item)),
-                      key=lambda slot: self.durability[slot] / max_durability(self.equipment[slot]))
+                       if item and self.durability[slot] * 2 <= self._max_worn_durability(slot)),
+                      key=lambda slot: self.durability[slot] / self._max_worn_durability(slot))
         actions = []
         if spares:
             actions.append("sell_gear")
@@ -6433,7 +6513,7 @@ class Campaign:
         context = self._gear_display_context() if self._gear_context_cache is not None else None
         details = {slot: describe_item(item, self.equipment_rarity[slot], visual=True,
                                        context=context if self._slot_available(slot) and self._has_ammunition(item) else None,
-                                       scars=self.equipment_scars.get(slot, ()))
+                                       scars=self.equipment_scars.get(slot, ()), property_ids=self.equipment_properties.get(slot, ()))
                    for slot, item in self.equipment.items() if item}
         for slot, detail in details.items():
             detail["uid"] = self.equipment_uid.get(slot)
@@ -6460,7 +6540,7 @@ class Campaign:
                       and self._is_upgrade(stack.item, stack.rarity, stack.durability)
                       and self.world.hero.gold >= AMMUNITION[ammo].price]
         if candidates:
-            best = max(candidates, key=lambda stack: self._gear_rating(stack.item, stack.rarity, stack.durability))
+            best = max(candidates, key=lambda stack: self._gear_rating(stack.item, stack.rarity, stack.durability, stack.property_ids))
             return ammunition_for(best.item)
         return None
 
@@ -6513,6 +6593,7 @@ class Campaign:
         self.equipment["main_hand"] = None
         self.equipment_uid.pop("main_hand", None)
         self.equipment_scars.pop("main_hand", None)
+        self.equipment_properties.pop("main_hand", None)
         self.equipment_rarity.pop("main_hand")
         self.durability["main_hand"] = 0
         self._sync_equipment_bonuses()
@@ -6522,14 +6603,15 @@ class Campaign:
     def _slot_available(self, slot):
         return slot != "off_hand" or not occupies_both_hands(self._usable_weapon())
 
-    def _gear_rating(self, item, rarity, durability):
+    def _gear_rating(self, item, rarity, durability, property_ids=()):
         specialization = self.world.hero.specialization
         context = self._gear_display_context()
-        score, quality = contextual_rating(item, rarity, specialization, context=context)
+        score, quality = contextual_rating(item, rarity, specialization, context=context, property_ids=property_ids)
         off_hand = self.equipment["off_hand"]
         if off_hand and occupies_both_hands(item):
-            score -= contextual_rating(off_hand, self.equipment_rarity["off_hand"], specialization, context=context)[0]
-        return score, quality, max_durability(item) if durability is None else durability
+            score -= contextual_rating(off_hand, self.equipment_rarity["off_hand"], specialization,
+                                       context=context, property_ids=self.equipment_properties.get("off_hand", ()))[0]
+        return score, quality, max_durability(item, rarity, property_ids) if durability is None else durability
 
     def _wearable_gear(self, item, durability):
         return ((durability is None or durability > 0) and self._slot_available(GEAR[item])
@@ -6547,14 +6629,14 @@ class Campaign:
         affection = self._affection()
         taste = self._item_taste()
         selected = max(candidates, key=lambda stack: (
-            *self._gear_rating(stack.item, stack.rarity, stack.durability),
+            *self._gear_rating(stack.item, stack.rarity, stack.durability, stack.property_ids),
             affection.get(stack.uid, 0), taste_score(taste, stack.item),
         ))
 
         if selected is not current:
             take_equipment(self.backpack, selected)
             self._equip_upgrade(selected.item, selected.durability, selected.rarity,
-                                scars=selected.scars, uid=selected.uid)
+                                scars=selected.scars, uid=selected.uid, property_ids=selected.property_ids)
         if selected is not current or found is not None and found.uid != selected.uid:
             alternative = current if selected is not current else found
             self._record_gear_choice(self._worn_stack(slot), alternative, equipped=selected is not current)
@@ -6572,11 +6654,11 @@ class Campaign:
         elif alternative is None:
             reason = "empty_slot"
         else:
-            rating = self._gear_rating(selected.item, selected.rarity, selected.durability)
-            other = self._gear_rating(alternative.item, alternative.rarity, alternative.durability)
+            rating = self._gear_rating(selected.item, selected.rarity, selected.durability, selected.property_ids)
+            other = self._gear_rating(alternative.item, alternative.rarity, alternative.durability, alternative.property_ids)
             base = contextual_rating(selected.item, selected.rarity, specialization)[0]
             other_base = contextual_rating(alternative.item, alternative.rarity, specialization)[0]
-            if description.get("rule") and rating[0] > other[0] and base <= other_base:
+            if selected.property_ids and rating[0] > other[0] and base <= other_base:
                 reason = "rule_applies"
             elif rating[0] > other[0]:
                 reason = "stronger"
@@ -6599,17 +6681,20 @@ class Campaign:
         elif self._has_ammunition(item) and self._is_upgrade(item, rarity):
             current = self._worn_stack(slot) if self.equipment[slot] else None
             uid = self._allocate_item_uid()
-            self._record_item_acquisition(Stack(item, rarity=rarity, uid=uid), acquisition, event)
-            self._equip_upgrade(item, rarity=rarity, uid=uid)
+            properties = roll_properties(item, rarity, seed=f"{self.seed}:{uid}")
+            self._record_item_acquisition(Stack(item, rarity=rarity, uid=uid, property_ids=properties), acquisition, event)
+            self._equip_upgrade(item, rarity=rarity, uid=uid, property_ids=properties)
             self._record_gear_choice(self._worn_stack(slot), current, equipped=True)
 
-    def _is_upgrade(self, item, rarity=None, durability=None):
+    def _is_upgrade(self, item, rarity=None, durability=None, property_ids=()):
         if not self._slot_available(GEAR[item]) or not gear_allowed(item, self.world.hero.specialization) or durability == 0:
             return False
         slot = GEAR[item]
         equipped = self.equipment[slot]
-        return equipped is None or not self._has_ammunition(equipped) or self._gear_rating(item, rarity, durability) > self._gear_rating(
-            equipped, self.equipment_rarity[slot], self.durability[slot])
+        if equipped is None or not self._has_ammunition(equipped):
+            return True
+        return self._gear_rating(item, rarity, durability, property_ids) > self._gear_rating(
+            equipped, self.equipment_rarity[slot], self.durability[slot], self.equipment_properties.get(slot, ()))
 
     def _stow_incompatible_gear(self):
         for slot, item in self.equipment.items():
@@ -6619,6 +6704,7 @@ class Campaign:
                 self.equipment[slot] = None
                 self.equipment_uid.pop(slot, None)
                 self.equipment_scars.pop(slot, None)
+                self.equipment_properties.pop(slot, None)
                 self.equipment_rarity.pop(slot)
                 self.durability[slot] = 0
         self._sync_equipment_bonuses()
@@ -6650,7 +6736,8 @@ class Campaign:
     def _worn_stack(self, slot):
         return Stack(self.equipment[slot], durability=self.durability[slot], rarity=self.equipment_rarity[slot],
                      scars=self.equipment_scars.get(slot, ()),
-                     uid=self.equipment_uid.get(slot) or self._allocate_item_uid())
+                     uid=self.equipment_uid.get(slot) or self._allocate_item_uid(),
+                     property_ids=self.equipment_properties.get(slot, ()))
 
     def _pack_worn_item(self, slot):
         stack = self._worn_stack(slot)
@@ -6693,8 +6780,8 @@ class Campaign:
         old = next((memory for memory in memories if str(memory.event_id).startswith("item:")
                     and (f"item:{stack.item}" in memory.tags or source and source in memory.tags)), None)
         mind.remember(f"item:{event.seq}:{uid}:{outcome}", outcome, tags, important=outcome in IMPORTANT_ITEM_EVENTS)
-        scene = item_scene(stack.item, stack.scars)
-        scene.setdefault("name", describe_item(stack.item, stack.rarity)["name"])
+        scene = item_scene(stack.item, stack.scars, gear_properties(stack.item, stack.rarity, stack.property_ids))
+        scene.setdefault("name", ITEM_NAMES[stack.item])
         scene["short_name"] = SPOKEN_ITEM_NAMES[stack.item]
         lines = ITEM_LINES.get(reason or outcome, ())
         if lines and not self.solo_adventurer and not event.details.get("_reaction"):
@@ -6733,11 +6820,15 @@ class Campaign:
                     self._pack_gear_since[stack.uid] = since + days * DAY_CYCLE_TICKS
 
     def _add_pack_item(self, item, durability=None, rarity=None, *, scars=(), acquisition=None, event=None,
-                       new_scar=False):
+                       new_scar=False, property_ids=()):
         if not can_add(self.backpack, item):
             return False
         uid = self._allocate_item_uid() if item in GEAR else None
-        add(self.backpack, item, durability, rarity, scars=scars, uid=uid)
+        if uid is not None:
+            property_ids = roll_properties(item, rarity, seed=f"{self.seed}:{uid}", keep=property_ids)
+            if durability is not None:
+                durability = min(durability, max_durability(item, rarity, property_ids))
+        add(self.backpack, item, durability, rarity, scars=scars, uid=uid, property_ids=property_ids)
         if uid is not None:
             self._pack_gear_since[uid] = self.world.tick
             self._record_item_acquisition(self.backpack[-1], acquisition, event, new_scar=new_scar)
@@ -6774,14 +6865,15 @@ class Campaign:
                           hp=event.details.get("hero_hp_before", self.world.hero.hp), max_hp=self.world.hero.max_hp)
         landed = any(actor != "hero" for actor in event.details["damage"])
         for slot, item in self.equipment.items():
-            if item not in RECIPE_CATALOG or not self._wearable_gear(item, self.durability[slot]):
+            if not item or not self._wearable_gear(item, self.durability[slot]):
                 continue
-            recipe = RECIPE_CATALOG[item]
-            bonus = rule_bonus({"slot": slot, "rule": recipe.rule, "tags": recipe.tags}, context)
-            if (bonus["damage"] and action in ATTACKS and landed or bonus["armor"] and "hero" in event.details["damage"]
-                    or bonus["bonus"] and recipe.skill == action and (landed or action not in ATTACKS)
-                    or bonus["healing"] and event.details.get("first_aid")):
-                self._gear_rule_used.add(self.equipment_uid.get(slot))
+            for prop in self._worn_properties(slot):
+                bonus = rule_bonus(prop, context)
+                if (bonus["damage"] and action in ATTACKS and landed or bonus["armor"] and "hero" in event.details["damage"]
+                        or bonus["bonus"] and action in property_skills(item) and (landed or action not in ATTACKS)
+                        or bonus["healing"] and event.details.get("first_aid")):
+                    self._gear_rule_used.add(self.equipment_uid.get(slot))
+                    break
 
     def _adjust_item_taste(self, item, delta):
         taste = self._item_taste()
@@ -6818,7 +6910,7 @@ class Campaign:
                     self._item_omens.add(stack.uid)
                     self._item_episode(stack, "item_omen", 5)
 
-    def _equip_upgrade(self, item, durability=None, rarity=None, *, scars=(), uid=None):
+    def _equip_upgrade(self, item, durability=None, rarity=None, *, scars=(), uid=None, property_ids=()):
         slot = GEAR[item]
         if not self._slot_available(slot) or not gear_allowed(item, self.world.hero.specialization) or durability == 0:
             raise ValueError("equipment unavailable")
@@ -6831,8 +6923,11 @@ class Campaign:
             self.equipment_scars[slot] = tuple(scars)
         else:
             self.equipment_scars.pop(slot, None)
-        self.durability[slot] = max_durability(item) if durability is None else durability
         self.equipment_rarity[slot] = item_rarity(item, rarity)
+        self.equipment_properties[slot] = roll_properties(
+            item, rarity, seed=f"{self.seed}:{self.equipment_uid[slot]}", keep=property_ids)
+        capacity = self._max_worn_durability(slot)
+        self.durability[slot] = capacity if durability is None else min(capacity, durability)
         self._sync_equipment_bonuses()
         event = self.world.record("equipped", "hero", slot=slot, item=item, rarity=self.equipment_rarity[slot],
                                   uid=self.equipment_uid[slot])
@@ -6872,11 +6967,11 @@ class Campaign:
     def _sync_equipment_bonuses(self, context=None):
         hero = self.world.hero
         weapon = self._usable_weapon()
-        hero.damage = WEAPON_DAMAGE.get(weapon, UNARMED_DAMAGE)
-        hero.armor = OUTFIT_ARMOR.get(self.equipment["outfit"], 0)
+        hero.damage = equipment_stats(weapon, self.equipment_rarity.get("main_hand"))[0] if weapon else UNARMED_DAMAGE
+        hero.armor = equipment_stats(self.equipment["outfit"], self.equipment_rarity.get("outfit"))[1]
         if self._slot_available("off_hand"):
-            hero.armor += SHIELD_ARMOR.get(self.equipment["off_hand"], 0)
-        if any(item in RECIPE_CATALOG for item in self.equipment.values()):
+            hero.armor += equipment_stats(self.equipment["off_hand"], self.equipment_rarity.get("off_hand"))[1]
+        if any(self._worn_properties(slot) for slot in self.equipment):
             context = context or self._gear_context()
         self._gear_context_cache = context
         bonuses = {}
@@ -6886,27 +6981,35 @@ class Campaign:
             if not item or (slot == "main_hand" and not weapon) or not self._slot_available(slot):
                 continue
             skills = item_bonuses(item, self.equipment_rarity[slot])
-            if recipe := RECIPE_CATALOG.get(item):
-                descriptor = {"slot": slot, "rule": recipe.rule, "tags": recipe.tags}
-                effect = rule_bonus(descriptor, context)
+            for prop in self._worn_properties(slot):
+                effect = rule_bonus(prop, context)
                 hero.damage += effect["damage"]
                 hero.armor += effect["armor"]
                 if effect["bonus"]:
-                    skills[recipe.skill] = skills.get(recipe.skill, 0) + effect["bonus"]
-                if recipe.rule == "vs_tag":
+                    for skill in property_skills(item):
+                        skills[skill] = skills.get(skill, 0) + effect["bonus"]
+                if prop["rule"] == "vs_tag":
                     # Compile per enemy so a single item with overlapping tags contributes only once.
                     for kind in ENEMY_TAGS:
-                        damage = rule_bonus(descriptor, replace(context, enemy_kind=kind))["damage"]
+                        damage = rule_bonus(prop, replace(context, enemy_kind=kind))["damage"]
                         if damage:
                             vs_kind[kind] = vs_kind.get(kind, 0) + damage
-                elif recipe.rule == "when_guarding":
-                    guard += rule_bonus(descriptor, replace(context, guarding=True))["armor"]
-                elif recipe.rule == "wounded_heal":
-                    heal_low += rule_bonus(descriptor, replace(context, hp=1, max_hp=3))["healing"]
+                elif prop["rule"] == "when_guarding":
+                    guard += rule_bonus(prop, replace(context, guarding=True))["armor"]
+                elif prop["rule"] == "wounded_heal":
+                    heal_low += rule_bonus(prop, replace(context, hp=1, max_hp=3))["healing"]
             for skill, bonus in skills.items():
                 bonuses[skill] = min(8, bonuses.get(skill, 0) + bonus)
         hero.skill_bonuses = bonuses
         self.world.gear = GearModifiers(vs_kind, guard, heal_low)
+
+    def _worn_properties(self, slot):
+        return gear_properties(self.equipment[slot], self.equipment_rarity.get(slot),
+                               self.equipment_properties.get(slot, ()))
+
+    def _max_worn_durability(self, slot):
+        return max_durability(self.equipment[slot], self.equipment_rarity[slot],
+                              self.equipment_properties.get(slot, ()))
 
     def _set_durability(self, slot, value):
         item = self.equipment[slot]
@@ -6917,6 +7020,7 @@ class Campaign:
             self.equipment_uid.pop(slot, None)
             self.equipment_rarity.pop(slot, None)
             self.equipment_scars.pop(slot, None)
+            self.equipment_properties.pop(slot, None)
         self.durability[slot] = value
         if broken:
             self._sync_equipment_bonuses()
@@ -6929,7 +7033,7 @@ class Campaign:
     def _equip_spare(self):
         slots = dict.fromkeys(GEAR[stack.item] for stack in self._spare_gear()
                               if self._has_ammunition(stack.item)
-                              and self._is_upgrade(stack.item, stack.rarity, stack.durability))
+                              and self._is_upgrade(stack.item, stack.rarity, stack.durability, stack.property_ids))
         equipped = False
         for slot in slots:
             equipped |= self._consider_gear(slot)
@@ -6966,9 +7070,11 @@ class Campaign:
         quantity = min(5 if len(self.backpack) >= SLOTS - 2 else 3, stack.quantity)
         if limit is not None:
             quantity = min(quantity, limit)
-        escrow = replace(stack, quantity=quantity)
-        reserve = max(2, gear_price(escrow) if escrow.item in GEAR else quantity * SELL_PRICE[escrow.item])
         market = self._surface_host.market_auction
+        escrow = replace(stack, quantity=quantity)
+        if escrow.item in GEAR and not escrow.property_ids:
+            escrow.property_ids = roll_properties(escrow.item, escrow.rarity, seed=f"{self.seed}:auction:{market.next_id}")
+        reserve = max(2, gear_price(escrow) if escrow.item in GEAR else quantity * SELL_PRICE[escrow.item])
         lot = market.submit(self._social_actor_id(), escrow, reserve, tick)
         if lot is None:
             return False
@@ -7003,8 +7109,9 @@ class Campaign:
                 return 0
             slot = GEAR[stack.item]
             current = self.equipment[slot]
-            score = self._gear_rating(stack.item, stack.rarity, stack.durability)[0]
-            owned = self._gear_rating(current, self.equipment_rarity[slot], self.durability[slot])[0] if current else 0
+            score = self._gear_rating(stack.item, stack.rarity, stack.durability, stack.property_ids)[0]
+            owned = self._gear_rating(current, self.equipment_rarity[slot], self.durability[slot],
+                                      self.equipment_properties.get(slot, ()))[0] if current else 0
             if score <= owned:
                 return 0
             budget = min(gold, lot.reserve + max(1, int((score - owned) * 2)))
@@ -7069,12 +7176,12 @@ class Campaign:
                                           quantity=stack.quantity, price=price, seller=lot.seller, fee=fee)
             for _ in range(stack.quantity):
                 customer._add_pack_item(stack.item, stack.durability, stack.rarity, scars=stack.scars,
-                                        acquisition="auction", event=event)
+                                        acquisition="auction", event=event, property_ids=stack.property_ids)
             if customer.solo_adventurer and stack.item in GEAR and customer._wearable_gear(stack.item, stack.durability):
                 upgrade = customer.backpack[-1]
                 take_equipment(customer.backpack, upgrade)
                 customer._equip_upgrade(upgrade.item, upgrade.durability, upgrade.rarity,
-                                        scars=upgrade.scars, uid=upgrade.uid)
+                                        scars=upgrade.scars, uid=upgrade.uid, property_ids=upgrade.property_ids)
             if stack.item == "potion":
                 customer.world.hero.potions = count(customer.backpack, "potion")
         self._market_credit(buyer, customer, -price)
@@ -7097,7 +7204,8 @@ class Campaign:
             return False
         stack = lot.stack
         for _ in range(stack.quantity):
-            add(seller.backpack, stack.item, stack.durability, stack.rarity, scars=stack.scars, uid=stack.uid)
+            add(seller.backpack, stack.item, stack.durability, stack.rarity, scars=stack.scars,
+                uid=stack.uid, property_ids=stack.property_ids)
         if stack.item == "potion":
             seller.world.hero.potions = count(seller.backpack, "potion")
         if stack.item == "junk":

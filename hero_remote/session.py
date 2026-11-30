@@ -25,7 +25,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 74
+CLIENT_VERSION = 76
 ANIMATION_DEFAULT = "legacy"
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
@@ -307,8 +307,6 @@ class SessionStore:
             campaign.world.balance = self.balance
             campaign.world.hero.gold += self.balance.starting_gold - DEFAULT_BALANCE.starting_gold
             campaign.world.event_clock = self.wall_clock
-            if hasattr(campaign, "_arena_clock"):
-                campaign._arena_clock = self.wall_clock
             if hasattr(campaign, "learning"):
                 campaign.learning.submit = self._submit_teacher
                 campaign.learning.world_id = key
@@ -357,8 +355,6 @@ class SessionStore:
             campaign.hero_gender = gender
             campaign.world.balance = self.balance
             campaign.world.event_clock = self.wall_clock
-            if hasattr(campaign, "_arena_clock"):
-                campaign._arena_clock = self.wall_clock
             if hasattr(campaign, "learning"):
                 campaign.learning.submit = self._submit_teacher
                 campaign.learning.world_id = key

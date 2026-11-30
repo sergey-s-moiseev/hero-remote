@@ -4,6 +4,7 @@ import unittest
 from hero_remote.campaign import ADVENTURERS, Campaign, Travel
 from hero_remote.conversation import (MAX_CONVERSATIONS, MAX_NARRATED, MAX_TURNS, WEEK_TICKS,
                                       Conversation, reminder, retain, select_topic, valid_mentions)
+from hero_remote.inventory import ITEM_NAMES
 from hero_remote.narrative import NarrativeJournal
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
@@ -84,7 +85,7 @@ class ConversationTest(unittest.TestCase):
         campaign.location = "tavern"
         campaign.pastime = {"action": "tavern_chat", "target": "tavern", "night": True,
                             "started": campaign.world.tick, "until": campaign.world.tick + 100}
-        event = campaign.world.record("tavern_chat", "hero", location="tavern")
+        event = campaign.world.record("tavern_chat", "hero", location="tavern", speaker_id=partner)
         event.details["speech"] = campaign._dialogue_line(event)
         campaign._thread_for_event(event, event.details["speech"])
         for step in (1, 2):
@@ -132,6 +133,37 @@ class ConversationTest(unittest.TestCase):
                         self.assertEqual(campaign.pastime["action"], "meet")
                     if kind == "treat" and expected == "fulfilled":
                         self.assertEqual(campaign.world.hero.gold, 2)
+
+    def test_tavern_rotates_present_adventurers_and_only_discusses_fresh_gear(self):
+        campaign = Campaign(42)
+        campaign.location = "tavern"
+        campaign.world.tick = DAYLIGHT_TICKS + 5
+        for member in ("party_taya", "party_lada", "party_vara"):
+            solo = independent_campaign(campaign, member, ADVENTURERS[member])
+            solo.location = "tavern"
+            campaign.adventurer_stock[member]["night_social"] = True
+        item = "ledger.heavy.archive.3"
+        speakers = []
+        topics = []
+        for loot in ("junk", item, item):
+            campaign.world.record("loot", "hero", item=loot)
+            campaign.world.tick += 1
+            campaign.pastime = {"action": "tavern_chat", "target": "tavern", "night": True, "until": 0}
+            self.assertTrue(campaign._run_pastime(0))
+            event = campaign.world.events[-1]
+            speech = campaign._dialogue_line(event)
+            campaign._thread_for_event(event, speech)
+            speakers.append(speech["npc"])
+            thread = campaign.conversations[campaign.active_conversation]
+            topics.append(thread.topic)
+            campaign.world.tick += int(8 / TICK_SECONDS)
+            campaign._advance_table_thread()
+            if thread.topic == "discovery":
+                self.assertIn(ITEM_NAMES[item], thread.turns[-1]["line"])
+            campaign._close_thread(thread)
+            campaign.world.tick += 1
+        self.assertEqual(set(speakers), {"party_taya", "party_lada", "party_vara"})
+        self.assertEqual([topic == "discovery" for topic in topics], [False, True, False])
 
     def test_broken_promise_to_absent_person_is_a_journal_only_event(self):
         campaign = Campaign(42)

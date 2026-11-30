@@ -49,13 +49,14 @@ class GuildCardsTest(unittest.TestCase):
     def test_gear_keeps_durability_and_rarity(self):
         self.host.world.hero.gold = self.opponent.world.hero.gold = 0
         self.host.backpack.clear()
-        add(self.host.backpack, "gambeson.1.0", durability=21, rarity="green")
-        add(self.opponent.backpack, "gambeson.1.0", durability=17, rarity="green")
+        add(self.host.backpack, "gambeson.1.0", durability=21, rarity="green", property_ids=("guild",))
+        add(self.opponent.backpack, "gambeson.1.0", durability=17, rarity="green", property_ids=("temple",))
         with patch("hero_remote.guild_cards.Random.sample", return_value=[(14, 1), (2, 0)]):
             self.assertTrue(start_game(self.host))
         self.assertEqual(self.event().details["gear"][1]["durability"], 17)
         self.assertEqual([(stack.durability, stack.rarity) for stack in self.host.backpack],
                          [(21, "green"), (17, "green")])
+        self.assertEqual(self.host.backpack[-1].property_ids, ("temple",))
         self.assertFalse(self.opponent.backpack)
 
     def test_mercenaries_can_draw_and_trade_a_trophy_without_the_hero(self):

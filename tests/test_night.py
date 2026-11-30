@@ -192,7 +192,7 @@ class NightTest(unittest.TestCase):
             self.assertGreater(len(off_duty), len(NPCS) // 2)
             asleep.append(off_duty)
         self.assertIn("blacksmith", asleep[1])
-        self.assertIn("innkeeper", asleep[0] & asleep[1])
+        self.assertTrue({"innkeeper", "tavern_server", "guild_server"}.isdisjoint(asleep[0] | asleep[1]))
         self.assertGreater(len(asleep[0] & asleep[1]), len(NPCS) // 2)
         host.location = "temple"
         host.world.hero.hp = 40

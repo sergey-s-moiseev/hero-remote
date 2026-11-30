@@ -242,10 +242,10 @@ def dump_campaign(campaign, *, include_roster=True):
         "scripted_finds": campaign.scripted_finds,
         "archive_find": campaign.archive_find,
         "equipment_scars": campaign.equipment_scars,
+        "equipment_properties": campaign.equipment_properties,
         "equipment_uid": campaign.equipment_uid,
         "arena_duel": asdict(campaign.arena_duel) if campaign.arena_duel else None,
         "arena_charge": campaign.arena_charge,
-        "arena_ready_at": campaign.arena_ready_at,
         "arena_receipts": {request: asdict(event) for request, event in campaign.arena_receipts.items()},
         "arena_metrics": campaign.arena_metrics,
         "next_item_uid": campaign.next_item_uid,
@@ -315,7 +315,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
                                SURFACE_PLACES, UNDERGROUND, unlocked_surface_edges)
     from .local_quests import CIVIC_QUESTS, FORTRESS_QUESTS, HUNT_PACK_SIZE
     from .flavor import PEER_TRADE_LINES
-    from .inventory import Stack, item_rarity
+    from .inventory import GEAR, Stack, item_rarity, max_durability, roll_properties
     from .progression import MAX_HERO_LEVEL
     from .solo_adventures import next_outing_tick
     from .world import ELITE_SKILLS, ENEMY_LEVELS
@@ -531,8 +531,19 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
             campaign._remember_commission(previous)
     campaign.backpack = [Stack(**stack) for stack in data["backpack"] if stack.get("durability") != 0]
     campaign._restore_item_uids(data.get("next_item_uid"), data.get("equipment_uid", {}))
+    saved_properties = data.get("equipment_properties", {})
+    for slot, rarity in campaign.equipment_rarity.items():
+        item = campaign.equipment[slot]
+        campaign.equipment_properties[slot] = roll_properties(
+            item, rarity, seed=f"{campaign.seed}:{campaign.equipment_uid[slot]}", keep=saved_properties.get(slot, ()))
+        campaign.durability[slot] = min(campaign.durability[slot], campaign._max_worn_durability(slot))
+    for stack in campaign.backpack:
+        if stack.item in GEAR:
+            stack.property_ids = roll_properties(stack.item, stack.rarity, seed=f"{campaign.seed}:{stack.uid}",
+                                                   keep=stack.property_ids)
+            if stack.durability is not None:
+                stack.durability = min(stack.durability, max_durability(stack.item, stack.rarity, stack.property_ids))
     campaign.arena_charge = data.get("arena_charge")
-    campaign.arena_ready_at = data.get("arena_ready_at", 0.)
     if arena := data.get("arena_duel"):
         try:
             campaign.arena_duel = ArenaMatch(**arena)

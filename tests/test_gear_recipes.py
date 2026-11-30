@@ -77,17 +77,18 @@ class GearRecipesTest(unittest.TestCase):
         self.assertEqual((GEAR[sword], ITEM_NAMES[sword], WEAPON_DAMAGE[sword], SELL_PRICE[sword]),
                          ("main_hand", item_name(sword), 12, 11))
         self.assertEqual((SHIELD_ARMOR["door.guard.archive.3"], OUTFIT_ARMOR["robe.cloth.hospital.2"]), (3, 1))
-        row = describe_item(sword, "blue", visual=True, context=RuleContext(on_quest=True))
+        row = describe_item(sword, "blue", visual=True, context=RuleContext(on_quest=True), property_ids=("guild", "smith"))
         self.assertEqual(row["bonuses"], {"strike": 3})
-        self.assertEqual((row["origin"], row["origin_name"], row["rule"], row["rule_active"]),
-                         ("guild", "Гильдия", "on_quest", True))
+        self.assertEqual((row["origin"], row["origin_name"]), ("guild", "Гильдия"))
+        self.assertEqual([(prop["id"], prop["active"]) for prop in row["special_properties"]],
+                         [("on_quest", True), ("sturdy", True)])
         self.assertEqual(row["visual"]["asset"], "sword_slash")
         self.assertEqual(row["visual"]["conversion"], "slash")
         self.assertEqual(row["visual"]["length"], next(base["length"] for base in GEAR_CONTENT["bases"]
                                                       if base["id"] == "sword"))
-        self.assertFalse(describe_item(sword, context=RuleContext())["rule_active"])
-        self.assertEqual(equipment_rating(sword, "blue", "class_knight"), (13.5, RARITY_RANK["blue"]))
-        self.assertEqual(equipment_rating(sword, "blue", "class_hunter"), (12, RARITY_RANK["blue"]))
+        self.assertFalse(describe_item(sword, "green", context=RuleContext(), property_ids=("guild",))["special_properties"][0]["active"])
+        self.assertEqual(equipment_rating(sword, "blue", "class_knight"), (15.5, RARITY_RANK["blue"]))
+        self.assertEqual(equipment_rating(sword, "blue", "class_hunter"), (14, RARITY_RANK["blue"]))
         self.assertEqual(shop_price(sword), 33)
 
     def test_recipe_classes_and_ammunition(self):
@@ -107,21 +108,23 @@ class GearRecipesTest(unittest.TestCase):
 
     def test_recipe_durability_prices_and_scars_are_per_instance(self):
         item = "sword.slash.smith.3"
-        self.assertEqual(max_durability(item), 48)
+        self.assertEqual(max_durability(item, "green", ("smith",)), 48)
+        self.assertEqual(max_durability(item, "white"), 32)
         self.assertEqual(max_durability("sword.slash.guild.3"), 32)
         for other, expected in (("door.guard.smith.3", 60), ("robe.cloth.smith.3", 60),
                                 ("medallion.trinket.smith.3", 72), ("pot_lid", 40)):
-            self.assertEqual(max_durability(other), expected)
-        self.assertTrue(describe_item(item)["rule_active"])
+            self.assertEqual(max_durability(other, "green", ("smith",)) if other != "pot_lid"
+                             else max_durability(other), expected)
+        self.assertTrue(describe_item(item, "green", property_ids=("smith",))["special_properties"][0]["active"])
         scars = ("fang_mark", "fang_mark", "semen_patch", "bone_scratch", "mug_ring")
         backpack = []
-        self.assertTrue(add(backpack, item, 24, "blue", scars=scars))
+        self.assertTrue(add(backpack, item, 24, "blue", scars=scars, property_ids=("smith", "guild")))
         self.assertTrue(add(backpack, item))
         first, second = backpack
         self.assertEqual(first.scars, ("fang_mark", "semen_patch", "bone_scratch"))
         self.assertEqual(second.scars, ())
         self.assertEqual(gear_price(first), 6)
-        self.assertEqual(gear_price(first), gear_price(Stack(item, durability=24, rarity="blue")))
+        self.assertEqual(gear_price(first), gear_price(Stack(item, durability=24, rarity="blue", property_ids=("smith", "guild"))))
         self.assertEqual(gear_price(second), 9)
         self.assertEqual(Stack(**json.loads(json.dumps(asdict(first)))), first)
         self.assertEqual(Stack(**{"item": "junk"}).scars, ())

@@ -22,6 +22,8 @@ GUILD_WAIT_STOPS = ("guild_reception", "guild_training", "guild_office")
 # Keep the notice board's front edge open. The tavern's offsets are in its front aisle.
 BOARD_STANDING = ((-1.45, .65), (-.80, 1.87), (.62, 1.72), (1.46, .46), (2.65, 1.32))
 TAVERN_STANDING = ((-1.0, -2.65), (-.70, -3.90), (-.85, -1.35), (1.9, -3.45), (.48, -1.13))
+# The market has fixed vendor posts and a narrow approach from the square.
+MARKET_STANDING = ((2.15, 0), (-2.728, -1.575), (0, -3.15), (-4.1, 0), (-2.05, -3.551))
 PATRONS = {"party_taya": "Хранительнице звёзд", "party_klim": "Тихой Свече",
            "party_vara": "Кузнецу грома", "party_miron": "Стражу рассвета", "party_lada": "Покровительнице троп"}
 
@@ -213,7 +215,7 @@ def _standing_slots(location, count):
     arrival = ARRIVALS[location]
     x, z = arrival
     terrain = GUILD_INTERIOR if location in GUILD_PLACES else SURFACE
-    offsets = BOARD_STANDING if location == BOARD else (
+    offsets = {BOARD: BOARD_STANDING, "market": MARKET_STANDING}.get(location) or (
         (radius * cos(index * tau / 12), radius * sin(index * tau / 12))
         for radius in (1.45, 2.70, 3.5) for index in range(12)
     )
@@ -228,6 +230,12 @@ def _standing_slots(location, count):
     return tuple(slots)
 
 
+def standing_position(location, member, roster):
+    slots = _standing_slots(location, len(roster))
+    index = roster.index(member)
+    return slots[index] if index < len(slots) else None
+
+
 def outing_snapshot(solo, standing_roster=()):
     from .campaign import Travel
 
@@ -237,11 +245,8 @@ def outing_snapshot(solo, standing_roster=()):
     if location in UNDERGROUND:
         return {"location": location, "position": None, "travel": None, "tick": solo.world.tick}
 
-    slot = standing_roster.index(solo._surface_actor) if standing_roster else -1
-
     def standing_at(site):
-        slots = _standing_slots(site, len(standing_roster))
-        return slots[slot] if slot < len(slots) else None
+        return standing_position(site, solo._surface_actor, standing_roster)
 
     def standing_leg(leg):
         path = leg["path"]

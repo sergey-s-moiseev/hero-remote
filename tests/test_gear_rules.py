@@ -56,49 +56,49 @@ class GearRulesTest(unittest.TestCase):
 
     def test_campaign_updates_quest_and_port_bonuses_with_context(self):
         campaign = Campaign(42)
-        campaign._equip_upgrade("sword.slash.guild.2")
-        campaign._equip_upgrade("door.guard.port.1")
-        self.assertEqual((campaign.world.hero.damage, campaign.world.hero.armor), (10, 1))
+        campaign._equip_upgrade("sword.slash.guild.2", rarity="green", property_ids=("guild",))
+        campaign._equip_upgrade("door.guard.port.1", rarity="green", property_ids=("port",))
+        self.assertEqual((campaign.world.hero.damage, campaign.world.hero.armor), (11, 2))
         campaign.quest = Quest("test", "field", "accepted", 1)
         campaign._move("trade_port")
         self.assertTrue(campaign.travel)
         campaign.world.paused = True
         campaign.advance(0)
         hero = campaign.world.hero
-        self.assertEqual((hero.damage, hero.armor), (11, 3))
-        self.assertEqual(hero.skill_bonuses, {"strike": 1, "defend": 2})
+        self.assertEqual((hero.damage, hero.armor), (12, 4))
+        self.assertEqual(hero.skill_bonuses, {"strike": 2, "defend": 3})
         rows = campaign.snapshot()["equipment_details"]
-        self.assertTrue(rows["main_hand"]["rule_active"])
-        self.assertTrue(rows["off_hand"]["rule_active"])
+        self.assertTrue(rows["main_hand"]["special_properties"][0]["active"])
+        self.assertTrue(rows["off_hand"]["special_properties"][0]["active"])
 
         campaign.quest.status = "rewarded"
         campaign.journey = campaign.travel = None
         campaign.advance(0)
-        self.assertEqual((hero.damage, hero.armor, hero.skill_bonuses), (10, 1, {}))
+        self.assertEqual((hero.damage, hero.armor, hero.skill_bonuses), (11, 2, {"strike": 1, "defend": 1}))
 
     def test_shared_phase_restore_refreshes_night_rule(self):
         campaign = Campaign(42)
-        campaign._equip_upgrade("sword.slash.tavern.1")
+        campaign._equip_upgrade("sword.slash.tavern.1", rarity="green", property_ids=("tavern",))
         restored = load_campaign(dump_campaign(campaign))
-        self.assertEqual(restored.world.hero.damage, 9)
+        self.assertEqual(restored.world.hero.damage, 10)
         realm = SharedWorld()
         realm.attach("owner", SimpleNamespace(campaign=restored),
                      saved={"roster": True, "tick": DAYLIGHT_TICKS})
         realm.bind()
-        self.assertEqual(restored.world.hero.damage, 10)
-        self.assertTrue(restored.snapshot()["equipment_details"]["main_hand"]["rule_active"])
+        self.assertEqual(restored.world.hero.damage, 11)
+        self.assertTrue(restored.snapshot()["equipment_details"]["main_hand"]["special_properties"][0]["active"])
 
     def test_round_applies_target_bonus_once_per_item_and_guard_on_failed_escape(self):
         campaign = Campaign(42)
-        campaign._equip_upgrade("door.guard.archive.3")
-        campaign._equip_upgrade("medallion.trinket.temple.1")
+        campaign._equip_upgrade("door.guard.archive.3", rarity="green", property_ids=("archive",))
+        campaign._equip_upgrade("medallion.trinket.temple.1", rarity="green", property_ids=("temple",))
         world = campaign.world
         hero = world.hero
         self.assertEqual(world.gear.vs_kind["seal_guard"], 2)
         enemy = Actor("test", "seal_guard", 100, 100, 18)
         beast = replace(enemy, kind="boar")
         self.assertEqual(world.attack_damage(hero, enemy, "attack") - world.attack_damage(hero, beast, "attack"), 2)
-        campaign._equip_upgrade("robe.cloth.archive.1")
+        campaign._equip_upgrade("robe.cloth.archive.1", rarity="green", property_ids=("archive",))
         self.assertEqual(world.gear.vs_kind["seal_guard"], 4)
         self.assertEqual(deepcopy(world).gear, world.gear)
         self.assertNotIn("gear", dump_campaign(campaign)["world"])
@@ -118,29 +118,58 @@ class GearRulesTest(unittest.TestCase):
 
     def test_low_health_gear_extends_healing_but_never_creates_it(self):
         campaign = Campaign(42)
-        campaign._equip_upgrade("robe.cloth.hospital.1")
+        campaign._equip_upgrade("robe.cloth.hospital.1", rarity="green", property_ids=("hospital",))
         world = campaign.world
         hero = world.hero
         hero.hp = 50
-        self.assertEqual(world.potion_health(hero), 4)
+        self.assertEqual(world.potion_health(hero), 5)
         hero.hp = 49
         self.assertEqual(world.restore_health(hero, amount=0), 0)
         self.assertTrue(world.drink_potion(hero))
-        self.assertEqual(hero.hp, 55)
+        self.assertEqual(hero.hp, 56)
+
+    def test_ledger_quality_controls_actual_armor_and_random_properties(self):
+        item = "ledger.heavy.archive.3"
+        rarities = ("gray", "white", "green", "blue", "purple", "gold")
+        campaign = Campaign(42)
+        campaign.backpack.clear()
+        for rarity in rarities:
+            self.assertTrue(campaign._add_pack_item(item, rarity=rarity))
+        rows = campaign.snapshot()["inventory"]
+        self.assertEqual([len(row["special_properties"]) for row in rows], [0, 0, 1, 2, 3, 4])
+        self.assertEqual([row["armor"] for row in rows], [3, 4, 5, 6, 7, 9])
+        self.assertTrue(all(len({prop["id"] for prop in row["special_properties"]}) == len(row["special_properties"])
+                            for row in rows))
+        self.assertTrue(campaign._add_pack_item(item, rarity="gold"))
+        self.assertNotEqual(campaign.backpack[-1].property_ids, campaign.backpack[-2].property_ids)
+        restored = load_campaign(dump_campaign(campaign))
+        self.assertEqual(restored.backpack, campaign.backpack)
+        saved_properties = {stack.uid: stack.property_ids for stack in restored.backpack}
+        restored._consider_gear("outfit")
+        worn = restored._worn_stack("outfit")
+        self.assertEqual(worn.property_ids, saved_properties[worn.uid])
+
+        campaign._equip_upgrade(item, rarity="white", property_ids=("archive",))
+        self.assertEqual(campaign._equipped_details()["outfit"]["special_properties"], [])
+        self.assertEqual(campaign.world.hero.armor, 5)
+        self.assertFalse(campaign.world.gear.vs_kind)
+        campaign._equip_upgrade(item, rarity="blue", property_ids=("archive", "temple"))
+        self.assertEqual(campaign.world.hero.armor, 7)
+        self.assertEqual((campaign.world.gear.vs_kind["seal_guard"], campaign.world.gear.guard), (2, 2))
 
     def test_stowed_shield_stops_its_rule_and_card_reports_inactive(self):
         campaign = Campaign(42)
-        campaign._equip_upgrade("door.guard.archive.3")
+        campaign._equip_upgrade("door.guard.archive.3", rarity="green", property_ids=("archive",))
         world = campaign.world
         world.start_combat("dungeon")
-        self.assertTrue(campaign._equipped_details()["off_hand"]["rule_active"])
+        self.assertTrue(campaign._equipped_details()["off_hand"]["special_properties"][0]["active"])
         campaign._equip_upgrade("scythe.polearm.forest.1")
-        self.assertFalse(campaign._equipped_details()["off_hand"]["rule_active"])
+        self.assertFalse(campaign._equipped_details()["off_hand"]["special_properties"][0]["active"])
         self.assertNotIn("dungeon", world.gear.vs_kind)
 
     def test_sturdy_repair_quotes_match_full_and_partial_repairs(self):
         campaign = Campaign(42)
-        campaign._equip_upgrade("sword.slash.smith.1")
+        campaign._equip_upgrade("sword.slash.smith.1", rarity="green", property_ids=("smith",))
         campaign._set_durability("main_hand", 18)
         self.assertEqual(campaign.snapshot()["durability"]["main_hand"], {"current": 18, "max": 48})
         hero = campaign.world.hero

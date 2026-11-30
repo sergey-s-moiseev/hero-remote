@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=74">
-<script src="/play.js?v=74" defer></script>
+<link rel="stylesheet" href="/play.css?v=76">
+<script src="/play.js?v=76" defer></script>
 </head>
 <body>
 <main>
@@ -133,12 +133,12 @@
           <svg class="sign-icon possession-exit-icon" aria-hidden="true" hidden><use href="/art/sheet-icons.svg?v=66#exit"/></svg>
         </button></span>
         <span id="arena-control" class="possession-action">
-          <button id="arena" class="sign-button" type="button" aria-label="Отправить на арену" aria-haspopup="dialog"
-                  aria-controls="arena-confirm" aria-describedby="arena-summary">
+          <button id="arena" class="sign-button" type="button" disabled aria-label="Отправить на арену"
+                  aria-describedby="arena-summary">
             <span class="sign-icon" aria-hidden="true">⚔</span>
           </button>
         </span>
-        <p id="arena-summary" class="arena-summary"><strong>Арена</strong><span id="arena-summary-text"></span></p>
+        <p id="arena-summary" class="arena-summary" role="status"><strong>Арена</strong><span id="arena-summary-text"></span></p>
         <p id="sign-status" class="visually-hidden" role="status"></p>
       </section>
       <section id="target-panel" class="target-panel hud-ink" aria-label="Цель боя" hidden>
@@ -374,23 +374,6 @@
         </div>
       </details>
     </div>
-  </dialog>
-  <dialog id="arena-confirm" class="hud-paper" aria-labelledby="arena-title">
-    <form method="dialog">
-      <header><h2 id="arena-title">Арена «Сыпучий круг»</h2></header>
-      <div class="arena-body">
-        <p id="arena-blocker" role="status" hidden></p>
-        <p>100 праны · −15 доверия</p>
-        <p id="arena-prana" hidden></p>
-        <p id="arena-prize"></p>
-        <p>Герой в гильдии, без группы. Перерыв между вызовами — 3 часа. В поединке знаки и вселение недоступны.</p>
-        <p id="arena-error" role="alert" hidden></p>
-      </div>
-      <footer>
-        <button type="submit" autofocus>Закрыть</button>
-        <button id="arena-send" type="button">Вызвать</button>
-      </footer>
-    </form>
   </dialog>
   <dialog id="quest-book" aria-labelledby="quest-book-title">
     <header class="quest-book-header">
