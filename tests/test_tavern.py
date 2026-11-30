@@ -38,7 +38,7 @@ class TavernTest(unittest.TestCase):
         snapshot = campaign.snapshot()
         self.assertIsNone(snapshot["conversation"])
         innkeeper = next(npc for npc in snapshot["npcs"] if npc["id"] == "innkeeper")
-        self.assertIn(innkeeper["routine"], ("walk", "sleep"))
+        self.assertEqual((innkeeper["routine"], innkeeper["location"]), ("work", "tavern"))
         for tick in range(campaign.world.tick + 1, campaign.rest_until + 1):
             campaign.advance(tick * TICK_SECONDS)
         self.assertEqual(hero.hp, 58)

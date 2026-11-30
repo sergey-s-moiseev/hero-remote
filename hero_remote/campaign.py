@@ -606,6 +606,7 @@ class Campaign:
                 "item_journal_total": len(journal_catalog()),
                 "item_journal_catalog": list(journal_catalog().values()),
                 "healing_cooldown": ceil(max(0, world.healing_ready_tick - world.tick) * TICK_SECONDS),
+                "healing_cooldown_ticks": ceil(world.balance.healing_cooldown_seconds / TICK_SECONDS),
                 "equipment": self.equipment.copy(),
                 "equipment_details": self._equipped_details(),
                 "ammunition": [self._ammunition_entry(kind) for kind in AMMUNITION if self.ammunition[kind]],

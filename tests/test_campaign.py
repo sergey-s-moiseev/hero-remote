@@ -299,9 +299,9 @@ class CampaignTest(unittest.TestCase):
 
     def test_autonomous_first_quest_and_boss(self):
         campaign = Campaign(42)
-        # Сценарий читает полную историю (~75 тыс. событий), поэтому лимит журнала поднят.
+        # Сохраняем всю историю до первого поручения и победы над начальником архива.
         with mock.patch("hero_remote.campaign.HISTORY_LIMIT", 1_000_000):
-            for tick in range(1, 80001):
+            for tick in range(1, 100_001):
                 campaign.advance(tick * TICK_SECONDS)
         world = campaign.world
         events = world.events
@@ -311,6 +311,7 @@ class CampaignTest(unittest.TestCase):
         boss_rewards = [e.details["gold"] + sum(share["gold"] for share in e.details.get("shares", {}).values())
                         for e in events
                         if e.kind == "victory" and e.details["enemy"] == "boss"]
+        self.assertTrue(boss_rewards)
         self.assertEqual(boss_rewards[0], 50)
         self.assertTrue(all(reward == 0 for reward in boss_rewards[1:]))
         self.assertEqual(boss_rewards.count(50), 1)

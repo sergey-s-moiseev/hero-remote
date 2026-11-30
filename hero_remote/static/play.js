@@ -823,6 +823,7 @@ function renderItemSlots(list, entries) {
     }
     const picture = document.createElement("span");
     picture.className = "item-tile-picture";
+    if (entry.recipe?.item === "potion") picture.dataset.potion = "";
     if (entry.icon) picture.append(itemPicture(entry.icon, entry.art));
     if (entry.quantity > 1) {
       const quantity = document.createElement("span");
@@ -1068,10 +1069,10 @@ function renderQuests(quests) {
   }));
 }
 
+const backpackItems = el("items");
 let backpackKey;
-function renderBackpack(items, capacity, healingCooldown) {
-  const potionCooldown = items.some(item => item.item === "potion") ? healingCooldown : 0;
-  const key = JSON.stringify([items, capacity, potionCooldown]);
+function renderBackpack(items, capacity) {
+  const key = JSON.stringify([items, capacity]);
   if (backpackKey === key) return;
   backpackKey = key;
   const count = el("item-count");
@@ -1085,8 +1086,7 @@ function renderBackpack(items, capacity, healingCooldown) {
     const label = equipmentSlots[item.slot]?.[0] || (item.item === "potion" ? "Расходуемое" : "На продажу");
     const stats = itemStats(item);
     if (item.durability != null) stats.push(["Прочность", item.durability]);
-    const notes = item.item === "potion"
-      ? [potionCooldown > 0 ? `Лечение через ${potionCooldown} с` : "Восстанавливает здоровье"] : [];
+    const notes = item.item === "potion" ? ["Восстанавливает здоровье"] : [];
     const icon = itemIcon(item.item, item);
     return {key: item.uid == null ? `${stackType}:${stackIndex}` : `gear:${item.uid}`,
       icon, art: itemArt(item.item, item, icon), name: item.name || itemNames[item.item] || item.item, label, stats, notes,
@@ -1094,7 +1094,7 @@ function renderBackpack(items, capacity, healingCooldown) {
       rarity: item.rarity, quantity: item.quantity, status: item.wearable === false ? "Недоступно для класса" : "",
       recipe: item};
   });
-  renderItemSlots(el("items"), entries.concat(Array.from({length: Math.max(0, capacity - items.length)}, () => ({}))));
+  renderItemSlots(backpackItems, entries.concat(Array.from({length: Math.max(0, capacity - items.length)}, () => ({}))));
 }
 
 let ammunitionKey = "";
@@ -1844,6 +1844,7 @@ const statusBadgeContainer = statusBadge.parentElement;
 const influence = el("positive").parentElement;
 const signStatus = el("sign-status");
 let drawnCooldown;
+let drawnPotionCooldown;
 const arenaButton = el("arena");
 const arenaSummary = el("arena-summary-text");
 let arenaRequest = null;
@@ -2022,13 +2023,20 @@ function renderImpulseResult(snapshot) {
   impulseResultTimer = setTimeout(() => { result.hidden = true; }, 5500);
 }
 
-function drawSignCooldown(now) {
-  const remainingTicks = state.sign_ready_tick - displayTick(now);
-  const duration = state.sign_cooldown_ticks ?? 10 * TICKS_PER_SECOND;
-  const remaining = Math.max(0, Math.min(1, remainingTicks / duration));
-  if (remaining === drawnCooldown) return;
-  drawnCooldown = remaining;
-  influence.style.setProperty("--sign-cooldown", `${remaining}turn`);
+function drawCooldowns(now) {
+  const tick = displayTick(now);
+  const sign = Math.max(0, Math.min(1, (state.sign_ready_tick - tick) /
+    (state.sign_cooldown_ticks ?? 10 * TICKS_PER_SECOND)));
+  if (sign !== drawnCooldown) {
+    drawnCooldown = sign;
+    influence.style.setProperty("--sign-cooldown", `${sign}turn`);
+  }
+  const potion = Math.max(0, Math.min(1, ((state.healing_ready_tick ?? tick) - tick) /
+    (state.healing_cooldown_ticks ?? 60 * TICKS_PER_SECOND)));
+  if (potion !== drawnPotionCooldown) {
+    drawnPotionCooldown = potion;
+    backpackItems.style.setProperty("--potion-cooldown", `${potion}turn`);
+  }
 }
 
 const activeEffects = el("active-effects");
@@ -2483,7 +2491,7 @@ function render(snapshot) {
     label.textContent = `${rarities[monster.rarity].mark} [${monster.level}] ${enemyNames[monster.kind]}`;
     return label;
   }));
-  renderBackpack(state.inventory || [], state.inventory_capacity ?? 0, state.healing_cooldown ?? 0);
+  renderBackpack(state.inventory || [], state.inventory_capacity ?? 0);
   renderAmmunition(state.ammunition || []);
   renderEquipment(state);
   renderDiscoveries(state);
@@ -2495,7 +2503,7 @@ function render(snapshot) {
   el("divine-trust-meter").value = trust;
   renderSignStatus(state);
   renderPossession(state);
-  drawSignCooldown(frameTime);
+  drawCooldowns(frameTime);
   renderActiveEffects(state);
   const nodes = new Map((state.known_map?.nodes || []).map(n => [n.id, n]));
   const place = nodes.get(state.location);
@@ -3042,7 +3050,7 @@ function paintMarkers(art, view, point, color, radius) {
 function draw(now) {
   requestAnimationFrame(draw);
   if (!state || document.hidden) return;
-  drawSignCooldown(now);
+  drawCooldowns(now);
   if (state.possession?.yours) {
     const elapsed = (displayTick(now) - state.tick) / TICKS_PER_SECOND;
     pranaMeter.value = Math.max(0, state.prana - elapsed * state.possession.rate);

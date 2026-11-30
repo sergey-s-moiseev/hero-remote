@@ -1737,6 +1737,17 @@ button.item-tile:hover { background: #3d3024; }
 .item-tile-picture img, .sheet-pictogram img { width: 100%; height: auto; object-fit: contain; }
 .item-tile-picture img { padding: 2px; }
 .item-tile-picture .sheet-quantity { inset: auto -2px -2px auto; }
+.bag-items .item-tile-picture[data-potion]::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: conic-gradient(from calc(1turn - var(--potion-cooldown, 0turn)),
+    #f5ebd3 var(--potion-cooldown, 0turn), transparent 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  pointer-events: none;
+}
+.bag-items .item-tile-picture[data-potion] .sheet-quantity { z-index: 1; }
 .item-grid [data-empty] .item-tile-picture { border-color: #5a4c3b; background: #211e19; color: #b29f85; }
 .item-tile-copy { display: grid; gap: 3px; min-width: 0; }
 .item-tile-name {
