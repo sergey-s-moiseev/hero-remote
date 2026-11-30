@@ -156,6 +156,7 @@ class PartyInventoryTest(unittest.TestCase):
     def test_full_pack_is_sold_in_town_and_potions_are_kept_in_expedition(self):
         campaign = Campaign()
         campaign.location = "smithy"
+        campaign.npc_jobs["blacksmith"] = "work"
         campaign.backpack = [Stack("rolling_pin")] * 5 + [Stack("potion")]
         self.assertTrue(campaign._unload_pack())
         self.assertEqual(campaign.world.events[-1].details["action"], "sell_gear")

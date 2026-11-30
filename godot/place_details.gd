@@ -142,13 +142,12 @@ func build_dungeon_room(parent: Node3D, room: String, fixtures: Array, biome: St
 
 
 func _dungeon_torch(parent: Node3D, at: Vector3, cold: bool) -> void:
-	_indoor_prop(parent, "cold_torch" if cold else "torch", at)
+	InteriorLighting.hide_fixture_shadow(_indoor_prop(parent, "cold_torch" if cold else "torch", at))
 	var light := OmniLight3D.new()
 	light.light_color = Color("#78c9d9") if cold else Color("#f4a75f")
 	light.light_energy = 1.55
 	light.omni_range = 5.4
-	light.shadow_enabled = true
-	light.shadow_bias = 0.09
+	InteriorLighting.lamp_shadows(light)
 	parent.add_child(light)
 	light.position = at + Vector3.UP * 1.11
 
@@ -176,7 +175,7 @@ func build_cellar_steps(parent: Node3D, center: Vector3) -> void:
 
 
 func _lantern(parent: Node3D, at: Vector3, radius := 5.5, energy := 1.65, indoor := false) -> void:
-	_prop(parent, LANTERN, at)
+	InteriorLighting.hide_fixture_shadow(_prop(parent, LANTERN, at))
 	var light := OmniLight3D.new()
 	light.light_color = Color("#ffba6d")
 	light.light_energy = energy
@@ -184,8 +183,7 @@ func _lantern(parent: Node3D, at: Vector3, radius := 5.5, energy := 1.65, indoor
 	if indoor:
 		InteriorLighting.restrict(light)
 	else:
-		light.shadow_enabled = true
-		light.shadow_bias = 0.09
+		InteriorLighting.lamp_shadows(light)
 	parent.add_child(light)
 	light.position = at + Vector3.UP * 0.99
 

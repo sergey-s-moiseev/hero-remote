@@ -32,16 +32,20 @@ class GuildEconomyTest(unittest.TestCase):
                 self.assertEqual(hero.potions, 1)
                 self.assertEqual(count(campaign.backpack, "potion"), 1)
 
-    def test_daytime_shop_services_wait_for_the_vendor(self):
+    def test_daytime_shop_services_skip_absent_vendors_and_recheck_on_arrival(self):
         tavern = Campaign(42)
         tavern.world.tick = 4 * HOUR_TICKS
         tavern.world.hero.potions = 0
         tavern.backpack.clear()
         tavern.npc_jobs["innkeeper"] = "take_break"
+        self.assertFalse(tavern._trade())
+        self.assertIsNone(tavern.travel)
+        tavern.npc_jobs["innkeeper"] = "work"
         self.assertTrue(tavern._trade())
         self.assertEqual(tavern.travel.destination, "tavern")
         tavern.world.tick = tavern.travel.end_tick
         tavern._arrive()
+        tavern.npc_jobs["innkeeper"] = "take_break"
         gold = tavern.world.hero.gold
         self.assertFalse(tavern._trade())
         self.assertEqual((tavern.world.hero.gold, tavern.world.hero.potions), (gold, 0))
@@ -54,15 +58,27 @@ class GuildEconomyTest(unittest.TestCase):
         smithy.world.tick = 4 * HOUR_TICKS
         smithy.durability["outfit"] = 1
         smithy.npc_jobs["blacksmith"] = "take_break"
+        self.assertFalse(smithy._smith())
+        self.assertIsNone(smithy.travel)
+        smithy.npc_jobs["blacksmith"] = "work"
         self.assertTrue(smithy._smith())
         self.assertEqual(smithy.travel.destination, "smithy")
         smithy.world.tick = smithy.travel.end_tick
         smithy._arrive()
+        smithy.npc_jobs["blacksmith"] = "take_break"
         gold = smithy.world.hero.gold
         self.assertFalse(smithy._smith())
         self.assertEqual((smithy.world.hero.gold, smithy.durability["outfit"]), (gold, 1))
         self.assertFalse(any(event.kind == "gear_repaired" for event in smithy.world.events))
+        smithy._move("square")
+        smithy.world.tick = smithy.travel.end_tick
+        smithy._arrive()
+        self.assertFalse(smithy._smith())
+        self.assertIsNone(smithy.travel)
         smithy.npc_jobs["blacksmith"] = "work"
+        self.assertTrue(smithy._smith())
+        smithy.world.tick = smithy.travel.end_tick
+        smithy._arrive()
         self.assertTrue(smithy._smith())
         self.assertEqual(smithy.snapshot()["conversation"]["npc"], "blacksmith")
 

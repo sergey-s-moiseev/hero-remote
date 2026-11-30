@@ -5053,6 +5053,8 @@ class Campaign:
             event = world.record(action, "hero", location="tavern", cost=3)
         elif action == "tavern_chat":
             partner = self._tavern_tablemate()
+            if partner:
+                activity["speaker_id"] = partner
             event = world.record(action, "hero", location="tavern", **({"speaker_id": partner} if partner else {}))
         else:
             event = self._start_guild_chat(activity)
@@ -5525,8 +5527,7 @@ class Campaign:
             return
         if self._unload_pack():
             return
-        if self._needs_replacement():
-            self._move("smithy")
+        if self._needs_replacement() and self._smith():
             return
         if self.occupancies.get("town_trial") == "pending":
             self._trial()
@@ -6205,24 +6206,26 @@ class Campaign:
         if len(self.backpack) < SLOTS - 2:
             return False
         spares = self._spare_gear()
-        if self.location == "smithy" and spares and not self.auction:
+        smith_available = bool(spares) and self._surface_host._npc_at_office("blacksmith", "smithy")
+        if self.location == "smithy" and smith_available and not self.auction:
             self._sell_spares(spares)
             return True
         if self._trade_trophies():
             return True
         if spares:
             can_list = market_is_open(self._surface_tick()) and not self.auction
-            if can_list:
+            if can_list and smith_available:
                 choice = self._decide_behavior("hero", "auction_list", "sell_spares",
                                                {"gold": self.world.hero.gold, "value": gear_price(spares[0])},
                                                ("list_market", "sell_gear"), ("market", "smithy"),
                                                local_actions=("list_market", "sell_gear"), record_prior=False)
-                if choice and choice.action_id == "list_market":
-                    if self.location == "market":
-                        return self._run_auction()
-                    self._move("market")
-                    return True
-            if self.location != "smithy":
+                can_list = choice is not None and choice.action_id == "list_market"
+            if can_list:
+                if self.location == "market":
+                    return self._run_auction()
+                self._move("market")
+                return True
+            if smith_available and self.location != "smithy":
                 self._move("smithy")
                 return True
         return False
@@ -6305,7 +6308,8 @@ class Campaign:
         hero = world.hero
         return ("tavern_trade_skipped" not in self.occupancies and not hero.potions
                 and hero.gold >= BUY_PRICE["potion"] + world.balance.tavern_rest_cost
-                and can_add(self.backpack, "potion"))
+                and can_add(self.backpack, "potion")
+                and self._surface_host._npc_at_office("innkeeper", "tavern"))
 
     def _trade(self):
         hero = self.world.hero
@@ -6323,13 +6327,11 @@ class Campaign:
             actions.append("sell_potion")
         if self._can_buy_tavern_potion():
             actions.append("buy_potion")
-        if not actions:
+        if not actions or not self._surface_host._npc_at_office("innkeeper", "tavern"):
             return False
         if self.location != "tavern":
             self._move("tavern")
             return True
-        if not self._surface_host._npc_at_office("innkeeper", "tavern"):
-            return False
         choice = self._decide_behavior("hero", "trade", "prepare_trip", {
             "gold": hero.gold, "hp": hero.hp, "potions": hero.potions,
             "buy_price": BUY_PRICE["potion"], "sell_price": SELL_PRICE["potion"],
@@ -6430,7 +6432,7 @@ class Campaign:
 
     def _smith(self):
         night = bool(self.world.night_ticks_left)
-        if (night or self.location == "smithy") and not self._surface_host._npc_at_office("blacksmith", "smithy"):
+        if not self._surface_host._npc_at_office("blacksmith", "smithy"):
             return False
         if "smith_trade_skipped" in self.occupancies and not self._needs_replacement():
             return False

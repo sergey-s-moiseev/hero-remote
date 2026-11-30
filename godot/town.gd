@@ -13,10 +13,9 @@ const SIGN_FONT := preload("res://assets/sign-serif-bold.ttf")
 const SIGN_BRASS := Color("#a77d43")
 const SIGN_INK := Color("#ffdb98")
 const TAVERN_UPPER := 2.35
-const HERO_TAVERN_SEAT := [0.95, -1.82]
-const HERO_TAVERN_TABLE := [1.71, -1.77]
-const PARTY_TAVERN_SEATS := [[1.71, -1.07], [1.71, -2.47]]
-const GUEST_TABLES := [[2.92, -4.42], [-2.58, -2.35], [0.77, -4.87], [2.96, -6.57], [-1.86, -6.33]]
+const TAVERN_TABLES := [[1.71, -1.77], [2.92, -4.42], [-2.58, -2.35],
+	[0.77, -4.87], [2.96, -6.57], [-1.86, -6.33]]
+const STOOLS_PER_TABLE := 4
 const BAR_STOOLS := [[4.94, -1.55], [4.94, -2.42], [4.94, -3.29], [4.94, -4.16], [4.94, -5.03], [4.94, -5.90]]
 const ROOM_WALL_LAYER := 1 << 15
 const TAVERN_WALL := preload("res://assets/tavern/taproom-module.glb")
@@ -441,7 +440,7 @@ func _build_interior(anchor: Node3D, id: String, width: float, depth: float, fro
 
 
 func _interior_lamp(room: Node3D, at: Vector3) -> void:
-	_place_model(room, INTERIOR_LANTERN, at, Vector3.ONE)
+	InteriorLighting.hide_fixture_shadow(_place_model(room, INTERIOR_LANTERN, at, Vector3.ONE))
 	_room_light(room, at + Vector3(0, 0.11, 0.22), 4.7, 1.05)
 
 
@@ -459,9 +458,7 @@ func _build_tavern(parent: Node3D) -> void:
 	_place_model(parent, TAVERN_COUNTER, Vector3(1.29, 0, -3.21), Vector3(2.13, 1.11, 0.60))
 	for x in [0.58, 2.05]:
 		_place_model(parent, TAVERN_TANKARD, Vector3(x, 1.09, -3.19), Vector3(0.15, 0.18, 0.13))
-	_ale_table(parent, Vector3(HERO_TAVERN_TABLE[0], 0, HERO_TAVERN_TABLE[1]),
-		PARTY_TAVERN_SEATS + [HERO_TAVERN_SEAT, [2.47, -1.77]])
-	for table: Array in GUEST_TABLES:
+	for table: Array in TAVERN_TABLES:
 		_ale_table(parent, Vector3(table[0], 0, table[1]), _guest_stools(table))
 	for seat: Array in BAR_STOOLS:
 		_place_model(parent, TAVERN_STOOL, Vector3(seat[0], 0, seat[1]), Vector3(0.46, 0.42, 0.46))
@@ -657,16 +654,44 @@ func tavern_seat(seat: Array) -> Vector3:
 
 
 func tavern_guest(index: int) -> Dictionary:
-	var guest_places := GUEST_TABLES.size() * 4
+	var guest_places := TAVERN_TABLES.size() * STOOLS_PER_TABLE
 	if index < guest_places:
-		var table: Array = GUEST_TABLES[index / 4]
-		return {"position": tavern_seat(_guest_stools(table)[index % 4]), "facing": tavern_seat(table), "seated": true}
+		var table: Array = TAVERN_TABLES[index / STOOLS_PER_TABLE]
+		return {"position": tavern_seat(_guest_stools(table)[index % STOOLS_PER_TABLE]),
+			"facing": tavern_seat(table), "seated": true}
 	if index < guest_places + BAR_STOOLS.size():
 		var counter: Array = BAR_STOOLS[index - guest_places]
 		return {"position": tavern_seat(counter), "facing": tavern_seat([5.47, counter[1]]), "seated": true}
 	var standing := index - guest_places - BAR_STOOLS.size()
 	var spot := tavern_seat([-4.80 + 1.29 * float(standing % 5), -7.90 + 1.23 * (standing / 5)])
 	return {"position": spot, "facing": tavern_seat([1.29, -3.21]), "seated": false}
+
+
+static func tavern_table_slots(count: int, occupied: Dictionary, first: int, previous: int,
+		partner: int) -> Array[int]:
+	var best: Array[int] = []
+	var best_score := -1
+	for offset in TAVERN_TABLES.size():
+		var table := posmod(first + offset, TAVERN_TABLES.size())
+		var open: Array[int] = []
+		for stool in STOOLS_PER_TABLE:
+			var slot := table * STOOLS_PER_TABLE + posmod(first + stool, STOOLS_PER_TABLE)
+			if not occupied.has(slot):
+				open.append(slot)
+		if open.size() < count:
+			continue
+		var score := STOOLS_PER_TABLE - open.size()
+		if partner >= 0 and table == partner / STOOLS_PER_TABLE:
+			score += STOOLS_PER_TABLE
+		if open.has(previous):
+			open.erase(previous)
+			open.append(previous)
+			if open.size() == 1:
+				score -= STOOLS_PER_TABLE * 2
+		if best.is_empty() or score > best_score:
+			best = open.slice(0, count)
+			best_score = score
+	return best
 
 
 func _guest_stools(table: Array) -> Array:

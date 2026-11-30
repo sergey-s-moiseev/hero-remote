@@ -109,6 +109,9 @@ var npc_routines := {}
 var npc_walks := {}
 var npc_room_walks := {}
 var npc_seats := {}
+var tavern_seats := {}
+var tavern_sessions := {}
+var last_tavern_stools := {}
 var resident_ids := {}
 var npc_prop_keys := {}
 var civilian_attacks := {}
@@ -725,6 +728,17 @@ func _update_combat_departures(delta: float) -> void:
 
 func position_npcs(entries: Array) -> void:
 	civilian_attacks.clear()
+	var occupied := {}
+	for slot: int in tavern_seats.values():
+		occupied[slot] = true
+	var retained := {}
+	for npc: Dictionary in entries:
+		if npc.location != "tavern" or npc.get("routine") != "tavern" or npc.get("transition"):
+			continue
+		var slot: int = npc_seats.get(npc.id, {}).get("slot", -1)
+		if slot >= 0 and not occupied.has(slot):
+			retained[npc.id] = slot
+			occupied[slot] = true
 	npc_seats.clear()
 	var tavern_guest := 0
 	for npc in entries:
@@ -824,9 +838,15 @@ func position_npcs(entries: Array) -> void:
 		elif town != null and town.rooms.has(npc.location):
 			actor.position = town.npc_position(npc.location, id)
 			actor.visible = town.room_is_open(npc.location)
-			if routine == "tavern":
-				var station: Dictionary = town.tavern_guest(tavern_guest)
-				tavern_guest += 1
+			if npc.location == "tavern" and routine == "tavern":
+				var slot: int = retained.get(id, -1)
+				if slot < 0:
+					while occupied.has(tavern_guest):
+						tavern_guest += 1
+					slot = tavern_guest
+					occupied[slot] = true
+				var station: Dictionary = town.tavern_guest(slot)
+				station["slot"] = slot
 				actor.position = station.position
 				actor.set_seated(station.seated)
 				npc_seats[id] = station
@@ -1026,9 +1046,46 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 			walk.initialized = true
 
 
+func _seat_tavern_adventurers(activity: Variant) -> void:
+	var requests := {}
+	if dining and location == "tavern":
+		requests["hero"] = {"actors": ["hero"] + party_members.keys(),
+			"started": int(dining_since), "partner": activity.get("speaker_id", "")}
+	for id: String in solo_outings:
+		var outing: Dictionary = solo_outings[id]
+		var pastime: Variant = outing.get("pastime")
+		if (not party_members.has(id) and outing.location == "tavern" and not outing.get("travel")
+				and not outing.get("fighting", false) and outing.get("position") is Array
+				and pastime is Dictionary and pastime.get("target") == "tavern"
+				and int(pastime.get("until", 0)) > int(outing.tick)):
+			requests[id] = {"actors": [id], "started": int(pastime.get("started", 0)),
+				"partner": pastime.get("speaker_id", "")}
+	var occupied := {}
+	var previous := tavern_seats
+	tavern_seats = {}
+	for id: String in requests:
+		if requests[id] == tavern_sessions.get(id) and previous.has(id):
+			for actor: String in requests[id].actors:
+				var slot: int = previous[actor]
+				tavern_seats[actor] = slot
+				occupied[slot] = true
+	for id: String in requests:
+		if tavern_seats.has(id):
+			continue
+		var request: Dictionary = requests[id]
+		var actors: Array = request.actors
+		var slots := Town.tavern_table_slots(actors.size(), occupied, hash([id, request.started]),
+			last_tavern_stools.get(id, -1), tavern_seats.get(request.partner, -1))
+		for index in slots.size():
+			tavern_seats[actors[index]] = slots[index]
+			occupied[slots[index]] = true
+		if not slots.is_empty():
+			last_tavern_stools[id] = slots[0]
+	tavern_sessions = requests
+
+
 func _update_adventurers(delta: float) -> void:
 	var index := 0
-	var tavern_slot := 0
 	var reserved_guild_table := _hero_guild_table() if dining and location == "guild_board" else -1
 	var blocked_tables: Array[int] = []
 	for data: Dictionary in guild_card_tables.values():
@@ -1107,11 +1164,10 @@ func _update_adventurers(delta: float) -> void:
 					and pastime is Dictionary and pastime.get("target") == outing.location
 					and int(pastime.get("until", 0)) > int(outing.tick)):
 				table_age = (walk.solo_tick - float(pastime.get("started", outing.tick))) / TICKS_PER_SECOND
-				if outing.location == "tavern" and tavern_slot < 4 and town != null:
-					var station: Dictionary = town.tavern_guest(tavern_slot + 22)
+				if tavern_seats.has(id) and town != null:
+					var station: Dictionary = town.tavern_guest(tavern_seats[id])
 					seat = station.position
 					table = station.facing
-					tavern_slot += 1
 					sip = pastime.get("action") == "tavern_drink"
 		elif not walk.solo_leg.is_empty():
 			_finish_outing_walk(model, walk, delta)
@@ -1138,10 +1194,11 @@ func _update_adventurers(delta: float) -> void:
 		if on_trail:
 			first_trail_distance = minf(first_trail_distance, walk.trail_distance)
 			model.visible = _adventurer_visible(model.position, false)
-			if (dining and location == "tavern" and travel.is_empty() and index > 0
-					and index <= Town.PARTY_TAVERN_SEATS.size()):
-				seat = town.tavern_seat(Town.PARTY_TAVERN_SEATS[index - 1])
-				table = town.tavern_seat(Town.HERO_TAVERN_TABLE)
+			if (dining and location == "tavern" and travel.is_empty() and party_members.has(id)
+					and tavern_seats.has(id)):
+				var station: Dictionary = town.tavern_guest(tavern_seats[id])
+				seat = station.position
+				table = station.facing
 				table_age = (render_tick - dining_since) / TICKS_PER_SECOND + index * 0.6
 		model.set_seated(seat != Vector3.INF)
 		var name_anchor: Node3D = walk.name_anchor
@@ -1597,8 +1654,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		"details": snapshot.get("equipment_details", {}), "appearance": snapshot.get("appearance", {})}
 	_show_hero_equipment()
 	var activity: Variant = snapshot.get("pastime")
-	dining = activity is Dictionary and activity.get("action") in ["tavern_drink", "guild_chat", "tavern_chat", "guild_cards"] \
+	dining = activity is Dictionary and activity.get("action") in ["tavern_drink", "tavern_meal", "guild_chat", "tavern_chat", "guild_cards"] \
 		and next_location in ["tavern", "guild_board"] \
+		and not snapshot.get("travel") \
 		and activity.get("target") == next_location and int(activity.get("until", 0)) > int(snapshot.get("tick", 0))
 	drinking = dining and activity.get("action") == "tavern_drink"
 	dining_since = float(activity.get("started", snapshot.get("tick", 0))) if dining else 0.0
@@ -1694,11 +1752,12 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var surface_clock: Dictionary = snapshot.get("surface_clock", {})
 	street_life.set_facts(snapshot.has("extras"), float(surface_clock.get("hour", 12.0)),
 		str(surface_clock.get("weather", surface_weather.get("kind", "clear"))))
-	position_npcs(snapshot.get("npcs", []) + extras)
 	if landmarks != null:
 		var auction: Variant = snapshot.get("market_auction")
 		landmarks.update_market(auction if auction is Dictionary else {})
 	_set_adventurers(snapshot.get("party", []), snapshot.get("guild_adventurers", []) + snapshot.get("shared_actors", []))
+	_seat_tavern_adventurers(activity)
+	position_npcs(snapshot.get("npcs", []) + extras)
 	_set_guild_cards(activity if dining else null)
 	places.update_board(snapshot.get("quest"), snapshot.get("guild_adventurers", []))
 	_apply_arena(arena_match, snapshot.get("events", []))
@@ -1927,8 +1986,9 @@ func _update_camera(delta: float, snap: bool) -> void:
 			if room == "tavern":
 				focus.y += ground_position.y
 			distance_scale = 0.56 if room == "tavern" else 0.46
-			if room == "tavern" and dining:
-				focus = town.tavern_seat([1.16, -1.77]) + Vector3.UP * 0.39
+			if room == "tavern" and tavern_seats.has("hero"):
+				var station: Dictionary = town.tavern_guest(tavern_seats.hero)
+				focus = station.facing + Vector3.UP * 0.39
 				distance_scale = 0.47
 			elif not first_person and room == location and town.room_is_open(room) and SHOPKEEPERS.has(room):
 				var id: String = SHOPKEEPERS[room]
@@ -2072,7 +2132,7 @@ func _read_card_seat(actor: String, activity: Variant, tick: float) -> void:
 
 func _hero_table_seat() -> Vector3:
 	if location == "tavern":
-		return town.tavern_seat(Town.HERO_TAVERN_SEAT)
+		return town.tavern_guest(tavern_seats.hero).position if tavern_seats.has("hero") else avatar.position
 	return PlaceDetails.guild_seat(_hero_guild_table(), int(guild_card_seats.get("hero", {}).get("seat", 0)))
 
 
@@ -2144,8 +2204,12 @@ func _update_lighting(interior: bool) -> void:
 
 
 func _pose_at_table() -> void:
-	avatar.rotation.y = (town.rooms.tavern.anchor.rotation.y + PI / 2.0) if location == "tavern" else PI
-	var offset := _hero_table_seat() - avatar.position
+	var seat := _hero_table_seat()
+	avatar.rotation.y = PI
+	if location == "tavern" and tavern_seats.has("hero"):
+		var toward_table: Vector3 = town.tavern_guest(tavern_seats.hero).facing - seat
+		avatar.rotation.y = atan2(toward_table.x, toward_table.z)
+	var offset := seat - avatar.position
 	if guild_card_seats.has("hero"):
 		var game: Dictionary = guild_card_seats.hero
 		avatar.rotation.y = PI if int(game.seat) == 0 else 0.0
