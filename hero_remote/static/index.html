@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=77">
-<script src="/play.js?v=77" defer></script>
+<link rel="stylesheet" href="/play.css?v=79">
+<script src="/play.js?v=79" defer></script>
 </head>
 <body>
 <main>
@@ -231,29 +231,32 @@
       <section id="possession-pad" class="possession-pad" aria-label="Импульсы героя" hidden>
         <span class="possession-action" data-petal="look"><button class="sign-button" type="button" data-impulse="look" data-label="Осмотрись" aria-label="Осмотрись">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#lantern"/></svg>
-        </button><small class="impulse-reason" hidden></small></span>
+        </button></span>
         <span class="possession-action" data-petal="inspect"><button class="sign-button" type="button" data-impulse="inspect" data-label="Загляни" aria-label="Загляни">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#book"/></svg>
-        </button><small class="impulse-reason" hidden></small></span>
+        </button></span>
         <span class="possession-action" data-petal="unwind"><button class="sign-button" type="button" data-impulse="unwind" data-label="Развейся" aria-label="Развейся">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#spark"/></svg>
-        </button><small class="impulse-reason" hidden></small></span>
+        </button></span>
         <span class="possession-action" data-petal="exit"><button id="possession-exit" class="sign-button" type="button" aria-label="Выйти из тела">
           <svg class="sign-icon possession-exit-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=66#exit"/></svg>
         </button></span>
         <span class="possession-action" data-petal="hunt"><button class="sign-button" type="button" data-impulse="hunt" data-label="Охота" aria-label="Охота">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#sword"/></svg>
-        </button><small class="impulse-reason" hidden></small></span>
+        </button></span>
       </section>
       <p id="impulse-result" class="hud-ink" role="status" hidden></p>
     </div>
 
     <div class="hud-bottom">
       <div class="stage-events">
-        <section id="journal" class="hud-paper" aria-labelledby="journal-heading" hidden>
-          <div class="journal-heading">
+        <section id="journal" aria-labelledby="journal-heading" hidden>
+          <div class="quest-book-header journal-heading">
+            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#book"/></svg>
             <h2 id="journal-heading">Дневник</h2>
-            <button id="close-journal" type="button">Свернуть</button>
+            <button id="close-journal" class="sheet-close" type="button" aria-label="Закрыть дневник">
+              <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+            </button>
           </div>
           <div id="journal-tabs" class="journal-tabs" role="tablist" aria-label="Записи дневника">
             <button id="journal-hero" type="button" role="tab" data-filter="hero" aria-selected="true" aria-controls="journal-content">Герой</button>

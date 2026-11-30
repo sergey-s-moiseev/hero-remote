@@ -514,7 +514,7 @@ function sheetIcon(name) {
   const svg = document.createElementNS(namespace, "svg");
   const use = document.createElementNS(namespace, "use");
   svg.setAttribute("aria-hidden", "true");
-  use.setAttribute("href", `/art/sheet-icons.svg?v=73#${name}`);
+  use.setAttribute("href", `/art/sheet-icons.svg?v=79#${name}`);
   svg.append(use);
   return svg;
 }
@@ -1611,6 +1611,48 @@ const terminalEvents = new Set([
   "victory", "defeat", "quest_reward", "local_quest_reward", "adventurer_solo_reward",
   "auction_sold", "trip_finished",
 ]);
+const journalIcons = {
+  battle: "sword", quest: "scroll", smith: "hammer", chest: "key", auction: "coin",
+  conversation: "party", trip: "lantern", sign: "spark",
+};
+
+function journalIllustration(events) {
+  for (const event of events) {
+    const postcard = event.kind === "possession_impulse" && event.details?.postcard
+      && (event.details?.postcard?.asset || postcards[postcardKey(event.seq)]);
+    if (postcard) {
+      const image = document.createElement("img");
+      image.src = postcard;
+      image.alt = "";
+      image.loading = "lazy";
+      return image;
+    }
+    const item = event.items?.find(item => item.item);
+    if (!item) continue;
+    const icon = itemIcon(item.item, item);
+    const art = itemArt(item.item, item, icon);
+    if (art) {
+      const image = itemPicture(icon, art);
+      image.loading = "lazy";
+      return image;
+    }
+  }
+  const speaker = events.find(event => event.speech)?.speech;
+  const name = speaker?.speaker_name || speaker?.speaker;
+  if (!name || !state) return null;
+  const adventurer = [...(state.party || []), ...(state.guild_adventurers || []), ...(state.shared_actors || [])]
+    .find(actor => actor.name === name);
+  const npc = state.npcs?.find(actor => actor.speaker_name === name);
+  const src = speakerPortrait(name === state.name ? state : adventurer ?? npc?.look);
+  if (src) {
+    const image = document.createElement("img");
+    image.src = src;
+    image.alt = "";
+    image.loading = "lazy";
+    return image;
+  }
+  return null;
+}
 
 function matchesJournal(group) {
   if (journalFilter === "world") return group.scope === "world";
@@ -1639,7 +1681,20 @@ function updateEpisode(group) {
     : {...events.at(-1), speech: null, text: ({battle: "Подробности боя", quest: "Путь по поручению",
         smith: "Визит к кузнецу"})[group.category] || "Подробности события"};
   const [summary] = journalItems([overview]);
-  group.summary.replaceChildren(...summary.childNodes);
+  const category = overview.kind === "sign" ? "sign" : group.category;
+  group.node.dataset.category = category;
+  if (summary.dataset.divine) group.node.dataset.divine = summary.dataset.divine;
+  else delete group.node.dataset.divine;
+  const marker = sheetIcon(journalIcons[category] || (events.some(event => event.speech) ? "party" : "book"));
+  marker.classList.add("journal-mark");
+  const content = document.createElement("span");
+  content.className = "journal-summary-text";
+  summary.querySelector(".journal-postcard")?.remove();
+  summary.querySelector(".divine-mark")?.remove();
+  content.append(...summary.childNodes);
+  const image = journalIllustration([overview, ...events.slice().reverse()]);
+  if (image) image.className = "journal-illustration";
+  group.summary.replaceChildren(marker, content, ...(image ? [image] : []));
   group.body.replaceChildren(...journalItems(events));
   group.latest = events.at(-1).seq;
 }
@@ -1938,10 +1993,10 @@ const pranaMeter = el("prana-meter");
 const possessionPad = el("possession-pad");
 const possessionButtons = [...possessionPad.querySelectorAll("[data-impulse]")];
 const impulseDescriptions = {
-  look: "Оглядеть окрестности и заметить интересное.",
-  inspect: "Рассмотреть ближайший предмет или обратиться к человеку.",
-  unwind: "Найти маленькую радость в этом месте.",
-  hunt: "Сорваться в погоню за врагом. Вселение закончится.",
+  look: "Осмотреться в поисках находок.",
+  inspect: "Рассмотреть предмет или заговорить с человеком рядом.",
+  unwind: "Передохнуть.",
+  hunt: "Выйти из тела. Герой бросится за врагом.",
 };
 const impulseCosts = {look: 5, inspect: 4, unwind: 6, hunt: 8};
 const possessionHints = new Map([possessionToggle, possessionExit, ...possessionButtons].map(button => [
@@ -1976,17 +2031,13 @@ function renderPossession(snapshot) {
     const id = button.dataset.impulse;
     const entry = mode?.impulses?.[id];
     const availability = possessionBusy ? "busy" : entry?.state || "unavailable";
-    const reason = possessionBusy ? "Подождите" : entry?.reason || "";
     const cost = `${entry?.cost ?? impulseCosts[id]} праны`;
     button.disabled = !yours || availability !== "ready";
     button.parentElement.dataset.state = availability;
-    button.setAttribute("aria-label", [button.dataset.label, cost, reason].filter(Boolean).join(" · "));
-    const status = button.parentElement.querySelector(".impulse-reason");
-    status.textContent = reason;
-    status.hidden = availability === "ready" || !reason;
     const hint = possessionHints.get(button);
-    hint.details = {name: button.dataset.label, description: reason || impulseDescriptions[id],
+    hint.details = {name: button.dataset.label, description: impulseDescriptions[id],
       remaining: cost};
+    if (button.disabled && tooltipEffect === hint && !effectTooltipPinned) closeEffectTooltip();
   }
   if (tooltipEffect?.above && !yours) closeEffectTooltip();
 }
@@ -2207,24 +2258,30 @@ moreEffects.className = "active-effect-more";
 moreEffects.hidden = true;
 const moreEffectsButton = document.createElement("button");
 moreEffectsButton.type = "button";
-moreEffectsButton.setAttribute("aria-expanded", "false");
 moreEffects.append(moreEffectsButton);
 activeEffects.append(moreEffects);
-moreEffectsButton.addEventListener("click", () => {
+moreEffectsButton.addEventListener("click", event => {
+  const firstHidden = activeEffects.querySelector(".active-effect[data-overflow] button");
   const expanded = activeEffects.toggleAttribute("data-expanded");
-  moreEffectsButton.setAttribute("aria-expanded", String(expanded));
   limitEffectBadges();
+  if (expanded && event.detail === 0) firstHidden?.focus();
+  if (!expanded) activeEffects.scrollTop = 0;
 });
 compactEffects.addEventListener("change", limitEffectBadges);
 
 function limitEffectBadges() {
   const entries = [...activeEffects.querySelectorAll(".active-effect:not([hidden])")];
-  const expanded = activeEffects.hasAttribute("data-expanded");
   const limit = compactEffects.matches ? 3 : 5;
+  const overflow = Math.max(0, entries.length - limit);
+  if (!overflow) activeEffects.removeAttribute("data-expanded");
+  const expanded = activeEffects.hasAttribute("data-expanded");
   entries.forEach((entry, index) => entry.toggleAttribute("data-overflow", !expanded && index >= limit));
-  moreEffects.hidden = entries.length <= limit;
-  moreEffectsButton.textContent = expanded ? "Свернуть" : `Ещё ${entries.length - limit}`;
+  moreEffects.hidden = !overflow;
+  moreEffectsButton.textContent = expanded ? "" : `+${overflow}`;
+  moreEffectsButton.setAttribute("aria-expanded", String(expanded));
+  moreEffectsButton.setAttribute("aria-label", expanded ? "Свернуть эффекты" : `Показать все эффекты (${entries.length})`);
   if (activeEffects.lastElementChild !== moreEffects) activeEffects.append(moreEffects);
+  if (tooltipEffect?.badge.hasAttribute("data-overflow")) closeEffectTooltip();
 }
 
 function effectTime(seconds) {
@@ -2280,7 +2337,7 @@ function renderActiveEffects(snapshot) {
     const count = permanent ? "" : effectTime(remaining);
     updateEffectBadge(entry, count, {
       name: effect.name, description: effect.description, source: effect.source,
-      remaining: effect.inactive ? "Применяется в бою · сейчас не действует"
+      remaining: effect.inactive ? "Действует в бою"
         : permanent ? "Постоянный эффект" : `Осталось ${count}`,
     }, effect.level);
   }
@@ -2294,7 +2351,7 @@ function renderActiveEffects(snapshot) {
   if (tooltipEffect) positionEffectTooltip();
 }
 
-const classMarks = ["⚔", "✦", "➶", "✚"];
+const classMarks = ["class-tank", "class-mage", "class-trickster", "class-healer", "class-hunter"];
 
 function renderCharacterFrame(frame, character) {
   const part = selector => frame.querySelector(selector);
@@ -2302,7 +2359,7 @@ function renderCharacterFrame(frame, character) {
   const name = part(".hero-stats h3");
   name.textContent = name.title = character.name;
   const classIcon = part(".hero-class-icon");
-  classIcon.textContent = classMarks[character.class_icon] ?? "◇";
+  classIcon.replaceChildren(sheetIcon(classMarks[character.class_icon] ?? "profile"));
   classIcon.dataset.classIcon = character.class_icon ?? "";
   const specialization = part(".hero-specialization");
   specialization.textContent = specialization.title = character.class || "Без класса";
@@ -2332,7 +2389,7 @@ function adventurerName(member) {
   label.className = "adventurer-name";
   if (classMarks[member.class_icon]) {
     const mark = document.createElement("span");
-    mark.textContent = classMarks[member.class_icon];
+    mark.append(sheetIcon(classMarks[member.class_icon]));
     mark.setAttribute("aria-label", member.class);
     mark.setAttribute("role", "img");
     label.title = member.class;
@@ -2361,7 +2418,11 @@ function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
 const dialoguePortrait = el("dialogue-portrait");
 let dialogueTradeKey;
 dialoguePortrait.addEventListener("load", () => { dialoguePortrait.hidden = false; });
-dialoguePortrait.addEventListener("error", () => { dialoguePortrait.hidden = true; });
+dialoguePortrait.addEventListener("error", () => {
+  const fallback = dialoguePortrait.dataset.fallback;
+  if (fallback && fallback !== dialoguePortrait.getAttribute("src")) dialoguePortrait.src = fallback;
+  else dialoguePortrait.hidden = true;
+});
 
 function renderSceneDialogue(snapshot) {
   const scene = snapshot.conversation;
@@ -2382,7 +2443,9 @@ function renderSceneDialogue(snapshot) {
   const className = ownHero ? snapshot.hero_class : adventurer?.class;
 
   const portraitUrl = speakerPortrait(look);
-  if (dialoguePortrait.getAttribute("src") !== portraitUrl) {
+  if (dialoguePortrait.dataset.source !== (portraitUrl || "")) {
+    dialoguePortrait.dataset.source = portraitUrl || "";
+    dialoguePortrait.dataset.fallback = look ? fallbackSpeakerPortrait(look) : "";
     dialoguePortrait.hidden = true;
     if (portraitUrl) dialoguePortrait.src = portraitUrl;
     else dialoguePortrait.removeAttribute("src");
@@ -2394,7 +2457,7 @@ function renderSceneDialogue(snapshot) {
   el("dialogue-character").hidden = level == null && !speakerRole;
   const classBadge = el("dialogue-class");
   classBadge.hidden = level == null;
-  classBadge.textContent = classMarks[icon] ?? "◇";
+  classBadge.replaceChildren(sheetIcon(classMarks[icon] ?? "profile"));
   classBadge.title = className || "Без класса";
   classBadge.setAttribute("aria-label", classBadge.title);
   const levelBadge = el("dialogue-level");
@@ -3183,10 +3246,15 @@ function hasPilotPortrait(appearance) {
 }
 
 function speakerPortrait(look) {
-  if (!look?.appearance) return null;
+  if (!look) return null;
   const {gender, appearance} = look;
-  if (appearance.model === "catalog") return paintedCataloguePortrait(gender, appearance);
-  return hasPilotPortrait(appearance) ? portraitUrl(gender, appearance) : null;
+  if (appearance?.model === "catalog") return cataloguePortrait(gender, appearance);
+  return hasPilotPortrait(appearance) ? portraitUrl(gender, appearance) : fallbackSpeakerPortrait(look);
+}
+
+function fallbackSpeakerPortrait({gender, appearance}) {
+  return appearance?.model === "catalog" ? catalogCard(gender, "face", appearance.face ?? 0)
+    : `/art/hero-${gender === "female" ? "female" : "male"}.webp`;
 }
 
 function renderHeroPortrait(element, {gender, appearance}) {
@@ -3533,13 +3601,14 @@ for (const button of possessionButtons) {
   button.addEventListener("click", () => controlPossession("impulse", button, button.dataset.impulse));
 }
 for (const [button, hint] of possessionHints) {
+  const isImpulse = Boolean(button.dataset.impulse);
   hint.button.addEventListener("pointerenter", event => {
-    if (state && event.pointerType !== "touch") showEffectTooltip(hint);
+    if (state && event.pointerType !== "touch" && (!isImpulse || !button.disabled)) showEffectTooltip(hint);
   });
   hint.button.addEventListener("pointerleave", hideEffectTooltipAfterPointerLeaves);
   button.addEventListener("focus", () => { if (state) showEffectTooltip(hint); });
   button.addEventListener("blur", hideEffectTooltipAfterPointerLeaves);
-  hint.button.addEventListener("click", () => {
+  if (!isImpulse) hint.button.addEventListener("click", () => {
     if (state && button.disabled && !possessionBusy) {
       showEffectTooltip(hint);
       effectTooltipPinned = true;

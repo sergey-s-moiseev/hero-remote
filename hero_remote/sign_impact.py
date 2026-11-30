@@ -15,16 +15,16 @@ CAUSES = {
     "no_fault": "Герой не видит за собой вины.",
 }
 LESSONS = {
-    "ignored_threat": ("danger", "protect_health", "Здоровье стоит беречь до того, как станет поздно."),
-    "wasted_supply": ("supplies", "save_gold", "Припасы лучше беречь, а покупать — только нужное."),
-    "wrong_route": ("route", "familiar_route", "В сомнении лучше держаться известной дороги."),
-    "overstayed": ("duties", "pursue_quest", "Чужое дело не стоит откладывать ради посиделок."),
-    "missed_quest": ("duties", "pursue_quest", "Сперва стоит закончить порученное."),
-    "reckless": ("danger", "protect_health", "Лишнего риска лучше избегать, даже если хватает сил."),
-    "lazy": ("duties", "pursue_quest", "Пора взяться за дело, пока ещё есть время."),
-    "unkind": ("companions", "show_regard", "С товарищами стоит быть терпеливее."),
-    "praise": ("progress", "continue_work", "Раз дело идёт на лад, стоит довести его до конца."),
-    "no_fault": (None, None, "Причина знака пока неясна. Стоит судить по тому, что видно."),
+    "ignored_threat": ("danger", "protect_health", "Буду беречь себя в бою."),
+    "wasted_supply": ("supplies", "save_gold", "Поберегу припасы и кошелёк."),
+    "wrong_route": ("route", "familiar_route", "Пойду знакомой дорогой."),
+    "overstayed": ("duties", "pursue_quest", "Засиживаться хватит."),
+    "missed_quest": ("duties", "pursue_quest", "Сперва закончу поручение."),
+    "reckless": ("danger", "protect_health", "В другой раз поберегусь."),
+    "lazy": ("duties", "pursue_quest", "Пора браться за дело."),
+    "unkind": ("companions", "show_regard", "С товарищами буду терпеливее."),
+    "praise": ("progress", "continue_work", "Доведу дело до конца."),
+    "no_fault": (None, None, "Пока не понимаю, за что знак."),
 }
 BIAS = {
     "protect_health": {"combat": {"defend": 17, "flee": 20}, "boss_encounter": {"flee": 18, "return_town": 18},

@@ -816,7 +816,7 @@ def journal_items(event):
     for key, quality_key in (("item", "rarity"), ("replacement", "replacement_rarity")):
         item = details.get(key)
         if kind in ("loot", "loot_roll") and key == "item" and item in ITEM_NAMES and item not in GEAR:
-            items.append({"name": ITEM_NAMES[item], "quantity": details.get("quantity", 1)})
+            items.append({"item": item, "name": ITEM_NAMES[item], "quantity": details.get("quantity", 1)})
             continue
         if item not in GEAR:
             continue
@@ -826,7 +826,8 @@ def journal_items(event):
         elif kind == "sign" and details.get("effect") == "gift_gear":
             rarity = rarity or "green"
         description = describe_item(item)
-        item_details = {"name": description["name"], "level": description["level"], "rarity": rarity}
+        item_details = {"item": item, "shape": description.get("shape"), "slot": description["slot"],
+                        "name": description["name"], "level": description["level"], "rarity": rarity}
         if kind == "loot":
             item_details["quantity"] = details.get("quantity", 1)
         items.append(item_details)
@@ -907,15 +908,16 @@ class DeepSeekNarrator:
         return self._describe_lesson(world_id, state, deadline, on_request=on_request)
 
     def _describe_lesson(self, world_id, state, deadline, *, on_request=None):
-        instructions = ('Напиши по фактам короткую реплику героя (до 135 знаков) и его вывод в дневнике '
-                        '(до 200 знаков). Согласуй род. Герой, считающий знак несправедливым, вправе '
-                        'оспорить его. Используй слова мира и не добавляй событий, чисел или ремарок. '
+        instructions = ('Дай короткую реплику героя по фактам (до 100 знаков) и одну фразу для его дневника '
+                        '(до 80 знаков). Пиши от первого лица, согласуй род. В дневнике оставь личный вывод '
+                        'без общих советов и без повтора реплики. Если причина неясна, пусть герой так и скажет. '
+                        'Не добавляй событий, чисел или ремарок. '
                         'Верни JSON с двумя строками: line и conclusion.')
         fields = self._complete(instructions, state, world_id, deadline, on_request=on_request)
         if not fields or fields.keys() != {"line", "conclusion"}:
             return None
         lines = []
-        for key, length in (("line", 135), ("conclusion", 200)):
+        for key, length in (("line", 100), ("conclusion", 80)):
             line = fields[key]
             if (not is_russian_line(line) or len(line.strip()) > length or not line.strip().isprintable()
                     or any(char.isascii() and char.isalpha() or char.isnumeric() or char in "<>" for char in line)):

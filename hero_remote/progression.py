@@ -67,7 +67,7 @@ CLASSES = {
     "class_hunter": HeroClass(
         "Охотник со зверем", "agility", "damage", "distract",
         "Луки, арбалеты, пращи, лёгкие клинки, круглые щиты и лёгкая броня",
-        LIGHT_ARMOR | {"bow", "crossbow", "sling", "rapier", "sabre", "dagger", "round_shield"}, 2, "#9be1a2"),
+        LIGHT_ARMOR | {"bow", "crossbow", "sling", "rapier", "sabre", "dagger", "round_shield"}, 4, "#9be1a2"),
 }
 CLASS_NAMES = {key: profile.name for key, profile in CLASSES.items()}
 
