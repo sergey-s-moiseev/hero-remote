@@ -1010,8 +1010,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 .active-effect[data-tone="neutral"] { --effect-color: #ded8ca; }
 .active-effect[data-inactive] { --effect-color: #beb6a7; }
 .active-effect[data-overflow] { display: none; }
-.active-effect-more { justify-self: end; }
-.active-effects[data-expanded] .active-effect-more { position: sticky; bottom: 0; }
+.active-effect-more { position: sticky; bottom: 0; justify-self: end; }
 .active-effect-more button {
   min-width: 32px;
   min-height: 28px;
