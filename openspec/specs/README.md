@@ -9,6 +9,7 @@
 - [Характер и путь](../changes/hero-remote-mvp/specs/character-identity/spec.md)
 - [Память](../changes/hero-remote-mvp/specs/character-memory/spec.md)
 - [Божественная прана](../changes/hero-remote-mvp/specs/divine-intervention/spec.md)
+- [Вызов на арену](../changes/hero-remote-mvp/specs/arena-duel/spec.md)
 - [Вселение в героя](../changes/hero-remote-mvp/specs/hero-possession/spec.md)
 - [Игровой цикл](../changes/hero-remote-mvp/specs/gameplay-loop/spec.md)
 - [DeepSeek и юмор](../changes/hero-remote-mvp/specs/narrative-humor/spec.md)
