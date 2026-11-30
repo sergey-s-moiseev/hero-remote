@@ -1,6 +1,7 @@
 extends Node3D
 
 const EquipmentVisual = preload("res://equipment_visuals.gd")
+const EquipmentFit = preload("res://equipment_fit.gd")
 const CatalogHero = preload("res://assets/catalog_hero.gd")
 const AvatarParts = preload("res://assets/avatar_parts.gd")
 const MeshyHero = preload("res://assets/meshy_hero.gd")
@@ -225,7 +226,7 @@ func _process(_delta: float) -> void:
 		if accessory and accessory.has_meta("collar_chain"):
 			var rig: Skeleton3D = meshy.skeleton
 			var collar := outfit.to_local(rig.to_global(rig.get_bone_global_pose(rig.find_bone("head")).origin))
-			accessory.position = collar + Vector3(0, -0.025, 0.14)
+			accessory.position = collar + Vector3(0, -0.025, 0.14) + EquipmentFit.offset(accessory.get_meta("fit"))
 		if holding_two_handed_melee and not seated:
 			_align_two_handed_weapon(generated.main_hand)
 	if carrying_shield and not seated:
@@ -241,7 +242,8 @@ func _align_shield(shield: Node3D) -> void:
 	outward = outward.normalized()
 	var facing := Basis(torso.y.cross(outward), torso.y, outward)
 	var grip := shield.get_parent_node_3d().global_basis.orthonormalized()
-	shield.basis = (grip.transposed() * facing).scaled_local(shield.scale)
+	shield.basis = (grip.transposed() * facing * Basis.from_euler(EquipmentFit.angles(shield.get_meta("fit")))) \
+		.scaled_local(shield.scale)
 
 
 func _align_two_handed_weapon(weapon: Node3D) -> void:
@@ -253,7 +255,8 @@ func _align_two_handed_weapon(weapon: Node3D) -> void:
 	var face := grip.z.slide(shaft).normalized()
 	if face.is_zero_approx():
 		face = grip.y.slide(shaft).normalized()
-	weapon.basis = (grip.transposed() * Basis(shaft.cross(face), shaft, face)).scaled_local(weapon.scale)
+	weapon.basis = (grip.transposed() * Basis(shaft.cross(face), shaft, face)
+		* Basis.from_euler(EquipmentFit.angles(weapon.get_meta("fit")))).scaled_local(weapon.scale)
 
 
 func _update_hand_visibility() -> void:
@@ -309,16 +312,36 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 		_mount_gripped_item(model, side, shape)
 	elif stowed:
 		var back_offset := EquipmentVisual.SHIELD_CLEARANCE - .276 if shape in EquipmentVisual.SHIELDS else -.24
-		model.position = Vector3(0, .99, back_offset)
+		model.position = Vector3(0, .99, back_offset) * EquipmentFit.body_size(fit_profile)
 		model.rotation = Vector3(0, PI, .13)
 		if not model.has_meta("textured"):
 			model.position -= model.basis * EquipmentVisual.procedural_grip(shape)
 	elif slot == "outfit":
 		model.scale *= AvatarParts.clothing_fit(fitted_parts)
-	elif slot == "accessory" and shape == "chain" and model.has_meta("textured") and is_instance_valid(meshy):
-		model.set_meta("collar_chain", true)
-		model.rotation.x = 0.56
 	generated[slot] = model
+	if slot == "outfit":
+		return
+	if slot == "accessory":
+		model.position *= EquipmentFit.body_size(fit_profile)
+		if shape == "chain" and model.has_meta("textured") and is_instance_valid(meshy):
+			model.set_meta("collar_chain", true)
+			model.rotation.x = 0.56
+	model.set_meta("fit_base", model.transform)
+	EquipmentFit.settle(model, EquipmentFit.item_key(fit_profile, slot, shape, visual.get("asset", shape), stowed),
+		EquipmentFit.item_key(fit_profile, slot, shape, "", stowed))
+
+
+func refit(target := "") -> void:
+	# Re-reads the corrections: the fitting room changes them while the avatar stands.
+	var slot := target.trim_suffix("/stowed")
+	var items := ["main_hand", "off_hand", "accessory"]
+	if target.is_empty() or slot in items:
+		for entry in (items if target.is_empty() else [slot]):
+			if generated.has(entry):
+				EquipmentFit.settle(generated[entry], generated[entry].get_meta("fit_key"),
+					generated[entry].get_meta("fit_fallback"))
+	if is_instance_valid(meshy) and (target.is_empty() or slot not in items):
+		meshy.refit(target)
 
 
 func _mount_gripped_item(model: Node3D, side: String, shape: String) -> void:

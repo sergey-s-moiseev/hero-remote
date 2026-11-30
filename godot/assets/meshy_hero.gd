@@ -1,6 +1,7 @@
 extends Node3D
 
 const CatalogHero = preload("res://assets/catalog_hero.gd")
+const EquipmentFit = preload("res://equipment_fit.gd")
 
 const MODELS := {
 	"male": preload("res://assets/avatar_meshy.glb"),
@@ -37,12 +38,14 @@ var hand_sockets := {}
 var surfaces := {}
 var gear := {}
 var female := false
+var gender := ""
 var heroine_finishes: Array[ShaderMaterial] = []
 static var walk: Dictionary
 
 
 func configure(profile: String, appearance: Dictionary) -> void:
 	female = profile == "female"
+	gender = profile
 	if walk.is_empty():
 		walk = JSON.parse_string(FileAccess.get_file_as_string("res://assets/meshy_walk.json"))
 	if CatalogHero.available(profile):
@@ -102,7 +105,6 @@ func configure(profile: String, appearance: Dictionary) -> void:
 func _prepare_bones() -> void:
 	for name in DRIVEN + ["hand.R", "hand.L"]:
 		bones[name] = skeleton.find_bone(name)
-	var rig_scale := (global_transform.affine_inverse() * skeleton.global_transform).basis.x.length()
 	for side in ["R", "L"]:
 		var wrist := Node3D.new()
 		skeleton.add_child(wrist)
@@ -113,8 +115,25 @@ func _prepare_bones() -> void:
 			grip.position = Vector3(0, .040, .016) if female else Vector3(0, .053, .028)
 		else:
 			grip.position = Vector3(0, .041, .013) if female else Vector3(0, .057, .022)
-		grip.scale = Vector3.ONE / rig_scale
+		grip.set_meta("fit_base", grip.transform)
 		hand_sockets[side] = grip
+		_fit_grip(side)
+
+
+func _rig_scale() -> float:
+	return (global_transform.affine_inverse() * skeleton.global_transform).basis.x.length()
+
+
+func _fit_grip(side: String) -> void:
+	EquipmentFit.settle(hand_sockets[side], EquipmentFit.grip_key(gender, side))
+
+
+func refit(target := "") -> void:
+	for side in ["R", "L"]:
+		if target.is_empty() or target == "hand." + side:
+			_fit_grip(side)
+	if catalog and not target in ["hand.R", "hand.L"]:
+		catalog.refit(target)
 
 
 func _tint(part: MeshInstance3D, surface: int, color: Color) -> void:
@@ -193,5 +212,7 @@ func pose(source: Node3D, joints: Dictionary, phase: float, walking: float, time
 		var hand := skeleton.get_bone_global_pose(bones["hand." + side])
 		var grip: Node3D = hand_sockets[side]
 		grip.get_parent_node_3d().transform = hand
+		# Held gear keeps its own size whatever the rig is scaled to.
+		grip.basis = grip.basis.orthonormalized().scaled(Vector3.ONE / _rig_scale())
 		var handle := hand * grip.position
 		arm.position = source.to_local(skeleton.to_global(handle)) - arm.basis * palm.position

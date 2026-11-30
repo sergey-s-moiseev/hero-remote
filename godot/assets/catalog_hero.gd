@@ -13,6 +13,8 @@ const OUTFIT := {"Shirt": "cloth", "Tunic hem": "cloth", "Trousers": "pants",
 	"trousers": "pants", "Tunic stitches": "hem", "Hem stitches": "hem"}
 const GARMENT_COLORS := {"garment_cloth": "cloth", "garment_trim": "hem"}
 const CLOTH_SHADER := preload("res://assets/catalog_cloth.gdshader")
+const EquipmentFit = preload("res://equipment_fit.gd")
+const LIMBS := ["upper_arm", "forearm", "thigh", "shin"]
 
 var rig: Skeleton3D
 var face: MeshInstance3D
@@ -23,6 +25,8 @@ var fitted_profile := ""
 var fitted_build := -1
 var worn_style := ""
 var garment: MeshInstance3D
+var layers: Array[MeshInstance3D] = []
+var shaped := {}
 var outfit_palette := {}
 static var wardrobe_scenes := {}
 
@@ -62,10 +66,11 @@ func _mount_model(profile: String, build: int) -> void:
 		actor.queue_free()
 	garment = null
 	worn_style = ""
+	layers.clear()
 	var model := load(MODELS + profile + BODY_SUFFIX[build] + ".glb") as PackedScene
 	actor = model.instantiate() as Node3D
 	add_child(actor)
-	actor.scale = Vector3.ONE * 1.82
+	actor.scale = Vector3.ONE * 1.82 * EquipmentFit.body_size(profile)
 	rig = actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	face = actor.find_child("Body", true, false) as MeshInstance3D
 	grip("R", false)
@@ -78,6 +83,7 @@ func _mount_model(profile: String, build: int) -> void:
 			original.hide()
 		actor.add_child(part)
 		part.skeleton = part.get_path_to(rig)
+		layers.append(part)
 	var attachment := BoneAttachment3D.new()
 	attachment.bone_name = "head"
 	rig.add_child(attachment)
@@ -88,6 +94,99 @@ func _mount_model(profile: String, build: int) -> void:
 		* (rig.global_transform.affine_inverse() * actor.global_transform)
 	fitted_profile = profile
 	fitted_build = build
+	refit()
+
+
+func fit_keys() -> Dictionary:
+	var keys := {}
+	for part in layers:
+		keys[String(part.name)] = EquipmentFit.garment_key(fitted_profile, fitted_build, String(part.name))
+	if is_instance_valid(garment):
+		keys[worn_style] = EquipmentFit.garment_key(fitted_profile, fitted_build, worn_style)
+	return keys
+
+
+func layer(name: String) -> MeshInstance3D:
+	if is_instance_valid(garment) and name == worn_style:
+		return garment
+	for part in layers:
+		if String(part.name) == name:
+			return part
+	return null
+
+
+func pick_order() -> Array:
+	var names: Array = [worn_style] if is_instance_valid(garment) else []
+	names.append_array(["boot_l", "boot_r", "trousers"])
+	return names
+
+
+func refit(target := "") -> void:
+	if target.is_empty() or target == "body":
+		_shape_body()
+		target = ""  # every garment is shaped by the bones it is bound to
+	for part in layers:
+		if target.is_empty() or String(part.name) == target:
+			_fit_layer(part)
+	if is_instance_valid(garment) and (target.is_empty() or target == worn_style):
+		_fit_layer(garment)
+
+
+func _shape_body() -> void:
+	# A bone's region is scaled around its joint inside the skin, and its child joint moves by
+	# the same amount: a lengthened limb stays whole, and nothing downstream is stretched.
+	var fit := EquipmentFit.body(fitted_profile)
+	actor.scale = Vector3.ONE * 1.82 * float(fit.get("size", 1.0))
+	shaped.clear()
+	var torso: Array = fit.get("torso", [1.0, 1.0])
+	shaped["spine"] = _torso_scale(float(torso[0]), float(torso[1]))
+	for limb in LIMBS:
+		var pair: Array = fit.get(limb, [1.0, 1.0])
+		for side in [".L", ".R"]:
+			shaped[limb + side] = _limb_scale(limb + side, float(pair[0]), float(pair[1]))
+	for bone in rig.get_bone_count():
+		# A pose position stands in for the rest position, so an unmoved joint gets that back.
+		var parent := rig.get_bone_parent(bone)
+		var scale: Vector3 = shaped.get(rig.get_bone_name(parent), Vector3.ONE) if parent >= 0 else Vector3.ONE
+		rig.set_bone_pose_position(bone, rig.get_bone_rest(bone).origin * scale)
+	for part in actor.find_children("*", "MeshInstance3D", true, false):
+		var mesh := part as MeshInstance3D
+		if mesh.skin and not layers.has(mesh) and mesh != garment:
+			EquipmentFit.shape(mesh, rig, shaped, "", 1.0)
+	rig.force_update_all_bone_transforms()
+
+
+func _limb_scale(bone_name: String, length: float, thickness: float) -> Vector3:
+	# The length runs to the child joint; thickness covers the other two axes.
+	var bone := rig.find_bone(bone_name)
+	var rest := rig.get_bone_global_rest(bone)
+	var to_child := Vector3.ZERO
+	for child in rig.get_bone_count():
+		if rig.get_bone_parent(child) == bone:
+			to_child = rig.get_bone_global_rest(child).origin - rest.origin
+			break
+	var scale := Vector3.ONE * thickness
+	scale[_main_axis(rest.basis.inverse() * to_child)] = length
+	return scale
+
+
+func _torso_scale(width: float, depth: float) -> Vector3:
+	var frame := rig.get_bone_global_rest(rig.find_bone("spine")).basis.inverse()
+	var scale := Vector3.ONE
+	scale[_main_axis(frame * Vector3.RIGHT)] = width
+	scale[_main_axis(frame * Vector3.BACK)] = depth
+	return scale
+
+
+func _main_axis(direction: Vector3) -> int:
+	return direction.abs().max_axis_index()
+
+
+func _fit_layer(part: MeshInstance3D) -> void:
+	# The saved offset is in metres around the character, while the mesh is drawn in rig units.
+	var units := (global_transform.affine_inverse() * rig.global_transform).basis.x.length()
+	EquipmentFit.shape(part, rig, shaped,
+		EquipmentFit.garment_key(fitted_profile, fitted_build, String(part.name)), units)
 
 
 func play_idle(still: bool) -> void:
@@ -132,6 +231,7 @@ func wear(style: String) -> bool:
 	if garment:
 		actor.add_child(garment)
 		garment.skeleton = garment.get_path_to(rig)
+		_fit_layer(garment)
 		_color_garment()
 	return is_instance_valid(garment)
 

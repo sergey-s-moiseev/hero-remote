@@ -6,6 +6,8 @@ const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const HeroPreview = preload("res://hero_preview.gd")
 const HeroCreator = preload("res://hero_creator.gd")
 const HeroEquipment = preload("res://hero_equipment.gd")
+const HeroFitting = preload("res://hero_fitting.gd")
+const EquipmentFit = preload("res://equipment_fit.gd")
 const EncounterModel = preload("res://encounter_model.gd")
 const PlaceDetails = preload("res://place_details.gd")
 const GuildCardTable = preload("res://guild_card_table.gd")
@@ -174,6 +176,7 @@ var camera_offset := CAMERA_OFFSET
 
 func _ready() -> void:
 	if OS.has_feature("web"):
+		EquipmentFit.load_saved()
 		match JavaScriptBridge.eval("location.search"):
 			"?creator":
 				set_process(false)
@@ -182,6 +185,10 @@ func _ready() -> void:
 			"?equipment":
 				set_process(false)
 				add_child(HeroEquipment.new())
+				return
+			"?fitting":
+				set_process(false)
+				add_child(HeroFitting.new())
 				return
 	add_child(stage)
 	add_child(places)

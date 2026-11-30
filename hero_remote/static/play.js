@@ -2624,6 +2624,8 @@ async function start() {
         }
       });
       creatorViewUrl = view.scene_url;
+      // Every scene, the creator and the equipment preview included, reads the saved placement corrections.
+      window.heroRemoteFit = JSON.stringify(view.fit);
     }
     try { showWorld(await api("/api/world")); await heartbeat(); }
     catch (err) {

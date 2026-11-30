@@ -16,6 +16,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import equipment_fit
 from .balance import Balance
 from .credentials import load_credential
 from .ledger import LedgerError, PostgresLedger, SQLiteBudget, campaign_usage, daily_campaign_usage
@@ -110,6 +111,11 @@ class PossessionCommand(Command):
     action: Literal["start", "stop", "impulse"]
     impulse: Literal["caution", "hurry", "look", "rest"] | None = None
     request_id: str | None = None
+
+
+class FitCommand(Command):
+    revision: str
+    fit: dict
 
 
 def _log_http_request(record):
@@ -278,10 +284,18 @@ def create_app(path=None, *, postgres_dsn=None):
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    def saved_fit():
+        try:
+            return equipment_fit.load()
+        except (OSError, ValueError):
+            LOG.exception("Файл посадки не читается, персонажи собраны без правок")
+            return equipment_fit.empty()
+
     @app.get("/api/view")
     async def view(request: Request):
         return {"godot": (godot / "index.html").is_file(), "scene_url": f"{scene_path}/",
-                "neural_speech": request.app.state.speech is not None, "sound_effects": True}
+                "neural_speech": request.app.state.speech is not None, "sound_effects": True,
+                "fit": saved_fit()}
 
     @app.get("/health", include_in_schema=False)
     def health(request: Request):
@@ -329,6 +343,32 @@ def create_app(path=None, *, postgres_dsn=None):
     def admin_delete_hero(hero_id: str, request: Request):
         invoke(request.app.state.store.delete_hero, hero_id)
         return {"deleted": True}
+
+    @app.get("/admin/fitting", dependencies=[Depends(require_admin)], include_in_schema=False)
+    async def admin_fitting():
+        return FileResponse(STATIC / "fitting.html")
+
+    @app.get("/api/admin/fit", dependencies=[Depends(require_admin)])
+    def read_fit():
+        try:
+            return {"fit": equipment_fit.load(), "revision": equipment_fit.revision(),
+                    "writable": equipment_fit.writable()}
+        except (OSError, ValueError) as error:
+            raise HTTPException(409, f"Файл посадки не читается: {error}") from None
+
+    @app.put("/api/admin/fit", dependencies=[Depends(require_admin)])
+    def update_fit(command: FitCommand):
+        try:
+            fit = equipment_fit.save(command.fit, command.revision)
+        except (equipment_fit.FitReadOnly, equipment_fit.FitStale) as error:
+            raise HTTPException(409, str(error)) from None
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        return {"fit": fit, "revision": equipment_fit.revision(), "writable": True}
+
+    @app.get("/api/admin/fit/catalog", dependencies=[Depends(require_admin)])
+    def fitting_catalog():
+        return equipment_fit.catalog()
 
     def invoke(call, *args, **kwargs):
         try:

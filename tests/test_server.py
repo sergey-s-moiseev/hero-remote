@@ -1,4 +1,5 @@
 import asyncio
+import json
 import unittest
 from logging import INFO, LogRecord
 from types import SimpleNamespace
@@ -7,14 +8,19 @@ from hero_remote.game_server import _log_http_request, accepted_encodings, creat
 from hero_remote.session import CLIENT_VERSION
 
 
-def asgi_get(app, path):
-    """Минимальный ASGI-прогон GET-запроса без TestClient (httpx не установлен)."""
+def asgi_request(app, method, path, body=None, headers=()):
+    """Минимальный ASGI-прогон запроса без TestClient (httpx не установлен)."""
+    raw = b"" if body is None else json.dumps(body).encode()
+    raw_headers = [(key.encode(), value.encode()) for key, value in headers]
+    if body is not None:
+        raw_headers.append((b"content-type", b"application/json"))
+        raw_headers.append((b"content-length", str(len(raw)).encode()))
 
     async def main():
         scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"},
-                 "http_version": "1.1", "method": "GET", "scheme": "http",
+                 "http_version": "1.1", "method": method, "scheme": "http",
                  "path": path, "raw_path": path.encode(), "query_string": b"",
-                 "root_path": "", "headers": [], "client": ("test", 1234),
+                 "root_path": "", "headers": raw_headers, "client": ("test", 1234),
                  "server": ("testserver", 80)}
         messages = []
 
@@ -25,16 +31,23 @@ def asgi_get(app, path):
             if sent_request:
                 return {"type": "http.disconnect"}
             sent_request = True
-            return {"type": "http.request", "body": b"", "more_body": False}
+            return {"type": "http.request", "body": raw, "more_body": False}
 
         async def send(message):
             messages.append(message)
 
         await app(scope, receive, send)
         start = next(message for message in messages if message["type"] == "http.response.start")
-        return start["status"], {key.decode(): value.decode() for key, value in start["headers"]}
+        payload = b"".join(message.get("body", b"") for message in messages
+                           if message["type"] == "http.response.body")
+        return start["status"], {key.decode(): value.decode() for key, value in start["headers"]}, payload
 
     return asyncio.run(main())
+
+
+def asgi_get(app, path):
+    status, headers, _ = asgi_request(app, "GET", path)
+    return status, headers
 
 
 class AccessLogTests(unittest.TestCase):
