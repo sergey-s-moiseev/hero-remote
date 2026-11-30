@@ -40,6 +40,41 @@ like a game camera, soft late-afternoon light.
 | `memorial_plank` | A story memorial plank: a weathered board on a sturdy post with a carved flame emblem without letters, small offerings niche at the base. |
 | `beacon_flame` | A lighthouse beacon head: a whitewashed stone drum with glass panes and a steady warm flame bowl inside. |
 
-## 3. Порядок
+## 3. Атлас виньеток дайджеста — 16 ячеек
 
-Сначала виды — подтверждение направления; затем листы моделей. Всё встаёт в слоты примитивов первого прохода без изменения логики.
+Шапка листа:
+
+~~~text
+Use case: illustration-story. Make ONE SQUARE atlas of exactly 16 small hand-painted
+vignette icons, 4 columns and 4 rows, edge-to-edge, no gutters, frames or text.
+Hand-painted satirical fantasy RPG style, chunky caricature forms, matte materials,
+visible brush marks, warm ochre, chestnut and muted teal, soft dark occlusion accents.
+Each vignette is ONE clear pictogram of the listed subject on a uniform cream paper
+circle, ink-drawn margin doodle feel, no faces in close-up, no letters, no numbers,
+no watermark. Output is the 4x4 vignette atlas alone.
+~~~
+
+Строки ячеек:
+
+~~~text
+Row 1, column 1: a found item — a small chest opened, one glowing trinket above it.
+Row 1, column 2: a battle won — crossed rolling pin and wooden sword over a defeated boot.
+Row 1, column 3: a defeat — an empty helmet with a crumpled note tucked in it.
+Row 1, column 4: a promise — two mugs clinking over a small calendar sheet.
+Row 2, column 1: a harvest festival — a wheat sheaf tied with a ribbon.
+Row 2, column 2: a fair — a striped tent with one exotic fruit in front.
+Row 2, column 3: a ship arrival — a small cog with furled sail and a coiled rope.
+Row 2, column 4: a card tournament — two cards and a small cup.
+Row 3, column 1: the honor board — a brass medallion with a laurel sprig.
+Row 3, column 2: a story stage — a lamp being lit on a post.
+Row 3, column 3: weather — a cloud raining into an upside-down umbrella.
+Row 3, column 4: a hangover — a mug with a small storm cloud above it.
+Row 4, column 1: a quarrel — two speech curls bumping like rams.
+Row 4, column 2: a level up — an hourglass with a tiny pennant.
+Row 4, column 3: the arena — a crossed pair of wooden swords over sand.
+Row 4, column 4: sleep — a closed eye with three z-shaped curls.
+~~~
+
+## 4. Порядок
+
+Сначала виды — подтверждение направления; затем листы моделей и атлас виньеток. Всё встаёт в слоты примитивов первого прохода без изменения логики.
