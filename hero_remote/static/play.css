@@ -1710,8 +1710,14 @@ button.item-tile:hover { background: #3d3024; }
 .bag-items .item-tile-name { font-size: inherit; }
 .bag-items [data-empty] .item-tile-picture { border-style: dashed; background: #1d1a16; }
 .bag-capacity { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--sheet-gold); }
-#ammunition-supplies { margin-top: 12px; }
-#ammunition-supplies h3 { margin-bottom: 6px; font-size: .95rem; }
+#ammunition-supplies {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+#ammunition-supplies h3 { margin: 0; font-size: .95rem; }
 .ammo-items {
   display: flex;
   flex-wrap: wrap;
@@ -1751,6 +1757,7 @@ button.item-tile:hover { background: #3d3024; }
   position: relative;
   display: grid;
   place-items: center;
+  container-type: size;
   margin: 0;
   min-width: 0;
   height: clamp(214px, 42dvh, 342px);
@@ -1759,7 +1766,7 @@ button.item-tile:hover { background: #3d3024; }
   border-radius: 6px;
   background: radial-gradient(ellipse, #584730, #251f18 76%);
 }
-#equipment-portrait { width: min(84%, 178px); }
+#equipment-portrait { width: min(84cqw, 76cqh, 178px); }
 #equipment-model, .equipment-drag { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 #equipment-model { opacity: 0; pointer-events: none; }
 .equipment-preview[data-ready] #equipment-model { opacity: 1; }
@@ -1988,17 +1995,25 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
   .bag-items { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .worn-items .item-tile {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 38px auto;
+    grid-template-rows: 34px auto;
     justify-items: center;
     gap: 3px;
-    padding: 5px 4px;
+    min-height: 76px;
+    padding: 4px;
     text-align: center;
   }
   .worn-items .item-tile-picture { height: 100%; }
   .worn-items .item-tile-copy { width: 100%; }
   .worn-items .item-tile-name { font-size: .8rem; }
   .worn-items .sheet-label { font-size: .69rem; }
-  .equipment-preview { height: clamp(206px, 34dvh, 290px); }
+  .equipment-preview { height: clamp(178px, 31dvh, 248px); }
+  .equipment-bag .bag-items .item-tile {
+    grid-template-rows: 38px 1.2em;
+    gap: 3px;
+    min-height: 61px;
+    padding-block: 4px;
+  }
+  .equipment-bag .bag-items .item-tile-name { -webkit-line-clamp: 1; }
   #sheet-skills { grid-template-areas: "aptitudes aptitudes" "ability ability" "pet guild"; gap: 6px; }
   #sheet-skills:has(#skill-guild[open]) { grid-template-areas: "aptitudes aptitudes" "ability ability" "pet pet" "guild guild"; }
   #sheet-skills:has(#skill-pet[hidden]) { grid-template-areas: "aptitudes aptitudes" "ability ability" "guild guild"; }
@@ -2019,6 +2034,7 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
 }
 @media (max-width: 350px) {
   .sheet-tabs button { font-size: .7rem; }
+  .worn-items .item-tile-name { font-size: .72rem; }
   #sheet-skills { padding-block: 6px; }
   .skill-aptitudes { margin-bottom: 0; }
   #sheet-skills h3 { font-size: 1rem; }
