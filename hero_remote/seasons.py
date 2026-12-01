@@ -3,7 +3,9 @@
 from dataclasses import asdict, dataclass, field
 from functools import cache
 
+from .campaign_map import PLACES
 from .equipment import RECIPE_CATALOG
+from .local_quests import FESTIVAL_QUESTS
 from .progression import APTITUDES, CLASSES
 from .world import DAY_CYCLE_TICKS, ELITE_SKILLS
 
@@ -19,14 +21,25 @@ class Festival:
     title: str
     location: str
     description: str
+    story: str
+    benefit: str
     duration: int = FESTIVAL_TICKS
 
 
 FESTIVALS = (
-    Festival("harvest", "Праздник урожая", "market", "Пирог с первого стола угощает путников."),
-    Festival("fair", "Ярмарка чужих грузов", "market", "На помосте выставлены привозные вещи. Городской сбор — 10%."),
-    Festival("ship", "Прибытие корабля", "trade_port", "У причала сверяют опись нового груза."),
+    Festival("harvest", "Праздник урожая", "market", "Пирог с первого стола угощает путников.",
+             "На Рыночном дворе ставят столы под открытым небом. Куделя приносит пирог, а торговцы выкладывают первый урожай.",
+             "Раз в игровой день герой может бесплатно поесть пирога, если ещё не сыт. «Сытость» восстанавливает "
+             "2% здоровья в минуту и повышает обучаемость на 10%."),
+    Festival("fair", "Ярмарка чужих грузов", "market", "На помосте выставлены привозные вещи. Городской сбор — 10%.",
+             "В Оракулово приезжают торговцы со своими товарами и мерками. Аукционист сверяет каждую меру с городской описью.",
+             "На аукционе появляются редкие привозные вещи 3–4-го уровня. Ярмарочный сбор повышает их стартовую цену на 10%."),
+    Festival("ship", "Прибытие корабля", "trade_port", "У причала сверяют опись нового груза.",
+             "К Соляной пристани причалил торговый корабль. Грузчики выносят тюки на берег, а Марфа сверяет их пломбы с описью.",
+             "Открывается портовое поручение. За сверку пломб герой получит золото и опыт."),
     Festival("cards", "Ночной турнир по картам", "guild_board", "В гильдии принимают ставки после заката.",
+             "После заката в гильдии зажигают свечи над карточными столами. Авантюристы собираются сыграть на золото или вещи.",
+             "Победитель получает ещё 4 золотых сверх выигрыша. На ставку по-прежнему можно проиграть золото или вещь.",
              TOURNAMENT_TICKS),
 )
 FESTIVAL_GREETINGS = {
@@ -46,7 +59,10 @@ def festival_at(tick):
 def festival_snapshot(tick):
     festival = festival_at(tick)
     if festival:
-        return {**asdict(festival), "ends_tick": tick // SEASON_TICKS * SEASON_TICKS + festival.duration}
+        quest = FESTIVAL_QUESTS[f"festival_{festival.id}"]
+        return {**asdict(festival), "ends_tick": tick // SEASON_TICKS * SEASON_TICKS + festival.duration,
+                "place": PLACES[festival.location].label,
+                "quest": {"title": quest.title, "level": quest.level, "place": PLACES[quest.office].label}}
     return None
 
 

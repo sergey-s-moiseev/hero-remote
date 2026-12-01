@@ -1,11 +1,12 @@
 import json
 import unittest
+from collections import Counter
 
 from hero_remote.campaign import ADVENTURERS, Campaign
 from hero_remote.decisions import Traits, decision_options
 from hero_remote.flavor import PEER_TRADE_LINES
 from hero_remote.inventory import Stack, gear_allowed
-from hero_remote.progression import MASTERY_THRESHOLDS, RESPEC_COST, RESPEC_SECONDS
+from hero_remote.progression import MASTERY_THRESHOLDS, RESPEC_COST, RESPEC_SECONDS, allocate_aptitudes, starting_vocation
 from hero_remote.solo_adventures import advance_outings, independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import ROUND_TICKS, TICK_SECONDS
@@ -16,6 +17,22 @@ def copy_save(campaign):
 
 
 class ProgressionTest(unittest.TestCase):
+    def test_initial_class_varies_across_seeds_after_melee_practice(self):
+        classes = Counter()
+        for seed in range(80):
+            campaign = Campaign(seed)
+            hero = campaign.world.hero
+            mind = campaign.minds["hero"]
+            mind.preferences["melee"] = 70
+            hero.level = 3
+            vocation = starting_vocation(seed)
+            hero.aptitudes = allocate_aptitudes(mind, hero.level, hero.aptitudes, vocation=vocation)
+            observation = campaign._observation("hero", "class_choice", "specialize",
+                                                {**hero.aptitudes, "vocation": vocation}, campaign._class_options(), ())
+            classes[campaign.decide(observation).action_id] += 1
+        self.assertEqual(set(classes), {"class_knight", "class_mage", "class_trickster", "class_healer"})
+        self.assertLess(classes["class_knight"], 48)
+
     def test_spell_lessons_charge_gold_at_the_instructor_and_survive_a_save(self):
         campaign = Campaign(42)
         campaign.location = "guild_training"

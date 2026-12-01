@@ -60,7 +60,7 @@ from .potions import TONICS
 from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, HUNTER_AFFINITY, MASTERY_THRESHOLDS, PREFERRED_SKILLS,
                           RESPEC_COST, RESPEC_SECONDS, SPELL_LESSONS, allocate_aptitudes, animal_affinity, class_candidates,
                           class_combat_abilities,
-                          next_level_xp, skill_rank)
+                          next_level_xp, skill_rank, starting_vocation)
 from .solo_adventures import advance_outings, end_hire, independent_campaign, next_outing_tick, outing_snapshot
 from .sign_impact import ACTIVITY, LESSONS as SIGN_LESSONS, authored_lesson, authored_text, decision_bias
 from .status_effects import (ActiveEffect, EFFECTS, FORTRESS_KEY_EFFECT, LIFE_EFFECTS, LIFE_ICON_INDEX,
@@ -419,7 +419,8 @@ class Campaign:
         self.arena_receipts = {}
         self.arena_metrics = {"calls": 0, "rounds": 0, "outcomes": {}, "rewards": {}}
         self.minds = {actor_id: Mind.from_seed(actor_id, seed) for actor_id in ("hero", *NPCS, *ADVENTURERS)}
-        self.world.hero.aptitudes = allocate_aptitudes(self.minds["hero"], self.world.hero.level)
+        vocation = None if solo_adventurer else starting_vocation(seed)
+        self.world.hero.aptitudes = allocate_aptitudes(self.minds["hero"], self.world.hero.level, vocation=vocation)
         self.policies = {actor_id: DecisionPolicy(actor_id, seed=seed) for actor_id in self.minds}
         self.combat_selections = {}
         self._combat_learning = {}
@@ -5989,11 +5990,12 @@ class Campaign:
         elif target == "guild_kennel":
             self._train_own_pet()
         elif target == "guild_training":
+            vocation = None if hero.specialization or self.solo_adventurer else starting_vocation(self.seed)
             if sum(hero.aptitudes.values()) < hero.level:
-                hero.aptitudes = allocate_aptitudes(self.minds["hero"], hero.level, hero.aptitudes)
+                hero.aptitudes = allocate_aptitudes(self.minds["hero"], hero.level, hero.aptitudes, vocation=vocation)
                 world.record("aptitudes_allocated", "hero", aptitudes=hero.aptitudes)
             elif options := self._class_options():
-                choice = self._select("hero", "class_choice", "specialize", hero.aptitudes, options)
+                choice = self._select("hero", "class_choice", "specialize", {**hero.aptitudes, "vocation": vocation}, options)
                 if choice and world.select_class(choice.action_id, animals=animal_affinity(self.minds["hero"])):
                     self._stow_incompatible_gear()
                     if hero.specialization:

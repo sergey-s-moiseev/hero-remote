@@ -6,7 +6,7 @@ from hero_remote.campaign import ADVENTURERS, Campaign
 from hero_remote.inventory import gear_price
 from hero_remote.local_quests import FESTIVAL_QUESTS
 from hero_remote.npc_brain import HOUR_TICKS
-from hero_remote.seasons import FESTIVALS, SEASON_TICKS, event_points, fair_stock, festival_at
+from hero_remote.seasons import FESTIVALS, SEASON_TICKS, event_points, fair_stock, festival_at, festival_snapshot
 from hero_remote.session import SessionStore, _owner_key
 from hero_remote.shared_world import public_actor
 from hero_remote.world import ELITE_SKILLS, Event
@@ -19,6 +19,10 @@ class SeasonTests(unittest.TestCase):
             self.assertEqual(festival_at(start), festival)
             self.assertEqual(festival_at(start + festival.duration - 1), festival)
             self.assertIsNone(festival_at(start + festival.duration))
+            card = festival_snapshot(start)
+            quest = FESTIVAL_QUESTS[f"festival_{festival.id}"]
+            self.assertEqual((card["quest"]["title"], card["quest"]["level"]), (quest.title, quest.level))
+            self.assertTrue(all(card[field] for field in ("story", "benefit", "place")))
         self.assertEqual(festival_at(4 * SEASON_TICKS), FESTIVALS[0])
 
     def test_harvest_treat_and_offer_end_then_return_next_year(self):

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from fractions import Fraction
 from math import ceil
+from random import Random
 
 
 APTITUDES = {
@@ -124,7 +125,11 @@ def animal_affinity(personality):
     return personality.preferences.get("animals", default)
 
 
-def aptitude_affinities(personality):
+def starting_vocation(seed):
+    return Random(f"guild-vocation:{seed}").choice(tuple(APTITUDES))
+
+
+def aptitude_affinities(personality, *, vocation=None):
     traits, preferences = personality.traits, personality.preferences
     affinity = {
         "brawn": traits.bravery / 3 + preferences.get("melee", 50),
@@ -135,6 +140,9 @@ def aptitude_affinities(personality):
     animals = animal_affinity(personality)
     if animals >= HUNTER_AFFINITY:
         affinity["agility"] += (animals - 50) * .75
+    if vocation in affinity:
+        strongest = max(preferences.get(skill, 50) for skill in ("melee", "magic", "cunning", "medicine"))
+        affinity[vocation] += 28 * min(1, (100 - strongest) / 20)
     return affinity
 
 
@@ -160,8 +168,8 @@ def skill_rank(experience):
     return sum(experience >= threshold for threshold in MASTERY_THRESHOLDS)
 
 
-def allocate_aptitudes(mind, level, current=None, *, focus=None):
-    affinity = aptitude_affinities(mind)
+def allocate_aptitudes(mind, level, current=None, *, focus=None, vocation=None):
+    affinity = aptitude_affinities(mind, vocation=vocation)
     if focus:
         affinity[focus] += 20
     points = {key: (current or {}).get(key, 0) for key in APTITUDES}

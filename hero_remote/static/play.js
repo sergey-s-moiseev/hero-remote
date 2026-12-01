@@ -1355,10 +1355,11 @@ const aptitudeEffects = [
 ];
 
 function renderSkillCards(list, entries) {
-  list.replaceChildren(...entries.map(({id, icon, art, name, caption, score, detail, equipment, hint}) => {
+  list.replaceChildren(...entries.map(({id, icon, art, name, caption, score, detail, equipment, hint, learned}) => {
     const card = document.createElement("li");
     card.className = "skill-card";
     card.dataset.skill = id;
+    if (learned === false) card.dataset.skillState = "unlearned";
     if (hint) card.title = hint;
     const heading = document.createElement("div");
     heading.className = "skill-heading";
@@ -1413,7 +1414,7 @@ function renderHeroSkills(snapshot) {
   const delay = mastery.some(({id, rank}) => id === "distract" && rank >= 2) &&
     ["class_trickster", "class_hunter"].includes(specialization) ? 3 : 4;
   const abilities = rules && specialization !== "class_mage" ? [{id: specialization, icon, art, name: rules.ability, detail: effect,
-    caption: [`Раз в ${delay} раунда`, expertise && `Мастерство ${expertise}/3`].filter(Boolean).join(" · "),
+    caption: ["Классовый навык", `Раз в ${delay} раунда`, expertise && `Мастерство ${expertise}/3`].filter(Boolean).join(" · "),
     equipment: rules.equipment}] : [];
   const petSkill = pet && {id: `pet-${pet}`, icon: "paw", name: snapshot.enemy_names?.[pet] || pet,
     caption: `Подготовка ${petRank || 0}/3`,
@@ -1423,14 +1424,13 @@ function renderHeroSkills(snapshot) {
   renderSkillCards(el("class-ability"), abilities);
   const spells = rules?.spells || [];
   el("skill-spells").hidden = !spells.length;
-  renderSkillCards(el("spell-cards"), spells.map(({id, name, ready, price, magic_required: magicRequired}) => {
+  renderSkillCards(el("spell-cards"), spells.map(({id, name, ready}) => {
     const [picture, detail] = spellDetails[specialization][id];
     const masteryRank = mastery.find(entry => entry.id === id)?.rank || 0;
     const timing = specialization === "class_knight" ? "Общее восстановление · 4 раунда" : "Раз в 4 раунда";
-    const caption = ready ? [timing, masteryRank && `Мастерство ${masteryRank}/3`].filter(Boolean).join(" · ")
-      : `Урок у Ярины · ${price} зол.`;
-    const requirement = !ready && magicRequired ? ` Требуется ${magicRequired} очко магии.` : "";
-    return {id, icon: id === "magic" ? "spark" : "heal", art: picture, name, caption, detail: detail + requirement};
+    const caption = ready ? ["Изучено", timing, masteryRank && `Мастерство ${masteryRank}/3`].filter(Boolean).join(" · ")
+      : "Не изучено";
+    return {id, icon: id === "magic" ? "spark" : "heal", art: picture, name, caption, detail, learned: ready};
   }));
   el("guild-rank").textContent = rank || "";
   el("guild-rank").hidden = !rank;
@@ -2206,7 +2206,7 @@ for (const panel of hudPanels) {
 }
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape" || event.defaultPrevented || heroSheet.open || questBook.open ||
-      settingsDialog.open) return;
+      settingsDialog.open || weatherDialog.open) return;
   if (!effectTooltip.hidden) closeEffectTooltip();
   else if (!journal.hidden) closeJournal(true);
   else {
@@ -2828,6 +2828,26 @@ const mapWeather = {
   clear: ["Ясно", "weather-clear"], cloudy: ["Облачно", "weather-cloud"],
   rain: ["Дождь", "weather-rain"], fog: ["Туман", "weather-fog"], storm: ["Гроза", "storm"],
 };
+const weatherNotes = {
+  clear: ["Сухая дорога и хорошая видимость.", "Днём ясная погода добавляет 5 отваги и 5% общительности."],
+  cloudy: ["Облака закрывают солнце, но дороги сухие."],
+  rain: ["Дождь прибивает пыль, мостовая темнеет и покрывается лужами.",
+    "Герой движется по открытой местности на 15% медленнее. Под дождём одежда промокает."],
+  fog: ["Дымка стелется по земле и скрывает дальние ориентиры.",
+    "Путь по открытой местности замедляется на 10%. Туман снижает находчивость и мешает сбежать."],
+  storm: ["Ливень, сильный ветер и вспышки над дорогой.",
+    "Герой движется по открытой местности на 30% медленнее. Гроза снижает отвагу на 15."],
+};
+const weatherDialog = el("weather-dialog");
+el("map-weather-open").addEventListener("click", () => {
+  if (!state) return;
+  for (const panel of hudPanels) panel.open = false;
+  closeJournal(false);
+  closeStatusTooltip();
+  closeEffectTooltip();
+  renderWeatherCard(state);
+  weatherDialog.showModal();
+});
 const honorDialog = el("honor-dialog");
 const honorProfile = el("honor-profile");
 const honorModel = el("honor-profile-model");
@@ -2858,6 +2878,33 @@ function renderMapWeather(snapshot) {
   const event = el("map-weather-festival");
   event.textContent = festival?.title ?? "";
   event.hidden = !festival;
+  el("map-weather").toggleAttribute("data-festival", Boolean(festival));
+  if (weatherDialog.open) renderWeatherCard(snapshot);
+}
+
+function renderWeatherCard(snapshot) {
+  const festival = shownFestival(snapshot);
+  const weather = snapshot.surface_clock?.weather ?? snapshot.weather?.kind;
+  const weatherName = mapWeather[weather]?.[0] ?? "Погода неизвестна";
+  const [weatherStory, weatherEffect] = weatherNotes[weather] ?? [""];
+  const artwork = festival?.id ?? (["rain", "fog", "storm"].includes(weather) ? "weather-wet" : "weather-clear");
+  const art = el("weather-card-art");
+  const src = assetUrl(`/art/events/${artwork}.webp`);
+  if (art.getAttribute("src") !== src) art.src = src;
+  el("weather-card-kicker").textContent = festival ? `Событие сезона · ${weatherName}` : "Погода на поверхности";
+  el("weather-card-title").textContent = festival?.title ?? weatherName;
+  el("weather-card-story").textContent = festival ? festival.story ?? festival.description : weatherStory;
+  const benefit = festival ? festival.benefit : weatherEffect;
+  el("weather-card-benefits").hidden = !benefit;
+  el("weather-card-benefits-title").textContent = festival ? "Что даёт" : "Как влияет";
+  el("weather-card-benefit").textContent = benefit ?? "";
+  el("weather-card-event-meta").hidden = !festival?.place;
+  el("weather-card-place").textContent = festival?.place ?? "";
+  const quest = festival?.quest;
+  const questLine = el("weather-card-quest");
+  questLine.hidden = !quest;
+  questLine.textContent = quest ? `Поручение «${quest.title}» · с ${quest.level}-го уровня${quest.place !== festival.place
+    ? ` · ${quest.place}` : ""}` : "";
 }
 
 function renderHonor(snapshot) {

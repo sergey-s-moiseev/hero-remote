@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=97">
-<script src="/play.js?v=97" defer></script>
+<link rel="stylesheet" href="/play.css?v=98">
+<script src="/play.js?v=98" defer></script>
 </head>
 <body>
 <main>
@@ -206,11 +206,11 @@
           </svg>
           <span id="map-clock-tooltip" class="map-clock-tooltip hud-ink" role="tooltip"></span>
         </div>
-        <div id="map-weather" class="map-weather" tabindex="0" role="group" aria-label="Погода"
-             aria-describedby="map-weather-tooltip">
-          <div class="map-action">
+        <div id="map-weather" class="map-weather">
+          <button id="map-weather-open" class="map-action" type="button" aria-label="Погода и события"
+                  aria-describedby="map-weather-tooltip" aria-haspopup="dialog" aria-controls="weather-dialog">
             <svg aria-hidden="true"><use id="map-weather-icon" href="/art/sheet-icons.svg?v=96#weather-clear"/></svg>
-          </div>
+          </button>
           <div id="map-weather-tooltip" class="map-weather-popup hud-ink" role="tooltip">
             <strong id="map-weather-name"></strong>
             <p id="map-weather-festival" hidden></p>
@@ -352,6 +352,31 @@
       </div>
     </div>
   </div>
+  <dialog id="weather-dialog" aria-labelledby="weather-card-title">
+    <header class="weather-card-cover">
+      <img id="weather-card-art" width="764" height="337" alt="" decoding="async">
+      <div class="weather-card-title">
+        <p id="weather-card-kicker"></p>
+        <h2 id="weather-card-title"></h2>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Закрыть карточку" autofocus>
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+      </form>
+    </header>
+    <div class="weather-card-body">
+      <p id="weather-card-story"></p>
+      <section id="weather-card-benefits" class="weather-card-benefits" aria-labelledby="weather-card-benefits-title" hidden>
+        <h3 id="weather-card-benefits-title"></h3>
+        <p id="weather-card-benefit"></p>
+      </section>
+      <div id="weather-card-event-meta" class="weather-card-event-meta" hidden>
+        <p><svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#lantern"/></svg><span id="weather-card-place"></span></p>
+        <p id="weather-card-quest"></p>
+      </div>
+    </div>
+  </dialog>
   <dialog id="honor-dialog" aria-labelledby="honor-title">
     <header class="settings-header">
       <img class="honor-emblem" src="/art/honor/emblem.webp" width="52" height="52" alt="">

@@ -387,7 +387,7 @@ def prior_scores(observation: Observation) -> dict[str, float]:
     prudence = (outlook.prudence - 50) / 5
     sociability = (outlook.sociability - 50) / 5
     regard = o.relationships.get(facts.get("visitor", "hero"), 50) - 50
-    aptitudes = aptitude_affinities(o)
+    aptitudes = aptitude_affinities(o, vocation=facts.get("vocation"))
     animals = animal_affinity(o)
     scores = {
         "attack": courage + (30 if hp > .25 else 0),

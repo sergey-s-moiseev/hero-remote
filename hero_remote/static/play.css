@@ -1316,8 +1316,16 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   outline-offset: 2px;
 }
 .map-weather { --orbit-angle: -123deg; z-index: 3; }
-.map-weather .map-action { pointer-events: none; }
-.map-weather:is(:hover, :focus) .map-action::before { border-color: #ffe2a3; background: #59472f; }
+.map-weather[data-festival] > .map-action::after {
+  content: "";
+  position: absolute;
+  inset: 7px 7px auto auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f4bf69;
+  box-shadow: 0 0 0 2px #282217;
+}
 .map-weather-popup {
   position: absolute;
   inset: calc(100% + 4px) auto auto 0;
@@ -1329,9 +1337,56 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   font-size: .8rem;
   line-height: 1.3;
 }
-.map-weather:is(:hover, :focus) .map-weather-popup { visibility: visible; }
-.navigation-map:has(.map-weather:is(:hover, :focus)) .map-clock-tooltip { visibility: hidden; }
+.map-weather:is(:hover, :focus-within) .map-weather-popup { visibility: visible; }
+.navigation-map:has(.map-weather:is(:hover, :focus-within)) .map-clock-tooltip { visibility: hidden; }
 .map-weather-popup p { margin: 3px 0 0; }
+#weather-dialog {
+  width: min(580px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid #9a805d;
+  border-radius: 9px;
+  background: #231e17;
+  color: #f3e6d1;
+}
+#weather-dialog::backdrop { background: #0c0b09bc; }
+.weather-card-cover { position: relative; display: grid; min-height: 160px; isolation: isolate; }
+.weather-card-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.weather-card-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #17130fed 0%, #17130f24 76%);
+}
+.weather-card-title {
+  z-index: 1;
+  align-self: end;
+  padding: 92px 18px 16px;
+  color: #fff3d7;
+}
+.weather-card-title p { margin: 0 0 4px; color: #ffe4ad; font-size: .8rem; }
+.weather-card-title h2 { margin: 0; font: 700 clamp(1.55rem, 5vw, 2.2rem)/1.13 var(--display); }
+.weather-card-cover form { z-index: 2; position: absolute; inset: 8px 8px auto auto; }
+.weather-card-cover .sheet-close { width: 44px; height: 44px; background: #211b15db; color: #fff2d6; }
+.weather-card-body { display: grid; gap: 12px; padding: 16px 18px 18px; line-height: 1.45; }
+.weather-card-body p { margin: 0; }
+.weather-card-benefits {
+  padding: 10px 12px;
+  border: 1px solid #665039;
+  border-radius: 4px;
+  background: #31271c;
+}
+.weather-card-benefits h3 { margin: 0 0 4px; color: #ffdea4; font: 700 1rem/1.3 var(--display); }
+.weather-card-event-meta { display: grid; gap: 4px; color: #d3c2aa; font-size: .87rem; }
+.weather-card-event-meta p:first-child { display: flex; align-items: center; gap: 6px; }
+.weather-card-event-meta svg { width: 16px; height: 16px; flex: none; color: #f0ca8a; }
 .navigation-map #honor-open { --orbit-angle: 0deg; }
 .navigation-map #quest-heading { --orbit-angle: 180deg; }
 .navigation-map #settings-open { --orbit-angle: 123deg; }
@@ -2396,6 +2451,13 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
 .skill-card:is([data-skill="magic"], [data-skill="class_mage"]) { --skill-accent: #dcb9f4; }
 .skill-card:is([data-skill="agility"], [data-skill="class_trickster"]) { --skill-accent: #a9dcec; }
 .skill-card:is([data-skill="care"], [data-skill="class_healer"], [data-skill="class_hunter"]) { --skill-accent: #b1dfa8; }
+.skill-card[data-skill-state="unlearned"] {
+  --skill-accent: #a69b8a;
+  background: #211e19;
+  border-style: dashed;
+  color: var(--sheet-muted);
+}
+.skill-card[data-skill-state="unlearned"] .skill-picture { filter: saturate(.2) brightness(.8); }
 .skill-heading {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;
