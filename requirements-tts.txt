@@ -1,1 +1,7 @@
-torch==2.15.0
+onnxruntime>=1.21
+numpy>=2
+ruaccent>=1.1
+phonemizer>=3.3
+misaki>=0.11
+espeakng-loader>=0.2.4
+transformers>=4.45

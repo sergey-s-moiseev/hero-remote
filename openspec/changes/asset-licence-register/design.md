@@ -1,7 +1,7 @@
 # Реестр лицензий — дизайн
 
 ## Context
-Ассеты лежат в `godot/assets/` (тела, гардероб, экипировка, окружение, интерьеры, мобы), `hero_remote/static/art/creator/` (портреты), `hero_remote/static/music/` (четыре темы) и `music/` (ночная тема), `hero_remote/static/effects/` (20 звуковых эффектов), `hero_remote/static/fonts/` (PT Serif Bold с текстом OFL). Источники: генерация в Meshy, сторонний ImageGen, который запускает Сергей, музыка Suno, Blender-скрипты `tools/build_*_assets.py`, звуковые скрипты `tools/build_audio_assets.py`, озвучка Silero, анимации Mixamo.
+Ассеты лежат в `godot/assets/` (тела, гардероб, экипировка, окружение, интерьеры, мобы), `hero_remote/static/art/creator/` (портреты), `hero_remote/static/music/` (четыре темы) и `music/` (ночная тема), `hero_remote/static/effects/` (33 звуковых эффекта) и `godot/assets/*.wav`, `hero_remote/static/fonts/` (PT Serif Bold с текстом OFL). Источники: генерация в Meshy, сторонний ImageGen, который запускает Сергей, музыка Suno, Blender-скрипты `tools/build_*_assets.py`, CC0-библиотеки звуков через `tools/vendor_effects.py`, озвучка Kokoro-ru, анимации Mixamo.
 
 ## Goals / Non-Goals
 Goals:
@@ -24,12 +24,13 @@ Non-Goals:
 |---|---|---|---|---|---|
 | Шрифт PT Serif Bold | `hero_remote/static/fonts/` | ParaType | SIL OFL 1.1, текст в `OFL-PTSerif.txt` | да | файл лицензии остаётся в сборке |
 | Музыка, четыре темы игры и ночная тема | `hero_remote/static/music/`, `music/` | Suno | зависят от плана подписки на момент генерации | проверить | сверить план и условия Suno (https://suno.com/terms) для каждой темы; при отсутствии коммерческих прав — заменить |
-| Озвучка | модель Silero v5.6, `README.md:176` | Silero | некоммерческое использование | нет | заменить моделью с коммерческой лицензией или отключить серверную озвучку в продаваемой сборке (в браузере остаются системные голоса) |
+| Озвучка | модели `zaakirio/kokoro-ru`, `.bench/voices/kokoro-ru/` | zaakirio (порт hexgrad/Kokoro-82M) | OpenRAIL для весов, Apache-2.0 для кода G2P | проверить | сверить текст OpenRAIL для коммерческой сборки или отключить серверную озвучку в продаваемой сборке (в браузере остаются системные голоса) |
 | Портреты и каталог создателя | `hero_remote/static/art/creator/` | ImageGen (внешний инструмент Сергея) | условия инструмента | проверить | сверить условия инструмента на момент генерации; сохранить подтверждение |
 | Базовые тела, детали гардероба, экипировка из Meshy | `godot/hero_catalog/`, `godot/assets/gear/`, части `godot/assets/wardrobe/` | Meshy | условия плана Meshy | проверить | сверить https://meshy.ai/terms с планом; сохранить подтверждение |
 | Анимации Mixamo | запечённые треки `godot/assets/`, ранее `meshy_walk.json`; клипы — по манифесту `animation-library/references/clip-manifest.tsv` | Mixamo (доставлены через зеркало Hugging Face `Linzhan/Mixamo-Animations-Characters`) | содержимое под условиями Adobe Mixamo (https://www.mixamo.com/#/faq); зеркало называет себя исследовательским | проверить | до продаж перекачать каждый использованный клип с mixamo.com под аккаунтом Сергея и сверить имена по манифесту; FBX в репозиторий не класть |
 | Окружение, интерьеры, деревня, таверна, гильдия, мобы, реквизит | `godot/assets/` | собственные, скрипты `tools/build_*_assets.py` в Blender | код проекта | да | нет |
-| Звуковые эффекты | `hero_remote/static/effects/` | собственные, `tools/build_audio_assets.py` | код проекта | да | нет |
+| Звуковые эффекты | `hero_remote/static/effects/`, `godot/assets/hit.wav`, `godot/assets/heal.wav`, `godot/assets/lightning.wav` | паки Kenney (kenney.nl) и звуки OpenGameArt, сборка `tools/vendor_effects.py` | CC0 1.0 | да | сохранить список источников в реестре |
+| Фон таверны | `godot/assets/tavern_loop.wav` | собственные, `tools/build_audio_assets.py` | код проекта | да | нет |
 | Иконки вещей (после изменения gear-constructor) | `hero_remote/static/art/` | ImageGen на базе рендеров моделей | условия инструмента | проверить | та же проверка, что у портретов |
 | Референсы для производства | `openspec/changes/**/references/visual/` | ImageGen, скриншоты | не поставляются игроку | да | нет |
 | Движок | сборка Godot 4.6 | Godot Engine | MIT | да | текст лицензии Godot остаётся в сборке |
@@ -46,4 +47,4 @@ Non-Goals:
 
 ## Принятые по умолчанию (спорные)
 - Реестр — таблица в Markdown, без скрипта проверки: семей ассетов одиннадцать.
-- Silero помечен «нет» и действием «заменить или отключить», а не «проверить»: README прямо называет использование некоммерческим.
+- Kokoro-ru помечен «проверить», а не «нет»: OpenRAIL разрешает коммерческое использование с ограничениями, но текст условий ещё не сверен для продаваемой сборки.

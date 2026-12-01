@@ -4,7 +4,6 @@ from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from xml.etree.ElementTree import fromstring
 
 from hero_remote.campaign import ADVENTURERS, NPCS, Campaign, Quest
 from hero_remote.game_server import DialogueSpeech, Heartbeat, create_app
@@ -12,7 +11,7 @@ from hero_remote.narrative import NarrativeJournal
 from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.session import CLIENT_VERSION, SessionStore, _owner_key
 from hero_remote.solo_adventures import independent_campaign
-from hero_remote.speech import VOICES, speech_markup
+from hero_remote.speech import SCENE_TEMPO, VOICES, _chunks, clean_line
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
 from fastapi import HTTPException
@@ -127,30 +126,27 @@ class DialogueTest(unittest.TestCase):
         next_visit = world.record("gear_repaired", "hero")
         self.assertIsNotNone(campaign._dialogue_line(next_visit))
 
-    def test_voice_profiles_cover_the_cast_and_use_five_speakers(self):
+    def test_voice_profiles_cover_the_cast_and_use_distinct_blends(self):
         self.assertEqual(set(VOICES), set(NPCS) | set(ADVENTURERS) | {"hero_female", "hero_male"})
-        self.assertEqual(len({VOICES[actor].speaker for actor in ADVENTURERS}), 5)
-        self.assertEqual(len({(voice.speaker, voice.rate, voice.pitch) for voice in VOICES.values()}), len(VOICES))
+        packs = {"sveta", "masha", "dima"}
+        for voice in VOICES.values():
+            self.assertTrue(voice.blend)
+            self.assertAlmostEqual(sum(weight for _, weight in voice.blend), 1.0)
+            self.assertTrue(all(name in packs for name, _ in voice.blend))
+        self.assertEqual(len({(voice.blend, voice.speed) for voice in VOICES.values()}), len(VOICES))
 
-    def test_speech_marks_contextual_stresses_without_changing_other_words(self):
-        line = "В отчёте Семена. Семен отдал Савве табель. Дверь заперта на замок, замок на холме."
-        text = "".join(fromstring(speech_markup(VOICES["clerk"], line)).itertext())
-        self.assertEqual(text, "В отчёте Семена. Семён отдал С+авве т+абель. Дверь заперта на зам+ок, з+амок на холме.")
-
-    def test_speech_adds_a_punchline_pause_and_uses_authoritative_scene(self):
-        voice = VOICES["guild_registrar"]
-        line = "Есть поручение. Сложность предварительная, опасность окончательная."
-        prosody = fromstring(speech_markup(voice, line, "quest_reward")).find("prosody")
-        self.assertEqual(prosody.attrib, {"rate": "92%", "pitch": "+6%"})
-        pause, = prosody
-        self.assertEqual((pause.tag, pause.attrib["time"]), ("break", "310ms"))
-        self.assertEqual(pause.tail.strip(), "опасность *окончательная*.")
-
-    def test_speech_escapes_literal_markup_and_drops_untrusted_focus_markers(self):
+    def test_clean_line_drops_untrusted_markup_without_touching_words(self):
         line = "Проверь <метку> & **запись**, [[журнал]] + табель?"
-        prosody = fromstring(speech_markup(VOICES["clerk"], line)).find("prosody")
-        self.assertEqual(list(prosody), [])
-        self.assertEqual(prosody.text, "Проверь <метку> & запись, журнал плюс т+абель?")
+        self.assertEqual(clean_line(line), "Проверь <метку> & запись, журнал табель?")
+
+    def test_long_replies_split_into_sentences(self):
+        self.assertEqual(_chunks("Первое. Второе! Третье?"), ["Первое.", "Второе!", "Третье?"])
+        self.assertEqual(_chunks("Одно длинное без знаков"), ["Одно длинное без знаков"])
+
+    def test_scene_tempo_slows_defeat_and_leaves_regular_events(self):
+        self.assertLess(SCENE_TEMPO["defeat"], 1.0)
+        self.assertGreater(SCENE_TEMPO["guild_rank"], 1.0)
+        self.assertNotIn("quest_available", SCENE_TEMPO)
 
     def test_registrar_speaks_once_for_a_batch_of_ready_quests(self):
         campaign = Campaign(42)

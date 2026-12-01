@@ -20,5 +20,9 @@ CMD ["python", "-m", "uvicorn", "hero_remote.game_server:app", "--host", "0.0.0.
 
 FROM runtime AS speech
 USER root
-RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0+cpu'
+ENV HF_HOME=/app/.bench/hf
+COPY requirements-tts.txt ./
+RUN pip install --no-cache-dir -r requirements-tts.txt \
+    && python -c "from ruaccent import RUAccent; RUAccent().load(omograph_model_size='turbo3.1', use_dictionary=True, tiny_mode=False)" \
+    && chown -R hero:hero /app/.bench
 USER hero

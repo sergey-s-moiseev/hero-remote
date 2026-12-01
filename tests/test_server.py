@@ -111,7 +111,7 @@ class ProviderStartupTests(unittest.TestCase):
             with TemporaryDirectory() as directory:
                 path = Path(directory)
                 with (patch.dict(os.environ, {"HERO_REMOTE_JEV_IMPULSE_BUDGET_USD": "0"}, clear=True),
-                      patch("hero_remote.game_server.SILERO_MODEL", path / "no-voice-model"),
+                      patch("hero_remote.game_server.KOKORO_DIR", path / "no-voice-model"),
                       patch("hero_remote.game_server.load_credential", return_value="configured") as credential):
                     app = create_app(path / "worlds.sqlite3")
                     async with app.router.lifespan_context(app):
