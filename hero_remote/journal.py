@@ -32,15 +32,31 @@ BATTLE_BOUNDARIES = (BATTLE_EVENTS - {"combat_lesson", "combat_practice", "adven
                     | {"travel_started", "arrived", "chest_opened"})
 
 
-PARTY_INTERACTIONS = frozenset({
-    "party_formed", "party_disbanded", "hire_declined", "adventurer_trade", "companion_down", "companion_treated",
-    "shared_meeting", "shared_expedition_started", "shared_expedition_outcome", "shared_expedition_ended",
-})
+PARTY_ASSEMBLIES = frozenset(("party_formed", "shared_expedition_started"))
 
 
 def recent_party_interactions(events):
-    indices = (index for index in range(len(events) - 1, -1, -1) if events[index].kind in PARTY_INTERACTIONS)
-    return [journal_event(events, index) for index in islice(indices, 4)]
+    indices = (index for index in range(len(events) - 1, -1, -1) if events[index].kind in PARTY_ASSEMBLIES)
+    return [journal_event(events, index) for index in islice(indices, 3)]
+
+
+def party_episode(events, index):
+    event = events[index]
+    if event.kind not in PARTY_ASSEMBLIES:
+        return []
+    indices = [index]
+    for later in range(index + 1, len(events)):
+        candidate = events[later]
+        if event.kind == "party_formed":
+            if candidate.kind == "party_disbanded":
+                indices.append(later)
+                break
+            if candidate.kind == "party_formed":
+                break
+        elif (candidate.kind in {"shared_expedition_outcome", "shared_expedition_ended"}
+              and candidate.details.get("interaction") == event.details["interaction"]):
+            indices.append(later)
+    return [journal_event(events, offset) for offset in reversed(indices)]
 
 
 def _previous(events, index, kinds):
@@ -97,6 +113,9 @@ def episode_ref(events, index):
         key = f"auction:{opening.seq}" if opening and opening.kind == "auction_opened" else f"auction:{seq}"
         if "lot" in details:
             key = f"auction:lot:{details['lot']}"
+    elif kind in ("party_formed", "party_disbanded"):
+        assembly = event if kind == "party_formed" else _previous(events, index, {"party_formed"})
+        category, key = "trip", f"party:{(assembly or event).seq}"
     elif kind.startswith("shared_expedition_"):
         category, key = "trip", details["interaction"]
     elif kind == "beacon_progress":
@@ -110,7 +129,8 @@ def episode_ref(events, index):
         key = f"event:{details['sign_seq']}"
 
     feed = _in_feed(event)
-    detail = kind in ("round_resolved", "arena_round", "travel_started", "arrived", "loot", "loot_roll", "auction_bid")
+    detail = kind in ("round_resolved", "arena_round", "travel_started", "arrived", "loot", "loot_roll",
+                      "auction_bid", "party_disbanded")
     return {"id": key, "category": category, "scope": scope, "feed": feed, "detail": detail}
 
 

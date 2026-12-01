@@ -1855,7 +1855,12 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	day_cycle_ticks = float(snapshot.get("day_cycle_ticks", day_cycle_ticks))
 	dawn_hour = float(snapshot.get("dawn_hour", dawn_hour))
 	phase_offset = float(snapshot.get("phase_tick", snapshot.get("tick", 0))) - float(snapshot.get("tick", 0))
-	surface_weather = snapshot.get("weather", {})
+	surface_weather = snapshot.get("weather", {}).duplicate()
+	var surface_clock: Dictionary = snapshot.get("surface_clock", {})
+	if surface_clock.has("weather"):
+		surface_weather["kind"] = surface_clock.weather
+		if surface_clock.has("weather_since_tick"):
+			surface_weather["since_tick"] = surface_clock.weather_since_tick
 	less_motion = bool(snapshot.get("less_motion", false))
 	sun.shadow_enabled = not less_motion
 	EquipmentVisual.set_less_motion(less_motion)
@@ -1942,7 +1947,6 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	resident_ids.clear()
 	for resident: Dictionary in extras:
 		resident_ids[resident.id] = true
-	var surface_clock: Dictionary = snapshot.get("surface_clock", {})
 	street_life.set_facts(snapshot.has("extras"), float(surface_clock.get("hour", 12.0)),
 		str(surface_clock.get("weather", surface_weather.get("kind", "clear"))))
 	if landmarks != null:

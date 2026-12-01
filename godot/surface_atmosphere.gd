@@ -20,6 +20,9 @@ const DAY_COLOR := Color("#fff0de")
 const GOLD_COLOR := Color("#ffd9a0")
 const HORIZON_COLOR := Color("#ff9666")
 const NIGHT_COLOR := Color("#91b4ff")
+const FOG_DAY_COLOR := Color("#b4bdb8")
+const FOG_NIGHT_COLOR := Color("#435465")
+const GROUND_FOG_HEIGHT := 1.4
 
 var sky_material := ShaderMaterial.new()
 var rain_material := ShaderMaterial.new()
@@ -57,8 +60,9 @@ func attach(scene: Node, environment: Environment) -> void:
 func restore_surface_fog(environment: Environment) -> void:
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_depth_begin = 12.0
-	environment.fog_density = 0.01
-	environment.fog_light_color = Color("#a2aeb0")
+	environment.fog_density = 0.0
+	environment.fog_height = GROUND_FOG_HEIGHT
+	environment.fog_height_density = 0.0
 	environment.fog_sky_affect = 0.18
 
 
@@ -67,6 +71,7 @@ func show_dungeon_fog(environment: Environment, first_person: bool) -> void:
 	environment.fog_depth_begin = 2.0 if first_person else 12.0
 	environment.fog_depth_end = 9.0 if first_person else 26.0
 	environment.fog_density = 1.0
+	environment.fog_height_density = 0.0
 	environment.fog_light_color = environment.background_color
 	environment.fog_sky_affect = 1.0
 	environment.fog_enabled = true
@@ -102,6 +107,7 @@ func update_surface(environment: Environment, sun: DirectionalLight3D, tick: flo
 	sun.light_energy = lerpf(day_energy * lerpf(1.0, 0.52, clouds), 0.24, night) + flash * 0.85
 	environment.ambient_light_color = Color("#fff3ee").lerp(Color("#93a9ef"), night)
 	environment.ambient_light_energy = lerpf(0.35, 0.27, night)
+	environment.fog_light_color = FOG_DAY_COLOR.lerp(FOG_NIGHT_COLOR, night)
 
 
 func _update_weather(environment: Environment, tick: float, weather: Dictionary, less_motion: bool) -> float:
@@ -128,6 +134,8 @@ func _update_weather(environment: Environment, tick: float, weather: Dictionary,
 	rain.visible = weather_view.y > 0.01
 	environment.fog_enabled = weather_view.z > 0.01
 	environment.fog_depth_end = lerpf(160.0, 60.0, weather_view.z)
+	environment.fog_density = 0.85 * weather_view.z
+	environment.fog_height_density = 0.34 * weather_view.z
 	if kind != "storm":
 		return 0.0
 	if tick >= next_flash_tick:
@@ -159,6 +167,7 @@ func _direction(heading: float, elevation: float) -> Vector3:
 func hide_surface(environment: Environment) -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.fog_enabled = false
+	environment.fog_height_density = 0.0
 	rain.hide()
 	weather_kind = ""
 	flash_end_ms = 0

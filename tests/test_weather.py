@@ -74,8 +74,11 @@ class WeatherTest(unittest.TestCase):
         self.assertEqual(solo._surface_weather(), first._surface_weather())
         for location in ("tavern", "guild_board", "archive"):
             second.location = location
-            self.assertEqual(second.snapshot()["weather"],
+            indoor = second.snapshot()
+            self.assertEqual(indoor["weather"],
                              dict(kind="none", since_tick=None, next_tick=None, placement_seed=placement_seed))
+            self.assertEqual(indoor["surface_clock"]["weather"], expected["kind"])
+            self.assertEqual(indoor["surface_clock"]["weather_since_tick"], expected["since_tick"])
         realm.phase.tick = expected["next_tick"]
         second.location = "square"
         self.assertEqual(second.snapshot()["weather"], first.snapshot()["weather"])

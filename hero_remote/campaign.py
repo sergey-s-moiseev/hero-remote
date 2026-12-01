@@ -583,6 +583,7 @@ class Campaign:
         conversation = None if self.arena_duel else self._conversation()
         speaker = conversation["npc"] if conversation else ""
         beacon_stage = self._beacon_host().beacon_stage
+        surface_kind, surface_since, _ = self._surface_weather()
         return {"tick": world.tick, "location": self.location,
                 "travel": trip, "pursuit": self._pursuit(), "conversation": conversation,
                 "conversation_history": self._conversation_history(),
@@ -655,7 +656,7 @@ class Campaign:
                 "extras": [self._villager_snapshot(npc) for npc in VILLAGERS],
                 "surface_clock": {"tick": self._surface_tick(),
                                   "hour": (DAWN_HOUR + self._surface_tick() / NPC_HOUR_TICKS) % 24,
-                                  "weather": self._surface_weather()[0]},
+                                  "weather": surface_kind, "weather_since_tick": surface_since},
                 "street_looks": street_looks(self.shared_world.roster_seed if self.shared_world else self.seed),
                 "inventory": [self._inventory_entry(stack) for stack in self.backpack if stack.quantity > 0],
                 "inventory_capacity": SLOTS,

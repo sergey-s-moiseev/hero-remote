@@ -2479,7 +2479,7 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
 .party-interaction:hover { border-color: var(--sheet-gold); }
 .party-interaction time { color: var(--sheet-muted); font-variant-numeric: tabular-nums; }
 .party-interaction :is(svg, .party-interaction-journal) { color: var(--sheet-gold); }
-.party-interaction-summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.party-interaction-summary { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .party-interaction-journal { font-size: .8rem; }
 .party-model {
   position: relative;

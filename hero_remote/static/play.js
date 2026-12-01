@@ -1595,10 +1595,11 @@ function renderPartyInteractions(snapshot) {
     const summary = document.createElement("span");
     summary.className = "party-interaction-summary";
     summary.textContent = event.text;
+    summary.title = event.text;
     const link = document.createElement("span");
     link.className = "party-interaction-journal";
     link.textContent = "Дневник ›";
-    button.append(sheetIcon(event.kind === "adventurer_trade" ? "coin" : "party"), time, summary, link);
+    button.append(sheetIcon("party"), time, summary, link);
     button.addEventListener("click", () => {
       heroSheet.close();
       showJournal(event.seq);
@@ -2136,7 +2137,9 @@ async function loadJournal(targetSequence) {
   try {
     let found;
     do {
-      const page = await api(journalBefore ? `/api/journal?before=${journalBefore}` : "/api/journal");
+      const path = targetSequence ? `/api/journal?party=${targetSequence}`
+        : journalBefore ? `/api/journal?before=${journalBefore}` : "/api/journal";
+      const page = await api(path);
       if (journal.hidden || load !== journalLoad) return;
       journalBefore = page.before;
       found = mergeJournal(page.events);
@@ -2176,7 +2179,7 @@ function closeJournal(restoreFocus) {
 
 function showJournal(targetSequence) {
   for (const panel of hudPanels) panel.open = false;
-  journalBefore = targetSequence ? targetSequence + 31 : null;
+  journalBefore = null;
   journalEpisodes.clear();
   journalLog.replaceChildren();
   olderJournal.hidden = true;

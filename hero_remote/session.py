@@ -18,7 +18,7 @@ from threading import RLock
 
 from .balance import Balance, DEFAULT_BALANCE
 from .digest import build_digest
-from .journal import journal_event, recent_feed, recent_party_interactions
+from .journal import journal_event, party_episode, recent_feed, recent_party_interactions
 from .narrative import saved_generated_speech, valid_generated_line
 from .possession import IMPULSES
 from .shared_world import SharedWorld
@@ -26,7 +26,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 96
+CLIENT_VERSION = 97
 ANIMATION_DEFAULT = "mixamo"
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
@@ -542,11 +542,15 @@ class SessionStore:
             session = self._get(_owner_key(owner))
             return honor_participant(session.campaign, ADVENTURERS, actor, previous=previous)
 
-    def journal_page(self, owner, before=None):
+    def journal_page(self, owner, before=None, *, party=None):
         with self._lock:
             session = self._get(_owner_key(owner))
             events = session.campaign.world.events
             offset = session.campaign.world.event_offset
+            if party is not None:
+                index = party - offset - 1
+                rows = party_episode(events, index) if 0 <= index < len(events) else []
+                return {"name": session.name, "events": rows, "before": None}
             # Индекс события с seq == N равен N - offset - 1; before, указывающий
             # на уже обрезанное событие, даёт пустую страницу без исключений.
             end = len(events) if before is None else max(0, min(len(events), before - offset - 1))

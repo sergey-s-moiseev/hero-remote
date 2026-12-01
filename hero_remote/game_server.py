@@ -625,11 +625,10 @@ def create_app(path=None, *, postgres_dsn=None):
             present_journal_event(journal, event, world_id, snapshot["name"])
         recent = {event["seq"]: event for event in snapshot["events"]}
         for index, event in enumerate(snapshot["party_interactions"]):
-            if decorated := recent.get(event["seq"]):
-                event = decorated
-            else:
-                present_journal_event(journal, event, world_id, snapshot["name"])
-            snapshot["party_interactions"][index] = {key: event.get(key) for key in ("seq", "tick", "kind", "text")}
+            members = ", ".join(event["details"]["members"]) if event["kind"] == "party_formed" else event["details"]["companion"]
+            label = "Группа собралась" if event["kind"] == "party_formed" else "Совместный поход"
+            snapshot["party_interactions"][index] = {"seq": event["seq"], "tick": event["tick"],
+                                                       "text": f"{label} · {members}"}
         for index, event in enumerate(snapshot.get("feed", ())):
             loot = event.pop("loot_summary", ())
             if decorated := recent.get(event["seq"]):
@@ -760,10 +759,11 @@ def create_app(path=None, *, postgres_dsn=None):
 
     @app.get("/api/journal")
     async def read_journal(request: Request, before: Annotated[int | None, Query(ge=1)] = None,
+                           party: Annotated[int | None, Query(ge=1)] = None,
                            hero_owner: str | None = Cookie(default=None)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
-        page = invoke(request.app.state.store.journal_page, hero_owner, before)
+        page = invoke(request.app.state.store.journal_page, hero_owner, before, party=party)
         world_id = _owner_key(hero_owner)
         for event in page["events"]:
             present_journal_event(request.app.state.journal, event, world_id, page["name"])
