@@ -425,8 +425,7 @@ class World:
         opening = bool(actor.distraction) if opening is None else opening
         strength = actor.damage + actor.guild_training + actor.aptitudes.get("brawn", 0) // 2
         if action == "strike":
-            strike = (12 if actor.specialization else 8) + actor.aptitudes.get("brawn", 0)
-            strength = max(strike, strength + 3) if actor.specialization == "class_knight" else strike
+            strength = (12 if actor.specialization else 8) + actor.aptitudes.get("brawn", 0)
         elif action == "magic":
             strength = (10 if actor.specialization else 6) + actor.aptitudes.get("magic", 0)
             if actor.specialization == "class_knight":

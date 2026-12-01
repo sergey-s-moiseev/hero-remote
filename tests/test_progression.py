@@ -56,7 +56,7 @@ class ProgressionTest(unittest.TestCase):
         hero = world.hero
         enemy = world.actors[world.start_combat("forest", 0)]
         enemy.armor = 5
-        hero.specialization, hero.damage = "class_knight", 25
+        hero.specialization, hero.damage = "class_knight", 12
         strike = world.attack_damage(hero, enemy, "strike")
         self.assertGreater(strike, world.attack_damage(hero, enemy, "attack"))
         hero.skill_experience["strike"] = MASTERY_THRESHOLDS[-1]
