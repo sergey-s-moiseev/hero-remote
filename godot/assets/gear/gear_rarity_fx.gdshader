@@ -27,20 +27,25 @@ float spark(vec2 point, vec2 center, float radius) {
 void fragment() {
 	vec2 point = UV * 2.0 - 1.0;
 	float distance_to_center = length(point);
-	float halo = legendary ? (1.0 - smoothstep(0.0, 1.0, distance_to_center)) * 0.18 * halo_scale : 0.0;
+	float breath = 0.87 + 0.13 * sin(TIME * 1.6 + phase);
+	float halo = pow(max(1.0 - distance_to_center, 0.0), 1.7) * (legendary ? 0.52 : 0.28)
+		* halo_scale * breath;
+	if (less_motion) {
+		halo = legendary ? 0.10 * (1.0 - smoothstep(0.0, 0.9, distance_to_center)) : 0.0;
+	}
 	float light = 0.0;
 	if (has_atlas && !less_motion && sparks && legendary) {
-		for (int index = 0; index < 3; index++) {
-			float angle = TIME * 1.35 + float(index) * 2.0944 + phase;
-			vec2 orbit = vec2(cos(angle), sin(angle) * 0.61) * 0.56;
-			light += spark(point, orbit, 0.17) * 0.57;
+		for (int index = 0; index < 4; index++) {
+			float angle = TIME * 1.35 + float(index) * 1.5708 + phase;
+			vec2 orbit = vec2(cos(angle), sin(angle) * 0.69) * 0.64;
+			light += spark(point, orbit, 0.19) * 0.87;
 		}
 	} else if (has_atlas && !less_motion && sparks) {
-		float interval = 2.0 + phase * 0.25;
+		float interval = 1.5 + phase * 0.16;
 		float age = mod(TIME + phase, interval);
 		float pulse = smoothstep(0.0, 0.065, age) * (1.0 - smoothstep(0.12, 0.34, age));
-		light = spark(point, vec2(0.27, -0.18), 0.25) * pulse * 0.70;
+		light = spark(point, vec2(0.43, -0.22), 0.23) * pulse;
 	}
-	ALBEDO = quality_color.rgb;
+	ALBEDO = mix(quality_color.rgb, vec3(1.0, 0.95, 0.83), clamp(light * 0.7, 0.0, 0.75));
 	ALPHA = min(1.0, light + halo);
 }

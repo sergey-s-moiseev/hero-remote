@@ -9,7 +9,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from hero_remote.equipment import RECIPE_CATALOG, RECIPE_PAIRS, recipe_id
+from hero_remote.equipment import CATALOG, FAMILIES, RECIPE_CATALOG, RECIPE_PAIRS, item_id, recipe_id
+from hero_remote.inventory import gear_thumbnail
 
 FIXED_ITEMS = {
     "rolling-pin": ("main_hand", "rolling_pin", "#c5914a", "#533624"),
@@ -27,7 +28,7 @@ def render_jobs():
         is_set = bool(pair.get("set"))
         recipe = RECIPE_CATALOG[recipe_id(pair["base"], pair["conversion"], "guild", 5 if is_set else 1)]
         yield {
-            "file": "recipes/" + silhouette.replace(".", "-"),
+            "file": gear_thumbnail(recipe_id(pair["base"], pair["conversion"], "guild", 5 if is_set else 1)),
             "slot": recipe.slot,
             "visual": {**recipe.visual(), "rarity": "gold" if is_set else "green"},
         }
@@ -35,17 +36,36 @@ def render_jobs():
         yield {"file": thumbnail, "slot": slot,
                "visual": {"shape": "rolling_pin" if asset.endswith("rolling_pin") else asset,
                           "asset": asset, "level": 1, "color": color, "accent": accent}}
+    for family in FAMILIES:
+        item = item_id(family, 3, 0)
+        entry = CATALOG[item]
+        visual = {**entry.visual(), "rarity": "green"}
+        if entry.slot == "outfit":
+            visual["style"] = entry.shape
+        yield {"file": gear_thumbnail(item), "slot": entry.slot, "visual": visual}
+    for item, style, color, accent in (
+        ("starter_outfit", "workwear", "#b9a581", "#765747"),
+        ("fine_outfit", "scholar", "#578785", "#bc975e"),
+        ("guard_outfit", "guard", "#8a9391", "#705644"),
+    ):
+        yield {"file": gear_thumbnail(item), "slot": "outfit",
+               "visual": {"shape": "plate" if style == "guard" else "vest", "style": style, "level": 1,
+                          "color": color, "accent": accent, "rarity": "green"}}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "hero_remote/static/art/items")
     parser.add_argument("--only", action="append", help="Render only the selected thumbnail path, without extension.")
+    parser.add_argument("--missing", action="store_true", help="Render only thumbnails missing from the output.")
     args = parser.parse_args()
-    jobs = [job for job in render_jobs() if not args.only or job["file"] in args.only]
-    if not jobs:
-        parser.error("no matching item thumbnails")
     output = args.output.resolve()
+    jobs = [job for job in render_jobs() if (not args.only or job["file"] in args.only)
+            and (not args.missing or not (output / (job["file"] + ".webp")).is_file())]
+    if not jobs:
+        if args.missing:
+            return
+        parser.error("no matching item thumbnails")
     for job in jobs:
         (output / job["file"]).parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="hero-items-") as temp:

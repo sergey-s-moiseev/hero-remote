@@ -29,6 +29,21 @@ ITEM_NAMES = {"junk": "Вещественные доказательства", "
               "fine_rolling_pin": "Улучшенная скалка", "ironbound_rolling_pin": "Окованная скалка",
               "fine_outfit": "Улучшенная одежда", "guard_outfit": "Доспех дозорного"}
 _EQUIPMENT = CATALOG | RECIPE_CATALOG
+FIXED_GEAR_THUMBNAILS = {
+    "rolling_pin": "rolling-pin", "fine_rolling_pin": "fine-rolling-pin",
+    "ironbound_rolling_pin": "ironbound-rolling-pin", "pot_lid": "pot-lid",
+    "starter_outfit": "starter-outfit", "fine_outfit": "fine-outfit", "guard_outfit": "guard-outfit",
+}
+
+
+def gear_thumbnail(item):
+    if recipe := RECIPE_CATALOG.get(item):
+        return f"recipes/{recipe.base}-{recipe.conversion}"
+    if item in CATALOG:
+        return f'legacy/{item.split(".", 1)[0].replace("_", "-")}'
+    return FIXED_GEAR_THUMBNAILS.get(item)
+
+
 GEAR.update({item: entry.slot for item, entry in _EQUIPMENT.items()})
 SELL_PRICE.update({item: entry.sell_price for item, entry in _EQUIPMENT.items()})
 ITEM_NAMES.update({item: entry.name for item, entry in _EQUIPMENT.items()})
@@ -202,7 +217,7 @@ def describe_item(item, rarity=None, *, visual=False, context: RuleContext | Non
     if slot:
         damage, armor = equipment_stats(item, rarity)
         row.update(level=entry.level if entry else 1, damage=damage, armor=armor,
-                   max_durability=max_durability(item, rarity, property_ids))
+                   max_durability=max_durability(item, rarity, property_ids), thumbnail=gear_thumbnail(item))
         properties = gear_properties(item, rarity, property_ids)
         row["special_properties"] = [
             {"id": prop["rule"], "text": prop["text"], "active": prop["rule"] == "sturdy"

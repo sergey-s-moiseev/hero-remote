@@ -6,6 +6,7 @@ const FRAME := Vector2(64, 56)
 const MAX_SPRITES := 12
 const STATUS_ORBIT_SECONDS := 12.0
 const STATUS_MARKER := preload("res://assets/fx/status_marker.gdshader")
+const IMPACT_FLARE := preload("res://assets/fx/impact_flare.gdshader")
 const COLORS := {"rat": "#9c454b", "bat": "#9c454b", "boar": "#9c454b", "mimic": "#9c454b",
 	"dungeon": "#9c454b", "warden": "#9c454b", "fungus": "#70734f", "sporeling": "#70734f",
 	"forest": "#70734f", "crawler": "#b9aa6f", "training": "#d3bf76"}
@@ -15,9 +16,12 @@ var sprites: Array[Sprite3D] = []
 var status_icons: Array[MeshInstance3D] = []
 var status_signature: Array = []
 var status_angle := 0.0
+var reduced := false
 
 
 func burst(at: Vector3, band: int, tint: Color, lifetime: float, size: float) -> void:
+	if not reduced and band in [0, 5, 8]:
+		_flare(at, tint, size * (1.9 if band == 8 else 2.2), maxf(.22, lifetime), band == 5)
 	var effect := _sprite(at, band, 0, tint, size)
 	if effect == null:
 		return
@@ -27,9 +31,27 @@ func burst(at: Vector3, band: int, tint: Color, lifetime: float, size: float) ->
 	timeline.chain().tween_callback(effect.queue_free)
 
 
+func _flare(at: Vector3, tint: Color, size: float, lifetime: float, circular: bool) -> void:
+	var paint := ShaderMaterial.new()
+	paint.shader = IMPACT_FLARE
+	paint.set_shader_parameter("tint", tint)
+	paint.set_shader_parameter("circular", circular)
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * size
+	var flare := MeshInstance3D.new()
+	flare.mesh = quad
+	flare.material_override = paint
+	flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flare)
+	flare.position = at
+	var pulse := flare.create_tween()
+	pulse.tween_method(func(age: float): paint.set_shader_parameter("age", age), 0.0, 1.0, lifetime)
+	pulse.tween_callback(flare.queue_free)
+
+
 func splatter(at: Vector3, direction: Vector3, enemy_kind: String, blood: bool, defeated: bool) -> void:
 	var tint := Color(COLORS.get(enemy_kind, "#d7b285"))
-	if not blood or not COLORS.has(enemy_kind) or enemy_kind == "training":
+	if reduced or not blood or not COLORS.has(enemy_kind) or enemy_kind == "training":
 		burst(at, 2, tint, .35, .44)
 		return
 	var count := 9 if defeated else 6
@@ -62,14 +84,16 @@ func throw_object(shape: String, origin: Vector3, target: Vector3, color: Color)
 
 
 func flash(at: Vector3, strength: float) -> void:
+	if reduced:
+		return
 	var light := OmniLight3D.new()
-	light.omni_range = 1.6
+	light.omni_range = 2.4
 	light.light_color = Color("#fff8ea")
-	light.light_energy = strength
+	light.light_energy = strength * 1.45
 	add_child(light)
 	light.position = at
 	var glow := light.create_tween()
-	glow.tween_property(light, "light_energy", 0.0, .08)
+	glow.tween_property(light, "light_energy", 0.0, .16)
 	glow.tween_callback(light.queue_free)
 
 
@@ -149,7 +173,7 @@ func orbit_statuses(radius: float, delta: float, less_motion: bool) -> void:
 
 func _flight(progress: float, projectile: Node3D, origin: Vector3, target: Vector3, tint: Color) -> void:
 	var trail := mini(5, floori(float(projectile.get_meta("trail", 0))))
-	if floori(progress * 6.0) > trail:
+	if not reduced and floori(progress * 6.0) > trail:
 		projectile.set_meta("trail", trail + 1)
 		burst(projectile.position, 3, tint, .20, .13)
 	projectile.position = origin.lerp(target, progress) + Vector3.UP * (0.19 * sin(progress * PI))
@@ -162,7 +186,7 @@ func _sprite(at: Vector3, band: int, frame: int, tint: Color, size: float, manag
 	if atlas == null:
 		return null
 	sprites = sprites.filter(func(sprite): return is_instance_valid(sprite) and not sprite.is_queued_for_deletion())
-	if managed and sprites.size() >= MAX_SPRITES:
+	if managed and sprites.size() >= (5 if reduced else MAX_SPRITES):
 		var oldest: Sprite3D = sprites.pop_front()
 		oldest.queue_free()
 	var effect := Sprite3D.new()

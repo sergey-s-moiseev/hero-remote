@@ -91,7 +91,7 @@ func update_surface(environment: Environment, sun: DirectionalLight3D, tick: flo
 	sky_material.set_shader_parameter("dusk", sky_twilight)
 	sky_material.set_shader_parameter("sun_visibility", smoothstep(-1.5, 0.0, elevation))
 	sky_material.set_shader_parameter("weather", clouds)
-	sky_material.set_shader_parameter("cloud_shift", tick * 0.001)
+	sky_material.set_shader_parameter("cloud_shift", 0.0 if less_motion else tick * 0.001)
 	var light_direction := _direction(heading, maxf(elevation, LIGHT_FLOOR)).slerp(
 		MOON_DIRECTION.normalized(), night)
 	sun.look_at_from_position(Vector3.ZERO, -light_direction)
@@ -124,7 +124,7 @@ func _update_weather(environment: Environment, tick: float, weather: Dictionary,
 	weather_view = weather_from.lerp(target, blend)
 	wind = lerpf(wind_from, float(WIND_BY_WEATHER[kind]), blend)
 	_update_wetness(kind, tick, since)
-	rain_material.set_shader_parameter("intensity", weather_view.y)
+	rain_material.set_shader_parameter("intensity", weather_view.y * (0.32 if less_motion else 1.0))
 	rain.visible = weather_view.y > 0.01
 	environment.fog_enabled = weather_view.z > 0.01
 	environment.fog_depth_end = lerpf(160.0, 60.0, weather_view.z)

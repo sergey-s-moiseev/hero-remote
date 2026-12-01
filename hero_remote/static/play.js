@@ -591,16 +591,23 @@ function assetUrl(path) {
 
 function itemPicture(icon, art, directory = "items") {
   if (!art) return sheetIcon(icon);
+  return artwork(icon, assetUrl(`/art/${directory}/${art}.webp`));
+}
+
+function artwork(icon, url) {
+  const picture = document.createElement("span");
+  picture.className = "asset-picture";
+  const fallback = sheetIcon(icon);
   const image = document.createElement("img");
-  image.addEventListener("error", () => {
-    const fallback = sheetIcon(icon);
-    fallback.classList.add(...image.classList);
-    image.replaceWith(fallback);
-  }, {once: true});
-  image.src = assetUrl(`/art/${directory}/${art}.webp`);
   image.alt = "";
-  image.width = image.height = 104;
-  return image;
+  image.hidden = true;
+  picture.append(fallback, image);
+  image.src = url;
+  image.decode().then(() => {
+    image.hidden = false;
+    fallback.remove();
+  }, () => image.remove());
+  return picture;
 }
 
 function sheetPictogram(icon, art, artDirectory, quantity) {
@@ -657,6 +664,7 @@ const wearableArt = new Set(["vessel_helm", "bowl_helm", "soft_hood", "tall_hood
   "cloth_cloak", "banner_cloak", "pack_cloak", "wing_cloak"]);
 const tonicArt = new Set(["yarrow_extract", "bark_skin", "ember_tonic", "trail_draught", "clear_head"]);
 function itemArt(item, details, icon) {
+  if (details.thumbnail) return details.thumbnail;
   const recipe = typeof item === "string" && item.match(/^([a-z0-9_]+)\.([a-z0-9_]+)\.[a-z0-9_]+\.[1-5]$/);
   if (recipe) return `recipes/${recipe[1]}-${recipe[2]}`;
   if (tonicArt.has(item)) return item.replaceAll("_", "-");
@@ -827,7 +835,7 @@ function renderDiscoveries(snapshot) {
     const icon = itemIcon(entry.item, entry);
     const art = item && itemArt(item.item, {...entry, ...item}, icon);
     slot.append(itemPicture(icon, art));
-    if (art) slot.style.setProperty("--discovery-image", `url("/art/items/${art}.webp")`);
+    if (art) slot.style.setProperty("--discovery-image", `url("${assetUrl(`/art/items/${art}.webp`)}")`);
     if (item) {
       slot.type = "button";
       slot.dataset.discovery = entry.silhouette;
@@ -1039,6 +1047,7 @@ const questStatuses = {
 let questListKey;
 let selectedQuestId;
 let questMapTarget;
+let selectedQuestArt;
 
 function questArt(quest) {
   if (quest.template?.startsWith("fortress_")) return "keep";
@@ -1075,8 +1084,11 @@ function selectQuest(quest) {
     button.setAttribute("aria-pressed", String(button.dataset.questId === String(selectedQuestId)));
   }
   el("quest-page-title").textContent = questTitle(quest);
-  const art = assetUrl(`/art/quests/${questArt(quest)}.webp`);
-  if (el("quest-page-art").getAttribute("src") !== art) el("quest-page-art").src = art;
+  const illustration = questArt(quest);
+  if (illustration !== selectedQuestArt) {
+    selectedQuestArt = illustration;
+    el("quest-page-art").replaceChildren(artwork("scroll", assetUrl(`/art/quests/${illustration}.webp`)));
+  }
   el("quest-page-status").textContent = [questStatuses[quest.status], rarities[quest.rarity]?.label]
     .filter(Boolean).join(" · ");
   questPage.dataset.status = quest.status;
@@ -1164,11 +1176,7 @@ function renderQuests(quests) {
         button.type = "button";
         button.dataset.questId = quest.quest_id;
         button.dataset.status = quest.status;
-        const illustration = document.createElement("img");
-        illustration.src = assetUrl(`/art/quests/${questArt(quest)}.webp`);
-        illustration.alt = "";
-        illustration.width = illustration.height = 36;
-        illustration.loading = "lazy";
+        const illustration = artwork("scroll", assetUrl(`/art/quests/thumbs/${questArt(quest)}.webp`));
         const name = document.createElement("span");
         name.className = "quest-index-label";
         name.textContent = questTitle(quest);
@@ -1815,9 +1823,7 @@ function journalIllustration(events) {
     const icon = itemIcon(item.item, item);
     const art = itemArt(item.item, item, icon);
     if (art) {
-      const image = itemPicture(icon, art);
-      image.loading = "lazy";
-      return image;
+      return itemPicture(icon, art);
     }
   }
   const speaker = events.find(event => event.speech)?.speech;
@@ -3047,21 +3053,18 @@ function renderDigest(digest) {
       const image = document.createElement("img");
       image.className = "digest-postcard";
       image.alt = row.title;
-      image.loading = "lazy";
-      image.addEventListener("error", () => image.remove(), {once: true});
+      image.hidden = true;
       image.src = row.image;
       caption.append(image);
+      image.decode().then(() => { image.hidden = false; }, () => image.remove());
     }
     const icon = row.item ? itemIcon(row.item.item, row.item) : digestIcons[row.icon] || row.icon;
     const art = row.item && itemArt(row.item.item, row.item, icon);
     const visual = art ? itemPicture(icon, art) : sheetIcon(icon);
     if (art) visual.classList.add("digest-item-art");
     if (row.thumbnail) {
-      const thumbnail = document.createElement("img");
-      thumbnail.className = "digest-item-art";
-      thumbnail.alt = "";
-      thumbnail.addEventListener("error", () => thumbnail.replaceWith(visual), {once: true});
-      thumbnail.src = row.thumbnail;
+      const thumbnail = artwork(icon, row.thumbnail);
+      thumbnail.classList.add("digest-item-art");
       item.append(thumbnail, caption);
       return item;
     }

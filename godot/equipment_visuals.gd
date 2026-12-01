@@ -234,7 +234,7 @@ static func _recipe(model: Node3D, slot: String, visual: Dictionary, base: Color
 		else:
 			_finish_item(authored, base)
 			if slot == "accessory":
-				authored.scale *= minf(1.0, 0.17 / span)
+				authored.scale *= minf(1.0, 0.23 / span)
 		if conventional_shield:
 			_fit_shield_handle(model, shield_shape)
 		if not wearable and not model.find_child("StampAnchor", true, false):
@@ -249,7 +249,7 @@ static func _recipe(model: Node3D, slot: String, visual: Dictionary, base: Color
 			model.position = Vector3(0, 1.40 if female else 1.42, .22 if female else .20)
 		else:
 			model.position = Vector3(0.18 if wear == "belt" else 0.0,
-				0.76 if wear == "belt" else 1.28 if wear == "neck" else 1.14, 0.29 if female else 0.26)
+				0.76 if wear == "belt" else 1.28 if wear == "neck" else 1.23, 0.29 if female else 0.26)
 	model.set_meta("asset_slot", visual.asset)
 
 

@@ -844,14 +844,20 @@ def template(event) -> str | None:
     return scene.fact if scene else None
 
 
+def _journal_gear(item, rarity):
+    description = describe_item(item)
+    return {"item": item, "shape": description.get("shape"), "slot": description["slot"],
+            "thumbnail": description["thumbnail"], "name": description["name"],
+            "level": description["level"], "rarity": rarity}
+
+
 def journal_items(event):
     kind = event["kind"] if isinstance(event, dict) else event.kind
     details = event["details"] if isinstance(event, dict) else event.details
-    items = [{"name": ITEM_NAMES[row["item"]], "level": describe_item(row["item"])["level"],
-              "rarity": row["rarity"]} for row in details.get("items", ())]
+    items = [_journal_gear(row["item"], row["rarity"]) for row in details.get("items", ())]
     if kind == "guild_cards":
-        items.extend({"name": ITEM_NAMES[row["item"]], "level": describe_item(row["item"])["level"],
-                      "rarity": item_rarity(row["item"], row["rarity"])} for row in details.get("gear", ()))
+        items.extend(_journal_gear(row["item"], item_rarity(row["item"], row["rarity"]))
+                     for row in details.get("gear", ()))
     for key, quality_key in (("item", "rarity"), ("replacement", "replacement_rarity")):
         item = details.get(key)
         if (kind in ("loot", "loot_roll", "tonic_bought", "tonic_used") and key == "item"
@@ -865,9 +871,7 @@ def journal_items(event):
             rarity = item_rarity(item, rarity)
         elif kind == "sign" and details.get("effect") == "gift_gear":
             rarity = rarity or "green"
-        description = describe_item(item)
-        item_details = {"item": item, "shape": description.get("shape"), "slot": description["slot"],
-                        "name": description["name"], "level": description["level"], "rarity": rarity}
+        item_details = _journal_gear(item, rarity)
         if kind == "loot":
             item_details["quantity"] = details.get("quantity", 1)
         items.append(item_details)

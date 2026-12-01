@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=92">
-<script src="/play.js?v=92" defer></script>
+<link rel="stylesheet" href="/play.css?v=93">
+<script src="/play.js?v=93" defer></script>
 </head>
 <body>
 <main>
@@ -427,7 +427,8 @@
       </div>
       <div class="settings-section" role="group" aria-label="Изображение">
         <label class="settings-toggle" for="less-motion">
-          <span>Меньше движения</span><input id="less-motion" type="checkbox">
+          <span>Облегчённая графика <small>Меньше теней, вспышек, частиц и движения.</small></span>
+          <input id="less-motion" type="checkbox">
         </label>
         <label class="settings-toggle" for="combat-blood">
           <span>Кровь в бою</span><input id="combat-blood" type="checkbox" checked>
@@ -491,7 +492,7 @@
         <div id="quest-groups"></div>
       </nav>
       <article id="quest-page" aria-labelledby="quest-page-title">
-        <img id="quest-page-art" class="quest-chapter-art" alt="" width="640" height="235">
+        <div id="quest-page-art" class="quest-chapter-art"></div>
         <p id="quest-page-status"></p>
         <h3 id="quest-page-title"></h3>
         <section id="quest-page-brief" hidden>

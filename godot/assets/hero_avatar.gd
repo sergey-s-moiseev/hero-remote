@@ -595,14 +595,19 @@ func _hand_visual(item: Variant, visual: Dictionary) -> Dictionary:
 func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: bool = false) -> void:
 	var shape: String = visual.get("shape", "")
 	var pendant: bool = slot == "accessory" and visual.get("asset") == "trough_trinket"
+	var recipe_accessory: bool = slot == "accessory" and visual.has("conversion")
 	var pendant_clearance := 0.0
-	if pendant and is_instance_valid(meshy) and meshy.catalog:
+	if recipe_accessory and is_instance_valid(meshy) and meshy.catalog:
 		var style := meshy.catalog.worn_style
 		var armor := style in ["plate", "guard", "lamellar", "brigandine", "mail", "scales"] or style.ends_with("_heavy")
-		if fit_profile == "male":
+		if pendant and fit_profile == "male":
 			pendant_clearance = .04
 			if armor:
 				pendant_clearance = .18 if meshy.catalog.fitted_build == 2 else .11
+		elif not pendant:
+			pendant_clearance = .19 if armor else .10
+			if meshy.catalog.fitted_build == 2:
+				pendant_clearance += .05
 	var back_offset := -.24
 	if stowed and visual.get("guard", shape in EquipmentVisual.SHIELDS):
 		var cape: Node3D = generated.get("back")
@@ -631,7 +636,7 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 	var side := "L" if slot == "off_hand" or shape == "bow" else "R"
 	if held:
 		parent = meshy.hand_sockets[side] if is_instance_valid(meshy) else joints["Arm" + side][0]
-	elif (slot in ["head", "back"] or pendant) and is_instance_valid(meshy):
+	elif (slot in ["head", "back"] or recipe_accessory) and is_instance_valid(meshy):
 		var attachment := BoneAttachment3D.new()
 		attachment.bone_name = "head" if slot == "head" else "spine"
 		meshy.skeleton.add_child(attachment)
@@ -656,7 +661,7 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 		return
 	if slot == "accessory":
 		model.position *= EquipmentFit.body_size(fit_profile)
-		if pendant and parent is BoneAttachment3D:
+		if recipe_accessory and parent is BoneAttachment3D:
 			var rig := meshy.skeleton
 			var spine := rig.get_bone_global_rest(rig.find_bone("spine"))
 			var bone_to_avatar := global_transform.affine_inverse() * rig.global_transform * spine

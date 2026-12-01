@@ -18,6 +18,6 @@ def journal_catalog():
         item = recipe_id(pair["base"], pair["conversion"], "guild", 5 if pair.get("set") else 1)
         details = describe_item(item)
         rows[silhouette] = {"silhouette": silhouette, "item": item, **{
-            field: details[field] for field in ("name", "caption", "domain", "shape", "slot")
+            field: details[field] for field in ("name", "caption", "domain", "shape", "slot", "thumbnail")
         }}
     return rows

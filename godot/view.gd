@@ -1792,8 +1792,10 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	phase_offset = float(snapshot.get("phase_tick", snapshot.get("tick", 0))) - float(snapshot.get("tick", 0))
 	surface_weather = snapshot.get("weather", {})
 	less_motion = bool(snapshot.get("less_motion", false))
+	sun.shadow_enabled = not less_motion
 	EquipmentVisual.set_less_motion(less_motion)
 	performance.less_motion = less_motion
+	performance.fx.reduced = less_motion
 	performance.blood = bool(snapshot.get("combat_blood", true))
 	var effects: Array = snapshot.get("status_effects", [])
 	performance.fx.show_statuses(selection, effects)

@@ -28,7 +28,7 @@ func _render() -> void:
 			return
 		_frame(points, job.slot)
 		await process_frame
-		await RenderingServer.frame_post_draw
+		RenderingServer.force_draw(false)
 		var image := viewport.get_texture().get_image()
 		if image.get_used_rect().size.x <= 1 or image.save_webp(args[1].path_join(job.file + ".webp"), true, .91) != OK:
 			push_error("Could not render equipment thumbnail: %s" % job.file)
