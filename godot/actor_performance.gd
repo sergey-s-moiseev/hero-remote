@@ -99,7 +99,7 @@ func set_overlays_visible(are_visible: bool) -> void:
 
 
 func round_active() -> bool:
-	return round_age < round_end
+	return round_age < round_end and is_instance_valid(opponent) and not opponent.is_queued_for_deletion()
 
 
 func play_round(details: Dictionary, enemy: Node3D, enemy_id: String, ranged := false, actors: Dictionary = {}) -> void:
@@ -175,14 +175,14 @@ func _reset_opponent() -> void:
 	if is_instance_valid(exit_copy):
 		exit_copy.queue_free()
 	exit_copy = null
-	if opponent != null:
+	if is_instance_valid(opponent):
 		opponent.position = opponent_position
 		opponent.rotation.x = 0.0
 		if opponent is EncounterModel:
 			opponent.reset_round()
-	if opponent_arm != null:
+	if is_instance_valid(opponent_arm):
 		opponent_arm.rotation.x = opponent_arm_base
-	if opponent_lid != null:
+	if is_instance_valid(opponent_lid):
 		opponent_lid.rotation.x = opponent_lid_base
 	opponent = null
 	opponent_arm = null
@@ -195,7 +195,7 @@ func interrupt_round() -> void:
 
 
 func animate_round(delta: float, hero: Node3D) -> void:
-	if not round_active() or opponent == null:
+	if not round_active():
 		return
 	var previous := round_age
 	round_age += delta

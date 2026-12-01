@@ -90,7 +90,8 @@ const LIGHT_TRANSITION_TICKS := 20.0 * TICKS_PER_SECOND
 const CAMERA_OFFSET := Vector3(0.8, 14.8, 12.4)
 const SELECTION_RADIUS := 0.49
 const TOWN_FOCUS := Vector3(0.0, 0.35, -2.45)
-const TOWN_FOLLOW := 0.24
+const SQUARE_FRAMING_RADIUS := 8.5
+const COMBAT_TRANSITION_LIMIT := 2.5
 
 var stage := Node3D.new()
 var avatar := HeroAvatar.new()
@@ -212,6 +213,7 @@ var companion_pets := {}
 var party_members := {}
 var guild_waiting := {}
 var deferred_combat: Dictionary = {}
+var combat_visual_hold := 0.0
 var hero_look := {}
 var round_shot := {}
 var victory_clip := &""
@@ -1819,6 +1821,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			if combat_actor != null:
 				_play_combat_round(leaving)
 				deferred_combat = snapshot
+				combat_visual_hold = COMBAT_TRANSITION_LIMIT
 				return
 	var recent := {} if arena_match is Dictionary else _incoming_round(snapshot, next_location)
 	if location != next_location:
@@ -2215,9 +2218,10 @@ func _update_camera(delta: float, snap: bool) -> void:
 		edge = lerpf(from, to, smoothstep(0.0, 1.0, _route_fraction()))
 	var frame := get_viewport().get_visible_rect().size
 	var aspect := frame.x / maxf(frame.y, 1.0)
-	var follow_x := lerpf(0.72, TOWN_FOLLOW, smoothstep(0.65, 1.38, aspect))
-	var town_focus := TOWN_FOCUS.lerp(ground_position, TOWN_FOLLOW)
-	town_focus.x = lerpf(TOWN_FOCUS.x, ground_position.x, follow_x)
+	var square: Vector3 = points.get("square", Vector3.ZERO)
+	var near_square := 1.0 - smoothstep(2.5, SQUARE_FRAMING_RADIUS, ground_position.distance_to(square))
+	var square_weight := 0.42 * near_square if has_position else 1.0
+	var town_focus := ground_position.lerp(TOWN_FOCUS, square_weight)
 	var focus := town_focus.lerp(ground_position, edge)
 	var distance_scale := 1.0
 	var room := ""
@@ -2506,6 +2510,7 @@ func _process(delta: float) -> void:
 				apply_snapshot(snapshot)
 	if not has_position:
 		return
+	_resume_interrupted_combat(delta)
 	_update_combat_departures(delta)
 	if not deferred_arena.is_empty():
 		arena_visual_hold -= delta
@@ -2685,3 +2690,18 @@ func _process(delta: float) -> void:
 				apply_snapshot(next)
 			else:
 				position_mobs(encounters, live_combat)
+
+
+func _resume_interrupted_combat(delta: float) -> void:
+	if deferred_combat.is_empty():
+		return
+	combat_visual_hold -= delta
+	if performance.round_active() and combat_visual_hold > 0.0:
+		return
+	var next := deferred_combat
+	deferred_combat = {}
+	performance.interrupt_round()
+	round_shot = {}
+	victory_clip = &""
+	victory_seconds = 0.0
+	apply_snapshot(next)
