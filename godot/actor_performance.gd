@@ -225,7 +225,8 @@ func animate_round(delta: float, hero: Node3D) -> void:
 		_present_opponent_motion(opponent, direction, enemy_strike, enemy_recoil)
 	_present_spells(previous, hero)
 	if previous < 0.50 and round_age >= 0.50 and not care.is_empty():
-		fx.burst(hero.position + Vector3.UP * 1.05, 5, Color("#a8e5bd"), .43, .54)
+		var tint := Color("#ffe993") if care.get("hero") == "knight_ward" else Color("#a8e5bd")
+		fx.burst(hero.position + Vector3.UP * 1.05, 5, tint, .43, .54)
 		sound_cue.emit("combat_heal")
 	if previous < hero_contact and round_age >= hero_contact and damage.has(opponent_id):
 		var color := Color("#b6f2f2") if hero_action == "magic" else Color("#ffd888")
@@ -268,7 +269,7 @@ func _present_spells(previous: float, hero: Node3D) -> void:
 		var release := 0.42 if is_enemy else 0.24
 		var origin := actor.position + Vector3.UP * 1.10
 		var target := (hero.position if is_enemy else opponent_position) + Vector3.UP * 0.85
-		var tint := Color("#cfa0f2")
+		var tint := Color("#ffc46b") if spell.object == "knight_spark" else Color("#cfa0f2")
 		if previous == 0.0:
 			fx.burst(origin, 0, tint, release, .42)
 			sound_cue.emit("cast_charge")
@@ -277,8 +278,10 @@ func _present_spells(previous: float, hero: Node3D) -> void:
 
 
 func _present_round_start(hero: Node3D) -> void:
-	if not care.is_empty():
+	if "bandage" in care.values():
 		fx.bandage(hero.position + Vector3.UP * .74)
+	if care.get("hero") == "knight_ward":
+		fx.burst(hero.position + Vector3.UP * .84, 0, Color("#ffd875"), .48, .42)
 	match hero_action:
 		"attack", "strike":
 			var heavy: bool = movesets.get("hero", "blunt") in ["blunt", "polearm", "two_handed"]

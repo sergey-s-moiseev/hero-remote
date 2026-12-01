@@ -6,7 +6,8 @@ from random import Random
 
 from .equipment import RECIPE_CATALOG, RECIPE_ORIGINS, random_recipe, random_set_item, recipe_id, recipe_pool
 from .inventory import GEAR, contextual_rating, gear_allowed, item_rarity
-from .world import ATTACKS, CLASS_ABILITIES, DIRECTIONS, Actor, World, TICK_SECONDS
+from .progression import class_combat_abilities
+from .world import ATTACKS, DIRECTIONS, Actor, World, TICK_SECONDS
 
 
 ARENA_PRANA = 75
@@ -101,10 +102,9 @@ class ArenaMatch:
             opponent = fighters[1 - index]
             model.hero = actor
             actions = ("attack", "defend")
-            if actor.specialization and actor.next_ability_round <= round_id:
-                ability = CLASS_ABILITIES[actor.specialization]
-                if ability != "first_aid" or actor.hp < self.fighters[index]["entry_hp"]:
-                    actions += (ability,)
+            if actor.next_ability_round <= round_id:
+                actions += tuple(ability for ability in class_combat_abilities(actor)
+                                 if ability != "first_aid" or actor.hp < self.fighters[index]["entry_hp"])
             attacks = {action: model.attack_damage(actor, opponent, action) for action in actions if action in ATTACKS}
             facts = {"hp": actor.hp, "max_hp": actor.max_hp, "enemy_hp": opponent.hp,
                      "enemy_max_hp": opponent.max_hp, "enemy_kind": "arena", "enemy_damage": opponent.damage,
@@ -115,7 +115,7 @@ class ArenaMatch:
             choice = decide(actor.actor_id, facts, actions)
             choices[actor.actor_id] = choice if choice in actions else "attack"
         opening = {actor.actor_id: bool(actor.distraction) for actor in fighters}
-        damage, care = {}, {}
+        damage, care, spells = {}, {}, []
         for index, actor in enumerate(fighters):
             model.hero = actor
             action = choices[actor.actor_id]
@@ -127,7 +127,9 @@ class ArenaMatch:
             if action == "first_aid":
                 healed = min(self.fighters[index]["entry_hp"] - actor.hp, model.first_aid_health())
                 actor.hp += healed
-                care[actor.actor_id] = "bandage"
+                care[actor.actor_id] = model.care_visual()
+            if action == "magic" and actor.specialization == "class_knight":
+                spells.append({"actor": actor.actor_id, "object": "knight_spark"})
             if action in ATTACKS:
                 opponent = fighters[1 - index]
                 defending = choices[opponent.actor_id] == "defend" and not opening[actor.actor_id]
@@ -143,7 +145,7 @@ class ArenaMatch:
             self.outcome = next(actor.actor_id for actor in fighters if actor.actor_id not in defeated)
         elif defeated or round_id >= ARENA_MAX_ROUNDS:
             self.outcome = "draw"
-        facts = {"round_id": round_id, "choices": choices, "damage": damage, "care": care,
+        facts = {"round_id": round_id, "choices": choices, "damage": damage, "care": care, "spell": spells,
                  "defeated": defeated, "hp": {actor.actor_id: actor.hp for actor in fighters}}
         self.rounds.append(facts)
         return facts

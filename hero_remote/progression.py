@@ -16,6 +16,25 @@ ABILITY_NAMES = {
     "distract": "Отвлекающий манёвр",
     "first_aid": "Срочная перевязка",
 }
+
+
+@dataclass(frozen=True)
+class SpellLesson:
+    id: str
+    action: str
+    name: str
+    cost: int
+    magic_required: int = 0
+
+
+SPELL_LESSONS = {
+    "class_mage": (SpellLesson("household_spell", "magic", ABILITY_NAMES["magic"], 12),),
+    "class_knight": (
+        SpellLesson("flint_spark", "magic", "Кремнёвая искра", 14, 1),
+        SpellLesson("word_of_resolve", "first_aid", "Слово стойкости", 18, 1),
+    ),
+}
+KNIGHT_SPELLS = {lesson.action: lesson.name for lesson in SPELL_LESSONS["class_knight"]}
 RESPEC_COST = 25
 RESPEC_SECONDS = 24 * 60 * 60
 MAX_HERO_LEVEL = 60
@@ -85,6 +104,16 @@ CLASSES = {
         LIGHT_ARMOR | {"bow", "crossbow", "sling", "rapier", "sabre", "dagger", "round_shield"}, 4, "#9be1a2"),
 }
 CLASS_NAMES = {key: profile.name for key, profile in CLASSES.items()}
+
+
+def class_combat_abilities(actor):
+    profile = CLASSES.get(actor.specialization)
+    if profile is None:
+        return ()
+    abilities = () if actor.specialization == "class_mage" else (profile.ability,)
+    learned = (lesson.action for lesson in SPELL_LESSONS.get(actor.specialization, ())
+               if lesson.id in actor.learned_spells)
+    return (*abilities, *learned)
 
 
 def animal_affinity(personality):

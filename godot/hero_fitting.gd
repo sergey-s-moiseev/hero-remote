@@ -56,7 +56,7 @@ func _process(delta: float) -> void:
 		return
 	avatar.show()
 	var blend := 1.0 if still else 1.0 - exp(-delta * 15.0)
-	avatar.rotation.y = lerp_angle(avatar.rotation.y, target_angle, blend)
+	turntable.rotation.y = lerp_angle(turntable.rotation.y, target_angle, blend)
 	_pose(delta)
 	camera.position = camera.position.lerp(focus + CAMERA_OFFSET, blend)
 	camera.size = lerpf(camera.size, 2.13 / zoom, blend)

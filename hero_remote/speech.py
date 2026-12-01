@@ -108,10 +108,20 @@ DELIVERY = {
 }
 
 SCENE_PROSODY = {
-    "defeat": (-6, -4), "adventurer_solo_defeat": (-6, -4),
-    "hospital_treatment": (-2, 0), "prayer": (-4, -3),
-    "guild_rank": (0, 3), "party_formed": (0, 2),
-    "quest_reward": (-2, 1), "local_quest_reward": (-2, 1),
+    "defeat": (-13, -10), "adventurer_solo_defeat": (-13, -10),
+    "hospital_treatment": (-7, 3), "prayer": (-10, -7),
+    "guild_rank": (9, 13), "party_formed": (10, 8),
+    "quest_reward": (5, 8), "local_quest_reward": (5, 8),
+    "tavern_chat": (7, 10), "tavern_drink": (4, 9), "guild_chat": (7, 7),
+    "room_ready": (-5, 6), "tavern_full": (-9, -6),
+    "victory": (13, 10), "adventurer_solo_accepted": (5, 4),
+    "hire_declined": (-8, -6), "storm_warning": (12, -6),
+    "question": (-3, 7), "exclamation": (10, 9),
+}
+SCENE_PAUSES = {
+    "defeat": 130, "adventurer_solo_defeat": 130, "prayer": 110, "tavern_full": 85, "hospital_treatment": 65,
+    "room_ready": 50, "hire_declined": 75, "guild_rank": 45, "party_formed": -35,
+    "guild_chat": -40, "tavern_chat": -55, "storm_warning": -65, "victory": -60,
 }
 
 
@@ -146,9 +156,11 @@ def speech_markup(voice, line, event_kind=None):
     # диктору свой ритм, а пробелы между частями нужны анализатору интонации.
     parts = [part for chunk in (lead, suffix) if chunk
              for part in re.split(r"(?:(?<=[.!?…;:])|(?<= [—–])) (?=\S)", chunk)]
-    pause = f'<break time="{voice.pause_ms}ms"/> '
+    tone = event_kind if event_kind in SCENE_PROSODY else (
+        "question" if line.endswith("?") else "exclamation" if line.endswith("!") else None)
+    pause = f'<break time="{max(95, voice.pause_ms + SCENE_PAUSES.get(tone, 0))}ms"/> '
     text = pause.join(escape(_mark_stress(part)) for part in parts)
-    rate_offset, pitch_offset = SCENE_PROSODY.get(event_kind, (0, 0))
+    rate_offset, pitch_offset = SCENE_PROSODY.get(tone, (0, 0))
     return (f'<speak><prosody rate="{voice.rate + rate_offset}%" pitch="{voice.pitch + pitch_offset:+d}%">'
             f'<s>{text}</s></prosody></speak>')
 

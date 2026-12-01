@@ -428,6 +428,7 @@ class CampaignTest(unittest.TestCase):
         hero = campaign.world.hero
         hero.guild_training = 1
         hero.specialization = "class_mage"
+        hero.learned_spells = ["household_spell"]
         campaign._queue_practice()
         self.assertEqual(campaign.practice_ability, "magic")
         self.assertTrue(campaign._practice_new_ability())

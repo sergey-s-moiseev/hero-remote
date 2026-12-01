@@ -12,7 +12,7 @@ from .balance import DEFAULT_BALANCE
 from .equipment import PROJECTILE_BASES
 from .gear_rules import GearModifiers
 from .local_quests import scale_reward
-from .progression import CLASSES, class_candidates, next_level_xp, skill_rank
+from .progression import class_candidates, class_combat_abilities, next_level_xp, skill_rank
 from .status_effects import (ActiveEffect, BOSS_CURSES, EFFECTS, LIFE_EFFECTS, MAX_INCOMING_REDUCTION,
                              PARTY_BLESSINGS, STATUS_BONUS_LIMITS)
 
@@ -59,7 +59,6 @@ ELITE_SKILLS = {"boss": ("quake", 4), "warden": ("mend", 3),
 FORTRESS_ENEMIES = frozenset(("dwarf_guard", "forge_sentinel", "fortress_castellan"))
 DIRECTIONS = ("strike", "magic", "distract")
 ATTACKS = ("attack", "strike", "magic")
-CLASS_ABILITIES = {key: profile.ability for key, profile in CLASSES.items()}
 SIGN_DAMAGE = {"ward": -4, "frailty": 3, "foe_barrier": -4, "foe_exposed": 3}
 
 
@@ -89,6 +88,7 @@ class Actor:
     aptitudes: dict = field(default_factory=dict)
     last_respec_at: float | None = None
     skill_experience: dict[str, int] = field(default_factory=dict)
+    learned_spells: list[str] = field(default_factory=list)
     pet: str | None = None
     pet_rank: int = 0
     pet_training_trip: int | None = None
@@ -241,11 +241,10 @@ class World:
             actions.append("potion")
         if actor is self.hero and self.combat.round_id >= actor.next_ability_round:
             if actor.specialization:
-                ability = CLASS_ABILITIES[actor.specialization]
-                if ability != "first_aid" or self.first_aid_health():
-                    actions.append(ability)
+                actions.extend(ability for ability in class_combat_abilities(actor)
+                               if ability != "first_aid" or self.first_aid_health())
             elif self.location == "training":
-                actions.extend(DIRECTIONS)
+                actions.extend(action for action in DIRECTIONS if action != "magic")
         return tuple(actions)
 
     def combat_token(self, actor_id):
@@ -425,6 +424,8 @@ class World:
             strength = (12 if actor.specialization else 8) + actor.aptitudes.get("brawn", 0)
         elif action == "magic":
             strength = (10 if actor.specialization else 6) + actor.aptitudes.get("magic", 0)
+            if actor.specialization == "class_knight":
+                strength = 6 + actor.aptitudes.get("magic", 0) // 2
         strength += actor.skill_bonuses.get(action, 0) + skill_rank(actor.skill_experience.get(action, 0))
         if actor is self.hero:
             strength += self.gear.vs_kind.get(target.kind, 0)
@@ -485,15 +486,16 @@ class World:
         # Presentation samples from the battle's state without advancing its RNG.
         visual_rng = Random(0)
         visual_rng.setstate(self.rng.getstate())
-        return [{"actor": actor, "object": visual_rng.choice(
-            [item for item in PROJECTILE_BASES if item not in recent[actor]])} for actor in casters]
+        return [{"actor": actor, "object": "knight_spark" if actor == "hero"
+                 and self.hero.specialization == "class_knight" else visual_rng.choice(
+                     [item for item in PROJECTILE_BASES if item not in recent[actor]])} for actor in casters]
 
     def _round_presentation(self, fight, enemy, escaped):
         movesets = {actor: fight.movesets.get(actor, "blunt")
                     for actor in ("hero", *fight.companions, *fight.assistance)}
         if moveset := ENEMY_MOVESETS.get(enemy.kind):
             movesets[enemy.actor_id] = moveset
-        care = {actor: "bandage" for actor, action in fight.choices.items() if action == "first_aid"}
+        care = {actor: self.care_visual() for actor, action in fight.choices.items() if action == "first_aid"}
         if not escaped:
             care.update({actor: "bandage" for actor, action in fight.assistance.items() if action == "assist_heal"})
         return {"movesets": movesets, "spell": [] if escaped else self._round_spell_objects(fight), "care": care}
@@ -765,9 +767,16 @@ class World:
 
     def first_aid_health(self):
         hero = self.hero
+        if hero.specialization == "class_knight":
+            magic = hero.aptitudes.get("magic", 0)
+            mastery = skill_rank(hero.skill_experience.get("first_aid", 0))
+            return self._healing_gain(hero, 8, 3 + magic // 2 + mastery)
         medicine = (5 + hero.aptitudes.get("care", 0) + hero.skill_bonuses.get("healing", 0)
                     + skill_rank(hero.skill_experience.get("first_aid", 0)))
         return self._healing_gain(hero, 10, medicine)
+
+    def care_visual(self):
+        return "knight_ward" if self.hero.specialization == "class_knight" else "bandage"
 
     def drink_potion(self, actor):
         gain = self.potion_health(actor)

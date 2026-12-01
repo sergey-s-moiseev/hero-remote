@@ -8,6 +8,7 @@ const STONE_TERRACE = preload("res://assets/profile/stone-terrace.webp")
 const MIN_FRAME_HEIGHT := 2.35
 
 var avatar := HeroAvatar.new()
+var turntable := Node3D.new()
 var camera := Camera3D.new()
 var last_request := ""
 var target_angle := -0.30
@@ -65,8 +66,9 @@ func _ready() -> void:
 	add_child(rim)
 
 	avatar.hide()
-	avatar.rotation.y = target_angle
-	add_child(avatar)
+	turntable.rotation.y = target_angle
+	add_child(turntable)
+	turntable.add_child(avatar)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = MIN_FRAME_HEIGHT
 	camera.position = Vector3(0, 1.40, 4.5)
@@ -97,7 +99,7 @@ func advance_preview(delta: float) -> bool:
 		return false
 	avatar.show()
 	var blend := 1.0 if still else 1.0 - exp(-delta * 15.0)
-	avatar.rotation.y = lerp_angle(avatar.rotation.y, target_angle, blend)
+	turntable.rotation.y = lerp_angle(turntable.rotation.y, target_angle, blend)
 	avatar.animate(0.0 if still else delta, 0.0, 0.0, "idle", 1.0)
 	_frame_equipment(blend)
 	return true
@@ -107,6 +109,14 @@ func apply_look(request: Dictionary) -> void:
 	EquipmentVisual.set_less_motion(bool(request.get("less_motion", false)))
 	avatar.configure(request.get("gender", "male"), request.get("equipment", {}),
 		request.get("details", {}), false, request.get("appearance", {}))
+	if is_instance_valid(avatar.meshy) and is_instance_valid(avatar.meshy.skeleton):
+		var rig := avatar.meshy.skeleton
+		var hips := rig.find_bone("hips")
+		if hips >= 0:
+			var pivot := avatar.to_local(rig.to_global(rig.get_bone_global_rest(hips).origin))
+			avatar.position = Vector3(-pivot.x, 0, -pivot.z)
+	else:
+		avatar.position = Vector3.ZERO
 	target_angle = float(request.get("angle", -0.30))
 	still = bool(request.get("still", false))
 
@@ -114,11 +124,9 @@ func apply_look(request: Dictionary) -> void:
 func _frame_equipment(blend: float) -> void:
 	var frame := get_viewport().get_visible_rect().size
 	var aspect := frame.x / maxf(frame.y, 1.0)
-	var left := -.45
-	var right := .45
-	var up := camera.global_basis.y
-	var bottom := -0.05
-	var top := 2.12
+	var radius := .45
+	var half_height := MIN_FRAME_HEIGHT * .5
+	var pitch := camera.global_basis.y
 	for slot in ["main_hand", "off_hand", "head", "back"]:
 		var item: Node3D = avatar.generated.get(slot)
 		if not item or not item.visible:
@@ -127,17 +135,13 @@ func _frame_equipment(blend: float) -> void:
 			var mesh := child as MeshInstance3D
 			if mesh.has_meta("rarity_effect"):
 				continue
-			var bounds := mesh.global_transform * mesh.get_aabb()
-			left = minf(left, bounds.position.x)
-			right = maxf(right, bounds.end.x)
-			var center_height := bounds.get_center().dot(up)
-			var half_height := bounds.size.dot(up.abs()) * .5
-			bottom = minf(bottom, center_height - half_height)
-			top = maxf(top, center_height + half_height)
-	var center := Vector3.RIGHT * ((left + right) * .5)
-	center += up * ((top + bottom) * .5 - .94 * up.y)
-	var size := maxf(MIN_FRAME_HEIGHT, maxf(top - bottom + .20, (right - left + .18) / maxf(aspect, .01)))
-	camera.position = camera.position.lerp(Vector3(0, 1.40, 4.5) + center, blend)
+			var bounds := mesh.get_aabb()
+			for index in 8:
+				var point := mesh.global_transform * bounds.get_endpoint(index)
+				var sweep := Vector2(point.x, point.z).length()
+				radius = maxf(radius, sweep)
+				half_height = maxf(half_height, absf((point.y - .94) * pitch.y) + sweep * absf(pitch.z) + .08)
+	var size := maxf(2.0 * half_height, (2.0 * radius + .18) / maxf(aspect, .01))
 	camera.size = lerpf(camera.size, size, blend)
 
 

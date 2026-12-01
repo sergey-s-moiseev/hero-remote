@@ -76,7 +76,14 @@ func splatter(at: Vector3, direction: Vector3, enemy_kind: String, blood: bool, 
 
 
 func throw_object(shape: String, origin: Vector3, target: Vector3, color: Color) -> void:
-	var projectile := EquipmentVisual.projectile(self, shape)
+	var projectile: Node3D
+	if shape == "knight_spark":
+		projectile = _sprite(origin, 0, 4, color, .22, false)
+		if projectile == null:
+			burst(target, 0, color, .24, .32)
+			return
+	else:
+		projectile = EquipmentVisual.projectile(self, shape)
 	projectile.position = origin
 	var flight := projectile.create_tween()
 	flight.tween_method(_flight.bind(projectile, origin, target, color), 0.0, 1.0, 0.20)

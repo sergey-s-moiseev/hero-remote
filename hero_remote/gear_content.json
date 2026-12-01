@@ -984,7 +984,7 @@
   {"id": "signet", "name": "печатка", "kind": "household", "material": "brass", "color": "#b98a3a", "domain": "office", "length": 0.3, "model": "seal", "wear": "chest"},
   {"id": "earring", "name": "серьга", "kind": "ordinary", "material": "brass", "color": "#b08a3c", "domain": "war", "length": 0.17, "model": "medallion", "wear": "neck"},
   {"id": "handkerchief", "name": "носовой платок", "kind": "household", "material": "paper", "color": "#e0d2ae", "domain": "office", "length": 0.45, "model": "scroll", "wear": "chest"},
-  {"id": "rabbit_foot", "name": "кроличья лапка", "kind": "household", "material": "cloth", "color": "#b89a68", "domain": "port", "length": 0.35, "model": "rope", "wear": "belt"},
+  {"id": "rabbit_foot", "name": "кроличья лапка", "kind": "household", "material": "cloth", "color": "#b89a68", "domain": "port", "length": 0.35, "wear": "belt"},
   {"id": "whistle", "name": "свисток", "kind": "household", "material": "brass", "color": "#c08a2e", "domain": "office", "length": 0.35, "model": "key", "wear": "belt"},
   {"id": "mirror", "name": "зеркальце", "kind": "ordinary", "material": "brass", "color": "#b08a3c", "domain": "war", "length": 0.17, "model": "medallion", "wear": "neck"},
   {"id": "coin_purse", "name": "кошелёк", "kind": "household", "material": "cloth", "color": "#b89a68", "domain": "port", "length": 0.35, "model": "rope", "wear": "belt"},

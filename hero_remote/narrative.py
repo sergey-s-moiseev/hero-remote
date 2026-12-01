@@ -12,10 +12,10 @@ from .campaign import ADVENTURERS, NPCS, QUESTS, npc_identity
 from .campaign_map import PLACES
 from .conversation import TOPICS, valid_mentions
 from .equipment import AMMUNITION, PROJECTILE_BASES, RECIPE_BASES, RECIPE_PAIRS, STARTER_EQUIPMENT
-from .flavor import (DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES, WEATHER_FACTS, WEATHER_LINES, is_guild_contract_speech,
-                     repeats_dialogue)
+from .flavor import (DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES, WEATHER_FACTS, WEATHER_LINES, dialogue_tone_key,
+                     is_guild_contract_speech, repeats_dialogue)
 from .gear_attachment import item_voice_line
-from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
+from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES, KNIGHT_SPELLS
 from .inventory import GEAR, ITEM_NAMES, SPOKEN_ITEM_NAMES, describe_item, item_rarity
 from .journal import quiet_gear_event
 from .ledger import LedgerError
@@ -455,6 +455,8 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         ))
     if kind == "guild_training":
         return Scene(f'Наставница обучила героя навыку «{details["skill"]}». Опыт +{details["xp"]}.')
+    if kind == "spell_learned":
+        return Scene(f'Наставница Ярина обучила заклинанию «{details["skill"]}». Золото −{details["cost"]}.')
     if kind == "guild_rank":
         return Scene(f'Комиссия признала повышение заслуженным. {details["rank"]}.')
     if kind == "party_formed":
@@ -513,15 +515,18 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
                      f'Предмет получает {_actor_label(winner)}.')
     if kind == "round_resolved":
         facts = [f'Раунд {details["round_id"]}.'] if "round_id" in details else []
-        spells = {cast["actor"]: RECIPE_BASES[cast["object"]]["name"] for cast in details.get("spell", ())
-                  if cast["object"] in PROJECTILE_BASES}
+        spells = {cast["actor"]: cast["object"] for cast in details.get("spell", ())}
         movesets = details.get("movesets", {})
         care = details.get("care", {})
         for field in ("choices", "assistance"):
             for actor, action in details.get(field, {}).items():
                 name = _actor_label(actor)
-                if actor in spells:
-                    facts.append(f"{name} метает предмет «{spells[actor]}».")
+                if spells.get(actor) == "knight_spark":
+                    facts.append(f'{name} — «{KNIGHT_SPELLS["magic"]}».')
+                elif spells.get(actor) in PROJECTILE_BASES:
+                    facts.append(f'{name} метает предмет «{RECIPE_BASES[spells[actor]]["name"]}».')
+                elif care.get(actor) == "knight_ward":
+                    facts.append(f'{name} — «{KNIGHT_SPELLS["first_aid"]}».')
                 elif care.get(actor) == "bandage":
                     facts.append(f"{name} — перевязка.")
                 elif action in COMBAT_ACTIONS:
@@ -778,6 +783,8 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
             "На вопрос, как прошло, герой предъявил себя целиком.",
         ))
     if kind == "first_aid":
+        if details.get("care") == "knight_ward":
+            return Scene(f'Герой произнёс «{KNIGHT_SPELLS["first_aid"]}». Здоровье +{details["healed"]}.')
         return Scene(f'Герой наскоро перевязал раны. Здоровье +{details["healed"]}.')
     if kind == "room_ready":
         return Scene("Трактирщица сообщила, что комната готова.")
@@ -1092,7 +1099,8 @@ class NarrativeJournal:
             if seq in old:
                 return old[seq][2]
             if generate and self._pending is None and seq > self._last_dialogue.get(world_id, 0):
-                tone = DIALOGUE_TONES.get(kind, "естественная реакция на факт в манере персонажа")
+                cue = dialogue_tone_key(kind, (event or {}).get("details"))
+                tone = DIALOGUE_TONES.get(cue, "естественная реакция на факт в манере персонажа")
                 spoken_lines = {**old, **self._spoken.get(world_id, {})}
                 spoken_recent = tuple(line for _, (actor, _, line) in sorted(spoken_lines.items(), reverse=True)
                                       if actor == npc)[:4]

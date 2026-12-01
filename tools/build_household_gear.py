@@ -161,12 +161,35 @@ def fang(p):
     finish("Copper eyelet", p["copper"])
 
 
+def rabbit_foot(p):
+    def rounded_fur(name, at, size, material):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, location=at)
+        patch = finish(name, material)
+        patch.scale = size
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        return patch
+
+    foot = rounded_fur("Tapered rabbit foot", (0, 0, -.055), (.066, .046, .112), p["fur"])
+    foot.rotation_euler.y = -.09
+    rounded_fur("Soft pale sole", (0, -.028, -.10), (.052, .023, .072), p["fur_light"])
+    for number, x in enumerate((-.047, -.017, .018, .046)):
+        z = -.15 - .018 * (number in (1, 2))
+        rounded_fur("Small rounded toe", (x, -.014, z), (.023, .031, .044), p["fur_light"])
+        rounded_fur("Velvet toe pad", (x, -.039, z-.004), (.013, .009, .019), p["pad"])
+    rounded_fur("Velvet heel pad", (0, -.049, -.094), (.033, .009, .039), p["pad"])
+    turn("Copper clasp", (0, 0, 0), [(.033,.042), (.04,.048), (.068,.045), (.075,.038)],
+         p["copper"], sides=16).scale.y = .85
+    bpy.ops.mesh.primitive_torus_add(major_segments=20, minor_segments=8, major_radius=.025, minor_radius=.006,
+                                     location=(0, 0, .093), rotation=(pi / 2, 0, 0))
+    finish("Copper eyelet", p["copper"])
+
+
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from build_field_equipment import merge_meshes, set_lathe_uv, set_turn_uv, texture_material
 
     selected = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    for build in (frying_pan, ladle, kettle, broom, barrel_lid, mug, fang):
+    for build in (frying_pan, ladle, kettle, broom, barrel_lid, mug, fang, rabbit_foot):
         if selected and build.__name__ not in selected:
             continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -180,6 +203,10 @@ def main():
         }
         if build is fang:
             paints["bone"] = texture_material("Worn ivory", (.74, .60, .42), "wood")
+        elif build is rabbit_foot:
+            paints["fur"] = texture_material("Rabbit guard hair", (.52, .37, .21), "cloth")
+            paints["fur_light"] = texture_material("Pale undersole fur", (.73, .60, .41), "cloth")
+            paints["pad"] = texture_material("Dark velvet paw pads", (.37, .247, .174), "cloth")
         build(paints)
         for part in bpy.context.scene.objects:
             if part.data.uv_layers:

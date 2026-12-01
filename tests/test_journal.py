@@ -4,7 +4,7 @@ from unittest import mock
 
 from hero_remote import campaign as campaign_module
 from hero_remote.campaign import Campaign, _trim_events
-from hero_remote.journal import episode_ref, journal_event, recent_feed
+from hero_remote.journal import episode_ref, journal_event, recent_feed, recent_party_interactions
 from hero_remote.narrative import NarrativeJournal
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
@@ -34,6 +34,15 @@ def _campaign_with_sign():
 
 
 class JournalTrimTest(unittest.TestCase):
+    def test_party_history_finds_interactions_outside_recent_feed(self):
+        world = Campaign(42).world
+        interactions = [world.record("party_formed", "hero", members=["Лада"]),
+                        world.record("party_disbanded", "hero")]
+        for _ in range(40):
+            world.record("npc_routine", "clerk", job="work")
+        self.assertEqual([event["seq"] for event in recent_party_interactions(world.events)],
+                         [event.seq for event in reversed(interactions)])
+
     def test_arena_match_rounds_share_an_episode_and_feed_indicates_result(self):
         world = Campaign(42).world
         for kind in ("arena_called", "arena_transferred", "arena_round", "arena_round", "arena_finished"):

@@ -25,6 +25,7 @@ from .balance import Balance
 from .campaign import npc_identity
 from .credentials import load_credential
 from .equipment import AMMUNITION
+from .flavor import dialogue_tone_key
 from .inventory import ITEM_NAMES, describe_item, item_rarity
 from .journal import quiet_gear_event
 from .ledger import LedgerError, PostgresLedger, SQLiteBudget, campaign_usage, daily_campaign_usage
@@ -623,6 +624,12 @@ def create_app(path=None, *, postgres_dsn=None):
                 event["speech_nearby"] = False
             present_journal_event(journal, event, world_id, snapshot["name"])
         recent = {event["seq"]: event for event in snapshot["events"]}
+        for index, event in enumerate(snapshot["party_interactions"]):
+            if decorated := recent.get(event["seq"]):
+                event = decorated
+            else:
+                present_journal_event(journal, event, world_id, snapshot["name"])
+            snapshot["party_interactions"][index] = {key: event.get(key) for key in ("seq", "tick", "kind", "text")}
         for index, event in enumerate(snapshot.get("feed", ())):
             loot = event.pop("loot_summary", ())
             if decorated := recent.get(event["seq"]):
@@ -680,7 +687,8 @@ def create_app(path=None, *, postgres_dsn=None):
                 raise HTTPException(404)
             actor = f'hero_{peer["gender"]}'
         try:
-            audio = speech.synthesize(actor, command.line, event_kind=event["kind"] if event else None)
+            cue = dialogue_tone_key(event["kind"], event["details"]) if event else None
+            audio = speech.synthesize(actor, command.line, event_kind=cue)
         except TimeoutError:
             raise HTTPException(503) from None
         except Exception:

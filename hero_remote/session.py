@@ -18,7 +18,7 @@ from threading import RLock
 
 from .balance import Balance, DEFAULT_BALANCE
 from .digest import build_digest
-from .journal import journal_event, recent_feed
+from .journal import journal_event, recent_feed, recent_party_interactions
 from .narrative import saved_generated_speech, valid_generated_line
 from .possession import IMPULSES
 from .shared_world import SharedWorld
@@ -26,7 +26,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 95
+CLIENT_VERSION = 96
 ANIMATION_DEFAULT = "mixamo"
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
@@ -510,6 +510,7 @@ class SessionStore:
                 "client_version": CLIENT_VERSION, "revision": session.revision,
                 "event_seq": events[-1].seq if events else 0,
                 "events": [journal_event(events, index) for index in range(max(0, len(events) - 30), len(events))],
+                "party_interactions": recent_party_interactions(events),
                 "feed": recent_feed(events)}
 
     def read(self, owner):

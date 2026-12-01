@@ -61,6 +61,29 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(result.details["damage"], {enemy: 8})
         self.assertFalse(result.details["escaped"])
 
+    def test_knight_spells_use_magic_and_share_the_class_cooldown(self):
+        world = self.world
+        world.hero.specialization = "class_knight"
+        enemy = world.start_combat("forest", stats=(60, 2))
+        self.assertNotIn("magic", world.combat_options("hero"))
+        world.hero.aptitudes["magic"] = 4
+        world.hero.hp = 70
+        self.assertNotIn("magic", world.combat_options("hero"))
+        world.hero.learned_spells = ["flint_spark", "word_of_resolve"]
+        self.assertTrue({"strike", "magic", "first_aid"} <= set(world.combat_options("hero")))
+        self.assertTrue(self.submit("hero", "magic"))
+        self.assertTrue(self.submit(enemy, "defend"))
+        self.ticks(ROUND_TICKS)
+        self.assertEqual(world.events[-1].details["spell"], [{"actor": "hero", "object": "knight_spark"}])
+        self.assertFalse({"strike", "magic", "first_aid"} & set(world.combat_options("hero")))
+
+        world.combat.round_id = world.hero.next_ability_round
+        self.assertTrue(self.submit("hero", "first_aid"))
+        self.assertTrue(self.submit(enemy, "defend"))
+        self.ticks(ROUND_TICKS)
+        self.assertEqual(world.events[-1].details["care"], {"hero": "knight_ward"})
+        self.assertEqual(world.hero.hp, 75)
+
     def test_pause_freezes_world_and_rejects_pre_pause_tokens(self):
         world = self.world
         enemy = world.start_combat()
@@ -187,5 +210,5 @@ class WorldTests(unittest.TestCase):
         self.assertFalse(world.select_class("defer_class"))
         self.assertTrue(world.select_class("class_mage"))
         world.start_combat()
-        self.assertIn("magic", world.combat_options("hero"))
+        self.assertNotIn("magic", world.combat_options("hero"))
         self.assertNotIn("strike", world.combat_options("hero"))

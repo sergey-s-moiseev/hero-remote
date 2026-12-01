@@ -13,7 +13,7 @@ func _init(actor_factory: Callable) -> void:
 
 
 func _ready() -> void:
-	size = Vector2i(300, 320)
+	size = Vector2i(320, 320)
 	own_world_3d = true
 	transparent_bg = true
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -118,11 +118,10 @@ func _draw_target(kind: String) -> void:
 	var image := get_texture().get_image()
 	if image == null or image.is_empty():
 		return
-	var portrait := image.get_region(Rect2i(0, 10, 300, 300))
-	portrait.resize(104, 104, Image.INTERPOLATE_LANCZOS)
+	image.resize(104, 104, Image.INTERPOLATE_LANCZOS)
 	var message := JSON.stringify({
 		"type": "hero-remote-target-preview",
 		"target": kind,
-		"image": "data:image/png;base64," + Marshalls.raw_to_base64(portrait.save_png_to_buffer()),
+		"image": "data:image/png;base64," + Marshalls.raw_to_base64(image.save_png_to_buffer()),
 	})
 	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin)" % message)

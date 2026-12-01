@@ -58,7 +58,8 @@ from .policy import Context, DecisionPolicy
 from .possession import HeroInfluence
 from .potions import TONICS
 from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, HUNTER_AFFINITY, MASTERY_THRESHOLDS, PREFERRED_SKILLS,
-                          RESPEC_COST, RESPEC_SECONDS, allocate_aptitudes, animal_affinity, class_candidates,
+                          RESPEC_COST, RESPEC_SECONDS, SPELL_LESSONS, allocate_aptitudes, animal_affinity, class_candidates,
+                          class_combat_abilities,
                           next_level_xp, skill_rank)
 from .solo_adventures import advance_outings, end_hire, independent_campaign, next_outing_tick, outing_snapshot
 from .sign_impact import ACTIVITY, LESSONS as SIGN_LESSONS, authored_lesson, authored_text, decision_bias
@@ -253,7 +254,8 @@ NIGHT_SHELTERS = (GUILD_PLACES - {"guild_gate"}) | {"tavern", "tavern_upper", RE
                                                   "temple", "house_1", "house_2", "house_3", "house_4"}
 DIALOGUE_EVENTS = {
     "quest_available": "guild_registrar", "quest_accepted": "guild_registrar", "quest_reward": "guild_registrar",
-    "guild_training": "guild_instructor", "class_decision": "guild_instructor", "guild_rank": "guild_ranker",
+    "guild_training": "guild_instructor", "spell_learned": "guild_instructor",
+    "class_decision": "guild_instructor", "guild_rank": "guild_ranker",
     "class_reset": "guild_instructor",
     "trade": "innkeeper", "room_ready": "innkeeper", "tavern_full": "innkeeper",
     "smith_trade": "blacksmith", "gear_repaired": "blacksmith",
@@ -771,8 +773,14 @@ class Campaign:
         return [self._quest_snapshot(quest) for quest in (*entries, *reversed(self.quest_history))]
 
     def _class_rules(self):
-        profile = CLASSES.get(self.world.hero.specialization)
-        return {"ability": ABILITY_NAMES[profile.ability], "equipment": profile.equipment_description} if profile else None
+        hero = self.world.hero
+        profile = CLASSES.get(hero.specialization)
+        if profile is None:
+            return None
+        spells = [{"id": lesson.action, "name": lesson.name, "ready": lesson.id in hero.learned_spells,
+                   "price": lesson.cost, "magic_required": lesson.magic_required}
+                  for lesson in SPELL_LESSONS.get(hero.specialization, ())]
+        return {"ability": ABILITY_NAMES[profile.ability], "equipment": profile.equipment_description, "spells": spells}
 
     def _arena_candidates(self):
         hero = self.world.hero
@@ -1042,6 +1050,7 @@ class Campaign:
                     "visual", {}).get("moveset", "blunt") for fighter in match.fighters}
                 campaign.world.record("arena_round", "hero", match_id=match.id, round_id=facts["round_id"],
                                       opponent=other["name"], opponent_id=other["id"], movesets=movesets,
+                                      spell=[{**cast, "actor": keys[cast["actor"]]} for cast in facts["spell"]],
                                       enemy_defeated=other["id"] in facts["defeated"],
                                       hero_defeated=actor in facts["defeated"], **presentation)
             if match.outcome:
@@ -3952,7 +3961,7 @@ class Campaign:
                         stock = self.adventurer_stock[member]
                         pet = stock.get("pet")
                         action = "assist_hunt" if pet else "assist_shoot"
-                    elif shape in ("staff", "wand", "mage_staff"):
+                    elif shape in ("staff", "wand", "mage_staff") and "magic" in class_combat_abilities(companion):
                         action = "assist_spell"
                 fight.assistance[member] = action
                 if row_id is not None:
@@ -4314,7 +4323,7 @@ class Campaign:
                 healed = event.details.get("first_aid", 0)
                 self._learn_skill(event, "first_aid", tags, success=bool(healed))
                 if healed:
-                    world.record("first_aid", "hero", healed=healed)
+                    world.record("first_aid", "hero", healed=healed, care=world.care_visual())
             if choices["hero"] in DIRECTIONS:
                 success = bool(event.details["damage"].get(enemy_id)) or choices["hero"] == "distract"
                 self._learn_skill(event, choices["hero"], tags, success=success)
@@ -4505,9 +4514,10 @@ class Campaign:
         event_id = f"skill:{self._shared_event_id(event)}:{action}"
         if event_id in mind._seen:
             return
-        mind.remember(event_id, "ability", tags, direction=PREFERRED_SKILLS[action], success=success)
+        actor = self.world.hero if actor_id == "hero" else self.solo_worlds[actor_id].world.hero
+        direction = "magic" if action == "first_aid" and actor.specialization == "class_knight" else PREFERRED_SKILLS[action]
+        mind.remember(event_id, "ability", tags, direction=direction, success=success)
         if success:
-            actor = self.world.hero if actor_id == "hero" else self.solo_worlds[actor_id].world.hero
             experience = actor.skill_experience.get(action, 0)
             actor.skill_experience[action] = min(MASTERY_THRESHOLDS[-1], experience + 1)
 
@@ -5674,12 +5684,34 @@ class Campaign:
                 return lesson
         return None
 
+    def _next_spell_lesson(self):
+        hero = self.world.hero
+        reserve = self.world.balance.tavern_rest_cost
+        lesson = next((lesson for lesson in SPELL_LESSONS.get(hero.specialization, ())
+                       if lesson.id not in hero.learned_spells and hero.gold >= lesson.cost + reserve
+                       and hero.aptitudes.get("magic", 0) >= lesson.magic_required), None)
+        return lesson if lesson and self._surface_host._npc_at_office("guild_instructor", "guild_training") else None
+
+    def _buy_spell_lesson(self):
+        world = self.world
+        if (self.location != "guild_training" or self.travel or world.paused or world.combat
+                or self.rest_until or world.recovery_end_tick):
+            return False
+        lesson = self._next_spell_lesson()
+        if lesson is None:
+            return False
+        world.hero.gold -= lesson.cost
+        world.hero.learned_spells.append(lesson.id)
+        world.record("spell_learned", "hero", spell=lesson.id, skill=lesson.name, cost=lesson.cost)
+        self._queue_practice(lesson.action)
+        return True
+
     def _guild_target(self):
         hero = self.world.hero
         if self._own_pet_training_cost() is not None:
             return "guild_kennel"
         if (self._next_lesson() or sum(hero.aptitudes.values()) < hero.level
-                or self._class_options() or self._respec_plan()):
+                or self._class_options() or self._respec_plan() or self._next_spell_lesson()):
             return "guild_training"
         if self.guild_rank + 1 < len(RANKS) and self.completed_quests >= RANKS[self.guild_rank + 1][0]:
             return "guild_office"
@@ -5738,12 +5770,10 @@ class Campaign:
     def _fight_cost(self, enemy):
         world, hero = self.world, self.world.hero
         attack = world.attack_damage(hero, enemy, "attack")
-        role = CLASSES.get(hero.specialization)
-        if role and role.ability in ATTACKS:
-            # Count the extra damage of the class ability once per fight.
-            attack_bonus = max(0, world.attack_damage(hero, enemy, role.ability) - attack)
-        else:
-            attack_bonus = 0
+        # Only learned attacks count. They share one cooldown and contribute once per fight.
+        strongest = max((world.attack_damage(hero, enemy, action)
+                         for action in class_combat_abilities(hero) if action in ATTACKS), default=attack)
+        attack_bonus = max(0, strongest - attack)
         rounds = max(1, ceil((enemy.hp - attack_bonus) / attack))
         incoming = world.fatigue_damage_taken(world.hero_damage_taken(world.attack_damage(enemy, hero, "attack")))
         frailty = world.sign_modifier(world.sign_effects, "frailty")
@@ -5980,6 +6010,8 @@ class Campaign:
                 world.record("guild_training", "hero", skill=lesson, xp=xp)
                 if hero.guild_training == 1 and not hero.specialization:
                     self.occupancies["town_trial"] = "pending"
+            else:
+                self._buy_spell_lesson()
         elif target == "guild_office":
             self.guild_rank += 1
             world.record("guild_rank", "hero", rank=RANKS[self.guild_rank][1])
@@ -6049,11 +6081,15 @@ class Campaign:
                      aptitudes=hero.aptitudes)
         return True
 
-    def _queue_practice(self):
-        ability = CLASSES[self.world.hero.specialization].ability
-        self.practice_ability = None if ability in self.practiced_abilities else ability
+    def _queue_practice(self, ability=None):
+        hero = self.world.hero
+        ability = ability or CLASSES[hero.specialization].ability
+        self.practice_ability = (ability if ability in class_combat_abilities(hero)
+                                 and ability not in self.practiced_abilities else None)
 
     def _practice_new_ability(self):
+        if self.practice_ability and self.practice_ability not in class_combat_abilities(self.world.hero):
+            self.practice_ability = None
         if (not self.practice_ability or self.party or self.pastime
                 or self.quest and self.quest.status != "rewarded"
                 or self.practice_ability == "first_aid" and not self.world.first_aid_health()):

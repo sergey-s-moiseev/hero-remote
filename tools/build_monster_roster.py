@@ -14,23 +14,14 @@ from build_encounter_assets import (MATERIALS, bat, biped, box, clear, cylinder,
                                     export, eye, fungus, part, pivot, quadruped, ring)
 
 REGIONAL_VARIANTS = {
-    "root_badger": ("burrow_marten", "badger", (.25,.24,.23), (.105,.095,.09), (.79,.73,.63), (1.30,.92,1.08)),
     "lantern_beetle": ("flint_beetle", "lantern", (.16,.23,.21), (.23,.36,.28), (.82,.76,.29), (.89,.91,.84)),
     "sedge_crab": ("shale_crab", "pincer", (.34,.41,.22), (.27,.32,.16), (.73,.63,.28), (1.12,.92,.86)),
     "pebble_frog": ("reed_toad", "pebbles", (.35,.38,.33), (.49,.53,.46), (.67,.63,.47), (.97,.94,.86)),
-    "bark_stag": ("moss_boar", "antlers", (.36,.23,.11), (.22,.17,.09), (.63,.52,.29), (.83,.96,1.35)),
     "resin_slug": ("mud_slug", "crystals", (.39,.225,.11), (.66,.37,.14), (.90,.62,.28), (1.04,.99,1.09)),
-    "birch_moth": ("birch_wisp", "eyespots", (.39,.40,.31), (.29,.34,.28), (.78,.77,.57), (1.19,.93,.86)),
-    "windfall_grub": ("marsh_leech", "grub", (.74,.53,.29), (.33,.31,.13), (.90,.72,.43), (.86,.81,.82)),
-    "hedge_porcupine": ("bramble_boar", "quills", (.29,.23,.16), (.45,.37,.23), (.72,.60,.36), (.91,.94,.83)),
-    "river_mussel": ("shale_crab", "mussel", (.19,.29,.28), (.36,.42,.34), (.84,.79,.63), (1.06,.91,.75)),
     "ore_scarab": ("flint_beetle", "ore", (.31,.32,.37), (.18,.22,.27), (.76,.49,.24), (1.03,.93,.98)),
     "cellar_tick": ("silt_crawler", "tick", (.24,.13,.18), (.38,.19,.24), (.50,.25,.27), (.94,1.13,1.02)),
     "salt_jelly": ("pollen_slug", "crystals", (.48,.57,.62), (.60,.70,.70), (.84,.83,.71), (.89,1.13,1.18)),
-    "ink_moth": ("orchard_wasp", "eyespots", (.14,.14,.23), (.27,.23,.36), (.52,.53,.70), (1.35,.93,.92)),
     "folio_guard": ("ossuary_sentry", "folio", (.28,.23,.16), (.39,.31,.19), (.68,.55,.28), (1.08,.98,.99)),
-    "iron_jackal": ("slag_hound", "jackal", (.19,.25,.29), (.31,.36,.39), (.67,.51,.32), (.87,1.08,1.12)),
-    "furnace_salamander": ("quarry_gecko", "salamander", (.28,.19,.17), (.55,.24,.11), (.84,.47,.20), (1.11,1.22,.94)),
 }
 
 
@@ -41,13 +32,145 @@ def shades(body, accent, pale):
 QUADRUPEDS = {
     "burrow_marten": ("rat", (.35, .18, .10), (.18, .083, .054), (.80, .67, .41), (.85, 1.19, .91)),
     "thorn_hare": ("rat", (.60, .48, .37), (.25, .21, .19), (.88, .79, .60), (.90, .84, 1.12)),
-    "river_otter": ("rat", (.29, .23, .19), (.12, .15, .14), (.68, .59, .42), (.96, 1.26, .88)),
     "moss_boar": ("boar", (.25, .32, .18), (.15, .19, .13), (.44, .39, .22), (1.15, .99, 1.04)),
-    "night_wolf": ("cat", (.22, .26, .31), (.095, .13, .19), (.59, .63, .60), (1.34, 1.44, 1.68)),
-    "orchard_fox": ("cat", (.69, .28, .092), (.22, .117, .085), (.92, .74, .49), (1.04, 1.19, 1.15)),
     "bramble_boar": ("boar", (.46, .205, .17), (.22, .095, .085), (.59, .40, .25), (.90, 1.21, .91)),
-    "slag_hound": ("cat", (.13, .16, .20), (.42, .161, .08), (.76, .34, .12), (1.60, 1.39, 1.61)),
 }
+
+# Each family changes anatomy, not just the material on the animation rig.
+MAMMALS = {
+    "bark_stag": ((.42,.255,.12), (.19,.12,.07), (.75,.62,.37), .24,.61,.93,.50,.25,.24),
+    "night_wolf": ((.26,.30,.35), (.095,.13,.19), (.57,.61,.63), .24,.53,.66,.27,.28,.41),
+    "orchard_fox": ((.69,.28,.092), (.17,.101,.065), (.91,.75,.53), .155,.44,.48,.22,.25,.56),
+    "slag_hound": ((.16,.18,.22), (.104,.089,.08), (.72,.30,.11), .30,.54,.68,.30,.27,.38),
+    "iron_jackal": ((.20,.28,.32), (.104,.132,.15), (.62,.43,.23), .187,.56,.68,.24,.32,.48),
+    "root_badger": ((.29,.28,.26), (.089,.079,.074), (.77,.72,.63), .28,.49,.32,.15,.24,.25),
+    "river_otter": ((.36,.258,.185), (.16,.108,.075), (.70,.56,.37), .21,.54,.31,.15,.20,.65),
+    "hedge_porcupine": ((.38,.27,.15), (.17,.121,.086), (.73,.58,.32), .27,.43,.32,.14,.21,.24),
+}
+
+
+def mammal(root, kind):
+    skin, dark, pale, width, length, height, neck, muzzle, tail_length = MAMMALS[kind]
+    shades(skin, dark, pale)
+    deer = kind == "bark_stag"
+    canid = kind in {"night_wolf", "orchard_fox", "slag_hound", "iron_jackal"}
+    pointed = deer or canid
+    body = part("Body", root, (0, 0, 0))
+    ellipsoid("Rib cage", (0, -.02, height), (width,length,.82*width), "region_skin", body)
+    ellipsoid("Shoulders", (0, -.32*length, height+.035), (width*.91,.38*length,width*.98), "region_skin", body)
+    ellipsoid("Haunch", (0, .58*length, height-.038), (width*.91,.44*length,width*.71), "region_skin", body)
+    head_pos = (0, -.58*length-.10, height+neck)
+    cylinder("Raised neck", (0,-.33*length,height+.035), head_pos, .70*width,.47*width, "region_skin", body)
+    head = part("Head", body, head_pos)
+    head_width = max(.104, .57*width)
+    ellipsoid("Skull", (0,-.035,0), (head_width,.132,.75*head_width), "region_skin", head)
+    cylinder("Tapered muzzle", (0,-.086,-.022), (0,-muzzle,-.080), .70*head_width,.43*head_width, "region_pale", head)
+    ellipsoid("Nose", (0,-muzzle-.015,-.072), (.48*head_width,.052,.042), "region_accent", head)
+    ear_height = .24 if kind in {"orchard_fox", "iron_jackal"} else .18 if pointed else .075
+    for side, label in ((-1, "R"), (1, "L")):
+        x = side * head_width * .74
+        eye(head, x, -.135, .026, head_width*.27)
+        ear = ellipsoid("Ear", (x+side*.04, .031, ear_height*.67),
+                        (.35*head_width,.026,ear_height*.62), "region_accent", head)
+        ear.rotation_euler.y = side*(.65 if deer else .29)
+        if deer:
+            branch = (side*.30,.035,.43)
+            main = [(x,.022,.061), (side*.19,.074,.25), branch, (side*.45,.14,.61)]
+            for index, (start, end) in enumerate(zip(main, main[1:])):
+                cylinder("Antler beam", start, end, .052-.012*index, .031-.011*index, "region_pale", head)
+            for start, tip in ((main[1], (side*.19,-.116,.41)), (branch, (side*.33,-.12,.57)),
+                               (branch, (side*.29,.14,.66))):
+                cylinder("Antler tine", start, tip, .024,.005, "region_pale", head)
+        elif kind == "root_badger":
+            cylinder("Dark facial stripe", (side*.10,.033,.086), (side*.047,-.23,-.021),
+                     .056,.027, "region_accent", head)
+            ellipsoid("Cream crown", (side*.053,-.06,.07), (.052,.123,.064), "region_pale", head)
+        if kind in {"iron_jackal", "slag_hound"}:
+            for i in range(3):
+                box("Forged shoulder plate", (side*.83*width,-.22+i*.16,height+.16),
+                    (.09,.146,.21), "region_accent", body, .025)
+                ellipsoid("Hot rivet", (side*width,-.269+i*.16,height+.19), (.021,.026,.024), "region_pale", body)
+        for position, sign in (("Front", -1), ("Rear", 1)):
+            leg_height = height - .13
+            leg = part(position+label, body, (side*width*.72, sign*length*.63, leg_height))
+            knee = (side*.035, sign*.10, -leg_height*.47)
+            foot = (side*.022, -sign*.018, .064-leg_height)
+            thickness = .067 if deer else width*.29
+            cylinder("Upper leg", (0,0,0), knee, thickness, .54*thickness, "region_skin", leg)
+            cylinder("Lower leg", knee, foot, .62*thickness, .43*thickness, "region_accent", leg)
+            box("Cloven hoof" if deer else "Paw", (foot[0],foot[1]-.024,foot[2]-.018),
+                (.093,.126,.077) if deer else (.132,.158,.082), "region_accent", leg, .023)
+    tail = part("Tail", body, (0, length*.90, height+.04))
+    tail_width = .104 if kind == "orchard_fox" else min(.089, width*.34)
+    cylinder("Tail", (0,0,0), (.059,tail_length,-.086 if not deer else .18),
+             tail_width,.018, "region_skin", tail)
+    if kind in {"orchard_fox", "bark_stag"}:
+        ellipsoid("Tail flash", (.049,.82*tail_length,.076 if deer else -.057),
+                  (.062,.28*tail_length,.059), "region_pale", tail)
+    if kind == "hedge_porcupine":
+        for row in range(5):
+            for spine in range(-3, 4):
+                x, y = spine*.054, -.12+.103*row
+                cylinder("Fanned quill", (x,y,height+.16), (x*1.98,y+.27,height+.39-.045*abs(spine)),
+                         .024,.004,"region_pale" if row % 2 else "region_accent", body)
+
+
+def lizard(root, kind):
+    salamander = kind == "furnace_salamander"
+    shades((.21,.17,.145) if salamander else (.43,.43,.26),
+           (.86,.28,.075) if salamander else (.21,.34,.23), (.79,.58,.24))
+    body = part("Body", root, (0,0,0))
+    ellipsoid("Long trunk", (0,.10,.205), (.235,.55,.17), "region_skin", body)
+    ellipsoid("Flattened reptile head", (0,-.42,.22), (.182,.237,.108), "region_skin", body)
+    tail = part("Tail", body, (0,.48,.20))
+    cylinder("Muscular tail", (0,0,0), (.12,.45,-.07), .136,.072,"region_skin",tail)
+    cylinder("Tapered tail tip", (.12,.45,-.07), (.35,.79,-.12), .073,.008,"region_accent",tail)
+    for side,label in ((-1,"R"),(1,"L")):
+        eye(body, side*.112,-.535,.266,.044)
+        for i in range(5):
+            ellipsoid("Dorsal spot", (side*.115,-.28+.15*i,.35),(.042,.067,.028),"region_accent",body)
+        for name,y in (("Front",-.27),("Rear",.38)):
+            leg = part(name+label,body,(side*.17,y,.19))
+            elbow = (side*.18,.105,-.075)
+            foot = (side*.27,-.03,-.151)
+            cylinder("Stretched leg",(0,0,0),elbow,.068,.038,"region_skin",leg)
+            cylinder("Shin",elbow,foot,.045,.024,"region_skin",leg)
+            for i in range(4):
+                cylinder("Splayed toe",foot,(foot[0]+side*.025*i,foot[1]-.135+i*.011,-.174),
+                         .015,.009,"region_pale",leg)
+
+
+def invertebrate(root, kind):
+    body = part("Body", root, (0,0,.88 if kind.endswith("moth") else 0))
+    if kind.endswith("moth"):
+        ink = kind == "ink_moth"
+        shades((.21,.19,.29) if ink else (.44,.39,.31), (.10,.10,.15), (.63,.63,.77) if ink else (.82,.79,.64))
+        ellipsoid("Furry moth body",(0,0,0),(.108,.28,.106),"region_skin",body)
+        for side,label in ((-1,"R"),(1,"L")):
+            wing = part("Wing"+label,body,(side*.075,.035,.035))
+            for sweep, y, breadth in ((.32,-.11,.39),(.25,.19,.28)):
+                ellipsoid("Outer wing",(side*sweep,y,0),(breadth,.218,.035),"region_pale",wing)
+                ellipsoid("Wing band",(side*(sweep+.08),y,.027),(breadth*.57,.137,.017),"region_skin",wing)
+                ellipsoid("Wing eye",(side*(sweep+.15),y,.044),(.093,.077,.012),"region_accent",wing)
+            cylinder("Feathered antenna",(side*.063,-.17,.042),(side*.18,-.35,.24),.022,.006,"region_pale",body)
+    elif kind == "windfall_grub":
+        shades((.83,.66,.40),(.38,.24,.12),(.94,.78,.49))
+        for i in range(7):
+            x, y, z = .13*sin(i*.50), .52-i*.17, .155+.014*i
+            ellipsoid("Cream larva segment",(x,y,z),(.17,.18,.159),"region_skin" if i % 2 else "region_pale",body)
+            for side in (-1,1):
+                ellipsoid("Stubby proleg",(x+side*.14,y,.046),(.058,.065,.045),"region_skin",body)
+        ellipsoid("Brown head capsule",(0,-.64,.22),(.146,.159,.139),"region_accent",body)
+    else:
+        shades((.26,.33,.29),(.15,.21,.21),(.92,.85,.65))
+        for side in (-1,1):
+            valve = ellipsoid("Mussel valve",(side*.21,.10,.34),(.24,.57,.26),"region_skin",body)
+            valve.rotation_euler.y = side*.54
+            for i in range(4):
+                ellipsoid("Valve growth ridge",(side*(.285+.014*i),-.17+.12*i,.42+.013*i),
+                          (.135,.053,.068),"region_accent",body)
+        ellipsoid("Hinge",(0,.37,.18),(.28,.22,.12),"region_accent",body)
+        ellipsoid("Exposed pearl",(0,-.12,.32),(.115,.115,.112),"region_pale",body)
 
 
 def quadruped_variant(root, kind):
@@ -290,17 +413,7 @@ def regional_details(root, variant):
         MATERIALS.update(zip(slots, (skin, accent, pale)))
     root.scale = tuple(root.scale[i] * scale[i] for i in range(3))
     body = bpy.data.objects.get("Body") or bpy.data.objects.get("Torso") or root
-    head = bpy.data.objects.get("Head") or body
     match motif:
-        case "badger" | "jackal":
-            head.scale.y *= 1.18
-            for side in (-1, 1):
-                cheek = ellipsoid("Long muzzle stripe", (side*.105, -.133, .021),
-                                  (.044, .161, .041), "region_pale", head)
-                cheek.rotation_euler.z = side * .22
-                if motif == "jackal":
-                    box("Riveted cheek plate", (side*.16, -.06, -.012),
-                        (.066, .192, .079), "region_accent", head, .022)
         case "lantern" | "ore" | "pebbles":
             for i, (x, y) in enumerate(((-.18,.16),(.16,.18),(.02,.33),(-.08,-.08),(.15,-.04))):
                 z = .44 if motif == "pebbles" else .65
@@ -315,42 +428,14 @@ def regional_details(root, variant):
             for x in (.28,.47):
                 cylinder("Raised oversized claw", (.23,-.34,.18), (x,-.70,.38),
                          .13,.04,"region_pale",body)
-        case "antlers":
-            for side in (-1, 1):
-                fork = (side*.26,-.035,.49)
-                cylinder("Antler stem", (side*.13,-.019,.11), fork, .057,.027,"region_pale",head)
-                cylinder("Antler tip", fork, (side*.38,-.039,.67), .041,.009,"region_pale",head)
-                cylinder("Antler branch", (side*.18,-.019,.33), (side*.12,-.145,.51),
-                         .036,.009,"region_pale",head)
-        case "crystals" | "quills" | "salamander":
-            floor = {"crystals": .42, "quills": .77, "salamander": .34}[motif]
+        case "crystals":
+            floor = .42
             for index in range(5):
                 y = -.12 + .12*index
                 for side in (-1, 1):
                     x = side * (.14 + .022*(index % 2))
                     cylinder("Dorsal spire", (x,y,floor),
                              (x*1.6,y+.09,floor+.13+.042*(index % 3)), .038,.005,"region_pale",body)
-            if motif == "salamander":
-                cylinder("Long tapered tail", (0,.36,.14), (.19,1.02,.08), .13,.018,"region_accent",body)
-        case "eyespots":
-            for label, side in (("R", -1), ("L", 1)):
-                wing = bpy.data.objects["Wing" + label]
-                wing.scale.x *= 1.28
-                for radius, color, height in ((.12,"ink_black",.060),(.081,"region_accent",.072),
-                                              (.042,"region_pale",.080)):
-                    ellipsoid("Moth eyespot", (side*.30,.21,height), (radius,radius*.78,.012), color,wing)
-                cylinder("Feather antenna", (side*.076,-.18,.17), (side*.24,-.36,.34),
-                         .025,.006,"region_pale",body)
-        case "grub":
-            for i in range(6):
-                ellipsoid("Apple rind fragment", (sin(i*.63)*.25,.66 - i*.17,.23),
-                          (.133,.093,.046), "region_accent" if i % 2 else "region_pale", body)
-        case "mussel":
-            for side in (-1, 1):
-                valve = ellipsoid("Open mussel valve", (side*.24,.09,.49), (.15,.44,.28),
-                                  "region_accent",body)
-                valve.rotation_euler.y = -.48 * side
-            ellipsoid("Pearl between the valves", (0,-.10,.59), (.094,.091,.084),"region_pale",body)
         case "tick":
             ellipsoid("Swollen mottled abdomen", (0,.38,.39), (.36,.45,.34), "region_skin",body)
             for i in range(3):
@@ -379,7 +464,13 @@ def build(kind):
         root = pivot("Model", (0, 0, 0))
         variant = REGIONAL_VARIANTS.get(kind)
         base = variant[0] if variant else kind
-        if base in QUADRUPEDS:
+        if base in MAMMALS:
+            mammal(root, base)
+        elif base in {"quarry_gecko", "furnace_salamander"}:
+            lizard(root, base)
+        elif base in {"birch_moth", "ink_moth", "windfall_grub", "river_mussel"}:
+            invertebrate(root, base)
+        elif base in QUADRUPEDS:
             quadruped_variant(root, base)
         elif base in SHELLS:
             shell(root, base)
@@ -387,8 +478,8 @@ def build(kind):
             slug(root, base == "mud_slug")
         elif base in {"reed_viper", "marsh_leech"}:
             worm(root, base == "marsh_leech")
-        elif base in {"reed_toad", "quarry_gecko"}:
-            toad(root, base == "quarry_gecko")
+        elif base == "reed_toad":
+            toad(root)
         elif base in {"soot_bat", "orchard_wasp", "birch_wisp"}:
             flying(root, base)
         elif base == "ash_cap":

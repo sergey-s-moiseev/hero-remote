@@ -723,13 +723,17 @@ function renderItemCard(card, entry, titleId) {
     }));
     sections.push(itemCardSection("Характеристики", [metrics]));
   }
-  const lines = [...notes];
-  for (const property of recipe?.special_properties || []) {
-    lines.push(property.active ? `${property.text} · действует` : property.text);
-  }
-  const properties = lines.map(line => {
+  const lines = [...notes.map(text => ({text})), ...(recipe?.special_properties || [])];
+  const properties = lines.map(({text, active}) => {
     const paragraph = document.createElement("p");
-    paragraph.textContent = line;
+    paragraph.textContent = text;
+    if (active === false) {
+      paragraph.classList.add("item-property-inactive");
+      const status = document.createElement("span");
+      status.className = "visually-hidden";
+      status.textContent = " (условие не выполнено)";
+      paragraph.append(status);
+    }
     return paragraph;
   });
   if (status) {
@@ -796,12 +800,9 @@ function selectDiscovery(item, snapshot) {
   const map = snapshot.known_map;
   const place = [...(map?.surface?.nodes || []), ...(map?.dungeon?.nodes || [])]
     .find(node => node.id === item.first_place)?.label ?? item.first_place_name;
-  const phase = ((item.first_tick % snapshot.day_cycle_ticks) + snapshot.day_cycle_ticks) % snapshot.day_cycle_ticks;
-  const minutes = Math.floor((60 * snapshot.dawn_hour + 1440 * phase / snapshot.day_cycle_ticks) % 1440);
-  const time = Number.isFinite(minutes)
-    ? `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}` : "";
-  const marks = [...new Set((item.origins || []).map(origin => origin.name || origin.label).filter(Boolean))];
-  el("discovery-location").textContent = [place, time && `Найдено в ${time}`, ...marks].filter(Boolean).join(" · ");
+  const origin = item.origins?.[0];
+  el("discovery-location").textContent = [place, gameTime(item.first_tick, snapshot),
+    origin?.name || origin?.label].filter(Boolean).join(" · ");
   el("discovery-location").hidden = !el("discovery-location").textContent;
   el("discovery-detail").parentElement.scrollTop = 0;
 }
@@ -840,7 +841,7 @@ function renderDiscoveries(snapshot) {
       slot.type = "button";
       slot.dataset.discovery = entry.silhouette;
       slot.dataset.itemRarity = item.rarity || "";
-      slot.title = item.name;
+      enableItemTooltip(slot, foundItemDetails(item));
       slot.setAttribute("aria-label", [item.name, qualityNames[item.rarity]].filter(Boolean).join(" · "));
       slot.setAttribute("aria-pressed", "false");
       slot.setAttribute("aria-controls", "discovery-detail");
@@ -896,7 +897,46 @@ function renderTargetPortrait(kind) {
 }
 
 const itemInspection = el("item-inspection");
+const itemTooltip = el("item-tooltip");
 let inspectedSlot;
+let tooltipItem;
+
+function hideItemTooltip(trigger = tooltipItem) {
+  if (!tooltipItem || tooltipItem !== trigger) return;
+  trigger.removeAttribute("aria-describedby");
+  itemTooltip.hidePopover();
+  tooltipItem = null;
+}
+
+function enableItemTooltip(trigger, item) {
+  const show = () => {
+    hideItemTooltip();
+    const title = document.createElement("strong");
+    title.textContent = item.name;
+    const summary = document.createElement("p");
+    summary.textContent = item.stats?.length ? item.stats.map(pair => pair.join(" ")).join(" · ")
+      : item.notes?.[0] || item.label;
+    itemTooltip.replaceChildren(title, ...(summary.textContent ? [summary] : []));
+    itemTooltip.showPopover();
+    tooltipItem = trigger;
+    trigger.setAttribute("aria-describedby", itemTooltip.id);
+    const anchor = trigger.getBoundingClientRect();
+    const {offsetWidth: width, offsetHeight: height} = itemTooltip;
+    const left = Math.max(8, Math.min(anchor.left, document.documentElement.clientWidth - width - 8));
+    const top = anchor.bottom + height + 14 <= window.innerHeight
+      ? anchor.bottom + 6 : Math.max(8, anchor.top - height - 6);
+    itemTooltip.style.left = `${left}px`;
+    itemTooltip.style.top = `${top}px`;
+  };
+  trigger.addEventListener("pointerenter", event => { if (event.pointerType !== "touch") show(); });
+  trigger.addEventListener("pointerleave", () => {
+    if (!trigger.matches(":focus-visible")) hideItemTooltip(trigger);
+  });
+  trigger.addEventListener("focus", show);
+  trigger.addEventListener("blur", () => hideItemTooltip(trigger));
+  trigger.addEventListener("click", () => hideItemTooltip(trigger));
+}
+
 function showItemDetails(entry) {
   renderItemCard(itemInspection, entry, "inspected-item-name");
 }
@@ -913,6 +953,7 @@ itemInspection.addEventListener("close", () => {
 });
 
 function renderItemSlots(list, entries) {
+  if (tooltipItem && list.contains(tooltipItem)) hideItemTooltip();
   const focusedSlot = list.contains(document.activeElement) ? document.activeElement.dataset.slot : null;
   list.replaceChildren(...entries.map(entry => {
     const slot = document.createElement("li");
@@ -925,7 +966,7 @@ function renderItemSlots(list, entries) {
       tile.dataset.slot = entry.key;
       tile.setAttribute("aria-haspopup", "dialog");
       tile.setAttribute("aria-controls", itemInspection.id);
-      tile.title = entry.name;
+      enableItemTooltip(tile, entry);
       tile.addEventListener("click", () => {
         inspectedSlot = {list, key: entry.key};
         showItemDetails(entry);
@@ -1294,6 +1335,13 @@ const classAbilities = {
   class_healer: ["heal", "healer", "Забота усиливает лечение. Максимум — 10% здоровья."],
   class_hunter: ["bow", "hunter", "Отвлекает противника. Охотник может приручать зверей."],
 };
+const spellDetails = {
+  class_mage: {magic: ["mage", "Магия усиливает урон."]},
+  class_knight: {
+    magic: ["magic", "Наносит небольшой урон. Магия усиливает искру."],
+    first_aid: ["", "Восстанавливает немного своего здоровья. Магия усиливает эффект. Максимум — 8% здоровья."],
+  },
+};
 const lessonEffects = [
   ["sword", "strength", "Обычная атака", "Урон +1 за каждый урок гильдии."],
   ["shield", "guild-defense", "Защита", "Входящий урон в стойке −1."],
@@ -1301,7 +1349,7 @@ const lessonEffects = [
 ];
 const aptitudeEffects = [
   ["sword", "strength", "Сила", "Урон обычной атаки и веского удара."],
-  ["spark", "magic", "Магия", "Урон бытового заклинания."],
+  ["spark", "magic", "Магия", "Сила боевых заклинаний."],
   ["dash", "agility", "Ловкость", "Шанс сбежать из боя."],
   ["heal", "care", "Забота", "Эффект срочной перевязки."],
 ];
@@ -1364,7 +1412,7 @@ function renderHeroSkills(snapshot) {
   const expertise = mastery.find(({name}) => name === rules?.ability)?.rank || 0;
   const delay = mastery.some(({id, rank}) => id === "distract" && rank >= 2) &&
     ["class_trickster", "class_hunter"].includes(specialization) ? 3 : 4;
-  const abilities = rules ? [{id: specialization, icon, art, name: rules.ability, detail: effect,
+  const abilities = rules && specialization !== "class_mage" ? [{id: specialization, icon, art, name: rules.ability, detail: effect,
     caption: [`Раз в ${delay} раунда`, expertise && `Мастерство ${expertise}/3`].filter(Boolean).join(" · "),
     equipment: rules.equipment}] : [];
   const petSkill = pet && {id: `pet-${pet}`, icon: "paw", name: snapshot.enemy_names?.[pet] || pet,
@@ -1373,6 +1421,17 @@ function renderHeroSkills(snapshot) {
   if (petSkill) abilities.push(petSkill);
   el("class-ability").hidden = abilities.length === 0;
   renderSkillCards(el("class-ability"), abilities);
+  const spells = rules?.spells || [];
+  el("skill-spells").hidden = !spells.length;
+  renderSkillCards(el("spell-cards"), spells.map(({id, name, ready, price, magic_required: magicRequired}) => {
+    const [picture, detail] = spellDetails[specialization][id];
+    const masteryRank = mastery.find(entry => entry.id === id)?.rank || 0;
+    const timing = specialization === "class_knight" ? "Общее восстановление · 4 раунда" : "Раз в 4 раунда";
+    const caption = ready ? [timing, masteryRank && `Мастерство ${masteryRank}/3`].filter(Boolean).join(" · ")
+      : `Урок у Ярины · ${price} зол.`;
+    const requirement = !ready && magicRequired ? ` Требуется ${magicRequired} очко магии.` : "";
+    return {id, icon: id === "magic" ? "spark" : "heal", art: picture, name, caption, detail: detail + requirement};
+  }));
   el("guild-rank").textContent = rank || "";
   el("guild-rank").hidden = !rank;
   el("guild-skill-count").textContent = lessons.length;
@@ -1516,6 +1575,37 @@ function renderHeroParty(party, enemyNames) {
     for (const slot of partySlots) setPartyModelReady(slot, false);
   }
   syncPartyPreview();
+}
+
+let partyInteractionsKey;
+function renderPartyInteractions(snapshot) {
+  const entries = (snapshot.party_interactions || []).filter(event => event.text);
+  const key = JSON.stringify(entries);
+  if (partyInteractionsKey === key) return;
+  partyInteractionsKey = key;
+  el("party-interactions-empty").hidden = entries.length > 0;
+  el("party-interaction-list").replaceChildren(...entries.map(event => {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "party-interaction";
+    const time = document.createElement("time");
+    time.textContent = gameTime(event.tick, snapshot);
+    if (time.textContent) time.dateTime = time.textContent;
+    const summary = document.createElement("span");
+    summary.className = "party-interaction-summary";
+    summary.textContent = event.text;
+    const link = document.createElement("span");
+    link.className = "party-interaction-journal";
+    link.textContent = "Дневник ›";
+    button.append(sheetIcon(event.kind === "adventurer_trade" ? "coin" : "party"), time, summary, link);
+    button.addEventListener("click", () => {
+      heroSheet.close();
+      showJournal(event.seq);
+    });
+    row.append(button);
+    return row;
+  }));
 }
 
 const tradeOperations = {buy: "Покупка", sell: "Продажа", repair: "Починка", barter: "Обмен"};
@@ -1739,7 +1829,16 @@ el("hero-heading").addEventListener("click", () => {
   heroSheet.showModal();
   syncSheetPreviews();
 });
-heroSheet.addEventListener("close", syncSheetPreviews);
+heroSheet.addEventListener("close", () => {
+  hideItemTooltip();
+  syncSheetPreviews();
+});
+heroSheet.addEventListener("scroll", () => hideItemTooltip(), true);
+heroSheet.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || !tooltipItem) return;
+  event.preventDefault();
+  hideItemTooltip();
+});
 
 el("quest-heading").addEventListener("click", () => {
   for (const panel of hudPanels) panel.open = false;
@@ -2026,7 +2125,7 @@ function renderMarketAuction(snapshot) {
     : auction.open ? `Торги открыты · в очереди ${auction.queued || 0}` : "Торги закрыты до утра";
 }
 
-async function loadJournal() {
+async function loadJournal(targetSequence) {
   const load = ++journalLoad;
   olderJournal.disabled = true;
   olderJournalLabel.textContent = "Раньше";
@@ -2044,6 +2143,17 @@ async function loadJournal() {
     } while (!found && journalBefore);
     feedback.textContent = found ? "" : "Записей этого типа пока нет.";
     olderJournal.hidden = !journalBefore;
+    if (targetSequence) {
+      const group = [...journalEpisodes.values()].find(entry => entry.events.has(targetSequence));
+      if (group) {
+        const details = group.node.querySelector("details");
+        if (details) details.open = true;
+        const target = details?.querySelector("summary") || group.node;
+        if (!details) target.tabIndex = -1;
+        target.focus({preventScroll: true});
+        target.scrollIntoView({block: "nearest"});
+      }
+    }
   } catch (err) {
     if (journal.hidden || load !== journalLoad) return;
     feedback.textContent = err.message;
@@ -2064,22 +2174,26 @@ function closeJournal(restoreFocus) {
   if (restoreFocus) openJournal.focus();
 }
 
+function showJournal(targetSequence) {
+  for (const panel of hudPanels) panel.open = false;
+  journalBefore = targetSequence ? targetSequence + 31 : null;
+  journalEpisodes.clear();
+  journalLog.replaceChildren();
+  olderJournal.hidden = true;
+  journal.hidden = false;
+  openJournal.setAttribute("aria-expanded", "true");
+  if (targetSequence) selectJournalTab(el("journal-hero"), false);
+  journal.scrollTop = 0;
+  el("close-journal").focus();
+  loadJournal(targetSequence);
+}
+
 openJournal.addEventListener("click", () => {
   if (!journal.hidden) {
     closeJournal(true);
     return;
   }
-  for (const panel of hudPanels) panel.open = false;
-  journalBefore = null;
-  journalEpisodes.clear();
-  journalLog.replaceChildren();
-  filterJournal();
-  olderJournal.hidden = true;
-  journal.hidden = false;
-  openJournal.setAttribute("aria-expanded", "true");
-  journal.scrollTop = 0;
-  el("close-journal").focus();
-  loadJournal();
+  showJournal();
 });
 el("close-journal").addEventListener("click", () => closeJournal(true));
 for (const panel of hudPanels) {
@@ -2100,8 +2214,8 @@ document.addEventListener("keydown", event => {
   }
   event.preventDefault();
 });
-olderJournal.addEventListener("click", loadJournal);
-function selectJournalTab(tab) {
+olderJournal.addEventListener("click", () => loadJournal());
+function selectJournalTab(tab, load = true) {
   journalFilter = tab.dataset.filter;
   for (const candidate of journalTabs) {
     const selected = candidate === tab;
@@ -2112,7 +2226,7 @@ function selectJournalTab(tab) {
   filterJournal();
   journal.scrollTop = 0;
   if ([...journalEpisodes.values()].some(matchesJournal)) el("journal-status").textContent = "";
-  else if (!olderJournal.disabled && journalBefore) loadJournal();
+  else if (load && !olderJournal.disabled && journalBefore) loadJournal();
   else if (!olderJournal.disabled) el("journal-status").textContent = "Записей этого типа пока нет.";
 }
 
@@ -2626,13 +2740,18 @@ function renderCharacterFrame(frame, character) {
   experience.setAttribute("aria-valuetext", experienceValue);
 }
 
-function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
+function gameTime(tick, {dawn_hour, day_cycle_ticks}) {
   const minutesPerDay = 24 * 60;
   const elapsedMinutes = Math.floor((tick % day_cycle_ticks) * minutesPerDay / day_cycle_ticks);
-  const minutes = (dawn_hour * 60 + elapsedMinutes) % minutesPerDay;
-  const time = [Math.floor(minutes / 60), minutes % 60].map(value => String(value).padStart(2, "0")).join(":");
+  const minutes = ((dawn_hour * 60 + elapsedMinutes) % minutesPerDay + minutesPerDay) % minutesPerDay;
+  return Number.isFinite(minutes) ? [Math.floor(minutes / 60), minutes % 60]
+    .map(value => String(value).padStart(2, "0")).join(":") : "";
+}
+
+function renderMapClock(snapshot) {
+  const {tick, is_night} = snapshot;
   el("map-clock").toggleAttribute("data-night", Boolean(is_night));
-  el("map-clock-tooltip").textContent = `${is_night ? "Ночь" : "День"} · ${time}`;
+  el("map-clock-tooltip").textContent = `${is_night ? "Ночь" : "День"} · ${gameTime(tick, snapshot)}`;
 }
 
 const dialoguePortrait = el("dialogue-portrait");
@@ -2703,7 +2822,7 @@ const festivalPreview = new URLSearchParams(location.search).get("season");
 const festivalNames = {harvest: "Праздник урожая", fair: "Ярмарка чужих грузов",
   ship: "Прибытие корабля", cards: "Ночной турнир по картам"};
 const mapWeather = {
-  clear: ["Ясно", "sun"], cloudy: ["Облачно", "weather-cloud"],
+  clear: ["Ясно", "weather-clear"], cloudy: ["Облачно", "weather-cloud"],
   rain: ["Дождь", "weather-rain"], fog: ["Туман", "weather-fog"], storm: ["Гроза", "storm"],
 };
 const honorDialog = el("honor-dialog");
@@ -2732,7 +2851,6 @@ function renderMapWeather(snapshot) {
   const weather = snapshot.surface_clock?.weather ?? snapshot.weather?.kind;
   const [name, icon] = mapWeather[weather] ?? ["Погода неизвестна", "weather-cloud"];
   el("map-weather-icon").setAttribute("href", `/art/sheet-icons.svg?v=${snapshot.client_version}#${icon}`);
-  el("map-weather-trigger").setAttribute("aria-label", `Погода · ${name}`);
   el("map-weather-name").textContent = name;
   const event = el("map-weather-festival");
   event.textContent = festival?.title ?? "";
@@ -3100,6 +3218,7 @@ function render(snapshot) {
   const waiting = state.guild_adventurers || [];
   const enemyNames = state.enemy_names || {};
   renderHeroParty(party, enemyNames);
+  renderPartyInteractions(state);
   const underground = state.delve_level != null;
   const fortress = state.fortress;
   el("map-heading").textContent = fortress?.floor

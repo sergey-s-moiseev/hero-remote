@@ -16,6 +16,35 @@ def copy_save(campaign):
 
 
 class ProgressionTest(unittest.TestCase):
+    def test_spell_lessons_charge_gold_at_the_instructor_and_survive_a_save(self):
+        campaign = Campaign(42)
+        campaign.location = "guild_training"
+        campaign.npc_jobs["guild_instructor"] = "work"
+        hero = campaign.world.hero
+        hero.specialization = "class_knight"
+        hero.gold = 35
+        self.assertFalse(campaign._buy_spell_lesson())
+        hero.aptitudes["magic"] = 3
+        campaign.location = "square"
+        self.assertFalse(campaign._buy_spell_lesson())
+        campaign.location = "guild_training"
+        self.assertTrue(campaign._buy_spell_lesson())
+        self.assertEqual(hero.gold, 21)
+        self.assertEqual(hero.learned_spells, ["flint_spark"])
+        self.assertFalse(campaign._buy_spell_lesson())
+
+        legacy = copy_save(campaign)
+        del legacy["world"]["actors"]["hero"]["learned_spells"]
+        self.assertEqual(load_campaign(legacy).world.hero.learned_spells, [])
+        restored = load_campaign(copy_save(campaign))
+        self.assertEqual([spell["ready"] for spell in restored._class_rules()["spells"]], [True, False])
+        restored.world.set_paused(False, 0)
+        restored.npc_jobs["guild_instructor"] = "work"
+        restored.world.hero.gold = 24
+        self.assertTrue(restored._buy_spell_lesson())
+        self.assertFalse(restored._buy_spell_lesson())
+        self.assertEqual(restored.world.hero.gold, 6)
+
     def test_personal_preferences_change_class_in_same_guild_situation(self):
         paths = {
             "class_knight": {"melee": 100},
@@ -103,6 +132,7 @@ class ProgressionTest(unittest.TestCase):
         campaign.location = "field"
         hero = campaign.world.hero
         hero.specialization = "class_mage"
+        hero.learned_spells = ["household_spell"]
         hero.skill_experience["magic"] = MASTERY_THRESHOLDS[0] - 1
         campaign.practice_ability = "magic"
         campaign._start_combat("training", 0.)

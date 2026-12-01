@@ -37,7 +37,7 @@ MONSTERS = {
     "mud_slug": Monster("Глинистый слизень", "forest", 3, 25, 4, "blunt", ("vermin",), surface_hp=2),
     "chalk_golem": Monster("Меловой голем", "dungeon", 6, 33, 6, "blunt", ("construct",), surface_level=2, surface_hp=3),
     "flint_beetle": Monster("Кремнёвый жук", "crawler", 4, 22, 6, "thrust", ("vermin",)),
-    "quarry_gecko": Monster("Карьерный геккон", "toad", 4, 21, 5, "slash", ("beast",), surface_hp=-1),
+    "quarry_gecko": Monster("Карьерный геккон", "rat", 4, 21, 5, "slash", ("beast",), surface_hp=-1),
     "soot_bat": Monster("Сажевый нетопырь", "bat", 4, 29, 7, "blunt", ("beast", "vermin")),
     "cellar_millipede": Monster("Подвальная многоножка", "crawler", 5, 39, 7, "thrust", ("vermin",)),
     "ossuary_sentry": Monster("Сторож костницы", "dungeon", 7, 56, 9, "slash", ("undead",)),
@@ -52,14 +52,14 @@ MONSTERS = {
     "birch_moth": Monster("Берёзовая пяденица", "bat", 3, 18, 4, "cast", ("vermin",)),
     "windfall_grub": Monster("Личинка из падалицы", "worm", 3, 25, 4, "blunt", ("vermin",)),
     "hedge_porcupine": Monster("Терновый дикобраз", "boar", 4, 29, 5, "thrust", ("beast",)),
-    "river_mussel": Monster("Речная жемчужница", "crawler", 3, 26, 4, "blunt", ("beast",)),
+    "river_mussel": Monster("Речная жемчужница", "worm", 3, 26, 4, "blunt", ("beast",)),
     "ore_scarab": Monster("Рудный скарабей", "crawler", 4, 25, 5, "slash", ("vermin",)),
     "cellar_tick": Monster("Погребной клещ", "crawler", 4, 31, 6, "thrust", ("vermin",)),
     "salt_jelly": Monster("Соляной студень", "forest", 5, 38, 6, "cast", ("vermin",)),
     "ink_moth": Monster("Чернильная моль", "bat", 5, 31, 7, "cast", ("vermin",)),
     "folio_guard": Monster("Страж фолиантов", "dungeon", 7, 54, 8, "blunt", ("construct",)),
     "iron_jackal": Monster("Железный шакал", "boar", 12, 72, 12, "slash", ("construct", "beast")),
-    "furnace_salamander": Monster("Печная саламандра", "toad", 13, 76, 13, "cast", ("beast",)),
+    "furnace_salamander": Monster("Печная саламандра", "rat", 13, 76, 13, "cast", ("beast",)),
 }
 
 SURFACE_POOLS = {

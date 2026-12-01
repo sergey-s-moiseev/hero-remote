@@ -144,6 +144,9 @@ var first_person := false
 var eye_yaw := 0.0
 var previous_first_person := false
 var dining := false
+var dining_pose := false
+var hero_table_walk := {}
+var hero_table_activity := "idle"
 var drinking := false
 var dining_since := 0.0
 var guild_tablemate := ""
@@ -908,6 +911,8 @@ func position_npcs(entries: Array) -> void:
 				npc_room_walks[id] = {"route": exit, "distance": 0.0}
 		if npc_room_walks.has(id):
 			actor.position = previous
+			actor.set_seated(false)
+			actor.set_activity("walk", {"actor_id": id, "role": "npc"})
 
 
 func _npc_avatar(npc: Dictionary, look: Dictionary) -> HeroAvatar:
@@ -1050,7 +1055,7 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 				"name_anchor": name_anchor,
 				"trail_distance": 0.0, "solo_route": WalkRoute.new(), "solo_distance": 0.0,
 				"solo_leg": {}, "solo_tick": -1.0, "last_end": -1, "initialized": false,
-				"joining": false, "leaving": false}
+				"joining": false, "leaving": false, "table_walk": {}}
 			model.hide()
 		var model: Node3D = adventurers[id]
 		var outing: Dictionary = solo_outings.get(id, {})
@@ -1058,7 +1063,7 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 		walk.member = member
 		walk.in_bed = walk.get("in_bed", false) and not outing.get("travel") and (
 			outing.get("rest_bed") != null or outing.get("hospital_bed") != null)
-		_present_adventurer(model, member, walk.in_bed)
+		_present_adventurer(model, member, walk.in_bed, walk.table_walk.get("seated", false))
 		if member.get("pet") is String and not companion_pets.has(id):
 			var pet := _new_actor(member.pet)
 			pet.scale *= 0.68
@@ -1086,17 +1091,17 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 			walk.initialized = true
 
 
-func _present_adventurer(model: HeroAvatar, member: Dictionary, in_bed: bool) -> void:
+func _present_adventurer(model: HeroAvatar, member: Dictionary, in_bed: bool, at_table := false) -> void:
 	model.configure(member.get("gender", "male"), member.get("equipment", {}), member.get("equipment_details", {}),
 		in_bed, member.get("appearance", {}))
 	var activity: String = member.get("activity", "idle")
 	if in_bed:
 		activity = "sleep"
-	elif activity == "sleep":
+	elif activity == "sleep" or (not at_table and activity in ["sit", "drink", "cards", "social"]):
 		activity = "walk"
 	model.set_activity(activity, {
 		"actor_id": member.id, "role": "party", "class_id": member.get("class_id", ""),
-		"seated": member.get("activity", "") in ["sit", "drink", "cards", "social"], "tick": snapshot_tick,
+		"seated": at_table, "tick": snapshot_tick,
 	})
 	InteriorLighting.include(model)
 
@@ -1189,7 +1194,8 @@ func _update_adventurers(delta: float) -> void:
 				var waiting_at_transition: bool = party_downstairs or travel.get("portal", false)
 				var target := party_trail.length if waiting_at_transition and index == 1 else 					maxf(party_trail.distances[0], party_trail.length - (index - int(waiting_at_transition)) * 0.86)
 				walk.trail_distance = move_toward(walk.trail_distance, maxf(walk.trail_distance, target), 5.8 * delta)
-				model.position = party_trail.at(walk.trail_distance)
+				if walk.table_walk.is_empty():
+					model.position = party_trail.at(walk.trail_distance)
 				on_trail = true
 			match support:
 				"assist_shoot", "assist_hunt":
@@ -1273,13 +1279,29 @@ func _update_adventurers(delta: float) -> void:
 		if on_trail:
 			first_trail_distance = minf(first_trail_distance, walk.trail_distance)
 			model.visible = _adventurer_visible(model.position, false)
-			if (dining and location == "tavern" and travel.is_empty() and party_members.has(id)
+			if (_can_approach_table() and location == "tavern" and party_members.has(id)
 					and tavern_seats.has(id)):
 				var station: Dictionary = town.tavern_guest(tavern_seats[id])
 				seat = station.position
 				table = station.facing
 				table_age = (render_tick - dining_since) / TICKS_PER_SECOND + index * 0.6
-		model.set_seated(seat != Vector3.INF)
+		var was_seated: bool = walk.table_walk.get("seated", false)
+		if seat == Vector3.INF:
+			if not walk.table_walk.is_empty() and on_trail:
+				var catch_up := party_trail.at(walk.trail_distance)
+				model.position = model.position.move_toward(catch_up, 3.4 * delta)
+				if model.position.is_equal_approx(catch_up):
+					walk.table_walk.clear()
+				else:
+					walk.table_walk["seated"] = false
+			else:
+				walk.table_walk.clear()
+		elif not _walk_to_table(model, walk.table_walk, seat, "guild_board" if at_guild else "tavern", delta):
+			seat = Vector3.INF
+		var seated_now := seat != Vector3.INF
+		if was_seated != seated_now:
+			_present_adventurer(model, walk.member, walk.in_bed, seated_now)
+		model.set_seated(seated_now)
 		var name_anchor: Node3D = walk.name_anchor
 		name_anchor.position = Vector3.UP * ACTOR_NAME_HEIGHT
 		var motion := model.position - previous
@@ -1474,7 +1496,7 @@ func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delt
 		if walk.solo_distance >= route.length:
 			walk.last_end = int(leg.end_tick)
 			walk.solo_leg = {}
-	elif standing is Array:
+	elif standing is Array and walk.table_walk.is_empty():
 		var at := Vector3(standing[0], floor_y, standing[1])
 		model.position = model.position.move_toward(at, 3.0 * delta)
 	else:
@@ -1817,7 +1839,10 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	drinking = dining and activity.get("action") == "tavern_drink"
 	dining_since = float(activity.get("started", snapshot.get("tick", 0))) if dining else 0.0
 	guild_tablemate = str(activity.get("speaker_id", "")) if dining else ""
-	avatar.set_seated(dining)
+	if not dining:
+		dining_pose = false
+		hero_table_walk.clear()
+	avatar.set_seated(dining_pose)
 	var next_travel: Variant = snapshot.get("travel")
 	if next_travel is not Dictionary or not points.has(next_travel.origin) or (
 			not next_travel.get("portal", false) and next_travel.get("path", []).is_empty()):
@@ -1860,7 +1885,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		_set_travel(next_travel)
 		render_tick = snapshot_tick
 		visual_distance = _route_fraction() * hero_route.length
-		avatar.position = _route_position(visual_distance) if chest_visit.is_empty() else _chest_position(snapshot_tick)
+		if discontinuity or hero_table_walk.is_empty():
+			avatar.position = _route_position(visual_distance) if chest_visit.is_empty() else _chest_position(snapshot_tick)
 		ground_position = avatar.position
 		if not has_position or discontinuity:
 			_reset_party_trail()
@@ -1896,12 +1922,16 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	position_mobs(encounters, visible_combat)
 	position_chests(snapshot.get("chests", []))
 	var hero_activity: String = snapshot.get("activity", "idle")
+	if dining:
+		hero_table_activity = hero_activity
+		if not dining_pose:
+			hero_activity = "walk"
 	if resting:
 		hero_activity = "sleep" if sleeping_on_bed else "walk"
 	avatar.set_activity(hero_activity, {
 		"actor_id": "hero", "role": "hero", "indoors": dungeon_rooms.has(location) or location == "guild_board"
 			or location == "tavern_upper" or (town != null and town.rooms.has(location)),
-		"seated": dining, "injured": int(snapshot.get("hero", {}).get("hp", 100)) <
+		"seated": dining_pose, "injured": int(snapshot.get("hero", {}).get("hp", 100)) <
 			float(snapshot.get("hero", {}).get("max_hp", 100)) * 0.5,
 		"chest_phase": chest_visit.get("phase", ""), "tick": snapshot_tick,
 		"night": not dungeon_rooms.has(location) and fposmod(snapshot_tick + phase_offset, day_cycle_ticks) >= daylight_ticks,
@@ -2198,7 +2228,7 @@ func _update_camera(delta: float, snap: bool) -> void:
 				var anchor: Node3D = town.rooms.hospital.anchor
 				focus = focus.lerp(anchor.to_global(rest_mattress) + Vector3.UP * .2, .54)
 			distance_scale = 0.56 if room == "tavern" else 0.46
-			if room == "tavern" and tavern_seats.has("hero"):
+			if room == "tavern" and dining_pose and tavern_seats.has("hero"):
 				var station: Dictionary = town.tavern_guest(tavern_seats.hero)
 				focus = station.facing + Vector3.UP * 0.39
 				distance_scale = 0.47
@@ -2233,7 +2263,7 @@ func _update_camera(delta: float, snap: bool) -> void:
 	elif guild_open and location == "guild_board":
 		focus = ground_position.lerp(guild.position, 0.42) + Vector3(0, 0.48, 0.8)
 		distance_scale = minf(distance_scale, 0.96)
-		if dining:
+		if dining_pose:
 			focus = _hero_table_seat() + Vector3(0, 0.40, -0.55)
 			distance_scale = minf(distance_scale, 0.68)
 	_update_lighting(guild_open or not room.is_empty())
@@ -2278,7 +2308,7 @@ func _update_eye_camera(delta: float, snap: bool) -> void:
 	eye_yaw = avatar.rotation.y if snap else lerp_angle(eye_yaw, avatar.rotation.y, 1.0 - exp(-delta * 8.0))
 	var forward := Vector3(sin(eye_yaw), 0.0, cos(eye_yaw))
 	var eye := avatar.global_position + Vector3.UP * 1.64
-	if dining:
+	if dining_pose:
 		eye = _hero_table_seat() + Vector3.UP * 1.08
 	if town != null and not town.active_room.is_empty():
 		var previous := eye - forward * 0.30
@@ -2419,6 +2449,29 @@ func _update_lighting(interior: bool) -> void:
 		environment.ambient_light_energy = 0.54
 
 
+func _can_approach_table() -> bool:
+	return dining and (location != "tavern" or tavern_seats.has("hero")) and (
+		travel.is_empty() or (travel.get("destination") == location and pending_travel.is_empty()
+		and visual_distance >= hero_route.length - .001))
+
+
+func _walk_to_table(model: HeroAvatar, state: Dictionary, seat: Vector3, room: String, delta: float) -> bool:
+	if state.get("seat") != seat:
+		var path := WalkRoute.new()
+		if room == "tavern" and town != null:
+			for step: Vector3 in town.room_path(room, model.position, seat):
+				path.add(step)
+		else:
+			path.add(model.position)
+			path.add(seat)
+		state.merge({"seat": seat, "route": path, "distance": 0.0, "seated": false}, true)
+	var path: WalkRoute = state.route
+	state.distance = move_toward(state.distance, path.length, 2.45 * delta)
+	model.position = path.at(state.distance)
+	state.seated = state.distance >= path.length
+	return state.seated
+
+
 func _pose_at_table() -> void:
 	var seat := _hero_table_seat()
 	avatar.rotation.y = PI
@@ -2455,7 +2508,7 @@ func _process(delta: float) -> void:
 	if paused:
 		_update_camera(delta, false)
 		_update_table_service(delta)
-		if dining:
+		if dining_pose:
 			_pose_at_table()
 		_update_adventurers(0.0)
 		return
@@ -2489,6 +2542,13 @@ func _process(delta: float) -> void:
 		avatar.position = points[location]
 	if in_arena_match:
 		avatar.position = points.arena - Vector3.RIGHT * ArenaScene.FIGHTER_OFFSET
+	if _can_approach_table() and not in_arena_match:
+		var was_seated := dining_pose
+		dining_pose = _walk_to_table(avatar, hero_table_walk, _hero_table_seat(), location, delta)
+		if dining_pose and not was_seated:
+			avatar.set_activity(hero_table_activity, {"actor_id": "hero", "role": "hero",
+				"indoors": true, "seated": true, "tick": snapshot_tick})
+		avatar.set_seated(dining_pose)
 	arena_end_label.visible = render_tick < arena_outcome_until
 	if arena_end_label.visible:
 		arena_end_label.text = arena_outcome
@@ -2560,7 +2620,7 @@ func _process(delta: float) -> void:
 		avatar.animate(delta, step.length(), speed, action, time)
 	if not _pose_bed_rest():
 		avatar.clear_anchor()
-		if dining:
+		if dining_pose:
 			_pose_at_table()
 	avatar.animate_find(delta, performance.round_active() or sleeping_on_bed or less_motion)
 	_update_adventurers(delta)

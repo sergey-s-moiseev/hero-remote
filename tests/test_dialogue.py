@@ -140,7 +140,7 @@ class DialogueTest(unittest.TestCase):
         voice = VOICES["clerk"]
         markup = speech_markup(voice, "Проверь <метку> & **запись**, [[журнал]] + табель?")
         self.assertTrue(markup.startswith("<speak><prosody "))
-        self.assertEqual(fromstring(markup).find("prosody").get("rate"), f"{voice.rate}%")
+        self.assertEqual(fromstring(markup).find("prosody").get("rate"), f"{voice.rate + SCENE_PROSODY['question'][0]}%")
         self.assertIn("&amp;", markup)
         self.assertIn(" плюс ", markup)
         self.assertNotIn("*", markup)
@@ -174,6 +174,14 @@ class DialogueTest(unittest.TestCase):
         self.assertLess(SCENE_PROSODY["defeat"][1], 0)
         self.assertGreater(SCENE_PROSODY["guild_rank"][1], 0)
         self.assertNotIn("quest_available", SCENE_PROSODY)
+
+        voice = VOICES["hero_female"]
+        text = "Я вернулась. Дело сделано."
+        defeat = fromstring(speech_markup(voice, text, "defeat")).find("prosody")
+        victory = fromstring(speech_markup(voice, text, "victory")).find("prosody")
+        self.assertLess(int(defeat.get("rate").rstrip("%")), int(victory.get("rate").rstrip("%")))
+        self.assertLess(int(defeat.get("pitch").rstrip("%")), int(victory.get("pitch").rstrip("%")))
+        self.assertGreater(int(defeat.find("s/break").get("time")[:-2]), int(victory.find("s/break").get("time")[:-2]))
 
     def test_registrar_speaks_once_for_a_batch_of_ready_quests(self):
         campaign = Campaign(42)

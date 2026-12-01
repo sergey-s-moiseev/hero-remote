@@ -1,5 +1,6 @@
 """Связь событий симуляции с эпизодами ленты и дневника."""
 from dataclasses import asdict
+from itertools import islice
 
 from .campaign_map import PLACES
 from .flavor import ENEMY_NAMES
@@ -22,13 +23,24 @@ FEED_EVENTS = frozenset((
     "arena_finished", "arena_cancelled",
     "gear_choice", "gear_broken", "gear_repaired", "gear_replaced",
     "sign", "hospital_treatment", "auction_sold", "auction_bought", "auction_returned", "market_trade",
-    "hire_hunt_started", "delve_started", "smith_trade",
+    "hire_hunt_started", "delve_started", "smith_trade", "spell_learned",
     "possession_ended", "possession_impulse", "learning_rule", "shared_meeting",
     "shared_expedition_started", "shared_expedition_outcome", "shared_expedition_ended",
     "weather_remark", "demo_world", "life_response", "tavern_meal", "beacon_progress", "tonic_used",
 ))
 BATTLE_BOUNDARIES = (BATTLE_EVENTS - {"combat_lesson", "combat_practice", "adventurer_solo_practice", "loot_roll"}
                     | {"travel_started", "arrived", "chest_opened"})
+
+
+PARTY_INTERACTIONS = frozenset({
+    "party_formed", "party_disbanded", "hire_declined", "adventurer_trade", "companion_down", "companion_treated",
+    "shared_meeting", "shared_expedition_started", "shared_expedition_outcome", "shared_expedition_ended",
+})
+
+
+def recent_party_interactions(events):
+    indices = (index for index in range(len(events) - 1, -1, -1) if events[index].kind in PARTY_INTERACTIONS)
+    return [journal_event(events, index) for index in islice(indices, 4)]
 
 
 def _previous(events, index, kinds):
