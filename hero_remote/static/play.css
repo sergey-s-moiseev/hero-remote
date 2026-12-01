@@ -1374,7 +1374,15 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 .weather-card-title p { margin: 0 0 4px; color: #ffe4ad; font-size: .8rem; }
 .weather-card-title h2 { margin: 0; font: 700 clamp(1.55rem, 5vw, 2.2rem)/1.13 var(--display); }
 .weather-card-cover form { z-index: 2; position: absolute; inset: 8px 8px auto auto; }
-.weather-card-cover .sheet-close { width: 44px; height: 44px; background: #211b15db; color: #fff2d6; }
+.weather-card-cover .sheet-close {
+  width: 44px;
+  height: 44px;
+  border: 1px solid #a18c6a;
+  background: #211b15ed;
+  color: #fff2d6;
+}
+#weather-dialog svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.weather-card-cover .sheet-close svg { width: 22px; height: 22px; }
 .weather-card-body { display: grid; gap: 12px; padding: 16px 18px 18px; line-height: 1.45; }
 .weather-card-body p { margin: 0; }
 .weather-card-benefits {
