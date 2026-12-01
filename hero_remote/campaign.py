@@ -135,6 +135,7 @@ class Adventurer:
     starting_level: int = 1
     starting_rarity: str | None = None
     extra_gear: tuple[str, ...] = ()
+    commissions: tuple[str, ...] = ()
 
     @property
     def role(self):
@@ -154,14 +155,17 @@ ADVENTURERS = {
     "party_lada": Adventurer("Лада", "class_trickster", "female", (57.8, 17.4), 0, "hunting_bow", "leather_armor"),
     "party_neveya": Adventurer("Невея", "class_healer", "female", (64.5, 14.2), 0,
                                "staff.cast.archive.4", "robe.cloth.archive.4", "lantern.focus.archive.4",
-                               20, "blue", ("platok.hood.archive.4", "ovchina.cloak.archive.4", "medallion.trinket.archive.4")),
+                               20, "blue", ("platok.hood.archive.4", "ovchina.cloak.archive.4", "medallion.trinket.archive.4"),
+                               ("hospital_linen", "hospital_signs", "temple_wicks")),
     "party_velmir": Adventurer("Вельмир", "class_mage", "male", (64.7, 15.8), 0,
                                "wand.cast.guild.5", "robe.cloth.guild.5", "tome.focus.guild.5",
-                               40, "purple", ("kapyushon.hood.guild.5", "meshkovina.cloak.guild.5", "seal.trinket.guild.5")),
+                               40, "purple", ("kapyushon.hood.guild.5", "meshkovina.cloak.guild.5", "seal.trinket.guild.5"),
+                               ("training_chalk", "charcoal_draft", "pier_lantern_oil")),
     "party_zlata": Adventurer("Злата", "class_knight", "female", (65.0, 17.6), 0,
                               "parade_sword.slash.guild.5", "parade_uniform.heavy.guild.5", "parade_shield.guard.guild.5",
                               60, "gold", tuple(f"{pair}.guild.5" for pair in GEAR_SETS["parade"]["pairs"]
-                                                if GEAR[f"{pair}.guild.5"] in ("head", "back", "accessory"))),
+                                                if GEAR[f"{pair}.guild.5"] in ("head", "back", "accessory")),
+                              ("watch_dispatches", "east_shutter", "west_track")),
 }
 ROLE_LABELS = {"damage": "Урон", "healer": "Лекарь", "tank": "Танк"}
 PET_SKILLS = {"boar": "Грудью за смету", "bat": "Ультразвуковая проверка", "rat": "Подгрызть смету"}
@@ -5079,7 +5083,7 @@ class Campaign:
         self.commission_history = [item for item in self.commission_history if REPEATABLE_QUESTS[item].giver != giver]
         self.commission_history.append(key)
 
-    def _post_local_commission(self):
+    def _post_local_commission(self, preferred=()):
         level = self.world.hero.level
         outstanding = next((key for key in REPEATABLE_QUESTS
                             if self.local_quests.get(key) in ("available", "accepted", "objective_complete")), None)
@@ -5087,7 +5091,8 @@ class Campaign:
                             or self._matches_quest_level(self._local_quest_level(outstanding))):
             return True
         by_giver = {}
-        for key, quest in REPEATABLE_QUESTS.items():
+        for key in preferred or REPEATABLE_QUESTS:
+            quest = REPEATABLE_QUESTS[key]
             if (quest.level > level or (key in CIVIC_QUESTS and
                     (quest.level > ARCHIVE_MAX_LEVEL) != (level > ARCHIVE_MAX_LEVEL))):
                 continue
@@ -5152,6 +5157,8 @@ class Campaign:
 
     def _local_work(self, now, *, safe_only=False):
         world, hero = self.world, self.world.hero
+        adventurer = ADVENTURERS.get(self._surface_actor) if self.solo_adventurer else None
+        commissions = adventurer.commissions if adventurer else ()
         festival_quests = self._festival_quests() if self.local_goal is None else FESTIVAL_QUESTS
         if self.local_goal in FESTIVAL_QUESTS and self.local_quests.get(self.local_goal) == "available":
             active = festival_at(self._surface_tick())
@@ -5159,14 +5166,14 @@ class Campaign:
                 self._retire_stale_local_quest(self.local_goal)
         safe = PLACES[self.location].zone in SAFE_ZONES
         key_hunt = not safe_only and self._fortress_level_eligible() and self._fortress_parts() < len(FORTRESS_QUESTS)
-        can_start_beacon = not self.local_goal and safe and not safe_only and not key_hunt
+        can_start_beacon = not self.local_goal and safe and not safe_only and not key_hunt and not commissions
         beacon = self._beacon_work() if self.local_goal in BEACON_STORY or can_start_beacon else None
         if (self.local_goal not in BEACON_STORY and self.local_quests.get(self.local_goal) == "available"
                 and not self._matches_quest_level(self._local_quest_level(self.local_goal))):
             self.local_goal = self.local_detour = None
         if not self.local_goal:
             commission_cooldown = False
-            if not safe or (not key_hunt and not beacon and (not self.completed_quests
+            if not safe or (not key_hunt and not beacon and (not (self.completed_quests or commissions)
                                                             or self.occupancies.get("town_trial") == "pending")):
                 return False
             if beacon:
@@ -5192,7 +5199,7 @@ class Campaign:
                 if (not safe_only and self.quest and self.quest.status == "accepted"
                         and self.quest.template in DUNGEON and self._major_delve_due()):
                     commission_cooldown = True
-                if not commission_cooldown and not self._post_local_commission():
+                if not commission_cooldown and not self._post_local_commission(commissions):
                     return True
                 pool = LOCAL_QUESTS | COAST_QUESTS | REPEATABLE_QUESTS | festival_quests
             candidates = {}

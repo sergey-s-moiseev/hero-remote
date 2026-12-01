@@ -175,16 +175,10 @@ def _guild_wait_destination(solo, tick):
 def advance_outings(campaign, roster, now):
     tick = campaign._surface_tick()
     night = bool(campaign.world.night_ticks_left)
-    realm = campaign.shared_world
-    highest_hero = (max(session.campaign.world.hero.level for session in realm.players.values())
-                    if realm and realm.players else campaign.world.hero.level)
     for member, adventurer in roster.items():
         if member in campaign.party or campaign._arena_reserved(member):
             continue
         stock = campaign.adventurer_stock[member]
-        if highest_hero < adventurer.starting_level - 5 and not any(
-                stock.get(key) for key in ("outing", "return_to_board", "night_social")):
-            continue
         solo = campaign.solo_worlds.get(member)
         if not night and stock.pop("night_social", False) and not stock.get("outing"):
             stock["return_to_board"] = True

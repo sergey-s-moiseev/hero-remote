@@ -69,7 +69,8 @@ class DialogueTest(unittest.TestCase):
             for tab in ("one", "two"):
                 snapshot = self.beat(tab, dialogue_seq=self.event.seq)
                 self.assertEqual(snapshot["conversation"]["seq"], self.event.seq)
-        self.assertEqual(tuple(self.campaign.world.events), (self.event,))
+        self.assertEqual(tuple(event for event in self.campaign.world.events
+                               if not event.kind.startswith("adventurer_solo_")), (self.event,))
 
         self.now += .25
         self.beat("one", dialogue_finished_seq=self.event.seq)
@@ -78,7 +79,8 @@ class DialogueTest(unittest.TestCase):
                          self.event.seq)
         self.now += .25
         self.store.step_all()
-        self.assertGreater(len(self.campaign.world.events), 1)
+        self.assertGreater(sum(not event.kind.startswith("adventurer_solo_")
+                               for event in self.campaign.world.events), 1)
 
     def test_text_only_dialogue_expires_and_unrelated_finish_is_ignored(self):
         self.now += 2
