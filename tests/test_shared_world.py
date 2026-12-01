@@ -151,7 +151,7 @@ class SharedWorldTests(unittest.TestCase):
         before = second.world.hero.gold
         self.assertTrue(second._book_tavern_room())
         self.assertEqual(second.world.events[-1].kind, "tavern_full")
-        self.assertIn("Свободных мест нет", second._conversation()["line"])
+        self.assertEqual(second._conversation()["npc"], "innkeeper")
         self.assertIsNone(second.travel)
         self.assertEqual(second.world.hero.gold, before)
         released = sleepers[-1]

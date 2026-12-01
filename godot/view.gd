@@ -208,7 +208,7 @@ var adventurers := {}
 var companion_pets := {}
 var party_members := {}
 var guild_waiting := {}
-var deferred_defeat: Dictionary = {}
+var deferred_combat: Dictionary = {}
 var hero_look := {}
 var round_shot := {}
 var victory_clip := &""
@@ -611,14 +611,21 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 	if combat == null:
 		return
 	var kind: String = str(combat.enemy_id).get_slice("-", 0)
+	if not EncounterModel.MODELS.has(kind):
+		return
 	if not dungeon_rooms.has(location):
-		combat_actor = outdoor_mobs.get(_mob_key(kind, location, 0))
+		var key := _mob_key(kind, location, 0)
+		combat_actor = outdoor_mobs.get(key)
+		var position_hint: Variant = combat.get("details", {}).get("enemy_position")
+		if combat_actor == null and combat.has("details"):
+			combat_actor = _new_actor(kind)
+			outdoor_mobs[key] = combat_actor
+			combat_actor.position = (Vector3(position_hint[0], 0, position_hint[1]) if position_hint is Array
+				else points[location] + PACK_OFFSETS[0])
 		if combat_actor != null:
 			combat_actor.show()
 			combat_actor.set_enemy_size(live_combat if live_combat is Dictionary else {})
 			_set_combat_label(kind, combat)
-		return
-	if not EncounterModel.MODELS.has(kind):
 		return
 	var slot: Variant = combat.get("slot")
 	if kind == "mimic":
@@ -1047,19 +1054,15 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 			model.hide()
 		var model: Node3D = adventurers[id]
 		var outing: Dictionary = solo_outings.get(id, {})
-		var in_bed: bool = outing.get("rest_bed") != null or outing.get("hospital_bed") != null
-		model.configure(member.get("gender", "male"), member.get("equipment", {}), member.get("equipment_details", {}), in_bed,
-			member.get("appearance", {}))
-		model.set_activity("sleep" if in_bed else member.get("activity", "idle"), {
-			"actor_id": id, "role": "party", "class_id": member.get("class_id", ""),
-			"seated": member.get("activity", "") in ["sit", "drink", "cards", "social"], "tick": snapshot_tick,
-		})
-		InteriorLighting.include(model)
+		var walk: Dictionary = adventurer_walkers[id]
+		walk.member = member
+		walk.in_bed = walk.get("in_bed", false) and not outing.get("travel") and (
+			outing.get("rest_bed") != null or outing.get("hospital_bed") != null)
+		_present_adventurer(model, member, walk.in_bed)
 		if member.get("pet") is String and not companion_pets.has(id):
 			var pet := _new_actor(member.pet)
 			pet.scale *= 0.68
 			companion_pets[id] = pet
-		var walk: Dictionary = adventurer_walkers[id]
 		if party_members.has(id) and not previous.has(id):
 			walk.joining = walk.initialized and location == "guild_board"
 			var last_visit: Dictionary = previous_outings.get(id, {})
@@ -1081,6 +1084,21 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 		elif not walk.initialized and guild_waiting.has(id):
 			model.position = walk.guild.at(0.0)
 			walk.initialized = true
+
+
+func _present_adventurer(model: HeroAvatar, member: Dictionary, in_bed: bool) -> void:
+	model.configure(member.get("gender", "male"), member.get("equipment", {}), member.get("equipment_details", {}),
+		in_bed, member.get("appearance", {}))
+	var activity: String = member.get("activity", "idle")
+	if in_bed:
+		activity = "sleep"
+	elif activity == "sleep":
+		activity = "walk"
+	model.set_activity(activity, {
+		"actor_id": member.id, "role": "party", "class_id": member.get("class_id", ""),
+		"seated": member.get("activity", "") in ["sit", "drink", "cards", "social"], "tick": snapshot_tick,
+	})
+	InteriorLighting.include(model)
 
 
 func _seat_tavern_adventurers(activity: Variant) -> void:
@@ -1185,6 +1203,7 @@ func _update_adventurers(delta: float) -> void:
 			if not support.is_empty():
 				elapsed = performance.round_age
 		elif solo_outings.has(id):
+			var joining_view: bool = walk.solo_tick < 0.0
 			_update_solo_walk(model, walk, solo_outings[id], delta)
 			var outing: Dictionary = solo_outings[id]
 			if not outing.get("travel") and walk.solo_leg.is_empty():
@@ -1196,7 +1215,17 @@ func _update_adventurers(delta: float) -> void:
 					bed = _bed_position(hospital_beds, outing.get("hospital_bed"))
 				if bed != Vector3.ZERO and town != null:
 					var anchor: Node3D = town.rooms[bedroom].anchor
-					model.position = anchor.to_global(bed - Vector3.UP * .693)
+					var bedside := anchor.to_global(Vector3(bed.x, bed.y - .693,
+						bed.z + 1.18 if bedroom == "tavern" else bed.z))
+					if joining_view or walk.in_bed:
+						model.position = bedside
+					else:
+						model.position = model.position.move_toward(bedside, 2.25 * delta)
+					if not model.position.is_equal_approx(bedside):
+						bed = Vector3.ZERO
+					elif not walk.in_bed:
+						walk.in_bed = true
+						_present_adventurer(model, walk.member, true)
 					model.visible = _adventurer_visible(model.position, true)
 			at_guild = (model.visible and outing.location == "guild_board" and walk.solo_tick >= 0.0
 				and walk.solo_leg.is_empty() and not outing.get("travel") and not outing.get("fighting", false))
@@ -1677,19 +1706,29 @@ func _update_npcs(delta: float) -> void:
 func _incoming_round(snapshot: Dictionary, at: String) -> Dictionary:
 	var result := {}
 	var kinds: Array = FIGHT_PLACES.get(at, []).duplicate()
-	if kinds.is_empty():
-		for entry in snapshot.get("encounters", []) + snapshot.get("corpses", []):
-			if entry.location == at:
-				kinds.append(entry.kind)
+	for entry in snapshot.get("encounters", []) + snapshot.get("corpses", []):
+		if entry.location == at:
+			kinds.append(entry.kind)
 	for event in snapshot.get("events", []):
 		if event.kind != "round_resolved" or int(event.seq) <= last_round_event:
 			continue
-		last_round_event = int(event.seq)
-		if float(event.tick) < float(snapshot.get("tick", 0)) - 7:
+		if float(event.tick) < float(snapshot.get("tick", 0)) - 12:
 			continue
-		for actor_id in event.details.choices:
-			if str(actor_id).get_slice("-", 0) in kinds:
-				result = {"details": event.details, "enemy_id": actor_id, "slot": event.details.get("room_slot")}
+		var details: Dictionary = event.details
+		var enemy_id: String = details.get("enemy_id", "")
+		if details.has("location"):
+			if details.location != at:
+				continue
+		elif enemy_id.is_empty():
+			for actor_id: String in details.choices:
+				if actor_id.get_slice("-", 0) in kinds:
+					enemy_id = actor_id
+					break
+		elif enemy_id.get_slice("-", 0) not in kinds:
+			continue
+		if not enemy_id.is_empty():
+			last_round_event = int(event.seq)
+			result = {"details": details, "enemy_id": enemy_id, "slot": details.get("room_slot")}
 	if not result.is_empty() and result.details.get("enemy_defeated", false):
 		for event in snapshot.get("events", []):
 			if event.kind == "victory_act" and event.details.encounter_id == result.details.encounter_id:
@@ -1698,8 +1737,8 @@ func _incoming_round(snapshot: Dictionary, at: String) -> Dictionary:
 
 
 func apply_snapshot(snapshot: Dictionary) -> void:
-	if not deferred_defeat.is_empty():
-		deferred_defeat = snapshot
+	if not deferred_combat.is_empty():
+		deferred_combat = snapshot
 		return
 	if not deferred_arena.is_empty():
 		deferred_arena = snapshot
@@ -1746,15 +1785,16 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		visual_arena_origin = _hero_table_seat() if dining else avatar.position
 	var possession: Variant = snapshot.get("possession")
 	_set_first_person(not arena_match is Dictionary and possession is Dictionary and possession.get("yours", false))
-	var defeated_here: bool = (
-		has_position and not paused and not snapshot.get("paused", false)
-		and combat_actor != null and location != next_location and int(snapshot.get("recovery_end_tick", 0)) > 0
-	)
-	var recent := {} if arena_match is Dictionary else _incoming_round(snapshot, location if defeated_here else next_location)
-	if defeated_here and not recent.is_empty():
-		_play_combat_round(recent)
-		deferred_defeat = snapshot
-		return
+	if (not arena_match is Dictionary and has_position and not paused and not snapshot.get("paused", false)
+			and location != next_location and points.has(location)):
+		var leaving := _incoming_round(snapshot, location)
+		if not leaving.is_empty():
+			position_mobs(encounters, leaving)
+			if combat_actor != null:
+				_play_combat_round(leaving)
+				deferred_combat = snapshot
+				return
+	var recent := {} if arena_match is Dictionary else _incoming_round(snapshot, next_location)
 	if location != next_location:
 		performance.stop_talk()
 	rest_mattress = Vector3.ZERO
@@ -1864,7 +1904,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		"seated": dining, "injured": int(snapshot.get("hero", {}).get("hp", 100)) <
 			float(snapshot.get("hero", {}).get("max_hp", 100)) * 0.5,
 		"chest_phase": chest_visit.get("phase", ""), "tick": snapshot_tick,
-		"night": fposmod(snapshot_tick + phase_offset, day_cycle_ticks) >= daylight_ticks,
+		"night": not dungeon_rooms.has(location) and fposmod(snapshot_tick + phase_offset, day_cycle_ticks) >= daylight_ticks,
 	})
 	if resting:
 		_pose_bed_rest()
@@ -2570,9 +2610,9 @@ func _process(delta: float) -> void:
 			if not round_shot.is_empty():
 				round_shot = {}
 				_show_hero_equipment()
-			if not deferred_defeat.is_empty():
-				var next := deferred_defeat
-				deferred_defeat = {}
+			if not deferred_combat.is_empty():
+				var next := deferred_combat
+				deferred_combat = {}
 				apply_snapshot(next)
 			else:
 				position_mobs(encounters, live_combat)

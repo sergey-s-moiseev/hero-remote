@@ -24,6 +24,7 @@ from . import equipment_fit
 from .balance import Balance
 from .campaign import npc_identity
 from .credentials import load_credential
+from .equipment import AMMUNITION
 from .inventory import ITEM_NAMES, describe_item, item_rarity
 from .journal import quiet_gear_event
 from .ledger import LedgerError, PostgresLedger, SQLiteBudget, campaign_usage, daily_campaign_usage
@@ -31,6 +32,11 @@ from .narrative import NarrativeJournal, journal_items, saved_generated_speech
 from .postgres import configured_dsn
 from .session import ANIMATION_DEFAULT, CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
 from .world import TICK_SECONDS
+
+
+MARKET_RECEIPT_EVENTS = {
+    "market_trade": "market", "ammunition_bought": "market", "auction_bought": "market",
+}
 
 
 def _dialogue_trade_items(event):
@@ -44,22 +50,48 @@ def _dialogue_trade_items(event):
         operation, amount = "buy", "cost"
     elif kind in {"smith_trade", "trade", "adventurer_trade"} and action.startswith("sell"):
         operation, amount = "sell", "price"
-    elif kind in {"smith_trade", "trade", "adventurer_trade"} and action.startswith(("upgrade_", "buy_")):
+    elif kind == "adventurer_trade" and action == "barter_gear":
+        operation, amount = "barter", "price"
+    elif (kind in {"tonic_bought", "ammunition_bought", "auction_bought"}
+          or kind in {"smith_trade", "trade", "adventurer_trade", "market_trade"}
+          and action.startswith(("upgrade_", "buy_"))):
         operation, amount = "buy", "price"
     else:
         return []
     result = []
     for row in details.get("items", (details,)):
         item, price = row.get("item"), row.get(amount)
-        if item not in ITEM_NAMES or price is None:
+        if price is None or item not in ITEM_NAMES and item not in AMMUNITION:
             continue
-        rarity = item_rarity(item, row.get("rarity"))
-        stats = describe_item(item, rarity)
-        card = {key: stats[key] for key in ("name", "slot", "shape", "level", "damage", "armor", "bonuses")
+        rarity = item_rarity(item, row.get("rarity")) if item in ITEM_NAMES else None
+        stats = describe_item(item, rarity) if item in ITEM_NAMES else {"name": AMMUNITION[item].name}
+        card = {key: stats[key] for key in ("name", "slot", "shape", "level", "damage", "armor", "bonuses",
+                                           "description", "cooldown")
                 if key in stats}
         result.append({**card, "item": item, "rarity": rarity, "operation": operation, "price": price,
                        "quantity": row.get("quantity", 1), "restored": row.get("restored")})
     return result
+
+
+def _recent_trade_receipt(snapshot):
+    if snapshot["travel"] or snapshot.get("combat"):
+        return None
+    for event in reversed(snapshot["events"]):
+        if (snapshot["tick"] - event["tick"] >= 5 / TICK_SECONDS
+                or event["kind"] in {"arrived", "travel_started"}):
+            break
+        kind, details = event["kind"], event["details"]
+        if kind != "tonic_bought" and kind not in MARKET_RECEIPT_EVENTS:
+            continue
+        if ((details.get("location") or MARKET_RECEIPT_EVENTS.get(kind)) != snapshot["location"]
+                or kind == "ammunition_bought" and not details.get("seller")):
+            continue
+        if items := _dialogue_trade_items(event):
+            seller = details.get("seller")
+            return {"seq": event["seq"], "npc": seller, "speaker": "Рынок",
+                    **npc_identity(seller), "trade_items": items}
+    return None
+
 
 def accepted_encodings(header):
     """Разбирает Accept-Encoding: токен принимается, если его q (по умолчанию 1) больше нуля."""
@@ -555,6 +587,7 @@ def create_app(path=None, *, postgres_dsn=None):
         world_id = _owner_key(owner)
         conversation = snapshot["conversation"]
         snapshot["reaction"] = None
+        snapshot["trade_receipt"] = _recent_trade_receipt(snapshot)
         if conversation:
             event = next((event for event in reversed(snapshot["events"]) if event["seq"] == conversation["seq"]), None)
             if items := _dialogue_trade_items(event):

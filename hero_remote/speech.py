@@ -2,8 +2,8 @@
 
 Silero v5_6_ru (torch-пакет, CC BY-NC 4.0) — пять дикторов, SSML-разметка,
 48 кГц. Профиль каждого NPC задаёт диктора, темп, высоту и паузы; пол строго
-по диктору. Ударения — знаком «+» перед ударной гласной, логическое ударение
-фрагмента — «*слово*». Готовая реплика кодируется в Opus (96 кбит/с): клиент
+по диктору. Ударения — знаком «+» перед ударной гласной, эмфаза —
+«**слово**». Готовая реплика кодируется в Opus (96 кбит/с): клиент
 декодирует его браузерным AudioContext.
 """
 from array import array
@@ -27,40 +27,41 @@ class Voice(NamedTuple):
     pause_ms: int
 
 
-# Настоящий голос Silero и умеренные поправки к темпу, высоте и паузам.
+# Режиссура по роли и выражению портрета. Темп и паузы различают персонажей
+# с одним и тем же диктором, а высота остаётся близка к естественной.
 VOICES = {
     "hero_male": Voice("aidar", 98, 0, 220),
     "hero_female": Voice("xenia", 97, 0, 220),
-    "clerk": Voice("aidar", 101, 11, 330),
-    "innkeeper": Voice("baya", 92, -7, 280),
-    "caretaker": Voice("eugene", 88, -8, 350),
-    "physician": Voice("baya", 90, 7, 300),
-    "guard": Voice("kseniya", 104, -7, 150),
-    "guild_registrar": Voice("aidar", 94, 5, 310),
-    "guild_instructor": Voice("kseniya", 97, 3, 230),
-    "guild_ranker": Voice("eugene", 93, -13, 280),
-    "guild_pet_trainer": Voice("aidar", 106, 6, 180),
-    "blacksmith": Voice("eugene", 99, -10, 190),
-    "tavern_server": Voice("xenia", 105, 4, 200),
-    "guild_server": Voice("aidar", 104, -5, 220),
-    "ferryman": Voice("baya", 100, -12, 240),
-    "quarry_master": Voice("eugene", 96, -2, 180),
-    "harbor_master": Voice("baya", 94, -4, 320),
-    "dockworker": Voice("aidar", 101, -12, 185),
-    "west_ranger": Voice("eugene", 101, 6, 160),
-    "charcoal_burner": Voice("baya", 95, 0, 270),
-    "forest_keeper": Voice("eugene", 90, 9, 320),
-    "east_lookout": Voice("kseniya", 99, 9, 150),
-    "auctioneer": Voice("eugene", 108, 5, 168),
-    "arrow_merchant": Voice("aidar", 97, 0, 129),
-    "herbalist": Voice("baya", 93, 0, 135),
-    "fishmonger": Voice("kseniya", 105, 6, 155),
-    "potter": Voice("eugene", 95, -4, 128),
-    "party_taya": Voice("xenia", 102, 10, 220),
-    "party_klim": Voice("eugene", 91, 1, 300),
-    "party_vara": Voice("baya", 103, 5, 170),
-    "party_miron": Voice("aidar", 88, -9, 270),
-    "party_lada": Voice("kseniya", 103, 0, 250),
+    "clerk": Voice("aidar", 95, 7, 315),
+    "innkeeper": Voice("baya", 98, -4, 245),
+    "caretaker": Voice("eugene", 89, -6, 350),
+    "physician": Voice("xenia", 93, -3, 275),
+    "guard": Voice("kseniya", 105, -7, 175),
+    "guild_registrar": Voice("eugene", 96, 2, 310),
+    "guild_instructor": Voice("kseniya", 101, 3, 215),
+    "guild_ranker": Voice("eugene", 94, -10, 335),
+    "guild_pet_trainer": Voice("aidar", 106, 6, 200),
+    "blacksmith": Voice("eugene", 96, -9, 210),
+    "tavern_server": Voice("xenia", 105, 5, 195),
+    "guild_server": Voice("aidar", 99, -4, 260),
+    "ferryman": Voice("baya", 95, -8, 265),
+    "quarry_master": Voice("aidar", 96, -6, 200),
+    "harbor_master": Voice("kseniya", 94, 1, 305),
+    "dockworker": Voice("aidar", 103, -9, 175),
+    "west_ranger": Voice("eugene", 103, 1, 160),
+    "charcoal_burner": Voice("baya", 95, 1, 275),
+    "forest_keeper": Voice("eugene", 90, 4, 330),
+    "east_lookout": Voice("kseniya", 107, 6, 165),
+    "auctioneer": Voice("aidar", 110, 4, 180),
+    "arrow_merchant": Voice("aidar", 98, 0, 175),
+    "herbalist": Voice("xenia", 91, 2, 300),
+    "fishmonger": Voice("baya", 106, 5, 185),
+    "potter": Voice("eugene", 93, -2, 255),
+    "party_taya": Voice("xenia", 106, 8, 185),
+    "party_klim": Voice("eugene", 92, 0, 305),
+    "party_vara": Voice("baya", 103, 1, 175),
+    "party_miron": Voice("aidar", 90, -7, 285),
+    "party_lada": Voice("kseniya", 101, 0, 205),
 }
 
 # Имена с прописной буквы отделены от обычных слов: Лука и лука, Мира и мира.
@@ -133,7 +134,7 @@ def speech_markup(voice, line, event_kind=None):
     lead, suffix, focus = "", line, None
     for fragment, word in DELIVERY.items():
         start = line.casefold().find(fragment.casefold())
-        if start > 0 and line[start - 1] in " ,.!?;:—–":
+        if start == 0 or (start > 0 and line[start - 1] in " ,.!?;:—–"):
             lead, suffix, focus = line[:start].rstrip(), line[start:], word
             break
     if focus:
@@ -141,17 +142,15 @@ def speech_markup(voice, line, event_kind=None):
         # паузу перед ним (громкость почти не влияет на выделение).
         suffix = re.sub(rf"\b{re.escape(focus)}\b", lambda m: f"**{m[0]}**", suffix,
                         count=1, flags=re.IGNORECASE)
-    parts = (lead, suffix) if lead else re.split(r"(?:(?<=[;:])|(?<= [—–])) (?=\S)", suffix)
+    # <s> между частями навязывает минимум 300 мс. Явные паузы дают
+    # диктору свой ритм, а пробелы между частями нужны анализатору интонации.
+    parts = [part for chunk in (lead, suffix) if chunk
+             for part in re.split(r"(?:(?<=[.!?…;:])|(?<= [—–])) (?=\S)", chunk)]
     pause = f'<break time="{voice.pause_ms}ms"/> '
-    # Явные границы предложений: <s> даёт сильную паузу и сброс интонации,
-    # подача перестаёт «слипаться» в одну протяжную фразу.
-    text = pause.join(
-        "".join(f"<s>{sentence}</s>" for sentence in re.split(r"(?<=[.!?…])\s+", escape(_mark_stress(part)))
-                if sentence)
-        for part in parts)
+    text = pause.join(escape(_mark_stress(part)) for part in parts)
     rate_offset, pitch_offset = SCENE_PROSODY.get(event_kind, (0, 0))
     return (f'<speak><prosody rate="{voice.rate + rate_offset}%" pitch="{voice.pitch + pitch_offset:+d}%">'
-            f'{text}</prosody></speak>')
+            f'<s>{text}</s></prosody></speak>')
 
 
 class SileroSpeech:

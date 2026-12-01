@@ -389,27 +389,10 @@ main:has(#game:not([hidden])) #error:not(:empty) {
 .event-feed > ul > li + li { border-top: 1px solid #ad94775c; padding-top: 4px; }
 .event-time { opacity: .8; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .event-feed > ul > li { font-weight: 300; }
-.trade-offer {
-  --sheet-ink: #f5e9d6;
-  --sheet-muted: #c9bba4;
-  padding: 5px 7px;
-  font-size: .81rem;
-}
-.trade-offer summary { cursor: pointer; color: #ffe2aa; }
-.trade-offer summary > span { display: inline-block; vertical-align: middle; }
-.trade-offer summary:focus-visible { outline: 2px solid #ffe2a3; outline-offset: 2px; }
-.trade-portrait { position: relative; width: 36px; height: 36px; margin-inline-end: 3px; }
+.trade-portrait { position: relative; flex: 0 0 36px; width: 36px; height: 36px; }
 .trade-portrait img, .trade-portrait svg { width: 100%; height: 100%; }
 .trade-portrait img { position: absolute; inset: 0; object-fit: cover; border: 1px solid #8a765a; border-radius: 3px; }
 .trade-portrait svg { padding: 5px; stroke: currentColor; fill: none; }
-.trade-stock {
-  max-height: min(156px, 22dvh);
-  margin-top: 5px;
-  padding: 2px 3px 2px 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.trade-stock:focus-visible { outline: 2px solid #ffe2a3; outline-offset: -2px; }
 .trade-item.sheet-row { padding: 6px; grid-template-columns: 40px minmax(0, 1fr); gap: 7px; }
 .trade-item > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .trade-item .sheet-row-title { flex: 0 0 100%; }
@@ -654,18 +637,6 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   line-height: 1.2;
 }
 .arena-summary strong { color: #ffe0a1; }
-.festival-banner {
-  max-width: min(100%, 15rem);
-  margin-top: 6px;
-  padding: 6px 11px;
-  border: 1px solid #a5804a;
-  border-radius: 4px;
-  color: #ffe2ae;
-  cursor: pointer;
-  background: #35271be8;
-  font: 700 .9rem/1.2 Georgia, serif;
-}
-
 #honor-dialog, #honor-profile {
   color-scheme: light;
   --sheet-edge: #a38552;
@@ -989,7 +960,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 }
 .hero-class { display: flex; align-items: baseline; gap: .4em; min-width: 0; color: #f1ddbb; font-size: .72rem; line-height: 1.16; }
 .hero-class .hero-class-icon { flex: none; color: #e4c18c; }
-:is(.hero-class-icon, .dialogue-class, .adventurer-name) svg {
+:is(.hero-class-icon, .dialogue-class) svg {
   width: 1.15em;
   height: 1.15em;
   vertical-align: -.2em;
@@ -1050,7 +1021,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   padding: 0;
   list-style: none;
 }
-#scene-dialogue {
+#scene-dialogue, #trade-receipt {
   --sheet-ink: #f5e9d6;
   --sheet-muted: #c9bba4;
   position: relative;
@@ -1058,8 +1029,8 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   height: var(--event-height);
   background: #26211af5;
 }
-#scene-dialogue:has(#dialogue-trade-items:not([hidden])) { order: -1; height: auto; }
-#scene-dialogue:has(#dialogue-trade-items:not([hidden])) .dialogue-scroll {
+#trade-receipt { order: -1; height: auto; }
+#trade-receipt .dialogue-scroll {
   height: auto;
   max-height: min(216px, 42dvh);
   padding-block: 6px;
@@ -1098,11 +1069,10 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   font-size: .75rem;
 }
 .dialogue-class { color: #ffe2aa; }
-#dialogue-line { margin: 7px 0 0; font-size: .9rem; line-height: 1.4; }
+#dialogue-line, #trade-line { margin: 7px 0 0; font-size: .9rem; line-height: 1.4; }
 #map-rares [data-rarity="epic"] { color: #69408d; }
 #map-rares [data-rarity="legendary"] { color: #884708; }
 #map-rares span { display: inline-block; margin-inline-end: .7em; }
-.adventurer-name { font-weight: 700; white-space: nowrap; }
 [data-class-icon="0"] { color: #805019; }
 [data-class-icon="1"] { color: #633783; }
 [data-class-icon="2"] { color: #155c70; }
@@ -1301,7 +1271,8 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   white-space: nowrap;
 }
 .map-clock:is(:hover, :focus) .map-clock-tooltip { visibility: visible; }
-.navigation-map :is(.radar-north, .radar-expand, .map-clock, .map-action) {
+.navigation-map :is(.radar-north, .radar-expand, .map-clock, .map-weather),
+.navigation-map > .map-action {
   position: absolute;
   top: calc(var(--radar-radius) * (1 + sin(var(--orbit-angle))) - var(--orbit-inset, 0px));
   right: calc(var(--radar-radius) * (1 - cos(var(--orbit-angle))) - var(--orbit-inset, 0px));
@@ -1343,7 +1314,20 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   outline: 2px solid #ffe2a3;
   outline-offset: 2px;
 }
-.navigation-map #honor-open { --orbit-angle: -123deg; }
+.map-weather { --orbit-angle: -123deg; z-index: 3; }
+.map-weather summary::-webkit-details-marker { display: none; }
+.map-weather-popup {
+  position: absolute;
+  inset: 50% calc(100% + 4px) auto auto;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: min(11rem, 30vw);
+  padding: 6px 9px;
+  font-size: .8rem;
+  line-height: 1.3;
+}
+.map-weather-popup p { margin: 3px 0 0; }
+.navigation-map #honor-open { --orbit-angle: 0deg; }
 .navigation-map #quest-heading { --orbit-angle: 180deg; }
 .navigation-map #settings-open { --orbit-angle: 123deg; }
 .map-detail { width: var(--expanded-map-width); background: #e3d7bb; border-color: #81705b; }
@@ -1910,7 +1894,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 
 @media (max-width: 560px) and (orientation: portrait) {
   .layout { --portrait-context-max: min(200px, 32dvh); }
-  .layout:has(#scene-dialogue:not([hidden]) #dialogue-trade-items:not([hidden])) {
+  .layout:has(#trade-receipt:not([hidden])) {
     --portrait-context-max: min(220px, 38dvh);
   }
   .hud-bottom { --event-height: min(128px, 22dvh); }
@@ -1918,8 +1902,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
     grid-template-columns: minmax(0, 410px);
   }
   .hud-context { grid-row: 1; max-height: var(--portrait-context-max); }
-  #scene-dialogue:has(#dialogue-trade-items:not([hidden])) .dialogue-scroll { max-height: min(216px, 38dvh); }
-  .trade-stock { max-height: min(140px, max(40px, calc(32dvh - 58px))); }
+  #trade-receipt .dialogue-scroll { max-height: min(216px, 38dvh); }
   .layout:has(.hud-context > :not([hidden])) .possession-overlay {
     bottom: calc(max(var(--hud-edge), env(safe-area-inset-bottom)) + min(128px, 22dvh) + var(--portrait-context-max) + 16px);
   }

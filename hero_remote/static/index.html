@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=94">
-<script src="/play.js?v=94" defer></script>
+<link rel="stylesheet" href="/play.css?v=95">
+<script src="/play.js?v=95" defer></script>
 </head>
 <body>
 <main>
@@ -192,7 +192,6 @@
             <canvas id="minimap" width="420" height="226" role="img" tabindex="-1"
                     aria-label="Известные места и положение героя"></canvas>
             <p id="quest-map-mark" hidden></p>
-            <p id="map-adventurers" class="map-adventurers" hidden></p>
             <p id="map-rares" class="map-adventurers" hidden></p>
           </div>
         </details>
@@ -207,6 +206,15 @@
           </svg>
           <span id="map-clock-tooltip" class="map-clock-tooltip hud-ink" role="tooltip"></span>
         </div>
+        <details id="map-weather" class="map-weather" name="hud-panel">
+          <summary id="map-weather-trigger" class="map-action" aria-label="Погода">
+            <svg aria-hidden="true"><use id="map-weather-icon" href="/art/sheet-icons.svg?v=95#sun"/></svg>
+          </summary>
+          <div class="map-weather-popup hud-ink">
+            <strong id="map-weather-name"></strong>
+            <p id="map-weather-festival" hidden></p>
+          </div>
+        </details>
         <button id="honor-open" class="map-action" type="button" aria-label="Доска почёта" title="Доска почёта"
                 aria-haspopup="dialog" aria-controls="honor-dialog">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55"
@@ -224,8 +232,6 @@
           <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#settings"/></svg>
         </button>
       </div>
-      <button id="festival-banner" class="festival-banner hud-ink" type="button" aria-haspopup="dialog"
-              aria-controls="honor-dialog" hidden></button>
       <section id="quest-tracker" class="quest-tracker" aria-labelledby="quest-tracker-title" hidden>
         <h2 id="quest-tracker-title">Поручения</h2>
         <p id="quest-tracker-empty" class="quest-tracker-empty" hidden>Нет активных поручений</p>
@@ -313,19 +319,19 @@
           </header>
           <div id="loot-showcase-item" class="item-card-body"></div>
         </aside>
-        <details id="trade-offer" class="trade-offer hud-ink" hidden>
-          <summary>
-            <span id="trade-portrait" class="trade-portrait" aria-hidden="true"></span>
-            <span>
-              <strong id="trade-name"></strong>
-              <span id="trade-role" class="dialogue-character"></span>
-            </span>
-          </summary>
-          <div class="trade-stock" role="region" tabindex="0" aria-label="Товары">
-            <p id="trade-greeting" hidden>Товаров нет.</p>
+        <section id="trade-receipt" class="hud-ink" aria-label="Сделка" hidden>
+          <div id="trade-scroll" class="dialogue-scroll" tabindex="0">
+            <header class="dialogue-speaker">
+              <span id="trade-portrait" class="trade-portrait" aria-hidden="true"></span>
+              <div class="dialogue-identity">
+                <strong id="trade-name"></strong>
+                <span id="trade-role" class="dialogue-character" hidden></span>
+              </div>
+            </header>
+            <p id="trade-line" hidden></p>
             <ul id="trade-items" class="sheet-list"></ul>
           </div>
-        </details>
+        </section>
         <section id="scene-dialogue" class="hud-ink" aria-label="Реплика в сцене" hidden>
           <div id="scene-dialogue-scroll" class="dialogue-scroll" tabindex="0">
             <header class="dialogue-speaker">
@@ -340,7 +346,6 @@
               </div>
             </header>
             <p id="dialogue-line"></p>
-            <ul id="dialogue-trade-items" class="sheet-list" aria-label="Сделка" hidden></ul>
           </div>
         </section>
       </div>

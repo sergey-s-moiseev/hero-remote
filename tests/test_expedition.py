@@ -70,7 +70,7 @@ class ExpeditionTest(unittest.TestCase):
         campaign._outside(0)
         self.assertIsNotNone(campaign.travel)
 
-    def test_group_retreats_from_archives_at_night_even_with_full_health(self):
+    def test_group_keeps_fighting_in_archives_at_night(self):
         campaign = Campaign()
         campaign.party = ["party_klim"]
         campaign.quest = Quest(1, "cistern", "objective_complete")
@@ -81,9 +81,9 @@ class ExpeditionTest(unittest.TestCase):
 
         campaign.advance(TICK_SECONDS)
 
-        self.assertTrue(campaign.retreating)
-        self.assertIsNone(campaign.world.combat)
-        self.assertIsNotNone(campaign.travel)
+        self.assertFalse(campaign.retreating)
+        self.assertIsNotNone(campaign.world.combat)
+        self.assertIsNone(campaign.travel)
         self.assertEqual(campaign.side_quest.status, "accepted")
 
     def test_curious_hero_collects_supplies_and_rare_gear_with_room_in_pack(self):

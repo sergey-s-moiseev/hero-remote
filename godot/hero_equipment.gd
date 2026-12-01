@@ -3,6 +3,8 @@ extends Node3D
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const EquipmentVisual = preload("res://equipment_visuals.gd")
 const EquipmentFit = preload("res://equipment_fit.gd")
+const GUILD_HALL = preload("res://assets/profile/guild-hall.webp")
+const STONE_TERRACE = preload("res://assets/profile/stone-terrace.webp")
 const MIN_FRAME_HEIGHT := 2.35
 
 var avatar := HeroAvatar.new()
@@ -21,15 +23,30 @@ func _init(property := "heroRemoteEquipment") -> void:
 
 
 func _ready() -> void:
+	var backdrop := STONE_TERRACE
 	if OS.has_feature("web"):
 		EquipmentFit.load_saved()
-		if JavaScriptBridge.eval("location.search") == "?honor":
+		var panel: Variant = JavaScriptBridge.eval("location.search")
+		if panel == "?honor":
 			request_property = "heroRemoteHonor"
+		if panel in ["?honor", "?party"]:
+			backdrop = GUILD_HALL
 	else:
 		set_process(false)
+	var backdrop_layer := CanvasLayer.new()
+	backdrop_layer.layer = -1
+	add_child(backdrop_layer)
+	var plate := TextureRect.new()
+	plate.texture = backdrop
+	plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	plate.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop_layer.add_child(plate)
+	plate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var lighting := WorldEnvironment.new()
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
+	environment.background_mode = Environment.BG_CANVAS
+	environment.background_canvas_max_layer = -1
 	environment.background_color = Color("#30271c")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#f1e4d3")

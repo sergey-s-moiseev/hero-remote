@@ -136,11 +136,39 @@ def mug(p):
                                for i in range(17)], .013, p["dark_oak"])
 
 
+def fang(p):
+    rings = [(0, .08, .053, .038), (0, .035, .057, .041), (.01, -.025, .051, .035),
+             (.028, -.085, .041, .027), (.052, -.138, .027, .019),
+             (.083, -.183, .012, .009), (.113, -.205, .001, .001)]
+    sides = 16
+    vertices = [(x + rx * cos(i * tau / sides), ry * sin(i * tau / sides), z)
+                for x, z, rx, ry in rings for i in range(sides)]
+    faces = [(row * sides + i, (row + 1) * sides + i,
+              (row + 1) * sides + (i + 1) % sides, row * sides + (i + 1) % sides)
+             for row in range(len(rings) - 1) for i in range(sides)]
+    faces += [tuple(range(sides)), tuple(reversed(range(len(vertices) - sides, len(vertices))))]
+    mesh = bpy.data.meshes.new("Curved fang")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    tooth = bpy.data.objects.new("Curved fang", mesh)
+    bpy.context.collection.objects.link(tooth)
+    bpy.context.view_layer.objects.active = tooth
+    finish("Curved fang", p["bone"])
+    turn("Copper binding", (0, 0, 0), [(.041, .057), (.052, .061), (.074, .059), (.082, .054)],
+         p["copper"], sides=16).scale.y = .76
+    bpy.ops.mesh.primitive_torus_add(major_segments=20, minor_segments=8, major_radius=.026, minor_radius=.006,
+                                     location=(0, 0, .104), rotation=(pi / 2, 0, 0))
+    finish("Copper eyelet", p["copper"])
+
+
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from build_field_equipment import merge_meshes, set_lathe_uv, set_turn_uv, texture_material
 
-    for build in (frying_pan, ladle, kettle, broom, barrel_lid, mug):
+    selected = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    for build in (frying_pan, ladle, kettle, broom, barrel_lid, mug, fang):
+        if selected and build.__name__ not in selected:
+            continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
         paints = {
             "iron": texture_material("Hammered skillet", (.24, .287, .301), "metal"),
@@ -150,6 +178,8 @@ def main():
             "copper": texture_material("Worn kitchen copper", (.56, .305, .138), "metal"),
             "straw": texture_material("Straw and binding", (.53, .381, .177), "cloth"),
         }
+        if build is fang:
+            paints["bone"] = texture_material("Worn ivory", (.74, .60, .42), "wood")
         build(paints)
         for part in bpy.context.scene.objects:
             if part.data.uv_layers:

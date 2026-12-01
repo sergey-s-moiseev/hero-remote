@@ -49,6 +49,7 @@ class Npc:
     home: str
     sociability: int = 50
     role: str | None = None
+    confidence_gap: int = 0
 
 
 @dataclass(frozen=True)
@@ -165,9 +166,12 @@ def decide(npc, context):
         break_start = _break_start(context.seed, npc.id, context.day)
         if break_start <= clock < break_start + BREAK_TICKS:
             return "break"
-    if (scheduled == "home" and npc.sociability >= 50 and context.needs.sociability > 15
-            and context.day in _tavern_days(context.seed, npc.id, context.day // 7)):
-        return "tavern"
+    if scheduled == "home" and context.day in _tavern_days(context.seed, npc.id, context.day // 7):
+        needs = context.needs
+        tavern_interest = (npc.sociability - 50 + (needs.sociability - 50) / 5
+                           + npc.confidence_gap / 8 - max(0, needs.fatigue - 45) / 3)
+        if needs.sociability > 15 and tavern_interest >= 0:
+            return "tavern"
     return scheduled
 
 

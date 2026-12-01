@@ -214,6 +214,7 @@ def dump_campaign(campaign, *, include_roster=True):
         "hero_gender": campaign.hero_gender,
         "solo_adventurer": campaign.solo_adventurer,
         "active_conversation": campaign.active_conversation,
+        "dialogue_rotation": campaign.dialogue_rotation.copy(),
         **({"solo_worlds": {member: dump_campaign(solo) for member, solo in campaign.solo_worlds.items()},
             "surface_claims": campaign.surface_claims, "npc_injuries": campaign.npc_injuries,
             "npc_life": campaign.npc_life,
@@ -392,6 +393,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.hospital_bed = data.get("hospital_bed")
     campaign.life_state = dict(data.get("life_state", {}))
     campaign.world = load_world(data["world"])
+    campaign.world.underground = campaign.location in UNDERGROUND
     campaign.world.season_event = campaign._record_season_event
     mood = campaign.world.status_effects.get("mood")
     if mood and mood.effect_id == "purpose" and mood.expires_tick is None:
@@ -482,6 +484,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.npc_injuries = data.get("npc_injuries", {}).copy()
     campaign.npc_life = data.get("npc_life", {}).copy()
     campaign.active_conversation = data.get("active_conversation")
+    campaign.dialogue_rotation = data.get("dialogue_rotation", {}).copy()
     for row in data.get("conversations", ()):
         retain(campaign.conversations, Conversation(**row))
     campaign.market_auction = MarketAuction.load(data.get("market_auction", {}))

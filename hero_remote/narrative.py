@@ -4,7 +4,6 @@ from dataclasses import dataclass
 import json
 import re
 from logging import getLogger
-from random import Random
 from sqlite3 import Error as SQLiteError
 from threading import Lock, Thread
 from time import monotonic, time
@@ -30,6 +29,16 @@ from .status_effects import EFFECTS, LIFE_EFFECTS
 LOG = getLogger(__name__)
 CAST_NAMES = tuple(row[0] for row in NPCS.values()) + tuple(actor.name for actor in ADVENTURERS.values())
 THREAD_INSTRUCTIONS = " Ответь на предыдущую реплику в рамках текущего факта. Соблюдай тему и разрешённые упоминания."
+SPOKEN_RUSSIAN = (
+    " Фраза прозвучит вслух в Silero. Пиши обычным русским текстом. "
+    "Держи одну мысль на короткое предложение. Две интонации разделяй точкой: "
+    "«Дверь открылась. Вот и проход.» Ключевую деталь выноси в конец фразы, если это звучит естественно. "
+    "Ставь тире с пробелами только для осмысленной паузы, например перед короткой концовкой. "
+    "Ставь «ё», где она произносится. Если написание допускает два ударения и смысл неясен на слух, "
+    "замени слово или уточни его смысл фразой. "
+    "Обходись без сокращений, многоточий, повторных знаков, звуковых вставок, разметки и знаков ударения. "
+    "Пример показывает ритм, используй только детали текущего факта."
+)
 _SHORT_ITEM_LABELS = {label: SPOKEN_ITEM_NAMES[item] for item, label in ITEM_NAMES.items()}
 _QUOTATION_MARKS = str.maketrans("", "", '«»"„“”')
 
@@ -780,7 +789,7 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         return Scene("Герой остался в храме восстанавливать здоровье. Оплата пока принимается терпением.")
     if kind == "rested":
         recovery = f' Здоровье +{details["healed"]}.' if details.get("healed") else ""
-        return Scene(f"Герой выспался.{recovery} Книга жалоб снова кажется слишком тяжёлой.")
+        return Scene(f"Герой выспался.{recovery}")
     if kind in ("trade", "smith_trade"):
         if details["action"] == "sell_gear":
             if "items" in details:
@@ -905,8 +914,9 @@ class DeepSeekNarrator:
         instructions = ('Напиши одну короткую устную реплику на русском от лица персонажа фэнтези-RPG. '
                         'Поле fact описывает подтверждённое действие или исход текущей сцены. '
                         'Реплика должна прямо откликаться на одну деталь этого факта. '
-                        'Голос, настроение, привычки и отношения определяют манеру речи. '
-                        'Они не добавляют к сцене события, предметы, людей или условия. '
+                        'Поле voice задаёт постоянную манеру персонажа. Поле tone уточняет настроение сцены. '
+                        'Учитывай характер, привычки и отношения, сохраняя манеру из voice. '
+                        'Эти поля не добавляют к сцене события, предметы, людей или условия. '
                         'Воспоминание уместно, только если оно касается этого же поручения, '
                         'действия или предмета и помогает понять нынешний исход. '
                         'Более ранняя реплика той же цепочки поясняет связь этапов. '
@@ -925,9 +935,10 @@ class DeepSeekNarrator:
                         'чисел или ремарок. Не описывай будущих действий и не пересказывай условия задания. '
                         'Спокойная реакция годится. Шутка уместна, если вытекает из текущего факта. '
                         'Проверь, что у каждой части фразы есть связь с текущей сценой. '
-                        'Верни только JSON с одним полем line. Если не получается уместная реплика, верни {"line":null}.')
+                        'Верни только JSON с одним полем line. Если не получается уместная реплика, верни {"line":null}.'
+                        + SPOKEN_RUSSIAN)
         state = {"fact": scene.fact, "speaker": speaker,
-                 "voice": NPC_VOICES.get(npc, "Герой говорит от первого лица."),
+                 "voice": NPC_VOICES.get(npc, "Герой говорит от первого лица, просто и с опорой на свой опыт."),
                  "tone": tone, "personality": personality or {}}
         if personality and personality.get("thread"):
             instructions += THREAD_INSTRUCTIONS
@@ -935,7 +946,7 @@ class DeepSeekNarrator:
         if fields and set(fields) == {"line"} and isinstance(fields["line"], str):
             line = fields["line"].strip()
             if (0 < len(line) <= 160 and line.isprintable() and any(c.isalpha() for c in line)
-                    and not any(c.isnumeric() or c in "<>" for c in line) and is_russian_line(line)):
+                    and not any(c.isnumeric() or c in "<>[]{}*+" for c in line) and is_russian_line(line)):
                 return line
         return None
 
@@ -956,7 +967,8 @@ class DeepSeekNarrator:
                         '(до 80 знаков). Пиши от первого лица, согласуй род. В дневнике оставь личный вывод '
                         'без общих советов и без повтора реплики. Если причина неясна, пусть герой так и скажет. '
                         'Не добавляй событий, чисел или ремарок. '
-                        'Верни JSON с двумя строками: line и conclusion.')
+                        'Верни JSON с двумя строками: line и conclusion.'
+                        ' К полю line применяй правила устной речи.' + SPOKEN_RUSSIAN)
         fields = self._complete(instructions, state, world_id, deadline, on_request=on_request)
         if not fields or fields.keys() != {"line", "conclusion"}:
             return None
@@ -1080,7 +1092,7 @@ class NarrativeJournal:
             if seq in old:
                 return old[seq][2]
             if generate and self._pending is None and seq > self._last_dialogue.get(world_id, 0):
-                tone = Random(f"tone-v1:{world_id}:{npc}:{seq}").choice(DIALOGUE_TONES)
+                tone = DIALOGUE_TONES.get(kind, "естественная реакция на факт в манере персонажа")
                 spoken_lines = {**old, **self._spoken.get(world_id, {})}
                 spoken_recent = tuple(line for _, (actor, _, line) in sorted(spoken_lines.items(), reverse=True)
                                       if actor == npc)[:4]

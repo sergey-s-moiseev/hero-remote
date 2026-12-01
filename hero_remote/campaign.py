@@ -25,7 +25,7 @@ from .conversation import (MAX_NARRATED, MAX_TURNS, RECENT_TOPICS, ROUTE_LINES, 
 from .decisions import PRIORITIES, SIGN_TRUST, Mind, choose, decision_options, prior_scores
 from .enemy_behavior import preferred_action as enemy_preferred_action, temperament as enemy_temperament
 from .enemy_tags import ENEMY_TAGS
-from .monster_roster import MONSTERS, ROOM_POOLS, SURFACE_POOLS
+from .monster_roster import FORTRESS_REGIONAL_GUARDS, MONSTERS, ROOM_POOLS, SURFACE_POOLS
 from .equipment import (AMMUNITION, CATALOG, GEAR_CONTENT, RECIPE_CATALOG, RECIPE_ORIGINS, ammunition_for,
                         legendary_gear, random_recipe, random_set_item, recipe_id, recipe_pool, set_progress)
 from .flavor import (ADVENTURER_REACTIONS, ENEMY_NAMES, NPC_ENCOUNTERS, NPC_LINES, REPEAT_QUEST_LINES,
@@ -382,6 +382,15 @@ class Quest:
 
 
 class Campaign:
+    @property
+    def location(self):
+        return self._location
+
+    @location.setter
+    def location(self, value):
+        self._location = value
+        self.world.underground = value in UNDERGROUND
+
     def __init__(self, seed=0, *, solo_adventurer=False):
         self.seed = seed
         self.hero_gender = "male"
@@ -514,6 +523,7 @@ class Campaign:
         self.npc_jobs = {}
         self.npc_life = {}
         self.conversations = {}
+        self.dialogue_rotation = {}
         self.active_conversation = None
         self.playing_dialogues = frozenset()
         self.finished_dialogue = None
@@ -533,7 +543,7 @@ class Campaign:
         combat = None
         if fight:
             enemy = world.actors[fight.enemy_id]
-            night_remaining = world.night_ticks_left
+            night_remaining = world.local_night_ticks_left
             night_empowered = bool(night_remaining and enemy.kind != "training")
             enemy_action = fight.choices.get(enemy.actor_id)
             telegraph = ("guard" if enemy.kind == "dungeon" and enemy_action == "defend"
@@ -702,7 +712,7 @@ class Campaign:
 
     def _status_snapshots(self):
         world = self.world
-        shown = [self._status_snapshot(slot, active) for slot, active in world.status_effects.items()]
+        shown = [self._status_snapshot(slot, active) for slot, active in world.local_status_effects()]
         if world.rage_active:
             until = world.rage["until_tick"]
             start = until - int(LIFE_EFFECTS["rage"].seconds / TICK_SECONDS)
@@ -710,7 +720,7 @@ class Campaign:
         return shown
 
     def _night_fatigue(self):
-        if remaining := self.world.night_ticks_left:
+        if remaining := self.world.local_night_ticks_left:
             return {"id": "night_fatigue", "name": "Усталость", "icon": "frailty", "kind": "curse", "tone": "debuff",
                     "description": f"Урон атак −{abs(FATIGUE_ATTACK_PERCENT)}%. "
                                    f"Получаемый в бою урон +{FATIGUE_INCOMING_PERCENT}%. "
@@ -1737,7 +1747,8 @@ class Campaign:
     def _npc_profile(self, actor):
         _, work, home = NPCS[actor]
         role = "auctioneer" if actor == "auctioneer" else None
-        return Npc(actor, work, home, self.minds[actor].outlook.sociability, role)
+        mind = self.minds[actor]
+        return Npc(actor, work, home, mind.outlook.sociability, role, mind.confidence - mind.fear)
 
     def _npc_visitors(self):
         players = ([session.campaign for session in self.shared_world.players.values()]
@@ -2201,7 +2212,7 @@ class Campaign:
                     return True
         return False
 
-    def _dialogue_line(self, event):
+    def _dialogue_line(self, event, *, advance_rotation=False):
         if event.kind in ("local_quest_accepted", "local_quest_reward"):
             quest = SURFACE_QUESTS[event.details["target"]]
             if (self.location != quest.office or not self._speaker_nearby(quest.giver)
@@ -2265,10 +2276,19 @@ class Campaign:
             speaker = ADVENTURERS[npc].name
         else:
             return None
-        rng = Random(f"dialogue-v1:{self.seed}:{npc}:{event.seq}")
+        line = lines[0]
+        if len(lines) > 1 and advance_rotation:
+            key = f"{npc}:{line}"
+            index = self.dialogue_rotation.get(key, 0)
+            variants = list(lines)
+            Random(f"dialogue-v2:{self.seed}:{key}").shuffle(variants)
+            line = variants[index % len(variants)]
+            self.dialogue_rotation[key] = (index + 1) % len(variants)
+        elif len(lines) > 1:
+            line = Random(f"dialogue-v1:{self.seed}:{npc}:{event.seq}").choice(lines)
         return {"npc": npc, "location": self.location, "speaker": speaker,
                 **npc_identity(npc),
-                "line": match_hero_gender(rng.choice(lines), self._visitor_gender())}
+                "line": match_hero_gender(line, self._visitor_gender())}
 
     def _visitor_gender(self):
         adventurer = ADVENTURERS.get(self._surface_actor)
@@ -2784,7 +2804,7 @@ class Campaign:
         until_night = max(0, DAYLIGHT_TICKS - phase.tick % DAY_CYCLE_TICKS)
         return {
             "hp": hero.hp, "max_hp": hero.max_hp, "potions": hero.potions, "gold": hero.gold, "level": hero.level,
-            "durability_ratio": durability / max(1, maximum), "night": bool(campaign.world.night_ticks_left),
+            "durability_ratio": durability / max(1, maximum), "night": bool(campaign.world.local_night_ticks_left),
             "quest_pressure": 1 - min(1, until_night * TICK_SECONDS / 120) if active_quest else 0,
             "elite_skill": campaign.world.elite_skill(),
             "divine": bool(campaign.world.pending_sign or campaign.world.sign_effects
@@ -2984,7 +3004,7 @@ class Campaign:
         defeated = any(event.kind == "defeat" for event in new_events)
         for event in new_events:
             if event.kind in NPC_LINES or event.kind in ("local_quest_accepted", "local_quest_reward"):
-                speech = event.details["speech"] = self._dialogue_line(event)
+                speech = event.details["speech"] = self._dialogue_line(event, advance_rotation=True)
                 if speech:
                     speaker = speech["npc"]
                     event.details["_voice"] = self._voice_context(speaker, event)
@@ -3177,7 +3197,7 @@ class Campaign:
             self._combat_choices(now)
             fight.movesets = self._round_movesets(fight)
         world.advance(now)
-        if not fight and world.night_ticks_left and self._resting_in_shelter():
+        if not fight and world.local_night_ticks_left and self._resting_in_shelter():
             hp = world.hero.hp
             world.recover_at_night(world.hero)
             if self.location in self.possession.rest_sites and world.hero.hp > hp:
@@ -3282,7 +3302,7 @@ class Campaign:
         if (self.pastime and self.pastime["action"] == "weather_shelter" and self._run_pastime(now)
                 or self._consider_life_response(now)):
             return
-        if world.night_ticks_left:
+        if world.local_night_ticks_left:
             if self.pastime and self.pastime["action"] == CARDS_ACTION and self._run_pastime(now):
                 return
             if not self._night_turn_in() and not self._seek_conversation_meeting():
@@ -3443,7 +3463,7 @@ class Campaign:
 
     def _consider_life_response(self, now):
         world = self.world
-        pending = [active for active in world.status_effects.values() if active.effect_id in COUNTERACTIONS
+        pending = [active for _, active in world.local_status_effects() if active.effect_id in COUNTERACTIONS
                    and self.life_state.get("responses", {}).get(active.effect_id) != active.granted_tick]
         if not pending:
             return False
@@ -3945,7 +3965,7 @@ class Campaign:
         own_pet, rank = self._own_pet()
         if own_pet and rank and world.actors[fight.enemy_id].kind != "training":
             fight.pet_support[own_pet] = max(rank, fight.pet_support.get(own_pet, 0))
-        if world.night_ticks_left and enemy.kind != "training":
+        if world.local_night_ticks_left and enemy.kind != "training":
             if "hero" not in fight.choices and "flee" in world.combat_options("hero"):
                 world.submit("hero", world.combat_token("hero"), "flee", now)
         participants = ("hero",) if enemy.kind == "training" else ("hero", fight.enemy_id)
@@ -3988,7 +4008,7 @@ class Campaign:
                 if (blocked_weapon and "flee" in original
                         and actor.hp <= self._retreat_hp() + self._fight_cost(enemy)):
                     original = ("flee",)
-                elif (self._group_in_archives() and not world.night_ticks_left
+                elif (self._group_in_archives() and not world.local_night_ticks_left
                       and "flee" in original and actor.hp > self._retreat_hp() + incoming
                       and self._archive_fight_ready(enemy.kind, enemy=enemy)):
                     original = tuple(action for action in original if action != "flee") or original
@@ -4232,6 +4252,9 @@ class Campaign:
         kind = enemy_id.split("-", 1)[0]
         tags = (self.location, kind)
         if event.kind == "round_resolved":
+            event.details["location"] = self.location
+            if self.location in ENCOUNTERS and (position := self._surface_post(self.location)):
+                event.details["enemy_position"] = position
             choices = event.details["choices"]
             if kind != "training":
                 self._observe_gear_rules(event, kind)
@@ -5511,9 +5534,8 @@ class Campaign:
             return None
         observation = self._observation("hero", "social_partner", "find_tablemate",
                                         {"interlocutors": partners}, tuple(partners), tuple(partners.values()))
-        scores = {action: observation.relationships.get(partner, 50) + .01 * (len(partners) - index)
-                  for index, (action, partner) in enumerate(partners.items())}
-        prior = max(decision_options(observation), key=lambda option: scores[option.action_id])
+        scores = prior_scores(observation)
+        prior = choose(observation, scores=scores)
         choice, source, receipt = self._learning_choose(observation, prior, scores,
                                                         explore=tuple(partners), policy_kind="social")
         partner = partners[choice.action_id]
@@ -5524,12 +5546,11 @@ class Campaign:
         refused = False
         if partner in ADVENTURERS:
             response = self._observation(partner, "social_reply", "answer_tablemate",
-                                         {"interlocutor": visitor, "visitor": visitor},
+                                         {"interlocutor": visitor, "visitor": visitor,
+                                          **self._chat_state(partner)},
                                          ("accept_chat", "decline_chat"), (visitor, self.location))
-            regard = response.relationships.get(visitor, 50)
-            acceptance = 40 + regard / 2 + response.outlook.sociability / 5
-            scores = {"accept_chat": acceptance, "decline_chat": 57}
-            prior = max(decision_options(response), key=lambda option: scores[option.action_id])
+            scores = prior_scores(response)
+            prior = choose(response, scores=scores)
             reply, source, reply_receipt = self._learning_choose(response, prior, scores, policy_kind="social")
             refused = reply.action_id == "decline_chat"
             if source:
@@ -5547,6 +5568,16 @@ class Campaign:
             self._finish_social_contact(activity, "declined")
             return None
         return event
+
+    def _chat_state(self, actor):
+        holder = self._life_actor(actor)
+        if holder is None:
+            return {"hp": 100, "max_hp": 100, "social_mood": 0, "social_fatigue": 0}
+        world = holder.world
+        effects = {active.effect_id for active in world.status_effects.values()}
+        fatigue = 8 * bool({"sleepless", "battle_fatigue", "broken_sleep", "hangover"} & effects)
+        return {"hp": world.hero.hp, "max_hp": world.hero.max_hp,
+                "social_mood": world.effect_modifier("social"), "social_fatigue": fatigue}
 
     def _finish_social_contact(self, activity, status):
         contact = activity.pop("social_contact")
@@ -5567,8 +5598,9 @@ class Campaign:
                                     partner_change=1 if completed else 0, important=completed)
             changes = [mind.relationships.get(other, 50) - score
                        for (mind, other), score in zip(perspectives, before, strict=True)]
-            if completed and activity.get("night"):
+            if not completed or activity.get("night"):
                 self._night_leisure()["recent_contact"] = (partner, self._surface_tick() + TABLE_SCENE_TICKS)
+            if completed and activity.get("night"):
                 thread = self._surface_host.conversations.get((event.details if event else {}).get("_thread"))
                 if (thread and min(changes) > 0 and self._conversation_actor(partner)
                         and not any(p["kind"] == "meet" and p["recipient"] == partner
@@ -5830,7 +5862,7 @@ class Campaign:
 
     def _needs_town_treatment(self):
         hero = self.world.hero
-        threshold = 75 if self.solo_adventurer or self.world.night_ticks_left else 60
+        threshold = 75 if self.solo_adventurer or self.world.local_night_ticks_left else 60
         return hero.hp * 100 < hero.max_hp * threshold
 
     def _town(self):
@@ -8053,6 +8085,8 @@ class Campaign:
             return "slag_hound"
         if index == 0 and location == "fortress_observatory":
             return "runestone_sentry"
+        if index == 0 and location in FORTRESS_REGIONAL_GUARDS:
+            return FORTRESS_REGIONAL_GUARDS[location]
         if location in FORTRESS_PACK_ROOMS and index == 2 and FORTRESS_ROOMS[location] == 3:
             return "furnace_keeper"
         if location in FORTRESS_PACK_ROOMS and index == 1:

@@ -112,7 +112,7 @@ class ProviderStartupTests(unittest.TestCase):
             with TemporaryDirectory() as directory:
                 path = Path(directory)
                 with (patch.dict(os.environ, {"HERO_REMOTE_JEV_IMPULSE_BUDGET_USD": "0"}, clear=True),
-                      patch("hero_remote.game_server.KOKORO_DIR", path / "no-voice-model"),
+                      patch("hero_remote.game_server.SILERO_MODEL", path / "no-voice-model"),
                       patch("hero_remote.game_server.load_credential", return_value="configured") as credential):
                     app = create_app(path / "worlds.sqlite3")
                     async with app.router.lifespan_context(app):
@@ -186,6 +186,32 @@ class ArenaApiTests(unittest.TestCase):
 
 
 class TradeDialogueTests(unittest.TestCase):
+    def test_receipt_only_appears_for_an_actual_purchase_and_expires(self):
+        with (TemporaryDirectory() as directory,
+              closing(SessionStore(Path(directory) / "worlds.sqlite3", clock=lambda: 100.0)) as store):
+            owner = store.create("Илья", "male", 42)
+            campaign = next(iter(store._sessions.values())).campaign
+            app = create_app()
+            app.state.store = store
+            app.state.journal = NarrativeJournal()
+            headers = (("cookie", f"hero_owner={owner}"),)
+
+            def snapshot():
+                status, _, payload = asgi_request(app, "GET", "/api/world", headers=headers)
+                self.assertEqual(status, 200)
+                return json.loads(payload)
+
+            campaign.location = "tavern"
+            self.assertIsNone(snapshot()["trade_receipt"])
+            purchase = campaign.world.record("tonic_bought", "hero", item="clear_head", seller="innkeeper",
+                                             price=9, location="tavern")
+            receipt = snapshot()["trade_receipt"]
+            self.assertEqual((receipt["seq"], receipt["speaker_name"]), (purchase.seq, "Агата"))
+            item, = receipt["trade_items"]
+            self.assertEqual((item["item"], item["operation"], item["price"]), ("clear_head", "buy", 9))
+            campaign.world.tick += 20
+            self.assertIsNone(snapshot()["trade_receipt"])
+
     def test_trade_cards_use_actual_prices_without_recipe_prose(self):
         item = "kettle.blunt.guild.1"
         with (TemporaryDirectory() as directory,

@@ -1518,13 +1518,7 @@ function renderHeroParty(party, enemyNames) {
   syncPartyPreview();
 }
 
-const sceneShops = {
-  smithy: {npc: "blacksmith", name: "Семён", role: "кузнец", icon: "hammer", stock: "smith_stock"},
-  market: {name: "Рыночная лавка", role: "торговец боеприпасами", icon: "bow", stock: "ammunition_stock"},
-  tavern: {npc: "innkeeper", name: "Агата", role: "трактирщица", icon: "potion", stock: "tavern_stock"},
-  ferry: {npc: "ferryman", name: "Рада", role: "смотрительница переправы", icon: "potion"},
-};
-const tradeOperations = {buy: "Покупка", sell: "Продажа", repair: "Починка"};
+const tradeOperations = {buy: "Покупка", sell: "Продажа", repair: "Починка", barter: "Обмен"};
 function tradeItemRow(item) {
   const ammo = ammoPictures[item.item];
   const icon = ammo?.[0] || (item.cooldown ? "potion" : itemIcon(item.item, item));
@@ -1545,36 +1539,25 @@ function tradeItemRow(item) {
   return row;
 }
 
-let tradeLocation = "";
-let tradeOfferKey = "";
-function renderTradeOffer(snapshot) {
-  const location = snapshot.travel ? "" : snapshot.location;
-  const shop = sceneShops[location];
-  const panel = el("trade-offer");
-  const items = snapshot[shop?.stock] ?? [];
-  const tonics = snapshot.tonic_stock ?? [];
-  const seller = shop?.npc && snapshot.npcs?.find(actor => actor.id === shop.npc);
-  if (!shop || snapshot.smith_repair_only && location === "smithy" || (!shop.stock && !tonics.length)
-      || (seller && seller.location !== location)) {
-    tradeLocation = "";
-    panel.open = false;
-    panel.hidden = true;
-    return;
-  }
-  const offered = [...(location === "smithy" && snapshot.is_night ? [] : items), ...tonics];
-  const name = seller?.speaker_name ?? shop.name;
-  const role = seller?.speaker_role ?? shop.role;
-  const portraitUrl = speakerPortrait(seller?.look);
-  const key = JSON.stringify([location, name, role, portraitUrl, offered]);
-  panel.hidden = false;
-  if (tradeLocation !== location) panel.open = true;
-  tradeLocation = location;
-  if (key === tradeOfferKey) return;
-  tradeOfferKey = key;
+let tradeReceiptKey;
+function renderTradeReceipt(snapshot, trade) {
+  const panel = el("trade-receipt");
+  panel.hidden = !trade;
+  if (!trade) return;
+
+  const seller = snapshot.npcs?.find(actor => actor.id === trade.npc);
+  const member = snapshot.guild_adventurers?.find(actor => actor.id === trade.npc);
+  const portraitUrl = speakerPortrait(seller?.look ?? member);
+  const name = trade.speaker_name ?? member?.name ?? trade.speaker;
+  const role = trade.speaker_role ?? member?.class;
+  const key = JSON.stringify([trade.seq, name, role, portraitUrl, trade.line, trade.trade_items]);
+  if (key === tradeReceiptKey) return;
+  tradeReceiptKey = key;
   el("trade-name").textContent = name;
-  el("trade-role").textContent = role;
+  el("trade-role").textContent = role ?? "";
+  el("trade-role").hidden = !role;
   const portrait = el("trade-portrait");
-  const fallback = sheetIcon(shop.icon);
+  const fallback = sheetIcon("coin");
   portrait.replaceChildren(fallback);
   if (portraitUrl) {
     const image = new Image(36, 36);
@@ -1584,8 +1567,11 @@ function renderTradeOffer(snapshot) {
     image.src = portraitUrl;
     portrait.append(image);
   }
-  el("trade-greeting").hidden = offered.length > 0;
-  el("trade-items").replaceChildren(...offered.map(tradeItemRow));
+  const message = el("trade-line");
+  message.textContent = trade.line ?? "";
+  message.hidden = !trade.line;
+  el("trade-items").replaceChildren(...trade.trade_items.map(tradeItemRow));
+  el("trade-scroll").scrollTop = 0;
 }
 
 const journalClock = new Intl.DateTimeFormat("ru-RU", {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
@@ -2640,28 +2626,6 @@ function renderCharacterFrame(frame, character) {
   experience.setAttribute("aria-valuetext", experienceValue);
 }
 
-function adventurerName(member) {
-  const label = document.createElement("span");
-  label.className = "adventurer-name";
-  if (classMarks[member.class_icon]) {
-    const mark = document.createElement("span");
-    mark.append(sheetIcon(classMarks[member.class_icon]));
-    mark.setAttribute("aria-label", member.class);
-    mark.setAttribute("role", "img");
-    label.title = member.class;
-    label.dataset.classIcon = member.class_icon;
-    label.append(mark, " ");
-  }
-  if (member.looking_for_group && member.hire_price) {
-    label.title = [label.title, `Найм — ${member.hire_price} золота за вылазку`].filter(Boolean).join(" · ");
-  } else if (member.outing) {
-    const activity = socialActivities[member.outing.pastime?.action] || "В одиночном походе";
-    label.title = [label.title, activity].filter(Boolean).join(" · ");
-  }
-  label.append(member.name);
-  return label;
-}
-
 function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
   const minutesPerDay = 24 * 60;
   const elapsedMinutes = Math.floor((tick % day_cycle_ticks) * minutesPerDay / day_cycle_ticks);
@@ -2672,7 +2636,6 @@ function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
 }
 
 const dialoguePortrait = el("dialogue-portrait");
-let dialogueTradeKey;
 let dialoguePortraitAlternates = [];
 dialoguePortrait.addEventListener("error", () => {
   const alternate = dialoguePortraitAlternates.shift();
@@ -2684,8 +2647,13 @@ function renderSceneDialogue(snapshot) {
   const scene = snapshot.conversation;
   const conversation = scene && spokenDialogue?.seq === scene.seq
     ? spokenDialogue : scene ?? snapshot.reaction ?? snapshot.ambient_dialogue;
+  const receipt = snapshot.trade_receipt;
+  const trade = scene?.trade_items?.length && scene.seq >= (receipt?.seq ?? 0)
+    ? {...scene, line: conversation.line}
+    : receipt && (!conversation || receipt.seq > conversation.seq) ? receipt : null;
+  renderTradeReceipt(snapshot, trade);
   const panel = el("scene-dialogue");
-  panel.hidden = !conversation?.line;
+  panel.hidden = Boolean(trade) || !conversation?.line;
   if (panel.hidden) return;
 
   const {npc: id, seq, line, speaker, speaker_name: speakerName, speaker_role: speakerRole} = conversation;
@@ -2728,19 +2696,16 @@ function renderSceneDialogue(snapshot) {
     el("scene-dialogue-scroll").scrollTop = 0;
     panel.dataset.message = key;
   }
-  const tradeItems = scene?.seq === seq ? scene.trade_items || [] : [];
-  const tradeKey = JSON.stringify(tradeItems);
-  if (dialogueTradeKey !== tradeKey) {
-    dialogueTradeKey = tradeKey;
-    const list = el("dialogue-trade-items");
-    list.hidden = !tradeItems.length;
-    list.replaceChildren(...tradeItems.map(tradeItemRow));
-  }
+
 }
 
 const festivalPreview = new URLSearchParams(location.search).get("season");
 const festivalNames = {harvest: "Праздник урожая", fair: "Ярмарка чужих грузов",
   ship: "Прибытие корабля", cards: "Ночной турнир по картам"};
+const mapWeather = {
+  clear: ["Ясно", "sun"], cloudy: ["Облачно", "weather-cloud"],
+  rain: ["Дождь", "weather-rain"], fog: ["Туман", "weather-fog"], storm: ["Гроза", "storm"],
+};
 const honorDialog = el("honor-dialog");
 const honorProfile = el("honor-profile");
 const honorModel = el("honor-profile-model");
@@ -2762,16 +2727,26 @@ function shownFestival(snapshot) {
     : snapshot.festival;
 }
 
-function renderHonor(snapshot) {
+function renderMapWeather(snapshot) {
   const festival = shownFestival(snapshot);
-  const banner = el("festival-banner");
-  banner.hidden = !festival;
+  const weather = snapshot.surface_clock?.weather ?? snapshot.weather?.kind;
+  const [name, icon] = mapWeather[weather] ?? ["Погода неизвестна", "weather-cloud"];
+  el("map-weather-icon").setAttribute("href", `/art/sheet-icons.svg?v=${snapshot.client_version}#${icon}`);
+  el("map-weather-trigger").setAttribute("aria-label", `Погода · ${name}`);
+  el("map-weather-name").textContent = name;
+  const event = el("map-weather-festival");
+  event.textContent = festival?.title ?? "";
+  event.hidden = !festival;
+}
+
+function renderHonor(snapshot) {
+  if (!honorDialog.open) return;
+  const festival = shownFestival(snapshot);
   if (festival) {
     banner.textContent = festival.title;
     el("honor-festival-title").textContent = festival.title;
     el("honor-festival-note").textContent = festival.description;
   }
-  if (!honorDialog.open) return;
   el("honor-festival").hidden = !festival;
   const board = snapshot.honor;
   const panel = honorSeason === "previous" ? board?.previous : board;
@@ -2837,12 +2812,12 @@ function renderHonor(snapshot) {
 
 function openHonor() {
   if (!state || honorDialog.open) return;
+  for (const panel of hudPanels) panel.open = false;
   honorDialog.showModal();
   renderHonor(state);
 }
 
 el("honor-open").addEventListener("click", openHonor);
-el("festival-banner").addEventListener("click", openHonor);
 for (const button of honorDialog.querySelectorAll("[data-honor-season]")) {
   button.addEventListener("click", () => {
     honorSeason = button.dataset.honorSeason;
@@ -3098,7 +3073,6 @@ function render(snapshot) {
   el("game").hidden = false;
   renderDigest(snapshot.digest);
   syncDialogue();
-  renderTradeOffer(state);
   renderConversationThread(state);
   renderMarketAuction(state);
   renderHonor(state);
@@ -3133,19 +3107,6 @@ function render(snapshot) {
     : underground ? `${state.known_map.dungeon.biome_name || "Подземелье"} · ${state.delve_level} ур.`
     : fortress?.eligible && fortress.parts < fortress.total_parts
       ? `Карта · детали ключа ${fortress.parts}/${fortress.total_parts}` : "Карта";
-  const mapAdventurers = el("map-adventurers");
-  mapAdventurers.hidden = underground || waiting.length + party.length === 0;
-  mapAdventurers.replaceChildren();
-  for (const [group, prefix] of [[waiting.filter(member => member.guild_waiting ?? !member.outing), "◆ Гильдия"],
-    [waiting.filter(member => !(member.guild_waiting ?? !member.outing)), "◆ В походе"], [party, "● Спутники"]]) {
-    if (!group.length) continue;
-    if (mapAdventurers.hasChildNodes()) mapAdventurers.append(" · ");
-    mapAdventurers.append(prefix + " · ");
-    group.forEach((member, index) => {
-      if (index) mapAdventurers.append(", ");
-      mapAdventurers.append(adventurerName(member));
-    });
-  }
   const rareEnemies = state.rare_enemies || [];
   const mapRares = el("map-rares");
   mapRares.hidden = !underground || !rareEnemies.length;
@@ -3181,6 +3142,7 @@ function render(snapshot) {
   el("location-label").textContent = position;
   el("location").title = position;
   renderMapClock(state);
+  renderMapWeather(state);
   const rival = state.arena?.phase === "fight" ? state.arena.opponent : null;
   const fight = rival ? {enemy_id: "arena-opponent", enemy_hp: rival.hp, enemy_max_hp: rival.max_hp,
     level: rival.level, round_id: state.arena.round} : state.combat;

@@ -100,7 +100,10 @@ def finish_rest(world, state, duration_ticks):
 
 
 def update_nights(world, state):
-    night = bool(world.night_ticks_left)
+    if world.underground:
+        state["night"] = False
+        return
+    night = bool(world.local_night_ticks_left)
     if state.get("night") == night:
         return
     if night:

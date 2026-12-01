@@ -77,6 +77,8 @@ class NpcRoutineTests(unittest.TestCase):
         self.assertTrue(all(decide(quiet, context) == "home" for context in evenings))
         for day in visits:
             self.assertEqual(decide(clerk, at_hour(19, day=day, needs=Needs(sociability=10))), "home")
+            self.assertEqual(decide(clerk, at_hour(19, day=day, needs=Needs(fatigue=65))), "home")
+            self.assertEqual(decide(quiet, at_hour(19, day=day, needs=Needs(sociability=80))), "tavern")
 
     def test_service_and_on_call_have_different_evening_obligations(self):
         for actor in TAVERN_STAFF:

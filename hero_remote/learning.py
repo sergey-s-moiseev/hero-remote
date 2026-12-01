@@ -41,7 +41,7 @@ TEACHER_FACTS = (
     "hp", "max_hp", "potions", "own_health", "own_max_health", "durability", "durability_ratio",
     "enemy_kind", "elite_skill", "incoming_damage", "opponent_previous_action", "exit_available", "attack_damage",
     "routes", "candidates", "night", "quest_pressure", "interlocutor", "party_members", "impulse", "activity",
-    "life_effects", "learning_modifier", "sign_lessons",
+    "life_effects", "learning_modifier", "sign_lessons", "social_mood", "social_fatigue",
 )
 OBSERVED_NOTES = {
     ("surface_route", "familiar_route"): "На знакомой дороге мои вылазки обходились легче.",

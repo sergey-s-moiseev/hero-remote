@@ -989,7 +989,7 @@
   {"id": "mirror", "name": "зеркальце", "kind": "ordinary", "material": "brass", "color": "#b08a3c", "domain": "war", "length": 0.17, "model": "medallion", "wear": "neck"},
   {"id": "coin_purse", "name": "кошелёк", "kind": "household", "material": "cloth", "color": "#b89a68", "domain": "port", "length": 0.35, "model": "rope", "wear": "belt"},
   {"id": "ribbon", "name": "лента", "kind": "household", "material": "cloth", "color": "#b9cfd6", "domain": "household", "length": 0.6, "model": "wet_towel", "wear": "chest"},
-  {"id": "fang", "name": "звериный зуб", "kind": "household", "material": "brass", "color": "#c08a2e", "domain": "office", "length": 0.35, "model": "key", "wear": "belt"},
+  {"id": "fang", "name": "звериный зуб", "kind": "household", "material": "bone", "color": "#d1bc94", "domain": "office", "length": 0.35, "wear": "belt"},
   {"id": "button", "name": "пуговица", "kind": "household", "material": "brass", "color": "#b98a3a", "domain": "office", "length": 0.3, "model": "seal", "wear": "chest"},
   {"id": "parade_sword", "name": "меч", "kind": "ordinary", "material": "iron", "color": "#bcc3ca", "domain": "war", "length": 0.98, "model": "sword"},
   {"id": "parade_shield", "name": "щит", "kind": "ordinary", "material": "wood", "color": "#886b52", "domain": "war", "length": 0.51, "model": "shield"},
@@ -1020,7 +1020,7 @@
   {"id": "camo_coat", "name": "тулуп", "kind": "ordinary", "material": "leather", "color": "#835849", "domain": "war", "length": 0.0, "model": "sheepskin_coat"},
   {"id": "mask_cap", "name": "накомордник", "kind": "household", "material": "cloth", "color": "#864957", "domain": "household", "length": 0.37, "model": "povazka"},
   {"id": "hide_cloak", "name": "накидка", "kind": "household", "material": "cloth", "color": "#766252", "domain": "household", "length": 0.52, "model": "fur_mantle"},
-  {"id": "track_charm", "name": "значок", "kind": "household", "material": "brass", "color": "#c08a2e", "domain": "office", "length": 0.35, "model": "fang", "wear": "belt"}
+  {"id": "track_charm", "name": "значок", "kind": "household", "material": "brass", "color": "#c08a2e", "domain": "office", "length": 0.35, "model": "badge", "wear": "belt"}
  ],
  "props": [
   {

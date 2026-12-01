@@ -596,6 +596,7 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 	var shape: String = visual.get("shape", "")
 	var pendant: bool = slot == "accessory" and visual.get("asset") == "trough_trinket"
 	var recipe_accessory: bool = slot == "accessory" and visual.has("conversion")
+	var spine_accessory := slot == "accessory" and (recipe_accessory or shape != "chain")
 	var pendant_clearance := 0.0
 	if recipe_accessory and is_instance_valid(meshy) and meshy.catalog:
 		var style := meshy.catalog.worn_style
@@ -636,7 +637,7 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 	var side := "L" if slot == "off_hand" or shape == "bow" else "R"
 	if held:
 		parent = meshy.hand_sockets[side] if is_instance_valid(meshy) else joints["Arm" + side][0]
-	elif (slot in ["head", "back"] or recipe_accessory) and is_instance_valid(meshy):
+	elif (slot in ["head", "back"] or spine_accessory) and is_instance_valid(meshy):
 		var attachment := BoneAttachment3D.new()
 		attachment.bone_name = "head" if slot == "head" else "spine"
 		meshy.skeleton.add_child(attachment)
@@ -661,12 +662,14 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 		return
 	if slot == "accessory":
 		model.position *= EquipmentFit.body_size(fit_profile)
-		if recipe_accessory and parent is BoneAttachment3D:
+		if parent is BoneAttachment3D:
 			var rig := meshy.skeleton
 			var spine := rig.get_bone_global_rest(rig.find_bone("spine"))
-			var bone_to_avatar := global_transform.affine_inverse() * rig.global_transform * spine
+			# Mount in the model's rest frame. Its current transform can already
+			# include the offset to a chair or bed and is applied by the bone.
+			var bone_to_model := meshy.global_transform.affine_inverse() * rig.global_transform * spine
 			model.position.z += pendant_clearance
-			model.transform = bone_to_avatar.affine_inverse() * model.transform
+			model.transform = bone_to_model.affine_inverse() * model.transform
 		elif shape == "chain" and model.has_meta("textured") and is_instance_valid(meshy):
 			model.set_meta("collar_chain", true)
 			model.rotation.x = 0.56

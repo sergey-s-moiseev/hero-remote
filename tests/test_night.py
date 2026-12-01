@@ -29,9 +29,10 @@ class NightTest(unittest.TestCase):
         self.assertFalse(campaign.snapshot()["is_night"])
 
     def test_night_round_strengthens_enemy_and_tires_hero_and_companion(self):
-        def round_damage(tick):
+        def round_damage(tick, *, underground=False):
             world = World()
             world.tick = tick
+            world.underground = underground
             ally = "party_lada"
             enemy = world.start_combat("forest", stats=(45, 8), companions=(ally,))
             world.combat.round_id = 3
@@ -43,7 +44,28 @@ class NightTest(unittest.TestCase):
 
         self.assertEqual(round_damage(DAYLIGHT_TICKS - 1), (12, 4, 3))
         self.assertEqual(round_damage(DAYLIGHT_TICKS), (9, 8, 6))
+        self.assertEqual(round_damage(DAYLIGHT_TICKS, underground=True), (12, 4, 3))
         self.assertEqual(round_damage(DAY_CYCLE_TICKS), (12, 4, 3))
+
+    def test_underground_scope_survives_reload_and_does_not_count_missed_nights(self):
+        campaign = Campaign(42)
+        campaign.location = "records_vault"
+        campaign.world.tick = DAYLIGHT_TICKS
+        campaign.world.apply_life_status("sleepless", "no_sleep")
+        campaign._start_combat("crawler", 0)
+        restored = load_campaign(dump_campaign(campaign))
+        snapshot = restored.snapshot()
+        self.assertTrue(snapshot["is_night"])
+        self.assertFalse(snapshot["combat"]["night_empowered"])
+        self.assertFalse({"night_fatigue", "night_enemy_strength", "sleepless"}
+                         & {effect["id"] for effect in snapshot["status_effects"]})
+        restored.life_state.update(night=True, slept=False, missed_nights=1)
+        restored.world.tick = DAY_CYCLE_TICKS
+        restored._advance_life()
+        self.assertEqual(restored.life_state["missed_nights"], 1)
+        restored.location = "forest"
+        restored.world.tick = DAY_CYCLE_TICKS + DAYLIGHT_TICKS
+        self.assertTrue(restored.world.local_night_ticks_left)
 
     def test_solo_mercenary_uses_the_same_night_as_the_hero_after_reload(self):
         campaign = Campaign()

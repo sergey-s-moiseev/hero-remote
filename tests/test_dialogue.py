@@ -4,6 +4,7 @@ from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from xml.etree.ElementTree import fromstring
 
 from hero_remote.campaign import ADVENTURERS, NPCS, Campaign, Quest
 from hero_remote.game_server import DialogueSpeech, Heartbeat, create_app
@@ -136,13 +137,37 @@ class DialogueTest(unittest.TestCase):
                          len(VOICES))
 
     def test_speech_markup_wraps_line_and_drops_untrusted_markup(self):
-        markup = speech_markup(VOICES["clerk"], "Проверь <метку> & **запись**, [[журнал]] + табель?")
+        voice = VOICES["clerk"]
+        markup = speech_markup(voice, "Проверь <метку> & **запись**, [[журнал]] + табель?")
         self.assertTrue(markup.startswith("<speak><prosody "))
-        self.assertIn("rate=\"101%\"", markup)
+        self.assertEqual(fromstring(markup).find("prosody").get("rate"), f"{voice.rate}%")
         self.assertIn("&amp;", markup)
         self.assertIn(" плюс ", markup)
         self.assertNotIn("*", markup)
         self.assertNotIn("[[", markup)
+
+    def test_sentence_pause_uses_character_profile(self):
+        line = "Заявки принимаются у меня. Савва & Лука."
+        for actor in ("guard", "caretaker"):
+            with self.subTest(actor=actor):
+                voice = VOICES[actor]
+                sentence = fromstring(speech_markup(voice, line)).find("./prosody/s")
+                pause, = sentence
+                self.assertEqual(sentence.text, "Заявки принимаются у **меня**.")
+                self.assertEqual(pause.attrib["time"], f"{voice.pause_ms}ms")
+                self.assertEqual(pause.tail, " С+авва & Лук+а.")
+
+    def test_room_dialogue_cycles_without_immediate_repeats(self):
+        self.campaign.location = "tavern"
+        lines = []
+        for index in range(8):
+            if index == 2:
+                self.campaign = load_campaign(dump_campaign(self.campaign))
+            event = self.campaign.world.record("room_ready", "hero", location="tavern")
+            speech = self.campaign._dialogue_line(event, advance_rotation=True)
+            lines.append(speech["line"])
+        self.assertEqual(len(set(lines[:4])), 4)
+        self.assertTrue(all(left != right for left, right in zip(lines, lines[1:])))
 
     def test_scene_prosody_slows_defeat_and_lifts_guild_rank(self):
         self.assertLess(SCENE_PROSODY["defeat"][0], 0)

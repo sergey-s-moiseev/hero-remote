@@ -150,6 +150,7 @@ class World:
         self.rage = None
         self.paused = False
         self.location = "town"
+        self.underground = False
         self.encounters = 0
         self.boss_rewarded = False
         self.prana = 100
@@ -169,6 +170,10 @@ class World:
         tick = self.phase_clock.tick if self.phase_clock is not None else self.tick
         phase = tick % DAY_CYCLE_TICKS
         return DAY_CYCLE_TICKS - phase if phase >= DAYLIGHT_TICKS else 0
+
+    @property
+    def local_night_ticks_left(self):
+        return 0 if self.underground else self.night_ticks_left
 
     def record(self, kind, actor_id, **details):
         occurred_at_ms = int(self.event_clock() * 1000) if self.event_clock is not None else None
@@ -332,12 +337,16 @@ class World:
 
     def effect_modifier(self, stat, *related):
         names = (stat, *related)
-        total = sum(EFFECTS[active.effect_id].bonus(name) for active in self.status_effects.values()
+        total = sum(EFFECTS[active.effect_id].bonus(name) for _, active in self.local_status_effects()
                     for name in names)
         if stat == "incoming":
             return max(-MAX_INCOMING_REDUCTION, total)
         limit = STATUS_BONUS_LIMITS.get(stat)
         return min(limit, total) if limit is not None else total
+
+    def local_status_effects(self):
+        return ((slot, active) for slot, active in self.status_effects.items()
+                if not self.underground or active.effect_id != "sleepless")
 
     def travel_multiplier(self, weather_speed):
         weather = self.status_effects.get("weather")
@@ -442,7 +451,7 @@ class World:
         return self._night_scale(damage, FATIGUE_INCOMING_PERCENT)
 
     def recover_at_night(self, actor):
-        remaining = self.night_ticks_left
+        remaining = self.local_night_ticks_left
         if not remaining or not 0 < actor.hp < actor.max_hp:
             return
         night_length = DAY_CYCLE_TICKS - DAYLIGHT_TICKS
@@ -455,7 +464,7 @@ class World:
         return self._night_scale(8 + enemy.level, NIGHT_MOB_ATTACK_PERCENT)
 
     def _night_scale(self, amount, modifier):
-        return max(1, self._scale(amount, modifier)) if amount > 0 and self.night_ticks_left else amount
+        return max(1, self._scale(amount, modifier)) if amount > 0 and self.local_night_ticks_left else amount
 
     def _round_spell_objects(self, fight):
         casters = sorted({actor for actor, action in fight.choices.items() if action == "magic"} |
@@ -618,7 +627,7 @@ class World:
             if (enemy.kind in ELITE_SKILLS and choices[enemy.actor_id] in ATTACKS and damage.get("hero")
                     and "boss" not in self.status_effects and self.rng.randrange(4) == 0):
                 self.apply_status("boss", self.rng.choice(tuple(BOSS_CURSES)), enemy.actor_id)
-        self.record("round_resolved", "hero", encounter_id=fight.encounter_id,
+        self.record("round_resolved", "hero", encounter_id=fight.encounter_id, enemy_id=fight.enemy_id,
                     round_id=fight.round_id, choices=dict(choices), damage=damage, escaped=escaped,
                     assistance=dict(fight.assistance), elite_skill=skill, room_slot=fight.room_slot,
                     enemy_defeated=enemy.hp == 0, hero_defeated=self.hero.hp == 0, hero_hp_before=hero_hp_before,

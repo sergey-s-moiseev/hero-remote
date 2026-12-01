@@ -309,6 +309,7 @@ SIGN_OPTIONS = {
 SIGN_TRUST = {"approval": 1, "trial": 1, "call_to_change": -1, "unclear": 0}
 _OUTING_WEATHER_BIAS = {"clear": 6, "rain": -6, "fog": -4, "storm": -12}
 _SOCIAL_WEATHER_BIAS = {"rain": 8, "fog": 4, "storm": 16}
+_CHAT_PRIORITIES = {"hospitality": 4, "solidarity": 2, "independence": -3}
 
 
 def decision_options(observation: Observation) -> tuple[Decision, ...]:
@@ -353,6 +354,25 @@ def prior_scores(observation: Observation) -> dict[str, float]:
     if o.situation == "life_response":
         return {action: o.facts["response_weights"].get(action, o.facts.get("continue_score", 30))
                 for action in o.actions}
+    if o.situation == "social_partner":
+        partners = o.facts["interlocutors"]
+        return {action: o.relationships.get(partners[action], 50) + .01 * (len(o.actions) - index)
+                for index, action in enumerate(o.actions)}
+    if o.situation == "social_reply":
+        facts = o.facts
+        regard = o.relationships.get(facts.get("visitor"), 50)
+        if "social_mood" in facts:
+            hp = facts["hp"] / max(1, facts["max_hp"])
+            shared_chat = any(memory.outcome == "guild_chat" and facts.get("visitor") in memory.tags
+                              for memory in o.memories)
+            acceptance = (65 + (regard - 50) * .45 + (o.outlook.sociability - 50) * .3
+                          + (o.confidence - o.fear) * .12 + facts["social_mood"] * .55
+                          - (1 - hp) * 20 - facts["social_fatigue"]
+                          + 4 * shared_chat + _CHAT_PRIORITIES.get(o.outlook.priority, 0))
+        else:
+            acceptance = 40 + regard / 2 + o.outlook.sociability / 5
+        scores = {"accept_chat": acceptance, "decline_chat": 57}
+        return {action: scores[action] for action in o.actions}
     t = o.traits
     facts = o.facts
     hp = facts.get("hp", 100) / max(1, facts.get("max_hp", 100))
@@ -582,8 +602,9 @@ def prior_scores(observation: Observation) -> dict[str, float]:
     return {choice.action_id: scores[choice.action_id] for choice in choices}
 
 
-def choose(observation: Observation) -> Decision:
-    scores = prior_scores(observation)
+def choose(observation: Observation, *, scores=None) -> Decision:
+    if scores is None:
+        scores = prior_scores(observation)
     if observation.situation == "gear_choice":
         return max(decision_options(observation), key=lambda choice: scores[choice.action_id])
     return max(decision_options(observation), key=lambda choice: (scores[choice.action_id], choice.action_id))
