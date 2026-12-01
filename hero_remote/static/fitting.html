@@ -131,10 +131,12 @@
   const SKINS = ["Тёплый", "Светлый", "Медный", "Тёмный"];
   const HAIR_COLORS = ["Тёмный каштан", "Каштан", "Рыжий", "Медовый"];
   const HEADS = [[0, "Округлая"], [2, "Широкая"]];
-  const SLOTS = [["main_hand", "Оружие"], ["off_hand", "Вторая рука"], ["outfit", "Одежда"], ["accessory", "Аксессуар"]];
-  const FIXED_TARGETS = ["main_hand", "off_hand", "off_hand/stowed", "accessory", "hand.R", "hand.L", "body"];
+  const SLOTS = [["main_hand", "Оружие"], ["off_hand", "Вторая рука"], ["outfit", "Одежда"], ["accessory", "Аксессуар"],
+    ["head", "Голова"], ["back", "Спина"]];
+  const FIXED_TARGETS = ["main_hand", "off_hand", "off_hand/stowed", "accessory", "head", "back", "hand.R", "hand.L", "body"];
   const LABELS = {
     main_hand: "Оружие", off_hand: "Вторая рука", "off_hand/stowed": "Вторая рука · за спиной", accessory: "Аксессуар",
+    head: "Голова", back: "Спина",
     "hand.R": "Ладонь — правая рука", "hand.L": "Ладонь — левая рука", body: "Фигура", trousers: "Штаны",
     boot_l: "Ботинок — левый", boot_r: "Ботинок — правый",
     workwear: "Рабочая одежда", vest: "Жилет", scout: "Куртка следопыта", quilt: "Стёганка", leather: "Кожаная куртка",
@@ -150,7 +152,7 @@
     gender: "male",
     appearance: {model: "catalog", torso: 0, arms: 0, legs: 0, head: 0, face: 0, hair: 2, skin: 0, hair_color: 1},
     pose: "idle", angle: -0.3, zoom: 1, still: false,
-    equipment: {main_hand: null, off_hand: null, outfit: "starter_outfit", accessory: null}, details: {},
+    equipment: {main_hand: null, off_hand: null, outfit: "starter_outfit", accessory: null, head: null, back: null}, details: {},
     target: "", fit: {version: 1, entries: {}},
   };
   let catalog = null;

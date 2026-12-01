@@ -3,6 +3,7 @@ extends RefCounted
 const SHADER := preload("res://assets/environment/surface_triplanar.gdshader")
 const ARCHITECTURE := preload("res://assets/environment/surfaces-architecture.png")
 const CELLAR := preload("res://assets/environment/surfaces-cellar.png")
+const WET_BRICK := preload("res://assets/environment/cellar-wet-brick.webp")
 const PLASTER := [Color("#ebc787"), Color("#fae9c8"), Color("#a6b78c")]
 
 
@@ -37,6 +38,8 @@ static func make(tile: int, color: Color, wet := false, drips := false, source: 
 	material.set_shader_parameter("grain_scale", 0.59 if wet else 0.52)
 	material.set_shader_parameter("roughness", 0.30 if wet else 0.89)
 	material.set_shader_parameter("drip_line", drips)
+	if drips:
+		material.set_shader_parameter("painted_brick", WET_BRICK)
 	if source != null:
 		material.set_shader_parameter("textured", true)
 		material.set_shader_parameter("source", source)

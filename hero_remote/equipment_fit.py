@@ -21,7 +21,7 @@ BODY_LIMITS = (0.5, 2.0)
 LIMBS = ("upper_arm", "forearm", "thigh", "shin")
 LEVELS = 5
 PROP_NAMES = {"basket": "Корзина", "herbs": "Пучок трав"}
-ITEM_KEY = re.compile(r"(male|female)/(main_hand|off_hand|accessory)/([a-z_]+)(?:/([a-z_]+))?(/stowed)?")
+ITEM_KEY = re.compile(r"(male|female)/(main_hand|off_hand|accessory|head|back)/([a-z_]+)(?:/([a-z_]+))?(/stowed)?")
 GARMENT_KEY = re.compile(r"(male|female)/[0-2]/outfit/[a-z_]+")
 GRIP_KEY = re.compile(r"(male|female)/hand\.[RL]")
 BODY_KEY = re.compile(r"(male|female)/body")
@@ -113,13 +113,13 @@ def normalize(document):
 
 def catalog():
     """Recipe pairs by base, plus the items and props with existing fitting keys."""
-    slots = {slot: [] for slot in FAMILIES_BY_SLOT}
+    slots = {slot: [] for slot in (*FAMILIES_BY_SLOT, "head", "back")}
     bases = {slot: {} for slot in slots}
     for pair in RECIPE_PAIRS.values():
         base, conversion = pair["base"], pair["conversion"]
         items = []
-        for level in sorted(RECIPE_TIERS):
-            key = recipe_id(base, conversion, "smith", level)
+        for level in ([5] if pair.get("set") else sorted(RECIPE_TIERS)):
+            key = recipe_id(base, conversion, "guild" if pair.get("set") else "smith", level)
             recipe = RECIPE_CATALOG[key]
             items.append({"id": key, "name": recipe.name, "level": level, "visual": recipe.visual()})
         label = RECIPE_BASES[base]["name"]

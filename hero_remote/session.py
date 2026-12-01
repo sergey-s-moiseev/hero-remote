@@ -17,6 +17,7 @@ from tempfile import TemporaryDirectory
 from threading import RLock
 
 from .balance import Balance, DEFAULT_BALANCE
+from .digest import build_digest
 from .journal import journal_event, recent_feed
 from .narrative import saved_generated_speech, valid_generated_line
 from .possession import IMPULSES
@@ -25,8 +26,8 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 82
-ANIMATION_DEFAULT = "legacy"
+CLIENT_VERSION = 83
+ANIMATION_DEFAULT = "mixamo"
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
 # один отставший мир не должен блокировать общий замок на десятки тысяч тиков.
@@ -76,6 +77,7 @@ class Session:
     revision: int = 0
     tabs: dict[str, Tab] = field(default_factory=dict)
     last_activity_at: float | None = None
+    last_seen_at: float | None = None
     dirty: bool = False
     shared_meta: dict | None = None
     fortress_demo: bool = False
@@ -110,7 +112,7 @@ def _envelope(session, dump, *, shared_roster=None):
     host = (not realm or realm.is_host(campaign)) if shared_roster is None else shared_roster
     state = dump(campaign, include_roster=host) if dump is dump_campaign else dump(campaign)
     envelope = {"schema": SCHEMA_VERSION, "rules": RULES_VERSION, "catalog": CATALOG_VERSION,
-                "state": state, "last_activity_at": session.last_activity_at}
+                "state": state, "last_activity_at": session.last_activity_at, "last_seen_at": session.last_seen_at}
     if session.fortress_demo:
         envelope["fortress_demo"] = True
     if realm:
@@ -319,8 +321,9 @@ class SessionStore:
             if self._realm.host and self._realm.compatible(campaign):
                 self._sync_shared(now)
                 next_tick = min(item.next_tick for item in self._realm.players.values())
+            wall_now = self.wall_clock()
             session = Session(name, gender, campaign, next_tick, now + SAVE_INTERVAL,
-                              last_activity_at=self.wall_clock())
+                              last_activity_at=wall_now, last_seen_at=wall_now)
             self._realm.attach(key, session)
             self._realm.bind()
             with self._db() as db:
@@ -371,6 +374,7 @@ class SessionStore:
         recovered_impulse = any(receipt.get("result") == "pending" for _, _, _, receipt in restart_receipts)
         return Session(name, gender, campaign, now + TICK_SECONDS, now + SAVE_INTERVAL, revision, dirty=recovered_impulse,
                        last_activity_at=envelope.get("last_activity_at"), shared_meta=envelope.get("shared"),
+                       last_seen_at=envelope.get("last_seen_at", envelope.get("last_activity_at")),
                        fortress_demo=envelope.get("fortress_demo") is True)
 
     def _write_save(self, db, key, session, *, shared_roster=None):
@@ -513,7 +517,10 @@ class SessionStore:
             key = _owner_key(owner)
             session = self._get(key)
             self._sync(key, session, self.clock())
-            return self._snapshot(session)
+            snapshot = self._snapshot(session)
+            if digest := build_digest(session.campaign.world.events, session.last_seen_at, self.wall_clock()):
+                snapshot["digest"] = digest
+            return snapshot
 
     def invite_expedition(self, owner, partner_id):
         with self._lock:
@@ -588,7 +595,7 @@ class SessionStore:
                 campaign = session.campaign
                 host = campaign._surface_host
                 if thread := host.conversations.get(event.details.get("_thread")):
-                    if not thread.refine(seq, line):
+                    if not thread.refine(event.details.get("_thread_turn", seq), line):
                         return
                     if campaign.shared_world and host is not campaign:
                         campaign.shared_world.players[host.shared_actor_id].dirty = True
@@ -617,12 +624,17 @@ class SessionStore:
             previous = session.tabs.get(tab_id)
             if previous is not None and seq <= previous.seq:
                 return self._snapshot(session, tab_id)
+            digest = None
             if visible_ready:
-                session.last_activity_at = self.wall_clock()
+                wall_now = self.wall_clock()
+                digest = build_digest(session.campaign.world.events, session.last_seen_at, wall_now)
+                session.last_activity_at = session.last_seen_at = wall_now
                 session.dirty = True
                 if not any(tab.expires > now for tab in session.tabs.values()):
                     self._save(key, session)
             snapshot = self._snapshot(session, tab_id)
+            if digest:
+                snapshot["digest"] = digest
             conversation = snapshot.get("conversation")
             active_seq = conversation["seq"] if visible_ready and conversation else None
             if dialogue_seq != active_seq:
@@ -644,7 +656,10 @@ class SessionStore:
             if controlled and (controlled.tab_id not in session.tabs or controlled.tab_id == tab_id and not visible_ready):
                 possession.stop("connection")
                 self._save(key, session)
-                return self._snapshot(session, tab_id)
+                updated = self._snapshot(session, tab_id)
+                if digest:
+                    updated["digest"] = digest
+                return updated
             if (not visible_ready and previous is not None and previous.expires > now
                     and not any(tab.expires > now for tab in session.tabs.values()) and session.dirty):
                 self._save(key, session)
@@ -663,7 +678,7 @@ class SessionStore:
             event_count = len(campaign.world.events)
             effect = campaign.intervene(kind, request_id, now)
             if len(campaign.world.events) != event_count:
-                session.last_activity_at = self.wall_clock()
+                session.last_activity_at = session.last_seen_at = self.wall_clock()
                 self._save(key, session)
             receipt = asdict(effect) if effect else None
             if receipt:
@@ -682,7 +697,7 @@ class SessionStore:
             repeated = request_id in campaign.arena_receipts
             effect = campaign.call_arena(request_id, session.name)
             if effect and not repeated:
-                session.last_activity_at = self.wall_clock()
+                session.last_activity_at = session.last_seen_at = self.wall_clock()
                 self._save(key, session)
             return {**self._snapshot(session), "arena_call": asdict(effect) if effect else None}
 

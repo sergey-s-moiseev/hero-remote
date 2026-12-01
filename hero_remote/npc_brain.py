@@ -65,6 +65,7 @@ class RoutineContext:
     visitor: bool = False
     duty_event: bool = False
     needs: Needs = Needs()
+    quest_visit: bool = False
 
     @property
     def clock(self):
@@ -132,6 +133,8 @@ def decide(npc, context):
         return "work"
     if context.needs.fatigue >= 90:
         return "sleep"
+    if context.quest_visit and SHIFT_START <= hour < 20:
+        return "work"
     if role == "guard":
         if hour < SHIFT_START or hour >= 18:
             on_duty = tuple(PATROL_ROUTES)[context.day % len(PATROL_ROUTES)]

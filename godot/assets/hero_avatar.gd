@@ -1,5 +1,9 @@
 extends Node3D
 
+signal equipment_set_completed
+
+const GearSetEffect = preload("res://assets/gear/gear_set_effect.gd")
+
 const EquipmentVisual = preload("res://equipment_visuals.gd")
 const EquipmentFit = preload("res://equipment_fit.gd")
 const CatalogHero = preload("res://assets/catalog_hero.gd")
@@ -18,7 +22,8 @@ const OUTFITS := {
 }
 const LIMBS := ["ArmR", "ArmL", "LegR", "LegL"]
 const STARTER_GEAR := {"main_hand": "rolling_pin", "off_hand": "pot_lid", "outfit": "starter_outfit"}
-const SLEEP_GEAR := {"main_hand": null, "off_hand": null, "outfit": null, "accessory": null}
+const SLEEP_GEAR := {"main_hand": null, "off_hand": null, "outfit": null, "accessory": null,
+	"head": null, "back": null}
 const FIXED_HAND_GEAR := {
 	"rolling_pin": ["rolling_pin", "#c5914a", "#533624", 1.0],
 	"fine_rolling_pin": ["rolling_pin", "#b9793f", "#66432d", 1.0],
@@ -55,7 +60,7 @@ const SHAPE_STYLES := {
 const BASE_LAYER := {"cloth": Color("#cfc3ad"), "pants": Color("#88776b")}
 const ROUND_SECONDS := 0.95
 
-static var ANIMATION := "legacy"
+static var ANIMATION := "mixamo"
 
 var fit_profile := ""
 var fitted_parts := {}
@@ -101,6 +106,9 @@ var _held_props: Dictionary = {}
 var _placed_props: Array[Node3D] = []
 var _linked_prop: Node3D
 var _link_anchor := Vector3.ZERO
+var speaking := false
+var _smile_time := 0.0
+var _set_effect: GearSetEffect
 
 
 func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: Dictionary = {},
@@ -210,6 +218,8 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 	if clothing != null and outfit_detail.has("rarity"):
 		palette = palette.duplicate()
 		palette["rarity"] = outfit_detail.rarity
+		if outfit_detail.has("set"):
+			palette["set"] = outfit_detail.set
 	var style: String = outfit_visual.get("style",
 		OUTFIT_STYLES.get(clothing, SHAPE_STYLES.get(outfit_visual.get("shape"), "")))
 	var fitted := is_instance_valid(meshy) and meshy.dress(style, palette)
@@ -239,6 +249,18 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 	if generated.has("outfit"):
 		generated.outfit.visible = not fitted
 	_update_generated("accessory", accessory, _visual_with_rarity(accessory_detail.get("visual", {}), accessory_detail))
+	for slot in ["head", "back"]:
+		var detail: Dictionary = details.get(slot, {})
+		_update_generated(slot, equipment.get(slot), _visual_with_rarity(detail.get("visual", {}), detail))
+	_show_hair(not generated.has("head"))
+	if not _set_effect:
+		for detail: Dictionary in details.values():
+			if detail.has("set"):
+				_set_effect = GearSetEffect.new()
+				add_child(_set_effect)
+				break
+	if _set_effect and _set_effect.sync(details) and not EquipmentVisual.less_motion_enabled():
+		equipment_set_completed.emit()
 	worn.outfit = clothing
 	worn.palette = palette
 	_update_hand_visibility()
@@ -257,6 +279,8 @@ func _visual_with_rarity(visual: Dictionary, detail: Dictionary) -> Dictionary:
 		return visual
 	var result := visual.duplicate()
 	result["rarity"] = detail.rarity
+	if detail.has("set"):
+		result["set"] = detail.set
 	return result
 
 
@@ -348,6 +372,8 @@ func uses_mixamo() -> bool:
 
 
 func play_presentation_clip(clip: StringName) -> bool:
+	if clip in [&"laugh", &"cheering_2", &"victory_idle", &"victory_idle_3"]:
+		_smile_time = 2.0
 	if not uses_mixamo() or not meshy.mixer.has_clip(clip):
 		return false
 	meshy.mixer.play_overlay(PoseMixer.Priority.ROUND, clip)
@@ -558,6 +584,8 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 	if generated.has(slot):
 		var old: Node3D = generated[slot]
 		old.hide()
+		if slot in ["head", "back"] and old.get_parent() is BoneAttachment3D:
+			old.get_parent().queue_free()
 		old.queue_free()
 		generated.erase(slot)
 	var shape: String = visual.get("shape", "")
@@ -568,6 +596,11 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 	var side := "L" if slot == "off_hand" or shape == "bow" else "R"
 	if held:
 		parent = meshy.hand_sockets[side] if is_instance_valid(meshy) else joints["Arm" + side][0]
+	elif slot in ["head", "back"] and is_instance_valid(meshy):
+		var attachment := BoneAttachment3D.new()
+		attachment.bone_name = "head" if slot == "head" else "spine"
+		meshy.skeleton.add_child(attachment)
+		parent = attachment
 	var model := EquipmentVisual.build(parent, slot, visual, fit_profile == "female")
 	if held:
 		_mount_gripped_item(model, side, shape, visual.get("grip", ""))
@@ -580,6 +613,18 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 			model.position -= model.basis * EquipmentVisual.procedural_grip(shape)
 	elif slot == "outfit":
 		model.scale *= AvatarParts.clothing_fit(fitted_parts)
+	elif slot in ["head", "back"]:
+		var lift := 0.155 if slot == "head" else 0.18
+		if parent is BoneAttachment3D:
+			var rig := meshy.skeleton
+			var rest := rig.get_bone_global_rest(rig.find_bone(parent.bone_name))
+			var size := EquipmentFit.body_size(fit_profile)
+			var inverse_frame := rest.basis.inverse() * rig.global_basis.inverse() * global_basis
+			model.transform = Transform3D(inverse_frame.scaled_local(Vector3.ONE * size),
+				inverse_frame * Vector3(0, lift * size, 0.035 if slot == "head" else 0))
+		else:
+			var height := 1.51 if slot == "head" else 1.17
+			model.position = Vector3(0, height + lift - (0.10 if fit_profile == "female" else 0), 0)
 	generated[slot] = model
 	if slot == "outfit":
 		return
@@ -596,7 +641,7 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 func refit(target := "") -> void:
 	# Re-reads the corrections: the fitting room changes them while the avatar stands.
 	var slot := target.trim_suffix("/stowed")
-	var items := ["main_hand", "off_hand", "accessory"]
+	var items := ["main_hand", "off_hand", "accessory", "head", "back"]
 	if target.is_empty() or slot in items:
 		for entry in (items if target.is_empty() else [slot]):
 			if generated.has(entry):
@@ -604,6 +649,17 @@ func refit(target := "") -> void:
 					generated[entry].get_meta("fit_fallback"))
 	if is_instance_valid(meshy) and (target.is_empty() or slot not in items):
 		meshy.refit(target)
+
+
+func _show_hair(visible_hair: bool) -> void:
+	if is_instance_valid(meshy) and meshy.catalog:
+		meshy.catalog.hair.visible = visible_hair
+	elif is_instance_valid(meshy):
+		var active := int(fitted_parts.get("hair", 2))
+		if active not in [0, 1, 2, 8]:
+			active = 2
+		for shape in meshy.find_children("Hair*", "MeshInstance3D", true, false):
+			shape.visible = visible_hair and String(shape.name) == "Hair%d" % active
 
 
 func _mount_gripped_item(model: Node3D, side: String, shape: String, grip_style := "") -> void:
@@ -768,6 +824,13 @@ func animate(delta: float, distance: float, speed: float, action: String, elapse
 	if fit_profile.is_empty():
 		return
 	idle_time += delta
+	if _set_effect:
+		_set_effect.animate(delta, speed > 0.08)
+	if meshy and meshy.catalog:
+		_smile_time = maxf(0.0, _smile_time - delta)
+		var mood := "pleased" if _smile_time > 0.0 else "strained" if action != "idle" and action != "talk" else ""
+		var has_line: bool = speaking or _activity_context.get("speaking", false) or _activity == "talk"
+		meshy.catalog.animate_face(delta, has_line, mood, _activity == "sleep")
 	if uses_mixamo():
 		_animate_mix(speed, action, elapsed)
 		return
@@ -878,7 +941,7 @@ func _update_mix_overlays(descriptor: Dictionary, action: String, moving: bool,
 		work = StringName(descriptor.get("interlude", work))
 	mixer.set_overlay(PoseMixer.Priority.WORK, work, mask, float(descriptor.get("speed", 1.0)), repeat)
 	var speech := StringName(_activity_context.get("gesture", &""))
-	if speech == &"" and (_activity == "talk" or action == "talk" or _activity_context.get("speaking", false)):
+	if speech == &"" and (speaking or _activity == "talk" or action == "talk" or _activity_context.get("speaking", false)):
 		var choices: Array = descriptor.get("overlay_choices", [&"talk_a", &"talk_b"])
 		speech = choices[posmod(_actor_seed, choices.size())]
 	mixer.set_overlay(PoseMixer.Priority.TALK, speech, &"upper")

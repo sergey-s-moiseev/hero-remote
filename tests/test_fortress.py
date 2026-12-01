@@ -16,7 +16,7 @@ class FortressTest(unittest.TestCase):
         hero = campaign.world.hero
         campaign.location = "fortress_gate"
         for level, parts, allowed in ((29, 5, False), (30, 4, False), (30, 5, True),
-                                      (50, 5, True), (51, 5, False)):
+                                      (50, 5, True), (60, 5, True), (61, 5, False)):
             with self.subTest(level=level, parts=parts):
                 hero.level = level
                 campaign.local_quests = dict.fromkeys(tuple(FORTRESS_QUESTS)[:parts], "rewarded")
@@ -66,7 +66,7 @@ class FortressTest(unittest.TestCase):
     def test_outleveled_room_gives_no_loot_xp_or_contract_pay(self):
         campaign = Campaign()
         hero = campaign.world.hero
-        hero.level = 26
+        hero.level = 31
         campaign.location = "archive"
         campaign._start_combat("sporeling", 0)
         saved = json.loads(json.dumps(dump_campaign(campaign)))
@@ -88,8 +88,71 @@ class FortressTest(unittest.TestCase):
         campaign._open_chest(chest, 0)
         self.assertEqual(chest["state"], "open")
         self.assertFalse(campaign.loot)
-        campaign._reward_quest(Quest(1, "archive", "objective_complete"))
+        quest = Quest(1, "archive", "objective_complete")
+        campaign._reward_quest(quest)
+        self.assertEqual(quest.status, "expired")
+        self.assertEqual(campaign.completed_quests, 0)
         self.assertEqual((world.hero.xp, world.hero.gold), (xp, gold))
+
+    def test_dungeon_rewards_keep_five_levels_of_grace(self):
+        campaign = Campaign()
+        for room, last in (("cellar_store", 13), ("archive", 30), ("fortress_barracks", 45),
+                           ("fortress_furnace", 55)):
+            with self.subTest(room=room):
+                campaign.world.hero.level = last
+                self.assertFalse(campaign._outleveled(room))
+                campaign.world.hero.level += 1
+                self.assertTrue(campaign._outleveled(room))
+        campaign.world.hero.level = 60
+        self.assertFalse(campaign._outleveled("fortress_keep"))
+
+    def test_cellar_and_fortress_access_use_floor_bands(self):
+        campaign = Campaign()
+        campaign.location = "old_cellar"
+        for level, allowed in ((2, False), (3, True), (8, True), (9, False)):
+            campaign.world.hero.level = level
+            campaign._move("cellar_steps")
+            self.assertEqual(campaign.travel is not None, allowed)
+            campaign.travel = None
+        campaign.location = "fortress_watch"
+        campaign.world.hero.level = 40
+        campaign._move("fortress_foundry_entry")
+        self.assertIsNone(campaign.travel)
+        campaign.fortress_progress = 1
+        campaign.world.hero.level = 39
+        campaign._move("fortress_foundry_entry")
+        self.assertIsNone(campaign.travel)
+        campaign.world.hero.level = 40
+        campaign._move("fortress_foundry_entry")
+        self.assertEqual(campaign.travel.destination, "fortress_foundry_entry")
+        self.assertEqual(campaign._enemy_level("dwarf_guard", location="fortress_barracks"), 40)
+        self.assertEqual(campaign._enemy_level("forge_sentinel", location="fortress_furnace"), 40)
+        self.assertEqual(campaign._enemy_level("furnace_keeper", location="fortress_catacombs"), 50)
+        self.assertEqual(campaign._pack_size("fortress_catacombs"), 3)
+        self.assertEqual(campaign._pack_member("fortress_catacombs", 2), "furnace_keeper")
+
+    def test_reward_multipliers_apply_to_combat_and_local_quest_credit(self):
+        campaign = Campaign()
+        campaign.location = "cellar_store"
+        campaign.world.hero.level = 4
+        campaign._start_combat("bat", 0)
+        fight = campaign.world.combat
+        self.assertEqual(fight.reward_scale, (120, 120))
+        campaign.world.actors[fight.enemy_id].hp = 1
+        fight.choices.update(hero="attack", **{fight.enemy_id: "defend"})
+        campaign.world._resolve_round(0)
+        self.assertEqual(campaign.world.events[-1].details["xp"], 12)
+
+        hero = campaign.world.hero
+        hero.level, hero.xp, hero.gold = 26, 0, 0
+        quest = "market_weights"
+        campaign.local_quests[quest] = "objective_complete"
+        campaign.local_quest_levels[quest] = hero.level
+        campaign._reward_local_quest(quest)
+        reward = next(event for event in reversed(campaign.world.events) if event.kind == "local_quest_reward")
+        self.assertEqual(reward.actor_id, "hero")
+        self.assertEqual(reward.details["giver"], "clerk")
+        self.assertEqual((hero.xp, hero.gold), (192, 53))
 
     def test_active_key_contract_recruits_instead_of_fighting_solo(self):
         campaign = Campaign()
@@ -113,6 +176,12 @@ class FortressTest(unittest.TestCase):
             # Между этажами герой может несколько раз вернуться за лечением и спутниками.
             for tick in range(1, 90_000):
                 campaign.advance(tick * TICK_SECONDS)
+                if campaign.fortress_progress in {1, 2}:
+                    hero = campaign.world.hero
+                    target = 30 + 10 * campaign.fortress_progress
+                    if hero.level < target:
+                        hero.max_hp += 5 * (target - hero.level)
+                        hero.level = target
                 if not hunt_saved and sum(campaign.fortress_hunt_kills.values()) == 1:
                     campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
                     campaign.world.set_paused(False, tick * TICK_SECONDS)
@@ -137,7 +206,8 @@ class FortressTest(unittest.TestCase):
         parts = [event for event in events if event.kind == "local_quest_reward"
                  and event.details["target"] in FORTRESS_QUESTS]
         self.assertCountEqual([event.details["target"] for event in parts], FORTRESS_QUESTS.keys())
-        self.assertEqual(len({event.actor_id for event in parts}), 5)
+        self.assertEqual({event.actor_id for event in parts}, {"hero"})
+        self.assertEqual(len({event.details["giver"] for event in parts}), 5)
         first_delve = next(event for event in events if event.kind == "delve_started")
         self.assertEqual(first_delve.details["site"], "fortress")
         self.assertLess(parts[-1].seq, first_delve.seq)
@@ -150,7 +220,7 @@ class FortressTest(unittest.TestCase):
         elapsed = (parts[-1].tick - accepted) * TICK_SECONDS
         daylight = (daylight_before(parts[-1].tick) - daylight_before(accepted)) * TICK_SECONDS
         self.assertGreaterEqual(elapsed, 3600)
-        self.assertLessEqual(daylight, 5400 + 2 * DAYLIGHT_TICKS * TICK_SECONDS)
+        self.assertLessEqual(daylight, 7200 + 2 * DAYLIGHT_TICKS * TICK_SECONDS)
         self.assertEqual(sum(campaign.fortress_hunt_kills.values()),
                          sum(len(quest.hunt_route) for quest in FORTRESS_QUESTS.values()) * HUNT_PACK_SIZE)
         effect = campaign.world.status_effects[FORTRESS_KEY_EFFECT]

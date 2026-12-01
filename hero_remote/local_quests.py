@@ -71,6 +71,28 @@ COAST_QUESTS = {
 
 ARCHIVE_MIN_LEVEL = 5
 ARCHIVE_MAX_LEVEL = 25
+CELLAR_MIN_LEVEL = 3
+CELLAR_MAX_LEVEL = 8
+DUNGEON_REWARD_GRACE_LEVELS = 5
+
+
+def reward_multipliers(level, area="surface"):
+    """Combat experience, quest experience and gold as integer percentages."""
+    if area == "cellar":
+        return 120, 150, 120
+    if area == "archive":
+        return 200, 300, 200
+    if area == "fortress":
+        return (350, 600, 350) if level >= 50 else (300, 500, 300)
+    if level >= 50:
+        return 350, 600, 350
+    if level >= ARCHIVE_MAX_LEVEL:
+        return 250, 400, 250
+    return 100, 100, 100
+
+
+def scale_reward(amount, multiplier):
+    return (amount * multiplier + 50) // 100
 
 # The town hall participates in the same rotation as the other local issuers.
 CIVIC_QUESTS = {
@@ -382,7 +404,8 @@ NPC_COMMISSIONS.update({
 REPEATABLE_QUESTS = CIVIC_QUESTS | NPC_COMMISSIONS
 
 FORTRESS_MIN_LEVEL = 30
-FORTRESS_MAX_LEVEL = 50
+FORTRESS_MAX_LEVEL = 60
+FORTRESS_FLOOR_BANDS = ((FORTRESS_MIN_LEVEL, 40), (40, 50), (50, FORTRESS_MAX_LEVEL))
 HUNT_PACK_SIZE = 2
 FORTRESS_HUNT_ENEMIES = {
     "watch_oak": ("boar", "dwarf_guard"),
@@ -445,4 +468,47 @@ FORTRESS_QUESTS = {
     ),
 }
 
-SURFACE_QUESTS = LOCAL_QUESTS | COAST_QUESTS | REPEATABLE_QUESTS | FORTRESS_QUESTS
+BEACON_STORY = {
+    "beacon_oil": LocalQuest(
+        "Погасший маяк · Масло для дозора", "Донести масло до маяка на перевале",
+        "east_lookout", "east_post", "mountain_pass",
+        "Валя с Восточного дозора ищет добровольца для доставки масла. Огонь на Каменном перевале погас.",
+        "Отнеси масло к маяку на Каменном перевале. Если кладовка заперта, оставь кувшин в нише у подножия.",
+        "Масло доставлено, а стекло разбито изнутри. Геодезист с Лесного кургана мог видеть, что случилось.",
+        3, 14, 6,
+        evidence=(Evidence("mountain_pass", "Оставить масло и осмотреть маяк",
+                           "Масло стоит в нише. Осколки стекла лежат снаружи, под чашей маяка."),),
+    ),
+    "beacon_surveyor": LocalQuest(
+        "Погасший маяк · След геодезиста", "Найти геодезиста у Лесного кургана",
+        "east_lookout", "east_post", "forest_cairn",
+        "После доставки масла Валя просит выяснить, куда делся геодезист с Лесного кургана.",
+        "Помнишь осколки под маяком? Геодезист работал у Лесного кургана в ту ночь. Поговори с ним о разбитом стекле.",
+        "Цел, и на том спасибо. Если свет погас сразу после звона, дело в креплении, на которое он указал.",
+        3, 16, 7,
+        evidence=(Evidence("forest_cairn", "Найти геодезиста и расспросить о ночном звоне",
+                           "Геодезист нашёл укрытие у кургана. Он слышал звон стекла и отметил опору маяка на схеме."),),
+    ),
+    "beacon_cause": LocalQuest(
+        "Погасший маяк · Расшатанная опора", "Сверить схему геодезиста с опорой маяка",
+        "east_lookout", "east_post", "mountain_pass",
+        "Геодезист указал на опору маяка. Валя хочет понять, почему она расшаталась.",
+        "По схеме геодезиста начни с верхней скобы. Если она ушла из паза, стало понятно, откуда взялись осколки.",
+        "Значит, скобу выбил ветер. Есть чем закрепить её заново. Осталось поставить новое стекло и вернуть огонь.",
+        3, 18, 8,
+        evidence=(Evidence("mountain_pass", "Проверить скобу на опоре маяка",
+                           "Верхняя скоба вышла из паза. На краю заметны следы того, как ветер раскачивал держатель."),),
+    ),
+    "beacon_light": LocalQuest(
+        "Погасший маяк · Сигнальный огонь", "Починить опору и разжечь огонь на перевале",
+        "east_lookout", "east_post", "mountain_pass",
+        "Валя приготовила скобу и стекло для маяка. Масло уже ждёт на перевале.",
+        "Возьми скобу и стекло. Кувшин с маслом уже в нише под маяком. Закрепи опору перед тем, как разжечь огонь.",
+        "Сигнал виден с заставы. Повешу доску с отметкой, что путь через перевал снова открыт для путников.",
+        3, 24, 12,
+        evidence=(Evidence("mountain_pass", "Закрепить опору и разжечь маяк",
+                           "Опора больше не качается. Новое стекло прикрывает огонь, и сигнал виден с заставы."),),
+    ),
+}
+BEACON_STAGES = tuple(BEACON_STORY)
+SURFACE_QUESTS = LOCAL_QUESTS | COAST_QUESTS | REPEATABLE_QUESTS | FORTRESS_QUESTS | BEACON_STORY

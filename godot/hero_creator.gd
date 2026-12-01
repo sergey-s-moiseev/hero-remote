@@ -25,6 +25,7 @@ var camera_center := BODY_CENTER
 var camera_lift := 0.48
 var target_lift := 0.48
 var still := false
+var face_closeup := false
 var portrait_revision := -1
 var portrait_view: SubViewport
 var portrait_model: CatalogHero
@@ -135,6 +136,7 @@ func _process(delta: float) -> void:
 
 	if catalog.visible:
 		catalog.play_idle(still)
+		catalog.animate_face(0.0 if still else delta, false, "", false, face_closeup)
 		return
 	if avatar.fit_profile.is_empty():
 		return
@@ -166,6 +168,7 @@ func _update_preview(request: Dictionary) -> void:
 	still = bool(request.still)
 	target_angle = float(request.angle)
 	var face := bool(request.close)
+	face_closeup = face
 	var stature := 1.0 if use_catalog else avatar.body.scale.y
 	var face_center := 1.73 if use_catalog else (HEROINE_FACE_CENTER if female else FACE_CENTER)
 	var face_size := 0.94 if use_catalog else (HEROINE_FACE_SIZE if female else FACE_SIZE)

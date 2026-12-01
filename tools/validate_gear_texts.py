@@ -163,7 +163,28 @@ def structural_checks(catalog):
                 fail(origin, f"пул ссылается на неизвестную пару {entry!r}")
             else:
                 used.add(entry)
-    for identifier in sorted(recipes.keys() - used):
+    set_members = set()
+    set_rows = rows("sets")
+    for set_id, kit in set_rows.items():
+        clean(set_id, "name", kit.get("name"))
+        pairs = kit.get("pairs", [])
+        if not isinstance(pairs, list) or not all(isinstance(pair, str) for pair in pairs):
+            fail(set_id, "у комплекта нужен список пар")
+            continue
+        for identifier in pairs:
+            if recipes.get(identifier, {}).get("set") != set_id:
+                fail(set_id, f"пара «{identifier}» не ссылается на комплект")
+            if identifier in set_members:
+                fail(set_id, f"повтор пары «{identifier}» в комплектах")
+            if identifier in used:
+                fail(set_id, f"пара «{identifier}» входит в обычный пул")
+            set_members.add(identifier)
+        slots = {conversions.get(recipes.get(pair, {}).get("conversion"), {}).get("slot") for pair in pairs}
+        if slots != {"main_hand", "off_hand", "outfit", "accessory", "head", "back"} or len(pairs) != 6:
+            fail(set_id, "в комплекте должен быть предмет для каждого из шести слотов")
+    if catalog.get("version", 1) >= 2 and len(set_rows) != 5:
+        fail("sets", "требуется пять классовых комплектов")
+    for identifier in sorted(recipes.keys() - used - set_members):
         fail(identifier, "нет ни в одном пуле")
 
     rule_types = set()

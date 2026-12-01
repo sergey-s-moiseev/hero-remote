@@ -27,18 +27,18 @@ def advance(campaign):
 class ArenaTests(unittest.TestCase):
     def test_refusals_and_idempotent_charge(self):
         campaign = guild()
-        campaign.world.prana = 49
+        campaign.world.prana = 74
         snapshot = campaign.snapshot()
-        self.assertEqual(snapshot["arena_block"], "Нужно 50 праны")
-        self.assertEqual(snapshot["arena_prana_cost"], 50)
+        self.assertEqual(snapshot["arena_block"], "Нужно 75 праны")
+        self.assertEqual(snapshot["arena_prana_cost"], 75)
         self.assertIsNone(campaign.call_arena("denied", "Ый"))
-        self.assertEqual(campaign.world.prana, 49)
+        self.assertEqual(campaign.world.prana, 74)
         self.assertIsNone(campaign.arena_duel)
-        campaign.world.prana = 50
+        campaign.world.prana = 75
         campaign.world.sign_ready_tick = 1
         self.assertIsNone(campaign.snapshot()["arena_block"])
         event = campaign.call_arena("yes", "Ый")
-        self.assertEqual(event.details["prana"], 50)
+        self.assertEqual(event.details["prana"], 75)
         self.assertIs(campaign.call_arena("yes", "Ый"), event)
         opponent = event.details["opponent_id"]
         self.assertTrue(campaign._arena_reserved(opponent))
@@ -46,9 +46,9 @@ class ArenaTests(unittest.TestCase):
         self.assertEqual((campaign.world.prana, campaign.minds["hero"].trust), (0, 35))
         self.assertIsNone(campaign.intervene("positive", "blocked", 0))
         self.assertIsNotNone(campaign.possession.entry_block())
-        self.assertEqual(campaign.location, "arena")
+        self.assertEqual(campaign.location, "guild_board")
         self.assertEqual(campaign.arena_duel.phase, "search")
-        self.assertEqual(sum(event.kind == "arena_transferred" for event in campaign.world.events), 1)
+        self.assertFalse(any(event.kind == "arena_transferred" for event in campaign.world.events))
 
     def test_live_fight_win_preserves_quest_and_rewards_once_after_reload(self):
         campaign = guild()
@@ -58,6 +58,7 @@ class ArenaTests(unittest.TestCase):
         for _ in range(ARENA_SEARCH_TICKS - 1):
             advance(campaign)
         self.assertEqual(campaign.arena_duel.phase, "search")
+        self.assertEqual(campaign.location, "guild_board")
         advance(campaign)
         self.assertEqual(campaign.arena_duel.phase, "fight")
         self.assertEqual(campaign.location, "arena")
@@ -96,29 +97,36 @@ class ArenaTests(unittest.TestCase):
         campaign.travel = Travel("field", "square", 0, 20)
         campaign.pastime = {"action": "practice_ability", "target": "field", "until": 20}
         campaign.rest_until = campaign.prayer_until = 20
-        campaign.world.pending_sign = campaign.world.record("sign", "hero", kind_of_sign="positive", effect="heal")
+        campaign.world.pending_sign = campaign.world.record("sign", "hero", request_id="before-arena",
+                                                           kind_of_sign="positive", effect="heal")
         campaign.world.recovery_end_tick = 20
         campaign.world.hero.hp = 0
-        campaign.world.prana = 50
+        campaign.world.prana = 75
         campaign.minds["hero"].trust = 0
         self.assertIsNone(campaign.snapshot()["arena_block"])
 
         event = campaign.call_arena("interrupt", "Ый")
         self.assertEqual((event.details["trust_change"], event.details["opponent_id"]), (0, "arena-sparring"))
-        self.assertEqual((campaign.location, campaign.world.prana, campaign.world.hero.hp), ("arena", 0, 1))
+        self.assertEqual((campaign.location, campaign.world.prana, campaign.world.hero.hp), ("field", 0, 1))
         self.assertFalse(any((campaign.world.paused, campaign.world.combat, campaign.travel, campaign.pastime,
                               campaign.party, campaign.rest_until, campaign.prayer_until,
                               campaign.world.pending_sign, campaign.world.recovery_end_tick)))
         self.assertNotIn(enemy, campaign.world.actors)
         self.assertEqual(campaign.quest.status, "accepted")
+        origin = campaign.snapshot()["arena"]["origin"]
+        self.assertEqual((origin["travel"]["origin"], origin["travel"]["destination"]), ("field", "square"))
+        campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        campaign.world.set_paused(False, 0)
+        self.assertEqual(campaign.snapshot()["arena"]["origin"]["travel"]["path"], json.loads(json.dumps(origin["travel"]["path"])))
+        self.assertEqual(campaign.snapshot()["activity"], "idle")
         for _ in range(ARENA_SEARCH_TICKS + 15):
             advance(campaign)
             if not campaign.arena_duel:
                 break
         self.assertEqual(campaign.location, "guild_gate")
-        campaign.world.prana = 50
+        campaign.world.prana = 75
         self.assertIsNone(campaign.call_arena("again", "Ый"))
-        self.assertEqual(campaign.world.prana, 50)
+        self.assertEqual(campaign.world.prana, 75)
 
     def test_cooldown_uses_real_time_after_finish_and_survives_reload(self):
         campaign = guild()
@@ -152,7 +160,7 @@ class ArenaTests(unittest.TestCase):
                 clock[0] += 1
                 self.assertIsNone(reloaded.snapshot()["arena_block"])
                 self.assertIsNotNone(reloaded.call_arena("again", "Ый"))
-                self.assertEqual(reloaded.world.prana, 30)
+                self.assertEqual(reloaded.world.prana, 5)
 
     def test_pairing_overlapping_searches_restores_both_and_hides_fight(self):
         left, right, viewer = (guild(seed) for seed in (1, 2, 3))
@@ -161,24 +169,32 @@ class ArenaTests(unittest.TestCase):
             realm.attach(str(owner), SimpleNamespace(campaign=campaign, dirty=False))
         first = left.call_arena("first", "Ый")
         npc = first.details["opponent_id"]
-        self.assertFalse(realm._can_see_outing(viewer, left))
+        self.assertTrue(realm._can_see_outing(viewer, left))
         realm.phase.tick = 4
         right.call_arena("second", "Ыя")
         self.assertIs(left.arena_duel, right.arena_duel)
-        self.assertEqual((left.location, right.location), ("arena", "arena"))
+        self.assertEqual((left.location, right.location), ("guild_board", "guild_board"))
         self.assertEqual(left.arena_duel.transfer_tick, 4 + ARENA_SEARCH_TICKS)
         self.assertFalse(left._arena_reserved(npc))
         self.assertEqual(first.details["opponent"], "Ыя")
-        self.assertEqual(right.world.prana, 50)
+        self.assertEqual(right.world.prana, 25)
         copies = [load_campaign(json.loads(json.dumps(dump_campaign(row)))) for row in (left, right)]
         reopened = SharedWorld()
         for owner, campaign in enumerate(copies):
             reopened.attach(str(owner), SimpleNamespace(campaign=campaign, dirty=False))
             campaign.world.set_paused(False, 0)
         self.assertIs(copies[0].arena_duel, copies[1].arena_duel)
+        reopened.phase.tick = ARENA_SEARCH_TICKS
+        advance(copies[0])
+        advance(copies[1])
+        self.assertEqual([row.location for row in copies], ["arena", "guild_board"])
+        self.assertEqual(copies[0].arena_duel.phase, "search")
+        self.assertTrue(copies[0].snapshot()["arena"]["arrived"])
         reopened.phase.tick = 4 + ARENA_SEARCH_TICKS
         advance(copies[0])
+        advance(copies[1])
         self.assertEqual([row.location for row in copies], ["arena", "arena"])
+        self.assertEqual(copies[0].arena_duel.phase, "fight")
         self.assertFalse(reopened._can_see_outing(viewer, copies[0]))
 
     def test_duel_limit_prize_odds_and_technical_refund(self):
@@ -186,7 +202,7 @@ class ArenaTests(unittest.TestCase):
         campaign.location = "market"
         campaign.minds["hero"].trust = 15
         campaign.call_arena("refund", "Ый")
-        self.assertEqual(campaign.world.prana, 50)
+        self.assertEqual(campaign.world.prana, 25)
         campaign._cancel_arena()
         campaign._cancel_arena()
         self.assertEqual((campaign.world.prana, campaign.minds["hero"].trust), (100, 15))
@@ -221,7 +237,7 @@ class ArenaTests(unittest.TestCase):
             self.assertIsNotNone(campaign.call_arena(f"call-{owner}", f"Герой {owner}"))
         self.assertEqual(len({campaign.arena_duel.id for campaign in players}), 25)
         self.assertTrue(all(len(campaign.arena_duel.players) == 2 for campaign in players))
-        self.assertTrue(all(campaign.world.prana == 50 for campaign in players))
+        self.assertTrue(all(campaign.world.prana == 25 for campaign in players))
         realm = SharedWorld(arena_pair_heroes=False)
         left, right = guild(18), guild(26)
         for owner, campaign in enumerate((left, right)):
@@ -238,7 +254,7 @@ class ArenaTests(unittest.TestCase):
             owner = store.create("Тихомир", "male", 19)
             store._get(_owner_key(owner)).campaign.location = "guild_board"
             called = store.call_arena(owner, "stable")
-            self.assertEqual(called["prana"], 50)
+            self.assertEqual(called["prana"], 25)
             store.close()
 
             now[0] += 600
@@ -248,5 +264,5 @@ class ArenaTests(unittest.TestCase):
             finally:
                 reopened.close()
             self.assertEqual(repeated["arena_call"], called["arena_call"])
-            self.assertEqual(repeated["prana"], 50)
+            self.assertEqual(repeated["prana"], 25)
             self.assertEqual(repeated["divine_trust"], 35)

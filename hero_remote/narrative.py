@@ -20,7 +20,7 @@ from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
 from .inventory import GEAR, ITEM_NAMES, SPOKEN_ITEM_NAMES, describe_item, item_rarity
 from .ledger import LedgerError
 from .life_effects import LIFE_REVIEWS
-from .local_quests import FORTRESS_QUESTS, SURFACE_QUESTS
+from .local_quests import BEACON_STORY, FORTRESS_QUESTS, SURFACE_QUESTS
 from .providers import ProviderError, _encode, _post
 from .settlement import ACCUSATIVE
 from .sign_impact import CAUSES, LESSONS
@@ -28,7 +28,7 @@ from .status_effects import EFFECTS, LIFE_EFFECTS
 
 LOG = getLogger(__name__)
 CAST_NAMES = tuple(row[0] for row in NPCS.values()) + tuple(actor.name for actor in ADVENTURERS.values())
-THREAD_INSTRUCTIONS = " Продолжай тему. Упоминай разрешённые имена и вещи."
+THREAD_INSTRUCTIONS = " Ответь на предыдущую реплику в рамках текущего факта. Соблюдай тему и разрешённые упоминания."
 _SHORT_ITEM_LABELS = {label: SPOKEN_ITEM_NAMES[item] for item, label in ITEM_NAMES.items()}
 _QUOTATION_MARKS = str.maketrans("", "", '«»"„“”')
 
@@ -66,6 +66,7 @@ MOVESET_LABELS = {
     "two_handed": "двуручный замах", "ranged": "выстрел", "cast": "заклинание",
 }
 GEAR_CHOICE_REASONS = {
+    "set_bonus": ("Вещь дополняет надетый комплект.", "С остальными вещами она работает лучше."),
     "stronger": ("Лучше по характеристикам.", "Дадим цифрам повоевать."),
     "class_fit": ("Подходит классу.", "Наконец-то форма по должности."),
     "rule_applies": ("Сработал бонус для текущих условий.", "Мелкий шрифт наконец пригодился."),
@@ -232,7 +233,8 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
     if kind == "shared_meeting":
         return Scene(f'Герои встретились и поговорили. Собеседник — {details["companion"]}.')
     if kind == "conversation_turn":
-        return Scene(f'Собеседники продолжают разговор. Тема — {details["topic"]}.')
+        topic = details.get("topic", "О делах")
+        return Scene(f"Собеседники продолжают разговор. Тема — {topic}.")
     if kind == "conversation_ended":
         return Scene(details["thread"]["summary"])
     if kind == "conversation_promise":
@@ -254,6 +256,9 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
             if kind == "local_quest_clue":
                 return Scene(quest.clue)
             if kind == "local_quest_accepted":
+                if item_dialogue and details["target"] in BEACON_STORY:
+                    return Scene(f"{giver} даёт следующий шаг поиска. {quest.objective}.",
+                                 (quest.accepted_line,), curated=True)
                 if quest.source == "board":
                     return Scene(f'Герой берёт с доски поручение «{quest.title}». {quest.objective}.')
                 return Scene(f'{giver} поручает герою дело «{quest.title}». {quest.objective}.')
@@ -269,6 +274,10 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
                     extra += " Получена деталь ключа Горного Затвора."
                 return Scene(f'Поручение «{quest.title}» сдано. Золото +{details["gold"]}. Опыт +{details["xp"]}.'
                              + _party_share_text(details) + extra)
+    if kind == "beacon_progress":
+        if details["completed"]:
+            return Scene('Дело «Погасший маяк» завершено. На перевале горит огонь, у Восточного дозора появилась доска.')
+        return Scene(f'Новый факт в деле «Погасший маяк». Участник — {details["participant_name"]}. {details["finding"]}')
     if kind == "fortress_key_assembled":
         return Scene("Все пять деталей на месте. Герой собрал ключ от ворот Горного Затвора.")
     if kind == "fortress_patrol_cleared":
@@ -393,9 +402,11 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         else:
             fact = "Герой вспомнил недавний знак и связал его с удачей."
         return Scene(f'{fact} Доверие {details["change"]:+d}.')
-    if kind in ("quest_available", "quest_accepted", "quest_objective", "quest_reward"):
+    if kind in ("quest_available", "quest_accepted", "quest_objective", "quest_reward", "quest_expired"):
         quest = QUESTS.get(details.get("target"))
         title = f' «{quest.title}»' if quest else ""
+        if kind == "quest_expired":
+            return Scene(f"Поручение{title} закрыто по уровню героя.")
         if kind == "quest_available":
             return Scene(f"На доске появилось поручение{title}.", (
                 "Вакансия для человека, который умеет работать под давлением. Подземным.",
@@ -525,9 +536,15 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         return Scene(f"{actor} запоминает, {lesson}. Противник — {enemy}.")
     if kind in ("combat_practice", "adventurer_solo_practice"):
         actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
-        practice = {"defend": "удержать защиту", "potion": "выпить зелье в бою",
-                    "flee": "выйти из боя"}
-        return Scene(f'{actor} тренируется {practice[details["action"]]}.')
+        practice = {
+            "defend": "удержать защиту",
+            "potion": "выпить зелье в бою",
+            "flee": "выйти из боя",
+            "strike": "наносить сильный удар",
+            "magic": "применять заклинание",
+            "distract": "отвлекать противника",
+        }.get(details.get("action"))
+        return Scene(f"{actor} тренируется {practice}." if practice else f"{actor} отрабатывает боевой приём.")
     if kind == "learning_rule":
         actor = _actor_label(event["actor_id"] if isinstance(event, dict) else event.actor_id)
         if details["active"]:
@@ -1043,9 +1060,13 @@ class NarrativeJournal:
                 recent = tuple(dict.fromkeys((*spoken_recent, *recent_lines)))[:4]
                 personality = conversation.get("_voice")
                 if context:
+                    speakers = context.get("speakers", ())
+                    turns = [" ".join(line.split()[:5]) for line in context["turns"]]
+                    if speakers:
+                        turns = [f"{person}: {line}" for person, line in zip(speakers, turns)]
                     thread = {"topic": TOPICS[context["topic"]], "place": context["location"],
                               "summary": " ".join(context["summary"].split()[:9]),
-                              "turns": [" ".join(line.split()[:5]) for line in context["turns"]],
+                              "turns": turns,
                               "allowed": [_SHORT_ITEM_LABELS.get(label, label) for label in context["allowed"][-6:]]}
                     if context["reminder"]:
                         thread["reminder"] = " ".join(context["reminder"].split()[:9])

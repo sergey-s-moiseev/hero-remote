@@ -50,6 +50,8 @@ var tail: Node3D
 var slime: Node3D
 var time := 0.0
 var phase := 0.0
+var _walk_phase := 0.0
+var _walk_weight := 0.0
 var _visual: Node3D
 var _pose_parts := {}
 var _rest_pose := {}
@@ -117,11 +119,13 @@ func open_chest() -> void:
 
 
 func animate_round(delta: float, age: float, distance: float, strike: float) -> void:
-	_set_footwork(lerpf(0.08, 0.68, smoothstep(0.43, 0.86, age)), strike * 0.73)
 	animate_pet(delta, distance, distance / maxf(delta, 0.001), strike)
+	if strike > 0.0:
+		_set_footwork(lerpf(0.08, 0.68, smoothstep(0.43, 0.86, age)), strike * 0.73)
 
 
 func reset_round() -> void:
+	_walk_weight = 0.0
 	_set_footwork(0.0, 0.0)
 	prepare_telegraph("", 0.0)
 
@@ -145,9 +149,14 @@ func animate_pet(delta: float, distance: float, speed: float, lunge: float) -> v
 	time += delta
 	if slime != null:
 		slime.scale.y = 1.0 + sin(time * 4.0) * 0.07 - 0.12 * lunge
+	var stride := smoothstep(0.08, 1.25, speed)
+	if not gait_joints.is_empty():
+		_walk_phase = fposmod(_walk_phase + distance / 1.25, 1.0)
+		_walk_weight = lerpf(_walk_weight, stride, 1.0 - exp(-delta * 14.0))
+		if lunge <= 0.0:
+			_set_footwork(_walk_phase, _walk_weight)
 	if body == null:
 		return
-	var stride := smoothstep(0.08, 1.25, speed)
 	if not wings.is_empty():
 		var angle := sin(time * 12.0) * (0.63 + lunge * 0.16)
 		wings[0].rotation.z = -angle

@@ -112,6 +112,20 @@ blender --background --python-exit-code 3 --python tools/build_heroine.py -- \
 
 Для ног при ходьбе используется клип Walking из Mixamo, скачанный в режиме In Place и Without Skin. `tools/bake_mixamo_walk.py` запекает повороты для игрового рига. Остальные позы передаются из игры на весовой скелет.
 
+Игровые тела редактора по умолчанию используют библиотеку Mixamo с переходами между ходьбой, бытом и боем. Для сравнения в веб-клиенте доступен `?animation=legacy`. Скрипт `tools/hero_pair_preview/build.py` запекает мимику в четыре морфа лица. В Godot моргание и открытие рта также меняют нарисованные глаза и губы, а редактор показывает мимику крупным планом.
+
+Круг, ограждение, скамьи, столик, ворота и флаги Сыпучего круга экспортируются из Blender с запечёнными текстурами.
+
+```sh
+blender --background --python-exit-code 3 --python tools/build_arena_assets.py
+```
+
+Свободные края флагов, навесов, палаток и плащей деформируются в шейдере. Погодный ветер берётся из тех же данных, что и ветер для растительности. Гроза усиливает амплитуду и добавляет мелкую рябь. Сетка палаток, навеса заставы и крыши сигнальной башни экспортируется командой:
+
+```sh
+blender --background --python-exit-code 3 --python tools/build_environment_assets.py -- camp-tent watch-post signal-tower
+```
+
 
 ## Каталог и одежда
 
@@ -132,4 +146,10 @@ blender --background --python-exit-code 3 --python tools/hero_pair_preview/build
 ```sh
 blender --background --python-exit-code 3 --python tools/hero_pair_preview/fit_gear_props.py -- \
   godot/assets/gear .bench/meshy-gear .bench/meshy-starter-equipment
+```
+
+Десять моделей головы и спины строятся в Blender из геометрии скрипта. Головной убор имеет точку посадки на уровне бровей, а накидка — на плечах. Godot крепит их к костям `head` и `spine` и использует цвет отделки из каталога.
+
+```sh
+blender --background --python-exit-code 3 --python tools/build_wearable_gear.py
 ```

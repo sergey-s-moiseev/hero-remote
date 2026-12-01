@@ -12,7 +12,7 @@ const CRATE := preload("res://assets/interiors/crate.glb")
 const BRANCH := preload("res://assets/environment/branch.glb")
 const MUSHROOM := preload("res://assets/environment/mushrooms.glb")
 const ROCK := preload("res://assets/environment/rock.glb")
-const FLAG := preload("res://assets/environment/vegetation_wind.gdshader")
+const ClothWind := preload("res://cloth_wind.gd")
 
 const STALL_POINTS := [Vector3(-5.68, 0, 3.0), Vector3(-3.68, 0, 1.75),
 	Vector3(2.83, 0, 1.03), Vector3(5.59, 0, 2.19), Vector3(5.93, 0, 5.50)]
@@ -27,6 +27,9 @@ var prior_sale := ""
 var stage_sound: Callable
 var fx: Node3D
 var boxes := {}
+var beacon_fire: MeshInstance3D
+var beacon_light: OmniLight3D
+var beacon_board: Node3D
 
 
 func build(points: Dictionary, terrain: Dictionary) -> void:
@@ -34,6 +37,7 @@ func build(points: Dictionary, terrain: Dictionary) -> void:
 	_guild(points)
 	_harbor(points)
 	_outposts(points, terrain)
+	_build_beacon(points)
 	_roads(points)
 	_flush_boxes()
 
@@ -63,7 +67,59 @@ func update_market(auction: Dictionary) -> void:
 			fx.burst(market_platform + Vector3.UP * 1.39, 1, Color("#ffdc94"), .62, .6)
 
 
+func _build_beacon(points: Dictionary) -> void:
+	if not points.has("mountain_pass") or not points.has("east_post"):
+		return
+	var at: Vector3 = points.mountain_pass + Vector3(1.22, 0, -1.70)
+	_cylinder(at + Vector3.UP * .10, .57, .62, .20, STONE.darkened(.20))
+	_cylinder(at + Vector3.UP * .77, .30, .43, 1.20, STONE)
+	_cylinder(at + Vector3.UP * 1.44, .44, .24, .20, DARK)
+	for side in [-1, 1]:
+		_box(at + Vector3(float(side) * .28, 1.77, 0), Vector3(.07, .63, .08), DARK)
+	_cylinder(at + Vector3.UP * 2.06, .19, .42, .18, DARK)
+	beacon_fire = _cylinder(at + Vector3.UP * 1.74, .08, .20, .36, Color("#ff9d3d"))
+	var glow := beacon_fire.material_override as StandardMaterial3D
+	glow.emission_enabled = true
+	glow.emission = Color("#f66927")
+	glow.emission_energy_multiplier = 1.6
+	beacon_light = OmniLight3D.new()
+	beacon_light.light_color = Color("#ff9852")
+	beacon_light.light_energy = 1.8
+	beacon_light.omni_range = 6.0
+	add_child(beacon_light)
+	beacon_light.position = at + Vector3.UP * 1.81
+	beacon_board = Node3D.new()
+	add_child(beacon_board)
+	beacon_board.position = points.east_post + Vector3(-1.50, 0, 1.25)
+	var post := BoxMesh.new()
+	post.size = Vector3(.12, 1.60, .12)
+	_piece(post, Vector3.UP * .80, DARK).reparent(beacon_board, false)
+	var sign := BoxMesh.new()
+	sign.size = Vector3(1.10, .52, .09)
+	_piece(sign, Vector3.UP * 1.45, WOOD).reparent(beacon_board, false)
+	var title := Label3D.new()
+	title.text = "МАЯК ГОРИТ\nПЕРЕВАЛ ОТКРЫТ"
+	title.font_size = 32
+	title.pixel_size = .0029
+	title.outline_size = 4
+	title.modulate = Color("#ffead3")
+	beacon_board.add_child(title)
+	title.position = Vector3(0, 1.45, .052)
+	update_beacon(false)
+
+
+func update_beacon(lit: bool) -> void:
+	if beacon_fire != null:
+		beacon_fire.visible = lit
+		beacon_light.visible = lit
+		beacon_board.visible = lit
+
+
 func advance(clock: float) -> void:
+	if beacon_fire != null and beacon_fire.visible:
+		var flicker := sin(clock * 8.0) * .08 + sin(clock * 13.2) * .04
+		beacon_fire.scale.y = 1.0 + flicker
+		beacon_light.light_energy = 1.8 + flicker
 	for index in range(birds.size()):
 		var phase := clock * (.52 + index * .09) + index * 1.34
 		var bird := birds[index]
@@ -88,7 +144,7 @@ func _market() -> void:
 	for index in range(STALL_POINTS.size()):
 		var at: Vector3 = STALL_POINTS[index] + Vector3.FORWARD * 0.69
 		_box(at + Vector3.UP * .49, Vector3(1.34, .93, .53), WOOD)
-		_box(at + Vector3.UP * 1.74, Vector3(1.53, .10, 1.02), BOOTH_GOODS[index].darkened(.12))
+		_awning(at + Vector3(0, 1.74, -.16), Vector2(1.53, 1.02), BOOTH_GOODS[index].darkened(.12))
 		for side in [-1, 1]:
 			_box(at + Vector3(side * .64, .83, -.16), Vector3(.075, 1.72, .075), DARK)
 		for item in range(3):
@@ -113,7 +169,7 @@ func _guild(points: Dictionary) -> void:
 	_box(gate + Vector3(0, 2.41, 0), Vector3(.79, .26, 2.54), WOOD)
 	_medallion(gate + Vector3(-.41, 2.37, 0), BRASS, true)
 	var yard: Vector3 = points.get("guild_training", Vector3(62.3, 0, 10.2)) + Vector3(1.8, 0, -2.2)
-	_box(yard + Vector3.UP * 2.05, Vector3(3.25, .16, 1.68), CLOTH.darkened(.16))
+	_awning(yard + Vector3(0, 2.05, .43), Vector2(3.25, 1.68), CLOTH.darkened(.16))
 	for side in [-1, 1]:
 		_box(yard + Vector3(side * 1.35, 1, 0.43), Vector3(.12, 2.05, .12), WOOD)
 	_box(yard + Vector3(0, .22, .24), Vector3(2.07, .44, .90), DARK)
@@ -255,12 +311,21 @@ func _medallion(at: Vector3, tint: Color, gate: bool) -> void:
 func _pennant(at: Vector3, tint: Color) -> void:
 	var flag := QuadMesh.new()
 	flag.size = Vector2(.54, .61)
+	flag.subdivide_width = 9
+	flag.subdivide_depth = 11
 	var mesh := _piece(flag, at, tint)
-	var material := ShaderMaterial.new()
-	material.shader = FLAG
-	material.set_shader_parameter("painted_color", tint)
-	material.set_shader_parameter("bend", .43)
-	mesh.material_override = material
+	ClothWind.hanging(mesh, .26)
+
+
+func _awning(at: Vector3, size: Vector2, tint: Color) -> void:
+	_box(at, Vector3(size.x, .055, .065), DARK)
+	var cloth := PlaneMesh.new()
+	cloth.size = size
+	cloth.subdivide_width = 13
+	cloth.subdivide_depth = 11
+	var mesh := _piece(cloth, at + Vector3.UP * .039, tint)
+	mesh.material_override = ClothWind.painted(tint, .21, ClothWind.Attachment.CENTER)
+	mesh.extra_cull_margin = .21
 
 
 func _model(scene: PackedScene, at: Vector3, size: Vector3, yaw := 0.0) -> void:
@@ -269,6 +334,8 @@ func _model(scene: PackedScene, at: Vector3, size: Vector3, yaw := 0.0) -> void:
 	model.position = at
 	model.scale = size
 	model.rotation.y = yaw
+	if scene == CAMP:
+		ClothWind.canopy(model)
 
 
 func _box(at: Vector3, size: Vector3, tint: Color, yaw := 0.0) -> void:

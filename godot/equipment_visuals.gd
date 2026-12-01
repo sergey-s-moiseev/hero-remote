@@ -101,6 +101,10 @@ static func set_less_motion(enabled: bool) -> void:
 		material.set_shader_parameter("less_motion", enabled)
 
 
+static func less_motion_enabled() -> bool:
+	return _less_motion
+
+
 static func rarity_material(source: StandardMaterial3D, rarity: String, color: Color,
 		cloth_weave := false) -> Material:
 	if not RARITY_LOOK.has(rarity) or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
@@ -132,7 +136,7 @@ static func rarity_material(source: StandardMaterial3D, rarity: String, color: C
 	return finish
 
 
-static func rarity_effect(parent: Node3D, rarity: String, at: Vector3, size: float) -> MeshInstance3D:
+static func rarity_effect(parent: Node3D, rarity: String, at: Vector3, size: float, kit := {}) -> MeshInstance3D:
 	if rarity not in ["purple", "gold"]:
 		return null
 	if _effect_texture == null and ResourceLoader.exists(FX_ATLAS):
@@ -140,16 +144,21 @@ static func rarity_effect(parent: Node3D, rarity: String, at: Vector3, size: flo
 	if _effect_texture == null and rarity != "gold":
 		return null
 	var phase := posmod(parent.get_instance_id(), 8)
-	var key := "%s:%d" % [rarity, phase]
+	var color := Color(kit.get("color", RARITY_LOOK[rarity].color))
+	var enhanced := int(kit.get("count", 0)) >= 2
+	var sparks := kit.is_empty() or enhanced
+	var key := "%s:%d:%s:%s:%s" % [rarity, phase, color.to_html(false), enhanced, sparks]
 	if not _rarity_fx_materials.has(key):
 		var finish := ShaderMaterial.new()
 		finish.shader = RARITY_FX_SHADER
 		finish.set_shader_parameter("effect_atlas", _effect_texture)
 		finish.set_shader_parameter("has_atlas", _effect_texture != null)
-		finish.set_shader_parameter("quality_color", RARITY_LOOK[rarity].color)
+		finish.set_shader_parameter("quality_color", color)
 		finish.set_shader_parameter("legendary", rarity == "gold")
 		finish.set_shader_parameter("phase", float(phase))
 		finish.set_shader_parameter("less_motion", _less_motion)
+		finish.set_shader_parameter("halo_scale", 1.333 if enhanced else 1.0)
+		finish.set_shader_parameter("sparks", sparks)
 		_rarity_fx_materials[key] = finish
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2.ONE * size
@@ -168,7 +177,7 @@ static func _finish_rarity(model: Node3D, slot: String, visual: Dictionary) -> v
 	var rarity: String = visual.get("rarity", "")
 	if not RARITY_LOOK.has(rarity):
 		return
-	if slot != "outfit":
+	if slot not in ["outfit", "head", "back"]:
 		model.scale *= float(RARITY_LOOK[rarity].scale)
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var part := node as MeshInstance3D
@@ -177,33 +186,61 @@ static func _finish_rarity(model: Node3D, slot: String, visual: Dictionary) -> v
 			if override:
 				part.material_override = rarity_material(override, rarity, override.albedo_color)
 		elif part.mesh:
+			var cloth := slot == "back" and String(part.name).replace("_", " ").begins_with("Body cloth")
+			var span := Vector2.ZERO
+			if cloth:
+				var bounds := part.get_aabb()
+				span = Vector2(bounds.position.y, bounds.end.y - 0.06)
+				part.extra_cull_margin = .24
 			for index in part.mesh.get_surface_count():
 				var source := part.get_active_material(index) as StandardMaterial3D
 				if source:
-					part.set_surface_override_material(index, rarity_material(source, rarity, source.albedo_color))
+					var finish := rarity_material(source, rarity, source.albedo_color)
+					if cloth and finish is ShaderMaterial:
+						finish.set_shader_parameter("cloth_height", span)
+						finish.set_shader_parameter("cloth_strength", .24)
+					part.set_surface_override_material(index, finish)
 	var anchor := model.find_child("FastenerAnchor", true, false) as Node3D
 	if anchor:
-		rarity_effect(anchor, rarity, Vector3.ZERO, clampf(float(visual.get("length", 0.45)) * 0.70, 0.35, 1.12))
+		rarity_effect(anchor, rarity, Vector3.ZERO, clampf(float(visual.get("length", 0.45)) * 0.70, 0.35, 1.12), visual.get("set", {}))
 	else:
-		rarity_effect(model, rarity, Vector3(0, 0.14, 0.025), 0.49)
+		rarity_effect(model, rarity, Vector3(0, 0.14, 0.025), 0.49, visual.get("set", {}))
 
 
 static func _recipe(model: Node3D, slot: String, visual: Dictionary, base: Color, trim: Color, female: bool) -> void:
 	var shape: String = visual.shape
+	var silhouette: String = visual.get("model", shape)
 	var conversion: String = visual.conversion
 	var span := maxf(0.12, float(visual.get("length", 0.4)))
 	var authored := _mesh_item(visual.asset)
+	var wearable := slot in ["head", "back"]
+	if not authored and wearable:
+		authored = _mesh_item(silhouette)
 	if authored != null:
 		model.add_child(authored)
 		model.set_meta("textured", true)
+		if wearable:
+			_finish_wearable(authored, base, trim)
 	else:
 		model.set_meta("recipe_grip", true)
-		_recipe_placeholder(model, slot, shape, conversion, span, base, trim, female)
+		_recipe_placeholder(model, slot, silhouette, conversion, span, base, trim, female)
 	if slot == "accessory":
 		var wear: String = visual.get("wear", "chest")
 		model.position = Vector3(0.18 if wear == "belt" else 0.0,
 			0.76 if wear == "belt" else 1.28 if wear == "neck" else 1.14, 0.29 if female else 0.26)
 	model.set_meta("asset_slot", visual.asset)
+
+
+static func _finish_wearable(model: Node3D, base: Color, trim: Color) -> void:
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var part := node as MeshInstance3D
+		for index in part.mesh.get_surface_count():
+			var source := part.get_active_material(index) as StandardMaterial3D
+			if source == null:
+				continue
+			var finish := source.duplicate() as StandardMaterial3D
+			finish.albedo_color = trim if source.resource_name.begins_with("Trim") else base
+			part.set_surface_override_material(index, finish)
 
 
 static func _recipe_placeholder(model: Node3D, slot: String, shape: String, conversion: String,

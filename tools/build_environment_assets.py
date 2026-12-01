@@ -28,6 +28,10 @@ PALETTE.update({
     "brass": ((.52, .34, .16), (1, 1, 1)),
     "plaster": ((.66, .53, .34), (1, 1, 1)),
     "wine": ((.37, .11, .07), (1, 1, 1)),
+    "canvas_plain": ((.57, .43, .31), (1.4, .67, 1)),
+    "canvas_trim": ((.43, .28, .16), (1.4, .67, 1)),
+    "canvas_teal": ((.17, .29, .26), (1.4, .67, 1)),
+    "canvas_green": ((.28, .39, .31), (1.4, .67, 1)),
 })
 MATERIALS.update({name: color for name, (color, _) in PALETTE.items()})
 
@@ -343,16 +347,37 @@ def mushrooms():
         shaped_stone("Rust mushroom cap", (x, y, h), (h*.53, h*.48, h*.32), ("wine", "berry")[i % 2], i)
 
 
-def canopy(half_width, depth, *, height, teal=False):
+def canvas_roof(half_width, depth, height, drop, shades):
+    rows, columns = 12, 24
     for side in (-1, 1):
-        for row in range(5):
-            x = side * (row+.5) * half_width/5
-            for i in range(6):
-                cloth = box("Colored canopy panel", (x, (i-2.5)*depth/6, height-.34*abs(x)),
-                            (half_width/5+.045, depth/6+.041, .078),
-                            ("roof_teal", "roof_light")[(row+i) % 2] if teal else
-                            ("plaster", "wine")[(i+row//3) % 2], bevel=.027)
-                cloth.rotation_euler.y = side*.32
+        vertices = []
+        for row in range(rows + 1):
+            hem = row / rows
+            for column in range(columns + 1):
+                along = column / columns
+                ripple = .027 * hem * hem * sin(along * 12 * pi)
+                vertices.append((side * hem * half_width, (along - .5) * depth,
+                                 height - drop * hem - .04 * sin(pi * hem) + ripple))
+        faces = []
+        for row in range(rows):
+            for column in range(columns):
+                vertex = row * (columns + 1) + column
+                face = (vertex, vertex + columns + 1, vertex + columns + 2, vertex + 1)
+                faces.append(face if side > 0 else face[::-1])
+        sheet = mesh("Sewn canvas", vertices, faces, shades[0])
+        sheet.data.materials.append(material(shades[1]))
+        uv = sheet.data.uv_layers.new().data
+        for face in sheet.data.polygons:
+            row, column = divmod(face.index, columns)
+            face.material_index = int(row == rows - 1 or column % 8 in (0, 7))
+        for loop in sheet.data.loops:
+            row, column = divmod(loop.vertex_index, columns + 1)
+            uv[loop.index].uv = (column / columns, 1 - row / rows)
+
+
+def canopy(half_width, depth, *, height, teal=False):
+    shades = ("canvas_teal", "canvas_green") if teal else ("canvas_plain", "canvas_trim")
+    canvas_roof(half_width, depth, height, half_width * .34, shades)
     timber("Roof ridge", (0, -depth*.52, height+.04), (0, depth*.52, height+.04),
            (.12, .12), "dark_wood")
 
@@ -384,12 +409,7 @@ def tent():
         timber("A-frame tent strut", (-.91, y, .03), (.012, y, 1.87), (.10, .105), "dark_wood")
         timber("A-frame tent strut", (.91, y, .02), (-.015, y, 1.87), (.10, .105), "dark_wood")
     timber("Tent ridge pole", (0, -.88, 1.86), (0, .94, 1.86), (.09, .10), "oak")
-    for side in (-1, 1):
-        for i in range(8):
-            y = (i-3.5)*.215
-            sheet = box("Sewn canvas panel", (side*.45, y, .95), (.072, .223, 1.99),
-                        ("plaster", "oak")[(i in (0, 7))], bevel=.025)
-            sheet.rotation_euler.y = -side*.47
+    canvas_roof(.99, 1.91, 1.87, 1.74, ("canvas_plain", "canvas_trim"))
     box("Camp bedroll", (-.12, .33, .12), (.82, .75, .22), "roof_teal", bevel=.07)
     for x in (-.38, .13):
         box("Bed roll tie", (x, .33, .228), (.06, .71, .024), "maple", bevel=.01)

@@ -47,7 +47,8 @@ class LocalQuestsTest(unittest.TestCase):
                 campaign.location = office
                 self.assertTrue(campaign._local_work(2))
                 reward = campaign.world.events[-1]
-                self.assertEqual((reward.actor_id, reward.details["quest_id"]), (giver, offer["quest_id"]))
+                self.assertEqual((reward.actor_id, reward.details["giver"], reward.details["quest_id"]),
+                                 ("hero", giver, offer["quest_id"]))
                 self.assertEqual(campaign.local_quests[key], "rewarded")
 
     def test_harbor_manifest_goes_from_the_office_to_the_pier_and_back(self):
@@ -71,7 +72,7 @@ class LocalQuestsTest(unittest.TestCase):
         self.assertTrue(campaign._local_work(2))
         self.assertTrue(campaign._local_work(3))
         self.assertEqual(campaign.local_quests[key], "rewarded")
-        self.assertEqual(campaign.world.events[-1].actor_id, "harbor_master")
+        self.assertEqual(campaign.world.events[-1].details["giver"], "harbor_master")
 
     def test_high_level_civic_offer_replaces_old_board_job_and_survives_leveling(self):
         campaign = Campaign(42)
@@ -203,7 +204,8 @@ class LocalQuestsTest(unittest.TestCase):
                          dict.fromkeys(LOCAL_QUESTS, "rewarded"))
         rewards = [event for event in campaign.world.events
                    if event.kind == "local_quest_reward" and event.details["target"] in LOCAL_QUESTS]
-        self.assertCountEqual([(event.actor_id, event.details["target"]) for event in rewards],
+        self.assertTrue(all(event.actor_id == "hero" for event in rewards))
+        self.assertCountEqual([(event.details["giver"], event.details["target"]) for event in rewards],
                               [(quest.giver, key) for key, quest in LOCAL_QUESTS.items()])
 
     def test_autonomous_local_work_rotates_after_restoring_an_outing(self):
@@ -226,12 +228,12 @@ class LocalQuestsTest(unittest.TestCase):
                 reward = next(event for event in reversed(campaign.world.events)
                               if event.kind == "local_quest_reward" and event.details["target"] in REPEATABLE_QUESTS)
                 rewards.append(reward)
-            if len(rewards) >= 9 and coast.issubset({event.actor_id for event in rewards}):
+            if len(rewards) >= 9 and coast.issubset({event.details["giver"] for event in rewards}):
                 break
         self.assertTrue(restored)
         self.assertGreaterEqual(len(rewards), 9)
-        self.assertGreaterEqual(len({event.actor_id for event in rewards}), 7)
-        self.assertTrue(coast.issubset({event.actor_id for event in rewards}))
+        self.assertGreaterEqual(len({event.details["giver"] for event in rewards}), 7)
+        self.assertTrue(coast.issubset({event.details["giver"] for event in rewards}))
         self.assertEqual(len({event.details["quest_id"] for event in rewards}), len(rewards))
 
     def test_old_board_save_keeps_the_commission_id_and_moves_on_to_another_giver(self):

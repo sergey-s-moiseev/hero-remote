@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from random import Random
 
 from .equipment import (CATALOG, FAMILIES, GEAR_SCARS, GEAR_SCAR_INDEX, RECIPE_CATALOG, RECIPE_ORIGINS, RECIPE_PAIRS,
-                        STARTER_EQUIPMENT, TWO_HANDED_SHAPES, item_full_name)
+                        STARTER_EQUIPMENT, TWO_HANDED_SHAPES, item_full_name, set_details)
 from .gear_rules import RULE_VALUES, RuleContext, rule_bonus
 from .progression import CLASSES
 
@@ -20,7 +20,7 @@ GEAR = {"rolling_pin": "main_hand", "fine_rolling_pin": "main_hand",
         "starter_outfit": "outfit", "fine_outfit": "outfit", "guard_outfit": "outfit"}
 WEAPON_DAMAGE = {"rolling_pin": 8, "fine_rolling_pin": 10, "ironbound_rolling_pin": 11}
 OUTFIT_ARMOR = {"starter_outfit": 0, "fine_outfit": 1, "guard_outfit": 2}
-MAX_DURABILITY = {"main_hand": 32, "off_hand": 40, "outfit": 40, "accessory": 48}
+MAX_DURABILITY = {"main_hand": 32, "off_hand": 40, "outfit": 40, "accessory": 48, "head": 36, "back": 44}
 ITEM_NAMES = {"junk": "Вещественные доказательства", "potion": "Зелье «Ещё поживём»", "rolling_pin": "Скалка семейного убеждения",
               "starter_outfit": "Выходная одежда на каждый день", "pot_lid": "Крышка от котла полевой обороны",
               "fine_rolling_pin": "Улучшенная скалка", "ironbound_rolling_pin": "Окованная скалка",
@@ -79,6 +79,8 @@ class Stack:
 
 
 def item_rarity(item, rarity=None):
+    if (recipe := RECIPE_CATALOG.get(item)) and recipe.set_id:
+        return "gold"
     return rarity or DEFAULT_RARITY.get(item, "white")
 
 
@@ -108,8 +110,12 @@ def equipment_stats(item, rarity=None):
     rarity = item_rarity(item, rarity)
     adjustment = -1 if rarity == "gray" else RARITY_BONUS[rarity]
     damage = max(1, WEAPON_DAMAGE[item] + adjustment) if WEAPON_DAMAGE.get(item) else 0
-    armor = (max(0, OUTFIT_ARMOR.get(item, SHIELD_ARMOR.get(item, 0)) + adjustment)
-             if GEAR.get(item) in ("outfit", "off_hand") else 0)
+    slot = GEAR.get(item)
+    armor = 0
+    if slot in ("outfit", "off_hand"):
+        armor = max(0, OUTFIT_ARMOR.get(item, SHIELD_ARMOR.get(item, 0)) + adjustment)
+    elif slot in ("head", "back"):
+        armor = max(0, RECIPE_CATALOG[item].armor - int(rarity == "gray"))
     return damage, armor
 
 
@@ -133,11 +139,14 @@ def property_skills(item):
 
 
 def gear_allowed(item, specialization):
+    recipe = RECIPE_CATALOG.get(item)
+    if recipe and recipe.set_id:
+        return specialization in recipe.classes
     if not specialization or GEAR[item] == "accessory":
         return True
     if item == "guard_outfit":
         return specialization == "class_knight"
-    if recipe := RECIPE_CATALOG.get(item):
+    if recipe:
         return specialization in recipe.classes
     entry = CATALOG.get(item)
     return entry is None or entry.shape in CLASSES[specialization].gear_types
@@ -202,6 +211,10 @@ def describe_item(item, rarity=None, *, visual=False, context: RuleContext | Non
         origin = RECIPE_ORIGINS[recipe.origin]
         row.update(origin=recipe.origin, origin_name=origin["name"], domain=recipe.domain,
                    caption=recipe.caption)
+        if recipe.slot in ("head", "back"):
+            row["model"] = recipe.model
+        if recipe.set_id:
+            row["set"] = set_details(recipe.set_id)
     marks = [mark for mark in scars if mark in GEAR_SCARS]
     if marks:
         row["scars"] = [{"id": mark, "name": GEAR_SCARS[mark]["name"], "note": GEAR_SCARS[mark]["note"]}

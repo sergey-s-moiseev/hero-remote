@@ -412,6 +412,32 @@ def belt_for(profile, c, mats):
     return ring_mesh("Belt", rows, [mats["belt"]])
 
 
+def facial_offset(point, profile, expression):
+    x, y, z = point
+    female = profile == "female"
+    eyes = ((-.031, .894), (.043, .901)) if female else ((-.025, .903), (.047, .911))
+    mouth_x, mouth_z = (.012, .840) if female else (.010, .849)
+
+    def patch(cx, cz, width, height):
+        return exp(-((x - cx) / width) ** 2 - ((z - cz) / height) ** 2)
+
+    front = 1 - smoothstep(-.060, -.012, y)
+    brows = sum(patch(cx, cz + .031, .027, .012) for cx, cz in eyes)
+    corners = sum(patch(mouth_x + side * .030, mouth_z + .002, .017, .012) for side in (-1, 1))
+    lower_lip = patch(mouth_x, mouth_z - .012, .030, .018)
+    if expression == "Neutral":
+        inner_brows = sum(patch(cx + side * .015, cz + .023, .022, .018)
+                          for (cx, cz), side in zip(eyes, (1, -1)))
+        return Vector((0, .008 * front * brows, front * (.007 * inner_brows - .004 * corners)))
+    if expression == "Smile":
+        return Vector((0, -.004 * front * corners, .012 * front * corners))
+    if expression == "Frown":
+        return Vector((0, 0, -.007 * front * (brows + corners)))
+    if expression == "BrowRaise":
+        return Vector((0, 0, .011 * front * brows))
+    return Vector((0, .003 * front * lower_lip, -.013 * front * lower_lip))
+
+
 def paint_face(obj, profile):
     skin = (.53, .26, .145)
     n = 512
@@ -436,7 +462,7 @@ def paint_face(obj, profile):
             ink((.33,.134,.067), .68 * patch(px,pz,.0006+rng.random()*.001,.0008))
     mouth_x = .012 if female else .010
     mouth_z = .840 if female else .849
-    lip_center = mouth_z + (.004 if female else .003) * ((x-mouth_x)/.043)**2
+    lip_center = mouth_z + .001 * ((x-mouth_x)/.043)**2
     lip_form = np.exp(-(((x-mouth_x)/(.028 if female else .042))**4+
                         ((z-lip_center)/(.0058 if female else .0029))**2))
     ink((.38,.110,.075) if female else (.36,.139,.083), (.78 if female else .58)*lip_form)
@@ -456,7 +482,7 @@ def paint_face(obj, profile):
         ink((.29,.130,.044), white * np.clip((1-r)*7,0,1))
         ink((.028,.015,.008), white * np.clip((.39-r)*9,0,1))
         ink((.94,.88,.76), white * patch(pupil_x-.0022,pupil_z+.0027,.00145,.0015))
-        brow_z = cz + (.035 if female else .035) + ((x-cx) * (-.28 if i==0 else .44))
+        brow_z = cz + .035 + (x-cx) * (-.12 if i == 0 else .12)
         brow = np.exp(-(((x-cx)/.024)**4+((z-brow_z)/.0052)**2))
         ink((.103,.043,.018), .90*brow)
 
@@ -809,14 +835,21 @@ def build(output, profile, chest_volume=0, name=None, strength=0):
     for obj in objects:
         bind(obj, rig, c)
         positions = [vertex.co.copy() for vertex in obj.data.vertices] if obj.name == "Body" else []
+        neutral = [point + facial_offset(point, profile, "Neutral") if point.z > .78 else point
+                   for point in positions]
         for vertex in obj.data.vertices:
-            vertex.co = transform(vertex.co)
+            vertex.co = transform(neutral[vertex.index] if neutral else vertex.co)
         if positions:
             obj.shape_key_add(name="Basis")
             for face_id in range(1, 10):
                 shape = obj.shape_key_add(name=f"Face{face_id}")
-                for vertex, position in zip(shape.data, positions):
-                    vertex.co = transform(VARIANTS[profile].transform_face(position, face_id))
+                for vertex, position, rest in zip(shape.data, positions, neutral):
+                    vertex.co = transform(rest + VARIANTS[profile].transform_face(position, face_id) - position)
+            for expression in ("Smile", "Frown", "BrowRaise", "JawOpen"):
+                shape = obj.shape_key_add(name=expression, from_mix=False)
+                for vertex, position, rest in zip(shape.data, positions, neutral):
+                    if position.z > .78:
+                        vertex.co = transform(rest + facial_offset(position, profile, expression))
             for side in ("R", "L"):
                 add_hand_grip(obj, rig, profile, side)
         obj.data.update()

@@ -173,6 +173,7 @@ RECIPE_CONVERSIONS = {row["id"]: row for row in GEAR_CONTENT["conversions"]}
 RECIPE_ORIGINS = {row["id"]: row for row in GEAR_CONTENT["origins"]}
 RECIPE_TIERS = {row["tier"]: row for row in GEAR_CONTENT["tiers"]}
 RECIPE_PAIRS = {f'{row["base"]}.{row["conversion"]}': row for row in GEAR_CONTENT["recipes"]}
+GEAR_SETS = {row["id"]: row for row in GEAR_CONTENT["sets"]}
 STARTER_EQUIPMENT = {row["id"]: row for row in GEAR_CONTENT["legacy"]}
 GEAR_SCARS = {row["id"]: row for row in GEAR_CONTENT["scars"]}
 GEAR_SCAR_INDEX = {mark: index for index, mark in enumerate(GEAR_SCARS)}
@@ -231,6 +232,17 @@ class Recipe:
         return self.base
 
     @property
+    def model(self):
+        shape = self.base
+        while RECIPE_BASES.get(shape, {}).get("model"):
+            shape = RECIPE_BASES[shape]["model"]
+        return shape
+
+    @property
+    def set_id(self):
+        return self._pair.get("set")
+
+    @property
     def skill(self):
         return self._conversion["skill"]
 
@@ -240,10 +252,14 @@ class Recipe:
 
     @property
     def classes(self):
+        if self.set_id:
+            return (GEAR_SETS[self.set_id]["specialization"],)
         return tuple(self._conversion["classes"])
 
     @property
     def power(self):
+        if self.set_id:
+            return max(row["power"] for row in RECIPE_CONVERSIONS.values() if row["slot"] == self.slot)
         return self._conversion["power"]
 
     @property
@@ -252,6 +268,10 @@ class Recipe:
 
     @property
     def armor(self):
+        if self.slot == "head":
+            return self.power
+        if self.slot == "back":
+            return 1
         return self.power + self.tier - 1 if self.slot in ("off_hand", "outfit") else 0
 
     @property
@@ -276,7 +296,8 @@ class Recipe:
 
     @property
     def two_handed(self):
-        return RECIPE_BASES[self.base].get("hands") == 2 or self.conversion in ("polearm", "two_handed")
+        return self._pair.get("two_handed", RECIPE_BASES[self.base].get("hands") == 2
+                              or self.conversion in ("polearm", "two_handed"))
 
     @property
     def ranged(self):
@@ -299,13 +320,15 @@ class Recipe:
         fastener = "iron" if rank["material"] == "rune" else rank["material"]
         surface = _RECIPE_MATERIALS[base["material"]]
         trim = _RECIPE_MATERIALS[fastener]
+        set_style = GEAR_SETS.get(self.set_id, {})
         return {
             "shape": self.base, "asset": asset, "level": self.tier, "origin": self.origin,
+            "model": self.model,
             "conversion": self.conversion, "length": base["length"],
             "grip": self.grip, "two_handed": self.two_handed, "ranged": self.ranged,
             "guard": self.conversion == "guard", "moveset": self.moveset,
             "color": _tinted_color(base["color"], rank["tint"]),
-            "accent": _tinted_color(_RECIPE_MATERIALS[fastener]["color"], rank["tint"]),
+            "accent": set_style.get("color") or _tinted_color(_RECIPE_MATERIALS[fastener]["color"], rank["tint"]),
             "scale": 1.0, "style": asset if self.slot == "outfit" else None,
             "wear": base.get("wear", "chest") if self.slot == "accessory" else None,
             "stamp": _ORIGIN_STAMPS[self.origin], "material": base["material"], "fastener": fastener,
@@ -317,8 +340,39 @@ class Recipe:
 
 RECIPE_CATALOG = {
     recipe_id(pair["base"], pair["conversion"], origin, tier): Recipe(pair["base"], pair["conversion"], origin, tier)
-    for pair in RECIPE_PAIRS.values() for origin in RECIPE_ORIGINS for tier in RECIPE_TIERS
+    for pair in RECIPE_PAIRS.values()
+    for origin in (("guild",) if pair.get("set") else RECIPE_ORIGINS)
+    for tier in ((5,) if pair.get("set") else RECIPE_TIERS)
 }
+
+
+def random_set_item(rng, specialization, *, prefer_class=False):
+    own = tuple(row for row in GEAR_SETS.values() if row["specialization"] == specialization)
+    eligible = own if own and (prefer_class or rng.random() < .6) else tuple(GEAR_SETS.values())
+    pair = rng.choice(rng.choice(eligible)["pairs"])
+    return f"{pair}.guild.5"
+
+
+def set_progress(items):
+    counts = {}
+    for item in items:
+        recipe = RECIPE_CATALOG.get(item)
+        if recipe and recipe.set_id:
+            counts[recipe.set_id] = counts.get(recipe.set_id, 0) + 1
+    return counts
+
+
+def set_details(set_id, count=0):
+    definition = GEAR_SETS[set_id]
+    return {"id": set_id, "name": definition["name"], "count": count, "total": len(definition["pairs"]),
+            "skill": definition["skill"], "color": definition["color"], **definition["bonus"]}
+
+
+def legendary_gear(rng, specialization, origin):
+    if rng.random() < .10:
+        return random_set_item(rng, specialization)
+    pair = rng.choice(recipe_pool(origin, specialization=specialization))
+    return recipe_id(pair["base"], pair["conversion"], origin, 5)
 
 
 def recipe_pool(origin, slot=None, specialization=None):

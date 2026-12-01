@@ -1,13 +1,19 @@
 extends Node3D
 
 const SAND := Color("#b99965")
-const WOOD := Color("#78644c")
-const EDGE := Color("#473d32")
-const BRASS := Color("#bc9550")
-const GUILD_COLORS := [Color("#4b8887"), Color("#866448"), Color("#326266"), Color("#ac874c")]
-const FLAG := preload("res://assets/environment/vegetation_wind.gdshader")
+const FIGHTER_OFFSET := 1.18
+const RING := preload("res://assets/arena/ring.glb")
+const RAIL := preload("res://assets/arena/rail.glb")
+const BENCH := preload("res://assets/arena/bench.glb")
+const TABLE := preload("res://assets/arena/judge-table.glb")
+const GATE := preload("res://assets/arena/gate.glb")
+const PENNANTS := [
+	preload("res://assets/arena/pennant-teal.glb"), preload("res://assets/arena/pennant-russet.glb"),
+	preload("res://assets/arena/pennant-blue.glb"), preload("res://assets/arena/pennant-ochre.glb"),
+]
 const SAND_GRAIN := preload("res://assets/environment/sand-grain.webp")
 const SurfaceMaterials := preload("res://surface_materials.gd")
+const ClothWind := preload("res://cloth_wind.gd")
 const HeroAvatar := preload("res://assets/hero_avatar.gd")
 
 var benches: Array[Vector3] = []
@@ -18,69 +24,31 @@ var judge: Label3D
 
 
 func build() -> void:
-	var disk := CylinderMesh.new()
-	disk.top_radius = 3.5
-	disk.bottom_radius = 3.55
-	disk.height = 0.09
-	disk.radial_segments = 48
-	var ground := _piece(disk, Vector3(0, -0.012, 0), SAND)
+	var ground := _prop(RING, Vector3.ZERO).find_child("Sand", true, false) as MeshInstance3D
 	var sand := SurfaceMaterials.make(0, SAND)
 	sand.set_shader_parameter("repeat_grain", true)
 	sand.set_shader_parameter("grain_pattern", SAND_GRAIN)
 	ground.material_override = sand
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var trim := TorusMesh.new()
-	trim.inner_radius = 3.45
-	trim.outer_radius = 3.57
-	trim.rings = 40
-	trim.ring_segments = 4
-	_piece(trim, Vector3(0, 0.045, 0), EDGE)
 	for index in range(15):
 		var angle := TAU * (index + 1.5) / 16.0
 		var direction := Vector3(cos(angle), 0, sin(angle))
-		var along := Basis(Vector3.UP, PI * .5 - angle)
-		var side := Basis(Vector3.UP, -angle)
-		var base := direction * 4.02
-		_box(base + Vector3.UP * 0.42 + side.z * 0.72, Vector3(.11, .84, .11), EDGE, -angle)
-		for height: float in [0.28, 0.62]:
-			_box(base + Vector3.UP * height, Vector3(1.53, .085, .10), WOOD, along.get_euler().y)
+		_prop(RAIL, direction * 4.02, PI * .5 - angle)
 	for index in range(4):
 		var angle := TAU * (index + .5) / 4.0
-		var base := Vector3(cos(angle) * 4.16, 0, sin(angle) * 4.16)
-		_box(base + Vector3.UP * 1.48, Vector3(.13, 2.96, .13), EDGE)
-		_box(base + Vector3(.32, 2.86, 0), Vector3(.72, .06, .07), BRASS)
-		var banner := QuadMesh.new()
-		banner.size = Vector2(.64, .83)
-		var pennant := _piece(banner, base + Vector3(.31, 2.41, 0), GUILD_COLORS[index])
-		var cloth := ShaderMaterial.new()
-		cloth.shader = FLAG
-		cloth.set_shader_parameter("painted_color", GUILD_COLORS[index])
-		cloth.set_shader_parameter("bend", 0.36)
-		pennant.material_override = cloth
-		_box(base + Vector3(.31, 2.44, .018), Vector3(.31, .047, .016), BRASS)
+		var at := Vector3(cos(angle) * 4.16, 0, sin(angle) * 4.16)
+		var flag := _prop(PENNANTS[index], at, 0.0 if at.x > 0.0 else PI)
+		ClothWind.hanging(flag.find_child("Pennant", true, false) as MeshInstance3D, .29)
 	for side in [-1, 1]:
 		for row in range(2):
 			var z: float = side * (4.69 + row * .69)
 			var height := .43 + row * .28
-			_box(Vector3(0, height, z), Vector3(3.52, .11, .38), WOOD)
-			for support in [-1, 1]:
-				_box(Vector3(support * 1.44, height * .5, z), Vector3(.19, height, .23), EDGE)
+			var bench := _prop(BENCH, Vector3(0, 0, z))
+			bench.scale.y = height / .43
 			for seat in range(3):
 				benches.append(Vector3((seat - 1) * 1.19, height - .43, z))
-	var table := Vector3(-4.84, 0, -1.09)
-	_box(table + Vector3.UP * 0.78, Vector3(1.18, .11, .72), WOOD)
-	for support in [-1, 1]:
-		_box(table + Vector3(support * .44, .37, 0), Vector3(.16, .74, .58), EDGE)
-	var bell := CylinderMesh.new()
-	bell.top_radius = 0.07
-	bell.bottom_radius = 0.16
-	bell.height = 0.22
-	bell.radial_segments = 12
-	_piece(bell, table + Vector3(0.31, .94, -.08), BRASS)
-	_box(table + Vector3(-.29, .85, .08), Vector3(.39, .045, .33), Color("#e3d0a2"))
-	for side in [-1, 1]:
-		_box(Vector3(4.07, .85, side * .79), Vector3(.17, 1.7, .17), EDGE)
-	_box(Vector3(4.07, 1.61, 0), Vector3(.18, .14, 1.74), WOOD)
+	_prop(TABLE, Vector3(-4.84, 0, -1.09))
+	_prop(GATE, Vector3(4.07, 0, 0))
 	judge = Label3D.new()
 	judge.text = "Сыпучий круг"
 	judge.font_size = 44
@@ -100,7 +68,7 @@ func set_match(facts: Dictionary) -> void:
 		if is_instance_valid(competitor):
 			competitor.queue_free()
 		competitor_signature = rival.id
-		competitor = _figure(look, Vector3(1.18, 0, 0))
+		competitor = _figure(look, Vector3(FIGHTER_OFFSET, 0, 0))
 		competitor.rotation.y = -PI * .5
 		competitor.reparent(get_parent(), true)
 	if is_instance_valid(competitor):
@@ -143,21 +111,9 @@ func _figure(look: Dictionary, at: Vector3) -> HeroAvatar:
 	return actor
 
 
-func _box(at: Vector3, size: Vector3, tint: Color, yaw := 0.0) -> MeshInstance3D:
-	var box := BoxMesh.new()
-	box.size = size
-	var model := _piece(box, at, tint)
+func _prop(scene: PackedScene, at: Vector3, yaw := 0.0) -> Node3D:
+	var model := scene.instantiate() as Node3D
+	model.position = at
 	model.rotation.y = yaw
+	add_child(model)
 	return model
-
-
-func _piece(mesh: Mesh, at: Vector3, tint: Color) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = tint
-	material.roughness = 0.91
-	node.material_override = material
-	add_child(node)
-	node.position = at
-	return node

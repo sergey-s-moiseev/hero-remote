@@ -1,5 +1,7 @@
 """Общий справочник классов, характеристик и допусков к экипировке."""
 from dataclasses import dataclass
+from fractions import Fraction
+from math import ceil
 
 
 APTITUDES = {
@@ -16,14 +18,27 @@ ABILITY_NAMES = {
 }
 RESPEC_COST = 25
 RESPEC_SECONDS = 24 * 60 * 60
-MAX_HERO_LEVEL = 100
+MAX_HERO_LEVEL = 60
 HUNTER_AFFINITY = 70
 MASTERY_THRESHOLDS = (12, 32, 64)
 PREFERRED_SKILLS = {"strike": "melee", "magic": "magic", "distract": "cunning", "first_aid": "medicine"}
 PAST_EXPERIENCE = {"party_lada": {"animals": HUNTER_AFFINITY - 2}}
 
-# Round each term up independently so rounding never changes later thresholds.
-LEVEL_XP = tuple(-(-40 * 3 ** step // 2 ** step) for step in range(MAX_HERO_LEVEL - 1))
+def _level_thresholds():
+    threshold = Fraction(40)
+    for level in range(1, MAX_HERO_LEVEL):
+        yield ceil(threshold)
+        if level < 20:
+            threshold *= Fraction(3, 2)
+        elif level < 30:
+            threshold *= Fraction(28, 25)
+        elif level < 45:
+            threshold *= Fraction(53, 50)
+        else:
+            threshold *= Fraction(103, 100)
+
+
+LEVEL_XP = tuple(_level_thresholds())
 
 
 def next_level_xp(level: int) -> int | None:

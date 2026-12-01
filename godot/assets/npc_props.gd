@@ -3,6 +3,7 @@ extends RefCounted
 
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const EquipmentVisual = preload("res://equipment_visuals.gd")
+const ClothWind := preload("res://cloth_wind.gd")
 const IDS := [&"hammer", &"axe", &"shovel", &"chisel", &"flag", &"rope", &"mooring_pole",
 	&"ledger", &"quill", &"lectern", &"mug", &"cloth", &"broom", &"bandage", &"training_weapon", &"tray", &"basket"]
 
@@ -91,8 +92,18 @@ static func build(id: StringName) -> Node3D:
 			_box(prop, Vector3(0, 0.145, 0), Vector3(0.034, 0.19, 0.025), STEEL)
 		&"flag":
 			_cylinder(prop, Vector3(0, 0.24, 0), 0.019, 0.73, WOOD)
-			_box(prop, Vector3(0.16, 0.45, 0), Vector3(0.32, 0.22, 0.014), CLOTH)
-			_box(prop, Vector3(0.16, 0.405, 0), Vector3(0.32, 0.042, 0.016), PAPER)
+			var flag := QuadMesh.new()
+			flag.size = Vector2(.32, .22)
+			flag.subdivide_width = 8
+			flag.subdivide_depth = 5
+			var panel := MeshInstance3D.new()
+			panel.mesh = flag
+			panel.position = Vector3(.16, .45, 0)
+			var fabric := ClothWind.painted(CLOTH, .085, ClothWind.Attachment.SIDE)
+			fabric.set_shader_parameter("stripe", PAPER)
+			panel.material_override = fabric
+			panel.extra_cull_margin = .09
+			prop.add_child(panel)
 		&"rope":
 			# HeroAvatar stretches this unit strand from the hands to the anchor.
 			_cylinder(prop, Vector3.ZERO, 0.018, 1.0, ROPE)

@@ -15,9 +15,9 @@ def silhouette_for(item):
 def journal_catalog():
     rows = {}
     for silhouette, pair in RECIPE_PAIRS.items():
-        item = recipe_id(pair["base"], pair["conversion"], "guild", 1)
+        item = recipe_id(pair["base"], pair["conversion"], "guild", 5 if pair.get("set") else 1)
         details = describe_item(item)
         rows[silhouette] = {"silhouette": silhouette, "item": item, **{
-            field: details[field] for field in ("name", "caption", "domain", "shape")
+            field: details[field] for field in ("name", "caption", "domain", "shape", "slot")
         }}
     return rows

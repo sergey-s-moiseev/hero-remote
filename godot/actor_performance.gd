@@ -153,6 +153,8 @@ func play_talk(actor: Node3D) -> void:
 	stop_talk()
 	talker = actor
 	talk_age = 0.0
+	if actor is HeroAvatar:
+		actor.speaking = true
 	if not (actor is HeroAvatar and actor.uses_mixamo()):
 		talk_arm = actor.find_child("ArmR", true, false) as Node3D
 	if talk_arm != null:
@@ -160,7 +162,9 @@ func play_talk(actor: Node3D) -> void:
 
 
 func stop_talk() -> void:
-	if talk_arm != null:
+	if is_instance_valid(talker) and talker is HeroAvatar:
+		talker.speaking = false
+	if is_instance_valid(talk_arm):
 		talk_arm.rotation.x = talk_arm_base
 	talk_arm = null
 	talker = null
@@ -333,7 +337,7 @@ func _elite_pulse(at: Vector3, skill: String) -> void:
 
 
 func animate_talk(delta: float, hero: Node3D) -> void:
-	if talker == null:
+	if not is_instance_valid(talker):
 		return
 	talk_age += delta
 	speech.visible = overlays_visible and talker.visible

@@ -48,6 +48,12 @@ strong contrast. The texture must look good when tiled 4x4.
 
 Формат: квадрат 1024×1024, потом инструмент приводит к 512×512. Если генератор не делает бесшовные края — не страшно: сшивание берёт на себя инструмент; главное — ровная деталь по всей картинке.
 
+Пилот мокрого кирпича от 2026-12-01 сделан встроенным ImageGen и подготовлен для игры в [cellar-wet-brick.webp](../../../../godot/assets/environment/cellar-wet-brick.webp). В игре используется текстура WebP 512×512.
+
+~~~text
+Use case: stylized-concept. Asset type: seamless albedo tile for a flooded cellar wall in a chunky, stylized cartoon medieval RPG. Square orthographic flat elevation, tileable on all four edges. Dark warm slate and umber bricks in four regular staggered courses, worn rounded hand-painted contours, deep near-black gray-brown recessed mortar, sparse muted olive moss in joints, restrained pale gray salt residue and short vertical water streaks. Broad painterly brushwork, clean materials at 256px, no highlights or lighting baked into texture. Consistent detail and brightness, no centered design, no perspective, no prop, no figures, no text, no vignette. Designed to repeat in a 4x4 grid. Even flat light, make the stones read from a game camera.
+~~~
+
 ## 3. Виды переделки — десять картинок «как должно стать»
 
 Это не текстуры, а ориентиры результата: по ним сверяем «после» на стенде. Стиль — как у утверждённых иллюстраций гильдии и таверны (`openspec/changes/hero-remote-mvp/references/visual/`). Положить в `openspec/changes/surfaces-and-biomes/references/visual/`.

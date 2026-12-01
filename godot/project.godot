@@ -23,3 +23,7 @@ weather_wind={
 "type": "float",
 "value": 0.2
 }
+cloth_motion={
+"type": "float",
+"value": 1.0
+}

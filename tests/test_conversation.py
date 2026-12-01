@@ -5,6 +5,7 @@ from hero_remote.campaign import ADVENTURERS, Campaign, Travel
 from hero_remote.conversation import (MAX_CONVERSATIONS, MAX_NARRATED, MAX_TURNS, WEEK_TICKS,
                                       Conversation, reminder, retain, select_topic, valid_mentions)
 from hero_remote.inventory import ITEM_NAMES
+from hero_remote.local_quests import BEACON_STAGES, BEACON_STORY
 from hero_remote.narrative import NarrativeJournal
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
@@ -100,6 +101,64 @@ class ConversationTest(unittest.TestCase):
         restored._expire_thread()
         self.assertEqual(restored._conversation_history()[0]["state"], "ended")
         self.assertEqual(restored.world.events[-1].kind, "conversation_ended")
+
+    def test_beacon_chain_completes_after_loading_and_notifies_the_shared_host(self):
+        host = Campaign(19)
+        host.world.tick = 300
+        traveler = independent_campaign(host, "party_taya", ADVENTURERS["party_taya"])
+        traveler.completed_quests = 1
+        traveler.world.hero.level = 3
+        for index, key in enumerate(BEACON_STAGES):
+            traveler.location = "guild_gate"
+            traveler.retreating = False
+            self.assertEqual(traveler._beacon_work(), key)
+            self.assertEqual(traveler.local_quests[key], "available")
+            traveler.local_goal = key
+            quest = BEACON_STORY[key]
+            traveler.location = quest.office
+            traveler._local_work(0)
+            accepted = next(event for event in reversed(traveler.world.events)
+                            if event.kind == "local_quest_accepted")
+            self.assertEqual(accepted.details["target"], key)
+            traveler._reward_local_quest(key)
+            self.assertEqual(host.beacon_stage, index)
+            if index:
+                context = traveler._voice_context(quest.giver, accepted)["quest"]
+                self.assertEqual(context["previous_finding"], BEACON_STORY[BEACON_STAGES[index - 1]].evidence[0].finding)
+            traveler.location = quest.destination
+            traveler._local_work(0)
+            self.assertEqual(traveler.local_quests[key], "objective_complete")
+            host = load_campaign(json.loads(json.dumps(dump_campaign(host))))
+            traveler = host.solo_worlds["party_taya"]
+            traveler.location = quest.office
+            traveler._local_work(0)
+            self.assertEqual(host.beacon_stage, index + 1)
+            self.assertEqual(host.world.events[-1].kind, "beacon_progress")
+            self.assertEqual(host.world.events[-1].details["completed"], index == len(BEACON_STAGES) - 1)
+            # A repeated reward request for the same stage must not pay or advance it again.
+            gold = traveler.world.hero.gold
+            traveler._reward_local_quest(key)
+            self.assertEqual(traveler.world.hero.gold, gold)
+        self.assertIsNone(traveler._beacon_work())
+        self.assertTrue(host.world.events[-1].details["completed"])
+
+    def test_hero_follows_beacon_chain_autonomously_after_restarting(self):
+        campaign = Campaign(19)
+        campaign.world.hero.level, campaign.world.hero.gold, campaign.completed_quests = 3, 25, 1
+        restored = False
+        for tick in range(1, DAY_CYCLE_TICKS + 1):
+            campaign.advance(tick * TICK_SECONDS)
+            if campaign.beacon_stage == 1 and not restored:
+                campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+                campaign.world.set_paused(False, tick * TICK_SECONDS)
+                restored = True
+            if campaign.beacon_stage == len(BEACON_STAGES):
+                break
+        self.assertTrue(restored)
+        self.assertEqual(campaign.beacon_stage, len(BEACON_STAGES))
+        self.assertEqual(tuple(event.details["target"] for event in campaign.world.events if event.kind == "beacon_progress"),
+                         BEACON_STAGES)
+        self.assertTrue(campaign.snapshot()["beacon_lit"])
 
     def test_each_promise_settles_from_world_facts(self):
         for kind in ("meet", "show", "treat"):

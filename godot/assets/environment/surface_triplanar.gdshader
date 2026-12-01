@@ -3,6 +3,7 @@ shader_type spatial;
 uniform sampler2DArray atlas : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D source : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain_pattern : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D painted_brick : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform vec4 plaster_tint : source_color = vec4(1.0);
 uniform bool textured = false;
@@ -55,6 +56,12 @@ void fragment() {
 	}
 	float modulation = repeat_grain ? 1.0 + 0.82 * (texture_grain - 0.71) : mix(0.68, 1.16, texture_grain);
 	ALBEDO = base * modulation * weathering;
+	if (drip_line) {
+		vec3 wall = texture(painted_brick, p.zy).rgb * w.x
+			+ texture(painted_brick, p.xz).rgb * w.y
+			+ texture(painted_brick, p.xy).rgb * w.z;
+		ALBEDO = mix(ALBEDO, wall * 1.32, 0.88) * mix(0.78, 1.0, weathering);
+	}
 	ROUGHNESS = roughness;
 	SPECULAR = 0.34;
 }

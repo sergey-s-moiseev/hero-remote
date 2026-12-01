@@ -312,6 +312,27 @@ class DialogueTest(unittest.TestCase):
         entry = next(event for event in page["events"] if event["seq"] == lesson.seq)
         self.assertEqual(entry["text"], expected)
 
+    def test_combat_practice_is_rendered_in_heartbeat_and_journal(self):
+        practice = [
+            (self.campaign.world.record("combat_practice", "hero", action="distract"), "отвлекать противника"),
+            (self.campaign.world.record("combat_practice", "hero", action="strike"), "наносить сильный удар"),
+            (self.campaign.world.record("adventurer_solo_practice", "party_lada", action="magic"),
+             "применять заклинание"),
+        ]
+        app = create_app(self.store.path)
+        app.state.store = self.store
+        app.state.journal = NarrativeJournal()
+        self.addCleanup(app.state.journal.close)
+        heartbeat = next(route.endpoint for route in app.routes if route.path == "/api/heartbeat")
+        journal = next(route.endpoint for route in app.routes if route.path == "/api/journal")
+        request = SimpleNamespace(app=app)
+        command = Heartbeat(tab_id="practice", seq=1, visible_ready=True, client_version=CLIENT_VERSION)
+
+        for result in (run(heartbeat(command, request, self.owner)), run(journal(request, hero_owner=self.owner))):
+            text = {event["seq"]: event["text"] for event in result["events"]}
+            for event, expected in practice:
+                self.assertIn(expected, text[event.seq])
+
     def test_journal_includes_level_and_actual_item_rarity(self):
         journal = NarrativeJournal()
         for kind, details, expected in (

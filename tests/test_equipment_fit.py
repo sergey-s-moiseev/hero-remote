@@ -88,7 +88,7 @@ class EquipmentFitTests(unittest.TestCase):
 
     def test_catalog_covers_every_family_starter_gear_and_props(self):
         catalog = equipment_fit.catalog()
-        self.assertEqual(set(catalog), set(FAMILIES_BY_SLOT))
+        self.assertEqual(set(catalog), set(FAMILIES_BY_SLOT) | {"head", "back"})
         without_visual = set()
         for slot, families in FAMILIES_BY_SLOT.items():
             listed = {family["id"]: family for family in catalog[slot]}
@@ -112,11 +112,13 @@ class EquipmentFitTests(unittest.TestCase):
                 for item in group["items"]:
                     recipe = RECIPE_CATALOG[item["id"]]
                     pair = f"{recipe.base}.{recipe.conversion}"
-                    self.assertEqual((recipe.slot, recipe.base, recipe.origin), (slot, group["shape"], "smith"))
+                    origin = "guild" if recipe.set_id else "smith"
+                    self.assertEqual((recipe.slot, recipe.base, recipe.origin), (slot, group["shape"], origin))
                     self.assertEqual((item["name"], item["level"]), (recipe.name, recipe.level))
                     self.assertEqual(item["visual"], recipe.visual())
                     ranks_by_pair.setdefault(pair, []).append(recipe.level)
-        self.assertEqual(ranks_by_pair, {pair: [1, 2, 3, 4, 5] for pair in RECIPE_PAIRS})
+        self.assertEqual(ranks_by_pair, {pair: [5] if row.get("set") else [1, 2, 3, 4, 5]
+                                        for pair, row in RECIPE_PAIRS.items()})
 
     def test_recipe_and_base_corrections_round_trip_alongside_previous_keys(self):
         entries = {
@@ -170,7 +172,7 @@ class FitEndpointTests(unittest.TestCase):
     def test_catalog_lists_families_by_slot(self):
         status, _, body = self.call("GET", "/api/admin/fit/catalog")
         self.assertEqual(status, 200)
-        self.assertEqual(set(json.loads(body)), set(FAMILIES_BY_SLOT))
+        self.assertEqual(set(json.loads(body)), set(FAMILIES_BY_SLOT) | {"head", "back"})
 
 
 if __name__ == "__main__":

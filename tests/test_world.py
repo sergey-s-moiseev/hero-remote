@@ -1,5 +1,6 @@
 import unittest
 
+from hero_remote.progression import LEVEL_XP, MAX_HERO_LEVEL
 from hero_remote.world import HEALING_COOLDOWN_TICKS, ROUND_TICKS, SIGN_COOLDOWN_TICKS, TICK_SECONDS, World
 
 
@@ -15,15 +16,23 @@ class WorldTests(unittest.TestCase):
         world = self.world
         return world.submit(actor, world.combat_token(actor), action, world.tick / 4)
 
-    def test_experience_keeps_remainder_and_stops_at_level_100(self):
+    def test_experience_keeps_remainder_and_stops_at_level_60(self):
         world = self.world
         world.award_xp(105)
         self.assertEqual((3, 5, 90), (world.hero.level, world.hero.xp, world.hero.next_level_xp))
         world.hero.level = 20
         self.assertEqual(88674, world.hero.next_level_xp)
-        world.hero.level = 99
+        world.hero.level = MAX_HERO_LEVEL - 1
         world.award_xp(world.hero.next_level_xp + 7)
-        self.assertEqual((100, 12, None), (world.hero.level, world.hero.xp, world.hero.next_level_xp))
+        self.assertEqual((60, 12, None), (world.hero.level, world.hero.xp, world.hero.next_level_xp))
+        self.assertEqual(0, world.award_xp(900))
+        self.assertEqual(12, world.hero.xp)
+
+    def test_level_curve_is_increasing_and_matches_modeled_pace(self):
+        self.assertTrue(all(right > left for left, right in zip(LEVEL_XP, LEVEL_XP[1:])))
+        bands = ((1, 10, 900), (10, 20, 2200), (20, 30, 2700), (30, 45, 3600), (45, 60, 4500))
+        modeled_hours = sum(sum(LEVEL_XP[first - 1:last - 1]) / hourly for first, last, hourly in bands)
+        self.assertLess(abs(modeled_hours - 5150), 5150 * .25)
 
     def test_barrier_waits_then_uses_one_defense(self):
         world = self.world

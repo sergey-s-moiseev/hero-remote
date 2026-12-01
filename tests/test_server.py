@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from hero_remote.arena import ARENA_SEARCH_TICKS
 from hero_remote.game_server import _log_http_request, accepted_encodings, create_app
 from hero_remote.inventory import ITEM_NAMES
 from hero_remote.narrative import NarrativeJournal
@@ -154,7 +155,7 @@ class ArenaApiTests(unittest.TestCase):
             store.heartbeat(owner, "tab", 1, True)
             campaign = next(iter(store._sessions.values())).campaign
             campaign.location = "market"
-            campaign.world.prana = 49.5
+            campaign.world.prana = 74.5
             trust = campaign.minds["hero"].trust
             app = create_app()
             app.state.store = store
@@ -168,17 +169,17 @@ class ArenaApiTests(unittest.TestCase):
 
             denied = call("low-prana")
             self.assertIsNone(denied["arena_call"])
-            self.assertEqual(denied["arena_block"], "Нужно 50 праны")
-            self.assertEqual(denied["arena_prana_cost"], 50)
-            self.assertEqual((denied["prana"], denied["divine_trust"]), (49.5, trust))
+            self.assertEqual(denied["arena_block"], "Нужно 75 праны")
+            self.assertEqual(denied["arena_prana_cost"], 75)
+            self.assertEqual((denied["prana"], denied["divine_trust"]), (74.5, trust))
             self.assertEqual(denied["location"], "market")
-            campaign.world.prana = 50
+            campaign.world.prana = 75
             campaign.minds["hero"].trust = 14
             approved = call("ready")
             self.assertEqual(approved["arena_call"]["kind"], "arena_called")
             self.assertEqual(approved["arena"]["phase"], "search")
-            self.assertEqual(approved["location"], "arena")
-            self.assertEqual(approved["arena_transfer_tick"], approved["tick"])
+            self.assertEqual(approved["location"], "market")
+            self.assertEqual(approved["arena_transfer_tick"], approved["tick"] + ARENA_SEARCH_TICKS)
             self.assertEqual((approved["prana"], approved["divine_trust"]), (0, 0))
             self.assertEqual(call("ready")["arena_call"], approved["arena_call"])
 

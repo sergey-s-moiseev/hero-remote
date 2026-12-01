@@ -1,5 +1,7 @@
 shader_type spatial;
 
+#include "res://assets/environment/cloth_wind.gdshaderinc"
+
 uniform sampler2D material_texture : source_color, filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform sampler2D wear_mask : filter_linear_mipmap, repeat_enable;
 uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -19,6 +21,16 @@ uniform float brightness = 1.0;
 uniform float wear_strength = 0.0;
 uniform float mip_bias = 0.0;
 uniform float glow = 0.0;
+uniform vec2 cloth_height = vec2(0.0, 1.0);
+uniform float cloth_strength = 0.0;
+
+void vertex() {
+	if (cloth_strength > 0.0) {
+		float loose = 1.0 - smoothstep(cloth_height.x, cloth_height.y, VERTEX.y);
+		vec2 point = vec2(VERTEX.x, VERTEX.y - cloth_height.x) * 1.36;
+		VERTEX += flutter_offset(loose, point, MODEL_MATRIX[3].xz, TIME, cloth_strength, vec3(0.12, 0.10, -1.0));
+	}
+}
 
 void fragment() {
 	vec2 sample_uv = UV * texture_scale + texture_offset;

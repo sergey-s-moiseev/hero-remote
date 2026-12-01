@@ -4,12 +4,12 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from random import Random
 
-from .equipment import RECIPE_CATALOG, RECIPE_ORIGINS, random_recipe, recipe_id, recipe_pool
+from .equipment import RECIPE_CATALOG, RECIPE_ORIGINS, random_recipe, random_set_item, recipe_id, recipe_pool
 from .inventory import GEAR, contextual_rating, gear_allowed, item_rarity
 from .world import ATTACKS, CLASS_ABILITIES, DIRECTIONS, Actor, World, TICK_SECONDS
 
 
-ARENA_PRANA = 50
+ARENA_PRANA = 75
 ARENA_COOLDOWN_SECONDS = 3 * 60 * 60
 ARENA_TRUST_COST = 15
 ARENA_SEARCH_TICKS = int(4 / TICK_SECONDS)
@@ -31,13 +31,13 @@ def arena_prize(seed, level, specialization):
     roll = rng.random()
     if roll >= .17:
         return None
-    rarity = "gold" if roll < .02 else "purple"
+    if roll < .02:
+        return {"item": random_set_item(rng, specialization, prefer_class=True), "rarity": "gold"}
     options = [(origin, pairs) for origin in RECIPE_ORIGINS
                if (pairs := recipe_pool(origin, specialization=specialization))]
     origin, pairs = rng.choice(options)
     recipe = RECIPE_CATALOG[random_recipe(rng, origin, level, pairs=pairs)]
-    rank = 5 if rarity == "gold" else min(4, recipe.tier)
-    return {"item": recipe_id(recipe.base, recipe.conversion, origin, rank), "rarity": rarity}
+    return {"item": recipe_id(recipe.base, recipe.conversion, origin, min(4, recipe.tier)), "rarity": "purple"}
 
 
 def freeze_fighter(campaign, actor_id, name, *, player):

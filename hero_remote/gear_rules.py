@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from .enemy_tags import ENEMY_TAGS
+from .equipment import GEAR_SETS
 
 
 RULE_VALUES = {
@@ -36,12 +37,39 @@ class GearModifiers:
     vs_kind: Mapping[str, int] = field(default_factory=dict)
     guard: int = 0
     heal_low: int = 0
+    incoming: int = 0
+    regen: int = 0
+    flee: int = 0
+    find: int = 0
 
     def __post_init__(self):
         object.__setattr__(self, "vs_kind", MappingProxyType(dict(self.vs_kind)))
 
     def __deepcopy__(self, memo):
         return self
+
+
+def set_bonuses(progress):
+    skills = {}
+    effects = {}
+    armor = 0
+    for set_id, count in progress.items():
+        if count < 2:
+            continue
+        definition = GEAR_SETS[set_id]
+        skill = definition["skill"]
+        skills[skill] = skills.get(skill, 0) + 1 + int(count >= 4)
+        if count >= 4:
+            armor += 1
+        if count >= 6:
+            effect, power = definition["bonus"]["effect"], definition["bonus"]["power"]
+            if effect == "magic":
+                skills["magic"] += power
+            else:
+                effects[effect] = power
+                if effect == "beast":
+                    effects["find"] = 10
+    return skills, armor, effects
 
 
 def rule_bonus(item, context: RuleContext) -> dict[str, int]:
@@ -57,7 +85,7 @@ def rule_bonus(item, context: RuleContext) -> dict[str, int]:
         slot = item["slot"]
         if slot == "main_hand":
             damage = bonus
-        elif slot in ("off_hand", "outfit"):
+        elif slot in ("off_hand", "outfit", "head", "back"):
             armor = bonus
     elif rule == "vs_tag":
         enemy_tags = ENEMY_TAGS.get(context.enemy_kind, ())

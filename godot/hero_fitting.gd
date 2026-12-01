@@ -4,7 +4,7 @@ extends "res://hero_equipment.gd"
 const EquipmentFit = preload("res://equipment_fit.gd")
 
 const ACTIONS := ["attack", "strike", "magic", "shoot", "defend", "talk", "potion", "flee"]
-const ITEM_TARGETS := ["hand.R", "hand.L", "accessory", "main_hand", "off_hand"]
+const ITEM_TARGETS := ["hand.R", "hand.L", "head", "accessory", "main_hand", "off_hand", "back"]
 const HOME_FOCUS := Vector3(0, .94, 0)
 const CAMERA_OFFSET := Vector3(0, .46, 4.5)
 const MARKER_RADIUS := .022

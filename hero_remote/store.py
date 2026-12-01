@@ -8,7 +8,7 @@ from .auction import MarketAuction
 from .conversation import Conversation, retain
 from .decisions import Belief, Decision, Episode, Mind, Outlook, Traits
 from .policy import Context, DecisionPolicy, Habit, HabitKey, Selection
-from .progression import CLASSES, allocate_aptitudes
+from .progression import CLASSES, MAX_HERO_LEVEL, allocate_aptitudes
 from .status_effects import ActiveEffect, FORTRESS_KEY_EFFECT, LIFE_EFFECTS, PURPOSE_COOLDOWN_SECONDS
 from .world import Actor, Combat, Event, RECOVERY_DESTINATION, SIGN_DAMAGE, TICK_SECONDS, World
 
@@ -94,6 +94,10 @@ def load_world(data):
     world.regeneration_ready_tick = data.get("regeneration_ready_tick")
     world.actors = {key: Actor(**actor) for key, actor in data["actors"].items()}
     world.hero = world.actors["hero"]
+    if world.hero.level > MAX_HERO_LEVEL:
+        hero = world.hero
+        hero.level = MAX_HERO_LEVEL
+        hero.xp = 0
     for actor in world.actors.values():
         if actor.kind == "training":
             actor.damage = 0
@@ -103,6 +107,8 @@ def load_world(data):
         world.combat = Combat(**data["combat"], deadline=0)
         world.combat.sign_effects = _load_sign_effects(world.combat.sign_effects)
         world.combat.companions = tuple(world.combat.companions)
+        if world.combat.reward_scale is not None:
+            world.combat.reward_scale = tuple(world.combat.reward_scale)
         world.combat.revision += 1
         world.rage = data.get("rage")
     by_seq = {event.seq: event for event in world.events}
@@ -211,6 +217,7 @@ def dump_campaign(campaign, *, include_roster=True):
         **({"solo_worlds": {member: dump_campaign(solo) for member, solo in campaign.solo_worlds.items()},
             "surface_claims": campaign.surface_claims, "npc_injuries": campaign.npc_injuries,
             "npc_life": campaign.npc_life,
+            "beacon_stage": campaign.beacon_stage,
             "conversations": [thread.dump() for thread in campaign.conversations.values()],
             "market_auction": campaign.market_auction.dump(),
             "adventurer_stock": campaign.adventurer_stock} if include_roster else {}),
@@ -314,10 +321,9 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     from .campaign import ADVENTURERS, NPCS, Campaign, Quest, Travel
     from .campaign_map import (ARRIVALS, CELLAR_ROOMS, FORTRESS_PORTALS, NEIGHBORS, SURFACE,
                                SURFACE_PLACES, UNDERGROUND, unlocked_surface_edges)
-    from .local_quests import CIVIC_QUESTS, FORTRESS_QUESTS, HUNT_PACK_SIZE
+    from .local_quests import BEACON_STAGES, CIVIC_QUESTS, FORTRESS_QUESTS, HUNT_PACK_SIZE
     from .flavor import PEER_TRADE_LINES
     from .inventory import GEAR, Stack, item_rarity, max_durability, roll_properties
-    from .progression import MAX_HERO_LEVEL
     from .solo_adventures import next_outing_tick
     from .world import ELITE_SKILLS, ENEMY_LEVELS
 
@@ -344,6 +350,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.local_evidence = {key: list(evidence) for key, evidence in data.get("local_evidence", {}).items()}
     campaign.local_quest_sources = data.get("local_quest_sources", {}).copy()
     campaign.local_quest_levels = data.get("local_quest_levels", {}).copy()
+    campaign.beacon_stage = min(len(BEACON_STAGES), max(0, int(data.get("beacon_stage", 0))))
     campaign.fortress_progress = data.get("fortress_progress", 0)
     campaign.fortress_hunt_kills = data.get("fortress_hunt_kills", {}).copy()
     campaign.fortress_room_kills = data.get("fortress_room_kills", {}).copy()
@@ -362,7 +369,10 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.commission_cursor = data.get("commission_cursor", data.get("civic_cursor", 0))
     campaign.commission_history = list(data.get("commission_history", ()))
     for name in _CAMPAIGN_FIELDS:
-        setattr(campaign, name, data[name])
+        if name == "equipment":
+            campaign.equipment.update(data[name])
+        else:
+            setattr(campaign, name, data[name])
     if campaign.location == "temple" and not campaign.rest_paid:
         campaign.rest_until = 0
     campaign.guild_rotation = data.get("guild_rotation", campaign.quest_cursor)
@@ -385,8 +395,10 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
                            roster_seed=data.get("shared_roster_seed"))
     if campaign._fortress_parts() == len(FORTRESS_QUESTS):
         campaign.world.apply_status(FORTRESS_KEY_EFFECT, FORTRESS_KEY_EFFECT, "hero")
-    if campaign.world.combat and campaign.world.combat.reward_level_cap != 0:
-        campaign.world.combat.reward_level_cap = campaign._dungeon_reward_cap(campaign.location)
+    if (fight := campaign.world.combat) and fight.reward_level_cap != 0:
+        fight.reward_level_cap = campaign._dungeon_reward_cap(campaign.location)
+        if "reward_scale" not in data["world"]["combat"]:
+            fight.reward_scale = campaign._combat_reward_scale(campaign.world.actors[fight.enemy_id].kind)
     if campaign.location == "temple" and campaign.world.recovery_end_tick:
         campaign.location = RECOVERY_DESTINATION
     campaign.room_ready = data.get("room_ready", False)
@@ -504,6 +516,9 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
         previous = saved_stock.get(member, {})
         stock = campaign.adventurer_stock[member]
         stock.update(previous)
+        if stock["level"] > MAX_HERO_LEVEL:
+            stock["level"] = MAX_HERO_LEVEL
+            stock["level_xp"] = 0
         if "next_outing_tick" not in previous:
             stock["next_outing_tick"] = next_outing_tick(campaign.seed, member, campaign.world.tick)
             if "level" not in previous:

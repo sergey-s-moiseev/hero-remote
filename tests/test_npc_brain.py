@@ -30,6 +30,19 @@ def at_hour(hour, day=0, minute=0, **kwargs):
 
 
 class NpcRoutineTests(unittest.TestCase):
+    def test_lookout_waits_on_duty_for_a_known_quest_recipient(self):
+        campaign = Campaign(42)
+        campaign.world.tick = at_hour(19).tick
+        campaign.location = "east_post"
+        campaign.local_goal = "beacon_oil"
+        campaign.local_quests["beacon_oil"] = "objective_complete"
+        lookout = campaign._npc_profile("east_lookout")
+        self.assertFalse(campaign._npc_waits_for_quest(lookout.id, lookout.work, [campaign]))
+        campaign.minds[lookout.id].remember(1, "gave_local_quest", ("hero", "beacon_oil"), important=True)
+        self.assertTrue(campaign._npc_waits_for_quest(lookout.id, lookout.work, [campaign]))
+        self.assertEqual(decide(lookout, at_hour(19, quest_visit=True)), "work")
+        self.assertNotEqual(decide(lookout, at_hour(22, quest_visit=True)), "work")
+
     def test_regular_day_has_meal_walk_work_and_sleep(self):
         npc = Npc("clerk", "town_hall", "house_1")
         self.assertEqual(decide(npc, at_hour(7, minute=25)), "meal")

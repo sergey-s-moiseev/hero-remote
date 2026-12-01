@@ -7,6 +7,8 @@ uniform bool legendary = false;
 uniform bool less_motion = false;
 uniform bool has_atlas = false;
 uniform float phase = 0.0;
+uniform float halo_scale = 1.0;
+uniform bool sparks = true;
 
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1],
@@ -25,15 +27,15 @@ float spark(vec2 point, vec2 center, float radius) {
 void fragment() {
 	vec2 point = UV * 2.0 - 1.0;
 	float distance_to_center = length(point);
-	float halo = legendary ? (1.0 - smoothstep(0.0, 1.0, distance_to_center)) * 0.18 : 0.0;
+	float halo = legendary ? (1.0 - smoothstep(0.0, 1.0, distance_to_center)) * 0.18 * halo_scale : 0.0;
 	float light = 0.0;
-	if (has_atlas && !less_motion && legendary) {
+	if (has_atlas && !less_motion && sparks && legendary) {
 		for (int index = 0; index < 3; index++) {
 			float angle = TIME * 1.35 + float(index) * 2.0944 + phase;
 			vec2 orbit = vec2(cos(angle), sin(angle) * 0.61) * 0.56;
 			light += spark(point, orbit, 0.17) * 0.57;
 		}
-	} else if (has_atlas && !less_motion) {
+	} else if (has_atlas && !less_motion && sparks) {
 		float interval = 2.0 + phase * 0.25;
 		float age = mod(TIME + phase, interval);
 		float pulse = smoothstep(0.0, 0.065, age) * (1.0 - smoothstep(0.12, 0.34, age));

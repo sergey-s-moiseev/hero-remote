@@ -6,7 +6,7 @@ from .world import TICK_SECONDS
 
 
 QUEST_EVENTS = frozenset((
-    "quest_available", "quest_accepted", "quest_objective", "quest_reward", "quest_token",
+    "quest_available", "quest_accepted", "quest_objective", "quest_reward", "quest_expired", "quest_token",
     "local_goal_chosen", "local_quest_clue", "local_quest_accepted", "local_quest_evidence",
     "local_quest_objective", "local_quest_reward",
 ))
@@ -14,7 +14,7 @@ SMITH_EVENTS = frozenset(("smith_trade", "gear_repaired", "gear_replaced", "ammu
 BATTLE_EVENTS = frozenset(("encounter_started", "round_resolved", "victory", "defeat", "combat_lesson",
                            "combat_practice", "loot_roll", "adventurer_solo_practice"))
 FEED_EVENTS = frozenset((
-    "quest_accepted", "quest_objective", "quest_reward", "local_goal_chosen", "local_quest_accepted", "local_quest_evidence",
+    "quest_accepted", "quest_objective", "quest_reward", "quest_expired", "local_goal_chosen", "local_quest_accepted", "local_quest_evidence",
     "local_quest_objective", "local_quest_reward", "journey_stop", "surface_ambush", "surface_escape",
     "victory", "defeat", "combat_lesson", "combat_practice", "adventurer_solo_practice",
     "gear_choice", "gear_broken", "gear_repaired", "gear_replaced",
@@ -22,7 +22,7 @@ FEED_EVENTS = frozenset((
     "hire_hunt_started", "delve_started", "smith_trade",
     "possession_ended", "possession_impulse", "learning_rule", "shared_meeting",
     "shared_expedition_started", "shared_expedition_outcome", "shared_expedition_ended",
-    "weather_remark", "demo_world", "life_response", "tavern_meal",
+    "weather_remark", "demo_world", "life_response", "tavern_meal", "beacon_progress",
 ))
 BATTLE_BOUNDARIES = (BATTLE_EVENTS - {"combat_lesson", "combat_practice", "adventurer_solo_practice", "loot_roll"}
                     | {"travel_started", "arrived", "chest_opened"})
@@ -39,7 +39,7 @@ def _previous(events, index, kinds):
 def episode_ref(events, index):
     event = events[index]
     kind, details, seq = event.kind, event.details, event.seq
-    scope = "world" if kind.startswith("adventurer_solo_") or kind == "npc_routine" else "hero"
+    scope = "world" if kind.startswith("adventurer_solo_") or kind in {"npc_routine", "beacon_progress"} else "hero"
     category, key = "event", f"event:{seq}"
     if (quest_id := details.get("quest_id")) is not None and (
             kind in QUEST_EVENTS or kind in ("travel_started", "adventurer_solo_accepted", "adventurer_solo_reward")):
@@ -82,6 +82,8 @@ def episode_ref(events, index):
             key = f"auction:lot:{details['lot']}"
     elif kind.startswith("shared_expedition_"):
         category, key = "trip", details["interaction"]
+    elif kind == "beacon_progress":
+        category, key = "quest", "story:beacon"
     elif kind in ("conversation_ended", "conversation_promise"):
         category, key = "conversation", details["thread"]["id"] if kind == "conversation_ended" else details["thread"]
     elif kind in ("trip_started", "trip_finished"):

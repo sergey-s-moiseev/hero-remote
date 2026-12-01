@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from hero_remote.campaign import ADVENTURERS
+from hero_remote.local_quests import BEACON_STAGES, BEACON_STORY
 from hero_remote.session import SessionStore, _owner_key
 from hero_remote.shared_world import public_actor
 from hero_remote.world import TICK_SECONDS
@@ -53,6 +54,22 @@ class SharedWorldTests(unittest.TestCase):
         self.assertEqual((first.world.tick, second.world.tick, first.world.phase_clock.tick), (4, 4, 4))
         first.party = [next(iter(ADVENTURERS))]
         self.assertNotIn(first.party[0], second._group_candidates())
+
+    def test_beacon_is_observed_by_both_players_and_survives_a_new_host(self):
+        first, second = self.campaign(0), self.campaign(1)
+        key = BEACON_STAGES[-1]
+        first.beacon_stage = len(BEACON_STAGES) - 1
+        second.local_quests[key] = "objective_complete"
+        second.local_evidence[key] = [step.place for step in BEACON_STORY[key].evidence]
+        second._reward_local_quest(key)
+        for owner in self.owners:
+            snapshot = self.store.read(owner)
+            self.assertTrue(snapshot["beacon_lit"])
+            self.assertTrue(any(event["kind"] == "beacon_progress" and event["details"]["completed"]
+                                for event in self.store.journal_page(owner)["events"]))
+        self.store.delete_hero(self.keys[0])
+        self.restart()
+        self.assertTrue(self.store.read(self.owners[1])["beacon_lit"])
 
     def test_only_colocated_actors_meet_and_both_memories_survive_restart(self):
         first, second = self.campaign(0), self.campaign(1)

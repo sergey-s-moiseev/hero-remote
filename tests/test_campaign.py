@@ -210,7 +210,7 @@ class CampaignTest(unittest.TestCase):
         self.assertGreater(len({tuple(plan.centers.values()) for plan in plans}), 3)
         campaign = Campaign(42)
         campaign.location = "old_cellar"
-        campaign.world.hero.level = 12
+        campaign.world.hero.level = 8
         campaign._move(CELLAR_ROOMS[0])
         campaign._arrive()
         campaign._move("cellar_store")
@@ -219,7 +219,7 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(restored._dungeon_plan(), plans[0])
         self.assertEqual(restored._travel_snapshot(restored.travel), march)
         restored.world.hero.level += 1
-        self.assertEqual(restored.snapshot()["delve_level"], 12)
+        self.assertEqual(restored.snapshot()["delve_level"], 8)
 
     def test_surface_level_is_shared_by_hero_and_adventurers(self):
         host = Campaign(42)
@@ -242,7 +242,8 @@ class CampaignTest(unittest.TestCase):
     def test_supply_hunt_prefers_surface_and_rotates_to_a_safe_cellar(self):
         campaign = Campaign(17)
         campaign.location = "west_post"
-        campaign.world.hero.hp = 36
+        campaign.world.hero.level = 3
+        campaign.world.hero.hp = campaign._retreat_hp() + campaign._surface_fight_cost("old_cellar", "bat") + 3
         campaign.occupancies["meadow_burrows"] = "cleared"
 
         for prefer_cellar in (False, False, False, True, False):
@@ -253,6 +254,7 @@ class CampaignTest(unittest.TestCase):
     def test_supply_hunt_uses_cellar_as_fallback_only_with_enough_hp(self):
         campaign = Campaign(17)
         campaign.location = "west_post"
+        campaign.world.hero.level = 3
         campaign.occupancies.update({target: "cleared" for target in SURFACE_COMBAT if target != "old_cellar"})
         cost = campaign._surface_fight_cost("old_cellar", "bat")
         campaign.world.hero.hp = campaign._retreat_hp() + cost + 2
@@ -312,9 +314,9 @@ class CampaignTest(unittest.TestCase):
                         for e in events
                         if e.kind == "victory" and e.details["enemy"] == "boss"]
         self.assertTrue(boss_rewards)
-        self.assertEqual(boss_rewards[0], 50)
+        self.assertEqual(boss_rewards[0], 100)
         self.assertTrue(all(reward == 0 for reward in boss_rewards[1:]))
-        self.assertEqual(boss_rewards.count(50), 1)
+        self.assertEqual(boss_rewards.count(100), 1)
         self.assertTrue(campaign.minds["boss"].important)
         self.assertGreater(campaign.delve_id, 1)
         sources = {e.details["source"] for e in events if e.kind == "decision"}

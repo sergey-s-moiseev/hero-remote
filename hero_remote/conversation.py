@@ -28,7 +28,8 @@ TOPICS = {
 FACT_TOPICS = {
     "arena_win": "arena", "arena_loss": "arena", "arena_finished": "arena", "loot": "discovery", "camp_found": "trail",
     "hospital_treatment": "recovery", "healed": "recovery", "revived": "recovery",
-    "local_quest_accepted": "commission", "local_quest_reward": "commission",
+    "local_quest_accepted": "commission", "local_quest_evidence": "commission",
+    "local_quest_objective": "commission", "local_quest_reward": "commission",
     "quest_accepted": "commission", "quest_reward": "commission",
     "weather_remark": "weather", "ship_arrived": "ship", "ferry_closed": "crossing",
     "tavern_drink": "tab", "tavern_chat": "meal",
@@ -44,6 +45,7 @@ OUTCOMES = {
     ("treat", "fulfilled"): "Угощаю. Спасибо, что помог в бою.",
     ("treat", "broken"): "Сегодня угощение за мой счёт не получилось.",
 }
+PROMISE_STATES = {"pending": "в силе", "fulfilled": "исполнено", "broken": "сорвалось"}
 TABLE_LINES = {
     "discovery": ("Всё возвращаюсь мыслями к той находке.", "Хорошо хоть удалось рассмотреть её вблизи."),
     "trail": ("Из головы тот след всё не выходит.", "Когда есть след, уже можно понять, где искать дальше."),
@@ -93,6 +95,8 @@ class Conversation:
     promoted: bool = False
     reminded: str | None = None
     subject: str | None = None
+    subject_label: str | None = None
+    reminder_line: str | None = None
 
     def add(self, seq, speaker, speaker_name, line, fact, *, mentions=()):
         if self.state != "open" or len(self.turns) >= MAX_TURNS or any(t["seq"] == seq for t in self.turns):
@@ -133,6 +137,7 @@ class Conversation:
             return None
         line = OUTCOMES[promise["kind"], state]
         promise["state"] = state
+        self._summarize()
         return line
 
     @property
@@ -145,17 +150,18 @@ class Conversation:
 
     def _summarize(self):
         names = " и ".join(person["name"] for person in self.participants)
-        promises = " ".join(promise["label"] for promise in self.promises)
-        self.summary = f"{names} говорили {TOPICS[self.topic].lower()}. {promises}".strip()
+        promises = " ".join(f"{promise['label']} ({PROMISE_STATES[promise['state']]})." for promise in self.promises)
+        subject = f' «{self.subject_label}»' if self.subject_label else ""
+        self.summary = f"{names} говорили {TOPICS[self.topic].lower()}{subject}. {promises}".strip()
 
     def close(self):
         self.state = "ended"
         self._summarize()
 
-    def allowed(self):
+    def allowed(self, through=None):
         return tuple(dict.fromkeys((
             *(person["name"] for person in self.participants),
-            *(mention for turn in self.turns for mention in turn["mentions"]),
+            *(mention for turn in self.turns[:through] for mention in turn["mentions"]),
         )))
 
     def snapshot(self, turn_limit=4):
@@ -175,12 +181,19 @@ def retain(history, thread):
         del history[next(iter(history))]
 
 
-def reminder(history, thread):
-    matching = [past for past in reversed(history.values()) if past.id != thread.id and past.pair == thread.pair]
+def previous_exchange(history, thread):
+    matching = [past for past in reversed(history.values()) if past.state == "ended" and past.summary
+                and past.pair == thread.pair and past.started_tick < thread.started_tick]
     if any(past.reminded and thread.started_tick - past.started_tick < WEEK_TICKS for past in matching):
         return None
-    return next((past.summary for past in matching if past.state == "ended" and past.summary
-                 and past.started_tick < thread.started_tick), None)
+    relevant = next((past for past in matching if thread.subject and past.subject == thread.subject), None)
+    relevant = relevant or next((past for past in matching if past.topic == thread.topic), None)
+    return relevant or (matching[0] if matching else None)
+
+
+def reminder(history, thread):
+    past = previous_exchange(history, thread)
+    return past.summary if past else None
 
 
 def _name_forms(name):

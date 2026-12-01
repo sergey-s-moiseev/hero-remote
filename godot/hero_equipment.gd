@@ -87,7 +87,7 @@ func _frame_equipment(blend: float) -> void:
 	var up := camera.global_basis.y
 	var bottom := -0.05
 	var top := 2.12
-	for slot in ["main_hand", "off_hand"]:
+	for slot in ["main_hand", "off_hand", "head", "back"]:
 		var item: Node3D = avatar.generated.get(slot)
 		if not item or not item.visible:
 			continue

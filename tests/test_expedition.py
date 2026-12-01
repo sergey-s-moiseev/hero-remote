@@ -122,8 +122,10 @@ class ExpeditionTest(unittest.TestCase):
             with self.subTest(result=result):
                 campaign = Campaign(seed)
                 campaign.delve_id = 1
+                campaign.world.hero.level = 5
                 campaign.travel = Travel("archive", "pantry", 0, 1)
                 campaign._arrive()
+                campaign.occupancies["pantry"] = "cleared"
                 self.assertEqual(campaign.snapshot()["chests"], [{"location": "pantry", "open": False}])
                 self.assertFalse(campaign.loot)
                 campaign = reload_campaign(campaign)
@@ -139,10 +141,10 @@ class ExpeditionTest(unittest.TestCase):
                 self.assertEqual(campaign.chests["pantry"]["state"], result)
                 if result == "open":
                     self.assertIsNone(campaign.world.combat)
-                    equipment, supplies = campaign.loot["pantry"]
+                    equipment, *supplies = campaign.loot["pantry"]
                     self.assertEqual(RECIPE_CATALOG[equipment["item"]].base, "door")
                     self.assertGreaterEqual(RARITY_RANK[equipment["rarity"]], RARITY_RANK["blue"])
-                    self.assertEqual(supplies, "junk")
+                    self.assertEqual(supplies, ["junk", "potion"])
                 else:
                     self.assertEqual(campaign.snapshot()["chests"], [])
                     self.assertTrue(campaign.world.combat.enemy_id.startswith("mimic-"))
@@ -278,8 +280,9 @@ class ExpeditionTest(unittest.TestCase):
 
     def test_quest_tracker_distinguishes_active_and_rewarded(self):
         campaign = Campaign()
-        campaign.quest = Quest(4, "boss_room", "accepted")
-        campaign.side_quest = Quest("dungeon_seal", "reliquary", "accepted")
+        campaign.world.hero.level = 5
+        campaign.quest = Quest(4, "boss_room", "accepted", 5)
+        campaign.side_quest = Quest("dungeon_seal", "reliquary", "accepted", 5)
         self.assertEqual(len(campaign.snapshot()["quests"]), 2)
         campaign._complete_quest(campaign.side_quest)
         self.assertEqual(campaign.side_quest.status, "accepted")
@@ -289,8 +292,8 @@ class ExpeditionTest(unittest.TestCase):
         restored = reload_campaign(campaign)
         self.assertEqual([quest["status"] for quest in restored.snapshot()["quests"]], ["accepted", "rewarded"])
         self.assertEqual(restored.completed_quests, 1)
-        self.assertEqual(restored.world.hero.xp, 19)
-        self.assertEqual(restored.adventurer_stock["party_klim"]["xp"], 19)
+        self.assertEqual(restored.world.hero.xp, 64)
+        self.assertEqual(restored.adventurer_stock["party_klim"]["xp"], 65)
 
     def test_quests_match_level_and_elites_require_a_balanced_group(self):
         campaign = Campaign()

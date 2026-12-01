@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=82">
-<script src="/play.js?v=82" defer></script>
+<link rel="stylesheet" href="/play.css?v=83">
+<script src="/play.js?v=83" defer></script>
 </head>
 <body>
 <main>
@@ -381,6 +381,23 @@
       </details>
     </div>
   </dialog>
+  <dialog id="absence-digest" aria-labelledby="absence-digest-title" aria-describedby="absence-digest-lead">
+    <header class="digest-header">
+      <h2 id="absence-digest-title"></h2>
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Закрыть сводку" autofocus>
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+      </form>
+    </header>
+    <div class="digest-body">
+      <p id="absence-digest-lead"></p>
+      <ol id="absence-digest-rows"></ol>
+    </div>
+    <footer class="digest-footer">
+      <button id="read-absence-digest" type="button" aria-pressed="false" hidden>Прочитать вслух</button>
+    </footer>
+  </dialog>
   <dialog id="quest-book" aria-labelledby="quest-book-title">
     <header class="quest-book-header">
       <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#scroll"/></svg>
@@ -450,7 +467,7 @@
     <div class="sheet-body">
       <section id="sheet-gear" role="tabpanel" aria-labelledby="sheet-gear-tab" tabindex="0">
         <div id="worn-items" class="equipment-layout">
-          <ul id="worn-left" class="item-grid worn-items" aria-label="Оружие и броня"></ul>
+          <ul id="worn-left" class="item-grid worn-items" aria-label="Оружие, броня и головной убор"></ul>
           <figure id="equipment-preview" class="equipment-preview">
             <div id="equipment-portrait" class="portrait" role="img" aria-label="Портрет героя"></div>
             <iframe id="equipment-model" tabindex="-1" title="Герой в надетых вещах" hidden></iframe>
@@ -458,7 +475,7 @@
                  aria-label="Повернуть героя клавишами влево и вправо или перетаскиванием" hidden></div>
             <figcaption id="equipment-loading" role="status" hidden>Загружаем модель…</figcaption>
           </figure>
-          <ul id="worn-right" class="item-grid worn-items" aria-label="Вторая рука и аксессуар"></ul>
+          <ul id="worn-right" class="item-grid worn-items" aria-label="Вторая рука, аксессуар и накидка"></ul>
         </div>
         <section class="equipment-bag" aria-labelledby="equipment-bag-title">
           <div class="bag-capacity">

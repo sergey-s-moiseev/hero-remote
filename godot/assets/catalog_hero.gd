@@ -9,6 +9,7 @@ const DROWNED_SKIN := Vector3(0.46, 0.87, 0.98)
 const HAIR_SCALES := [Color(0.46, 0.36, 0.30), Color.WHITE,
 	Color(1.22, 0.69, 0.47), Color(1.04, 1.16, 1.23)]
 const SKIN_SHADER := preload("res://assets/catalog_skin.gdshader")
+const FACE_MORPHS := [&"Smile", &"Frown", &"BrowRaise", &"JawOpen"]
 const OUTFIT := {"Shirt": "cloth", "Tunic hem": "cloth", "Trousers": "pants",
 	"trousers": "pants", "Tunic stitches": "hem", "Hem stitches": "hem"}
 const GARMENT_COLORS := {"garment_cloth": "cloth", "garment_trim": "hem"}
@@ -40,6 +41,12 @@ var _outfit_fx_grade := ""
 var layers: Array[MeshInstance3D] = []
 var shaped := {}
 var outfit_palette := {}
+var _face_material: ShaderMaterial
+var _face_morphs := PackedInt32Array()
+var _face_weights := Vector4.ZERO
+var _face_time := 0.0
+var _blink_in := 2.0
+var _last_blink := 0.0
 static var wardrobe_scenes := {}
 
 
@@ -88,6 +95,11 @@ func _mount_model(profile: String, build: int) -> void:
 	actor.scale = Vector3.ONE * 1.82 * EquipmentFit.body_size(profile)
 	rig = actor.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	face = actor.find_child("Body", true, false) as MeshInstance3D
+	_face_morphs.clear()
+	for morph in FACE_MORPHS:
+		_face_morphs.append(face.find_blend_shape_by_name(morph))
+	_face_weights = Vector4.ZERO
+	_blink_in = 2.0 + posmod(get_instance_id(), 29) * 0.11
 	grip("R", false)
 	grip("L", false)
 	animation = actor.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
@@ -223,18 +235,57 @@ func play_idle(still: bool) -> void:
 	animation.speed_scale = 0.0 if still else 1.0
 
 
+func animate_face(delta: float, speaking := false, mood := "", asleep := false, preview := false) -> void:
+	if not _face_material or delta <= 0.0:
+		return
+	_face_time += delta
+	_blink_in -= delta
+	if _blink_in < -0.17:
+		_blink_in = 3.0 + fposmod(_face_time * 0.91, 2.7)
+	var blink := sin(clampf(-_blink_in / 0.17, 0.0, 1.0) * PI)
+	var speech := pow(0.5 + 0.5 * sin(_face_time * 24.0 + sin(_face_time * 9.0)), 1.6)
+	var smile := 0.85 if mood == "pleased" else 0.0
+	var frown := 0.82 if mood == "strained" else 0.0
+	var brow := 0.24 * speech if speaking else 0.0
+	var jaw := 0.18 + 0.68 * speech if speaking else 0.0
+	if preview:
+		smile = 0.68 * pow(maxf(0.0, sin(_face_time * 1.55)), 2.0)
+		brow = 0.60 * pow(maxf(0.0, -sin(_face_time * 1.55)), 2.0)
+	var weights := _face_weights.lerp(Vector4(smile, frown, brow, jaw), 1.0 - exp(-delta * 18.0))
+	if not weights.is_equal_approx(_face_weights):
+		for index in _face_morphs.size():
+			if _face_morphs[index] >= 0 and not is_equal_approx(weights[index], _face_weights[index]):
+				face.set_blend_shape_value(_face_morphs[index], weights[index])
+		_face_material.set_shader_parameter("jaw", weights.w)
+		_face_weights = weights
+	blink = 1.0 if asleep else blink
+	if not is_equal_approx(blink, _last_blink):
+		_face_material.set_shader_parameter("blink", blink)
+		_last_blink = blink
+
+
 func _recolor_skin(skin_scale: Vector3) -> void:
+	_face_material = null
 	for index in face.mesh.get_surface_count():
 		var original := face.mesh.surface_get_material(index) as StandardMaterial3D
-		if skin_scale == Vector3.ONE or not original or not original.albedo_texture:
+		var painted := original != null and "face" in original.resource_name.to_lower()
+		if not original or not original.albedo_texture or (skin_scale == Vector3.ONE and not painted):
 			face.set_surface_override_material(index, null)
 			continue
 		var finish := ShaderMaterial.new()
 		finish.shader = SKIN_SHADER
 		finish.set_shader_parameter("skin_texture", original.albedo_texture)
 		finish.set_shader_parameter("skin_scale", skin_scale)
-		finish.set_shader_parameter("painted_face", "face" in original.resource_name.to_lower())
+		finish.set_shader_parameter("painted_face", painted)
 		finish.set_shader_parameter("surface_roughness", original.roughness)
+		if painted:
+			_face_material = finish
+			finish.set_shader_parameter("blink", _last_blink)
+			finish.set_shader_parameter("jaw", _face_weights.w)
+			var female := fitted_profile == "female"
+			finish.set_shader_parameter("eyes",
+				Vector4(-0.031, 0.894, 0.043, 0.901) if female else Vector4(-0.025, 0.903, 0.047, 0.911))
+			finish.set_shader_parameter("mouth", Vector2(0.012, 0.840) if female else Vector2(0.010, 0.849))
 		face.set_surface_override_material(index, finish)
 
 
@@ -265,12 +316,16 @@ func wear(style: String) -> bool:
 
 static func make_garment(profile: String, build: int, style: String) -> MeshInstance3D:
 	var parts := _take_garments(profile, build, [style])
-	if not parts.is_empty() or not RECIPE_GARMENTS.has(style):
-		return parts[0] if not parts.is_empty() else null
+	if not parts.is_empty():
+		return parts[0]
+	var shapes := {"cloth": "robe", "padded": "quilt", "light": "leather", "heavy": "plate"}
+	var suffix := style.get_slice("_", style.get_slice_count("_") - 1)
+	var fallback: String = RECIPE_GARMENTS.get(style, shapes.get(suffix, ""))
+	if fallback.is_empty():
+		return null
 	parts = _take_garments(profile, build, [style], "gear_")
 	if not parts.is_empty():
 		return parts[0]
-	var fallback: String = RECIPE_GARMENTS[style]
 	parts = _take_garments(profile, build, [fallback])
 	if parts.is_empty():
 		return null
@@ -349,20 +404,22 @@ func _tint_cloth(part: MeshInstance3D, index: int, original: StandardMaterial3D,
 
 func _sync_outfit_effect() -> void:
 	var rarity: String = outfit_palette.get("rarity", "") if is_instance_valid(garment) else ""
-	if rarity == _outfit_fx_grade:
+	var kit: Dictionary = outfit_palette.get("set", {})
+	var signature := "%s:%s" % [rarity, kit]
+	if signature == _outfit_fx_grade:
 		return
 	if is_instance_valid(_outfit_fx):
 		_outfit_fx.hide()
 		_outfit_fx.queue_free()
 		_outfit_fx = null
-	_outfit_fx_grade = rarity
+	_outfit_fx_grade = signature
 	if rarity not in ["purple", "gold"]:
 		return
 	if not is_instance_valid(_outfit_fx_anchor):
 		_outfit_fx_anchor = BoneAttachment3D.new()
 		_outfit_fx_anchor.bone_name = "spine"
 		rig.add_child(_outfit_fx_anchor)
-	_outfit_fx = EquipmentVisual.rarity_effect(_outfit_fx_anchor, rarity, Vector3(0.05, 0.12, 0.12), 0.66)
+	_outfit_fx = EquipmentVisual.rarity_effect(_outfit_fx_anchor, rarity, Vector3(0.05, 0.12, 0.12), 0.66, kit)
 
 
 func _tint(part: MeshInstance3D, index: int, tint: Color) -> void:

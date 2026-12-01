@@ -7,7 +7,7 @@ from math import dist
 from types import SimpleNamespace
 
 from .activities import hero_activity
-from .campaign_map import ARRIVALS, SURFACE_PLACES, UNDERGROUND
+from .campaign_map import ARRIVALS, SURFACE_PLACES, UNDERGROUND, visible_path
 from .decisions import decision_options, prior_scores
 from .progression import CLASSES
 from .solo_adventures import standing_position
@@ -172,6 +172,8 @@ class SharedWorld:
         campaign = session.campaign
         if self.host is campaign:
             self.host = next((row.campaign for row in self.players.values()), None)
+            if self.host:
+                self.host.beacon_stage = campaign.beacon_stage
         if self.host:
             for item in self.players.values():
                 item.dirty = True
@@ -285,7 +287,9 @@ class SharedWorld:
                 else:
                     event.details["_thread"] = thread_id
                     thread = self.host.conversations[thread_id]
-                    thread.add(f"{partner}:{event.seq}", actor, peer_name, speech["line"], event.kind)
+                    turn_id = f"{partner}:{event.seq}"
+                    event.details["_thread_turn"] = turn_id
+                    thread.add(turn_id, actor, peer_name, speech["line"], event.kind)
         if left.location in ENCOUNTERS:
             self.invite(left, right)
         elif left.location == "guild_board":
@@ -523,7 +527,7 @@ class SharedWorld:
 
     @staticmethod
     def _can_see_outing(viewer, peer):
-        if (viewer.arena_duel and viewer.location == "arena") or (peer.arena_duel and peer.location == "arena"):
+        if (viewer.arena_duel and viewer._arena_arrived()) or (peer.arena_duel and peer._arena_arrived()):
             return False
         if viewer.location in UNDERGROUND or peer.location in UNDERGROUND:
             return False
@@ -539,12 +543,20 @@ class SharedWorld:
     def _outing_projection(self, viewer, peer):
         offset = viewer.world.tick - peer.world.tick
         trip = peer._travel_snapshot(peer.travel)
+        position = ARRIVALS[peer.location]
+        searching = bool(peer.arena_duel and not peer._arena_arrived())
+        if searching and (origin := peer.arena_charge.get("origin")) and (leg := origin["travel"]):
+            distance = sum(dist(a, b) for a, b in zip(leg["path"], leg["path"][1:]))
+            elapsed = max(0, origin["tick"] - leg["start_tick"])
+            progress = min(1, elapsed / max(1, leg["end_tick"] - leg["start_tick"]))
+            if distance:
+                position = visible_path(leg["path"], distance * progress)[-1]
         if trip:
             trip["start_tick"] += offset
             trip["end_tick"] += offset
-        return {"location": peer.location, "position": ARRIVALS[peer.location],
+        return {"location": peer.location, "position": position,
                 "tick": viewer.world.tick, "travel": trip, "completed": [],
-                "fighting": bool(peer.world.combat or self.following(peer))}
+                "fighting": bool(peer.world.combat or self.following(peer)), "arena_searching": searching}
 
     def hired_outing(self, viewer, leader, member):
         from .campaign import ADVENTURERS

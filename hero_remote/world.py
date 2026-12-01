@@ -10,6 +10,7 @@ from random import Random
 from .balance import DEFAULT_BALANCE
 from .equipment import PROJECTILE_BASES
 from .gear_rules import GearModifiers
+from .local_quests import scale_reward
 from .progression import CLASSES, class_candidates, next_level_xp, skill_rank
 from .status_effects import (ActiveEffect, BOSS_CURSES, EFFECTS, LIFE_EFFECTS, MAX_INCOMING_REDUCTION,
                              PARTY_BLESSINGS, STATUS_BONUS_LIMITS)
@@ -118,6 +119,7 @@ class Combat:
     sign_effects: dict = field(default_factory=dict)
     pet_support: dict = field(default_factory=dict)
     reward_level_cap: int | None = None
+    reward_scale: tuple[int, int] | None = None
     companions: tuple[str, ...] = ()
     bounty: int = 0
     previous_actions: dict = field(default_factory=dict)
@@ -170,7 +172,7 @@ class World:
         return event
 
     def start_combat(self, kind="training", now=0.0, *, level=None, stats=None, group_required=False,
-                     room_slot=None, reward_level_cap=None, companions=(), bounty=0):
+                     room_slot=None, reward_level_cap=None, reward_scale=None, companions=(), bounty=0):
         if self.paused or self.combat or self.recovery_end_tick or self.hero.hp <= 0:
             raise ValueError("encounter unavailable")
         hp, damage = stats or ENEMIES[kind]
@@ -182,7 +184,7 @@ class World:
         self.hero.next_ability_round = 0
         self.combat = Combat(enemy_id, self.encounters, 1, self.tick, now + ROUND_TIMEOUT,
                              group_required=group_required, room_slot=room_slot, reward_level_cap=reward_level_cap,
-                             companions=tuple(companions), bounty=bounty)
+                             reward_scale=reward_scale, companions=tuple(companions), bounty=bounty)
         self.record("encounter_started", enemy_id, encounter_id=self.encounters, level=self.actors[enemy_id].level)
         return enemy_id
 
@@ -357,12 +359,12 @@ class World:
         active = [status for status in self.status_effects.values()
                   if EFFECTS[status.effect_id].bonus("regeneration") > 0
                   and (status.expires_tick is None or self.tick <= status.expires_tick)]
-        if not active:
+        if not (active or self.gear.regen):
             self.regeneration_ready_tick = None
             return
         interval = int(60 / TICK_SECONDS)
         if self.regeneration_ready_tick is None:
-            start = min(status.granted_tick for status in active)
+            start = min((status.granted_tick for status in active), default=self.tick - 1)
             elapsed = max(0, self.tick - start - 1)
             self.regeneration_ready_tick = start + (elapsed // interval + 1) * interval
         if self.tick < self.regeneration_ready_tick:
@@ -371,7 +373,7 @@ class World:
         if self.hero.hp > 0 and not self.recovery_end_tick:
             modifier = min(STATUS_BONUS_LIMITS["regeneration"],
                            sum(EFFECTS[status.effect_id].bonus("regeneration") for status in active))
-            self.hero.hp = min(self.hero.max_hp, self.hero.hp + self.hero.max_hp * modifier // 100)
+            self.hero.hp = min(self.hero.max_hp, self.hero.hp + self.hero.max_hp * (modifier + self.gear.regen) // 100)
 
     def advance(self, now):
         if self.paused:
@@ -427,7 +429,7 @@ class World:
 
     def hero_damage_taken(self, damage):
         bonus = self.rage["incoming_bonus"] if self.rage_active else 0
-        return max(1, damage + self.effect_modifier("incoming") + bonus) if damage else 0
+        return max(1, damage + self.effect_modifier("incoming") + bonus - self.gear.incoming) if damage else 0
 
     def fatigue_damage_taken(self, damage):
         return self._night_scale(damage, FATIGUE_INCOMING_PERCENT)
@@ -513,7 +515,7 @@ class World:
             if action == "flee":
                 chance = bonus or .6 + .05 * actor.aptitudes.get("agility", 0)
                 if actor is self.hero:
-                    chance += self.effect_modifier("escape") / 100
+                    chance += (self.effect_modifier("escape") + self.gear.flee) / 100
                 if self.rng.random() < chance:
                     escaped.append(actor.actor_id)
         damage = {}
@@ -620,7 +622,7 @@ class World:
         if escaped or self.hero.hp == 0 or enemy.hp == 0:
             self.combat = None
             if enemy.hp == 0:
-                self._victory(enemy, fight.reward_level_cap, fight.companions, fight.bounty)
+                self._victory(enemy, fight.reward_level_cap, fight.companions, fight.bounty, fight.reward_scale)
             if self.hero.hp == 0:
                 loss = self.hero.gold // 10
                 self.hero.gold -= loss
@@ -654,7 +656,7 @@ class World:
                 del signs[name]
         damage[target] = max(1, damage[target] + modifier)
 
-    def _victory(self, enemy, reward_level_cap=None, companions=(), bounty=0):
+    def _victory(self, enemy, reward_level_cap=None, companions=(), bounty=0, reward_scale=None):
         if reward_level_cap is not None and self.hero.level > reward_level_cap:
             self.record("victory", "hero", enemy=enemy.actor_id, level=enemy.level, xp=0, gold=0,
                         rewards_suppressed=True)
@@ -674,7 +676,12 @@ class World:
             gold += self.effect_modifier("monster_gold")
         if enemy.kind == "boss":
             self.boss_rewarded = True
-        reward = self.distribute_rewards(xp, gold + bounty, companions)
+        gold += bounty
+        if reward_scale is not None:
+            xp_multiplier, gold_multiplier = reward_scale
+            xp = scale_reward(50 if enemy.kind in ELITE_SKILLS else 10, xp_multiplier)
+            gold = scale_reward(gold, gold_multiplier)
+        reward = self.distribute_rewards(xp, gold, companions)
         self.record("victory", "hero", enemy=enemy.actor_id, level=enemy.level, **reward)
 
     def distribute_rewards(self, xp, gold, companions):
@@ -694,6 +701,8 @@ class World:
         return xp
 
     def adjusted_xp(self, xp):
+        if self.hero.next_level_xp is None:
+            return 0
         modifier = self.effect_modifier("xp")
         return xp * (100 + modifier) // 100 if modifier > 0 else self._scale(xp, modifier)
 

@@ -293,6 +293,7 @@ ACTION_CATALOG = {
     "rest": "recover", "sleep": "recover", "surface_break": "safety", "make_peace": "socialize",
     "no_cards": "safety", "take_quest": "progress",
     "upgrade_offhand": "prepare", "upgrade_accessory": "prepare",
+    "upgrade_head": "prepare", "upgrade_back": "prepare",
     "work": "duty", "take_break": "recover",
     "class_knight": "melee", "class_mage": "magic", "class_trickster": "cunning",
     "class_healer": "medicine", "class_hunter": "hunt", "defer_class": "explore",
@@ -385,6 +386,7 @@ def prior_scores(observation: Observation) -> dict[str, float]:
         "accept_quest": 70, "take_loot": 105 if facts.get("upgrade") else 70 + reward / 5,
         "upgrade_weapon": 80 + t.bravery / 5, "upgrade_outfit": 90 - t.bravery / 5,
         "upgrade_offhand": 86 - t.bravery / 6, "upgrade_accessory": 84,
+        "upgrade_head": 83, "upgrade_back": 82,
         "work": 65 - t.curiosity / 5,
         "form_party": 41 + t.curiosity / 4 + 7 * facts.get("candidates", 0) + (8 if facts.get("boss_contract") else 0),
         "go_solo": 51 + t.bravery / 4,
@@ -492,8 +494,12 @@ def prior_scores(observation: Observation) -> dict[str, float]:
             if outlook.priority == "duty" and target["status"] != "available":
                 scores[action] += 5
             giver = target.get("giver")
-            if giver and any(giver in episode.tags and episode.outcome == "local_quest_reward" for episode in related):
-                scores[action] += min(2, max(0, o.relationships.get(giver, 50) - 50) / 5)
+            if giver:
+                if any(giver in episode.tags and episode.outcome == "local_quest_reward" for episode in related):
+                    scores[action] += min(5, max(0, o.relationships.get(giver, 50) - 50) / 5)
+                if target["status"] != "available" and any(
+                        episode.important and action in episode.tags for episode in related):
+                    scores[action] += 4
     if o.situation == "training":
         scores["strike"] = t.bravery
         scores["magic"] = curiosity

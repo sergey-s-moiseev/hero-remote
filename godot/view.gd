@@ -166,6 +166,9 @@ var landmarks: Node3D
 var match_arena: Node3D
 var in_arena_match := false
 var arena_id := ""
+var arena_searching := false
+var arena_search_position := Vector3.ZERO
+var arena_search_effect: Node3D
 var last_arena_event := 0
 var arena_outcome := ""
 var arena_outcome_until := 0.0
@@ -294,6 +297,7 @@ func _ready() -> void:
 	surface_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	add_child(avatar)
+	avatar.equipment_set_completed.connect(func() -> void: _announce_combat_sound("victory"))
 	add_child(combat_label)
 	_style_actor_name(combat_label)
 	combat_label.font_size = 32
@@ -335,11 +339,11 @@ func _ready() -> void:
 
 
 func _set_animation_mode() -> void:
-	var mode: Variant = "legacy"
+	var mode: Variant = "mixamo"
 	if OS.has_feature("web"):
 		mode = JavaScriptBridge.eval("""
 			new URLSearchParams(location.search).get('animation') ??
-			window.parent.heroRemoteAnimation ?? 'legacy'
+			window.parent.heroRemoteAnimation ?? 'mixamo'
 		""")
 	else:
 		var flags := OS.get_cmdline_user_args()
@@ -1346,6 +1350,15 @@ func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delt
 	if outing.location == "tavern_upper":
 		model.hide()
 		return
+	if outing.get("arena_searching", false):
+		if walk.solo_tick < 0.0:
+			model.position = Vector3(point[0], 0, point[1])
+		walk.solo_tick = float(outing.tick)
+		walk.last_end = int(outing.tick)
+		walk.initialized = true
+		walk.solo_leg = {}
+		model.visible = _adventurer_visible(model.position, true)
+		return
 	if walk.solo_tick < 0.0:
 		var arrival := Vector3(point[0], 0, point[1])
 		if walk.initialized and outing.location == "guild_board" and walk.guild_distance < walk.guild.length:
@@ -1422,7 +1435,7 @@ func _capture_postcard(sequence: int) -> void:
 	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin)" % data)
 
 
-func _arena_portal(at: Vector3, arrival: bool) -> void:
+func _arena_portal(at: Vector3, arrival: bool, duration := 4.0) -> Node3D:
 	var effect := Node3D.new()
 	add_child(effect)
 	effect.position = at
@@ -1444,7 +1457,8 @@ func _arena_portal(at: Vector3, arrival: bool) -> void:
 		effect.add_child(ring)
 		ring.scale = Vector3.ONE * (3.4 if arrival else .12)
 		var time := ring.create_tween()
-		time.tween_property(ring, "scale", Vector3.ONE * (.12 if arrival else 3.4), .88).set_delay(index * 1.05)
+		var pace := 1.0 if arrival else duration / 4.0
+		time.tween_property(ring, "scale", Vector3.ONE * (.12 if arrival else 3.4), .88 * pace).set_delay(index * 1.05 * pace)
 		time.tween_callback(ring.queue_free)
 	var count := 8 if less_motion else 16
 	var mote := BoxMesh.new()
@@ -1462,33 +1476,58 @@ func _arena_portal(at: Vector3, arrival: bool) -> void:
 	sparks.material_override = material
 	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	effect.add_child(sparks)
-	sparks.create_tween().tween_property(sparks, "position:y", .91, .93)
+	var spark_motion := sparks.create_tween().set_parallel()
+	var spark_duration := .93 if arrival else duration
+	spark_motion.tween_property(sparks, "position:y", .91, spark_duration)
+	if not less_motion:
+		spark_motion.tween_property(sparks, "rotation:y", TAU * .60, spark_duration)
 	if not less_motion:
 		performance.fx.burst(at + Vector3.UP * .8, 8 if arrival else 0, Color("#91f4dc"), .62, .72)
 	_announce_combat_sound("portal")
-	effect.create_tween().tween_callback(effect.queue_free).set_delay(.95 if arrival else 4.0)
+	effect.create_tween().tween_callback(effect.queue_free).set_delay(.95 if arrival else duration)
+	return effect
 
 
-func _apply_arena(facts: Variant, events: Array) -> void:
+func _apply_arena(facts: Variant, events: Array, transfer_tick: float, visual_origin: Variant) -> void:
 	var next: Dictionary = facts if facts is Dictionary else {}
 	var fighting: bool = String(next.get("phase", "")) in ["fight", "fighting"]
-	var at_arena := not next.is_empty() and location == "arena"
+	var at_arena := not next.is_empty() and bool(next.get("arrived", location == "arena"))
+	var searching := not next.is_empty() and not at_arena
 	var next_id := str(next.get("id", ""))
-	if not next_id.is_empty() and next_id != arena_id and not at_arena:
-		_arena_portal(avatar.position, false)
+	if searching and next_id != arena_id:
+		var origin: Variant = next.get("origin")
+		arena_search_position = visual_origin if visual_origin is Vector3 else _arena_origin(origin)
+		avatar.position = arena_search_position
+		ground_position = arena_search_position
+		avatar.clear_anchor()
+		avatar.present(Vector3.ZERO, 0.0)
+		avatar.clear_presentation_clip()
+		var duration := clampf((transfer_tick - snapshot_tick) / TICKS_PER_SECOND, 0.05, 4.0)
+		arena_search_effect = _arena_portal(arena_search_position, false, duration)
+		if not less_motion:
+			avatar.play_presentation_clip(&"cast")
+	elif arena_searching and not searching:
+		if is_instance_valid(arena_search_effect):
+			arena_search_effect.queue_free()
+		arena_search_effect = null
+		avatar.clear_presentation_clip()
+	arena_searching = searching
 	arena_id = next_id
+	var entering := at_arena and not in_arena_match
 	if at_arena:
 		if not is_instance_valid(match_arena):
 			match_arena = ArenaScene.new()
 			stage.add_child(match_arena)
 			match_arena.position = points.arena
 			match_arena.build()
-			_arena_portal(points.arena - Vector3.RIGHT * 1.18, true)
+			_arena_portal(points.arena - Vector3.RIGHT * ArenaScene.FIGHTER_OFFSET, true)
 		if fighting:
 			if not is_instance_valid(match_arena.competitor):
-				_arena_portal(points.arena + Vector3.RIGHT * 1.18, true)
+				_arena_portal(points.arena + Vector3.RIGHT * ArenaScene.FIGHTER_OFFSET, true)
 			match_arena.set_match(next)
-		if not in_arena_match:
+		if entering:
+			avatar.position = points.arena - Vector3.RIGHT * ArenaScene.FIGHTER_OFFSET
+			ground_position = avatar.position
 			avatar.rotation.y = PI * .5
 		if is_instance_valid(public_arena):
 			public_arena.hide()
@@ -1502,6 +1541,8 @@ func _apply_arena(facts: Variant, events: Array) -> void:
 			public_arena.show()
 		_arena_portal(avatar.position, true)
 	in_arena_match = at_arena
+	if entering:
+		_update_camera(0.0, true)
 	for event: Dictionary in events:
 		if not event.kind.begins_with("arena_") or int(event.seq) <= last_arena_event:
 			continue
@@ -1518,6 +1559,20 @@ func _apply_arena(facts: Variant, events: Array) -> void:
 				"defeat": "Поражение на арене", "loss": "Поражение на арене",
 				"draw": "Ничья на арене"}.get(event.details.get("outcome", ""), "Поединок завершён")
 			arena_outcome_until = snapshot_tick + 12
+
+
+func _arena_origin(origin: Variant) -> Vector3:
+	if origin is Dictionary:
+		var leg: Variant = origin.get("travel")
+		if leg is Dictionary and points.has(leg.get("origin", "")):
+			var route := WalkRoute.new()
+			_load_walk_route(route, leg)
+			if not route.points.is_empty():
+				return route.at(route.length * _leg_fraction(leg, float(origin.tick)))
+		var visit: Variant = origin.get("chest_visit")
+		if visit is Dictionary:
+			return _chest_position_at(visit, float(origin.tick))
+	return points[location]
 
 
 func _update_npcs(delta: float) -> void:
@@ -1636,13 +1691,17 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		next_location = "arena"
 	if not points.has(next_location):
 		return
+	var visual_arena_origin: Variant = null
+	if arena_match is Dictionary and not bool(arena_match.get("arrived", next_location == "arena")) \
+			and has_position and location == next_location:
+		visual_arena_origin = _hero_table_seat() if dining else avatar.position
 	var possession: Variant = snapshot.get("possession")
 	_set_first_person(not arena_match is Dictionary and possession is Dictionary and possession.get("yours", false))
 	var defeated_here: bool = (
 		has_position and not paused and not snapshot.get("paused", false)
 		and combat_actor != null and location != next_location and int(snapshot.get("recovery_end_tick", 0)) > 0
 	)
-	var recent := _incoming_round(snapshot, location if defeated_here else next_location)
+	var recent := {} if arena_match is Dictionary else _incoming_round(snapshot, location if defeated_here else next_location)
 	if defeated_here and not recent.is_empty():
 		_play_combat_round(recent)
 		deferred_defeat = snapshot
@@ -1755,12 +1814,14 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	if landmarks != null:
 		var auction: Variant = snapshot.get("market_auction")
 		landmarks.update_market(auction if auction is Dictionary else {})
+		landmarks.update_beacon(bool(snapshot.get("beacon_lit", false)))
 	_set_adventurers(snapshot.get("party", []), snapshot.get("guild_adventurers", []) + snapshot.get("shared_actors", []))
 	_seat_tavern_adventurers(activity)
 	position_npcs(snapshot.get("npcs", []) + extras)
 	_set_guild_cards(activity if dining else null)
 	places.update_board(snapshot.get("quest"), snapshot.get("guild_adventurers", []))
-	_apply_arena(arena_match, snapshot.get("events", []))
+	_apply_arena(arena_match, snapshot.get("events", []), float(snapshot.get("arena_transfer_tick") if arena_match is Dictionary else 0),
+		visual_arena_origin)
 	if combat_actor != null and not recent.is_empty():
 		_play_combat_round(recent)
 	var conversation: Variant = snapshot.get("conversation")
@@ -1768,7 +1829,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var speaker: Node3D
 	if talk_event > 0:
 		var id: String = conversation.npc
-		speaker = adventurers.get(id)
+		speaker = avatar if id == "hero" else adventurers.get(id)
 		if npc_locations.get(id) == location:
 			speaker = npcs.get(id)
 	if talk_event != last_talk_event:
@@ -2042,9 +2103,9 @@ func _update_camera(delta: float, snap: bool) -> void:
 		place_labels[id].visible = show_label
 	var offset := CAMERA_OFFSET
 	if location == "arena":
-		focus = points.arena + Vector3.UP * 0.67
-		offset = Vector3(4.4, 4.1, 10.5)
-		distance_scale = .91
+		focus = points.arena + Vector3.UP * 0.70
+		offset = Vector3(0, 6.4, -7.4)
+		distance_scale = maxf(1.0, 0.92 / maxf(aspect, 0.65))
 	elif not guild_open and guild_weight > 0.0:
 		offset = offset.lerp(Vector3(-10.8, 12.1, 11.1), guild_weight)
 	var easing := 1.0 - exp(-delta * 3.5)
@@ -2084,13 +2145,17 @@ func _chest_fraction(tick: float) -> float:
 
 
 func _chest_position(tick: float) -> Vector3:
+	return _chest_position_at(chest_visit, tick)
+
+
+func _chest_position_at(visit: Dictionary, tick: float) -> Vector3:
 	var center: Vector3 = points[location]
 	var post := _room_mob_post(location, -1).move_toward(center, 0.78)
-	match chest_visit.phase:
+	match visit.phase:
 		"approach":
-			return center.lerp(post, smoothstep(0.0, 0.78, _chest_fraction(tick)))
+			return center.lerp(post, smoothstep(0.0, 0.78, _leg_fraction(visit, tick)))
 		"return":
-			return post.lerp(center, smoothstep(0.0, 1.0, _chest_fraction(tick)))
+			return post.lerp(center, smoothstep(0.0, 1.0, _leg_fraction(visit, tick)))
 		_:
 			return post
 
@@ -2173,7 +2238,7 @@ func _update_lighting(interior: bool) -> void:
 		var seconds := phase_tick / TICKS_PER_SECOND
 		if terrain != null:
 			terrain.set_wetness(atmosphere.wetness)
-			terrain.set_wind(atmosphere.wind)
+			terrain.set_wind(atmosphere.wind, 0.35 if less_motion else 1.0)
 		if town != null:
 			town.set_surface_weather(atmosphere.wetness, atmosphere.wind, seconds)
 		if weather_props != null:
@@ -2252,7 +2317,9 @@ func _process(delta: float) -> void:
 	render_tick += delta * (TICKS_PER_SECOND + clampf(clock_error * 3.0, -1.0, 1.0))
 	victory_seconds = maxf(0.0, victory_seconds - delta)
 	var previous := avatar.position
-	if not travel.is_empty():
+	if arena_searching:
+		avatar.position = arena_search_position
+	elif not travel.is_empty():
 		var before := visual_distance
 		if victory_seconds <= 0.0:
 			visual_distance = _advance_walk(visual_distance, _route_fraction() * hero_route.length,
@@ -2270,7 +2337,7 @@ func _process(delta: float) -> void:
 	else:
 		avatar.position = points[location]
 	if in_arena_match:
-		avatar.position = points.arena - Vector3.RIGHT * 1.18
+		avatar.position = points.arena - Vector3.RIGHT * ArenaScene.FIGHTER_OFFSET
 	arena_end_label.visible = render_tick < arena_outcome_until
 	if arena_end_label.visible:
 		arena_end_label.text = arena_outcome
@@ -2285,7 +2352,11 @@ func _process(delta: float) -> void:
 	var speed := step.length() / maxf(delta, 0.0001)
 	if wet_cellar != null and dungeon_open:
 		wet_cellar.advance(location, idle_clock, speed, less_motion)
-	if speed > 0.08:
+	if in_arena_match and is_instance_valid(match_arena) and is_instance_valid(match_arena.competitor):
+		var facing: Vector3 = match_arena.competitor.position - avatar.position
+		avatar.rotation.y = atan2(facing.x, facing.z)
+		match_arena.competitor.rotation.y = atan2(-facing.x, -facing.z)
+	elif speed > 0.08:
 		var yaw := atan2(step.x, step.z)
 		avatar.rotation.y = lerp_angle(avatar.rotation.y, yaw, 1.0 - exp(-delta * 12.0))
 	elif combat_actor != null:

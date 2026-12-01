@@ -1,5 +1,7 @@
 extends Node3D
 
+const ClothWind := preload("res://cloth_wind.gd")
+
 const GRASS := Color("#68744a")
 const MOUNTAIN := preload("res://assets/environment/cliff.glb")
 const GROUND := preload("res://assets/environment/ground.gdshader")
@@ -77,8 +79,9 @@ func set_wetness(value: float) -> void:
 		ground_material.set_shader_parameter("wetness", value)
 
 
-func set_wind(value: float) -> void:
+func set_wind(value: float, motion := 1.0) -> void:
 	RenderingServer.global_shader_parameter_set("weather_wind", value)
+	RenderingServer.global_shader_parameter_set("cloth_motion", motion)
 
 
 static func _coast_x(z: float, shore: Array) -> float:
@@ -481,6 +484,8 @@ func _landmarks(placements: Array) -> void:
 		add_child(model)
 		model.position = Vector3(item[1], -0.026, item[2])
 		model.rotation.y = item[3]
+		if kind in ["camp-tent", "watch-post", "signal-tower"]:
+			ClothWind.canopy(model)
 		match kind:
 			"watch-oak":
 				model.scale = Vector3(4.15, 5.30, 3.94)

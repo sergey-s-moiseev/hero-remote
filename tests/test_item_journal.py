@@ -44,7 +44,7 @@ class ItemJournalTest(unittest.TestCase):
         campaign = load_campaign(saved)
         snapshot = campaign.snapshot()
         self.assertEqual(snapshot["item_journal_total"], len(journal_catalog()))
-        self.assertEqual(len(snapshot["item_journal_catalog"]), 72)
+        self.assertEqual(len(snapshot["item_journal_catalog"]), 278)
         entry, = snapshot["item_journal"]
         self.assertEqual(entry["silhouette"], "wet_towel.cloth")
         self.assertEqual([origin["id"] for origin in entry["origins"]], ["guild", "tavern"])

@@ -12,14 +12,16 @@ class DungeonTest(unittest.TestCase):
     def test_cellar_is_more_dangerous_but_below_archive_entry_guard(self):
         campaign = Campaign(42)
         rat = campaign._enemy_visual_stats("cellar_store", "rat")
-        self.assertEqual((rat["hp"], rat["attack"]), (16, 2))
+        self.assertEqual((rat["level"], rat["hp"], rat["attack"]), (3, 22, 2))
 
-        for level in (1, 4, 8, 18, 30):
-            campaign.world.hero.level = campaign.delve_level = level
+        for level in (1, 3, 4, 8, 18, 30):
+            campaign.world.hero.level = level
+            campaign.delve_level = campaign._expedition_level()
             guard = campaign._enemy_visual_stats("antechamber", "dungeon")
             for room in CELLAR_COMBAT:
                 with self.subTest(level=level, room=room):
                     enemy = campaign._enemy_visual_stats(room, DANGERS[room])
+                    self.assertEqual(enemy["level"], min(8, max(3, level)))
                     self.assertLess(enemy["hp"], guard["hp"])
                     self.assertLess(enemy["attack"], guard["attack"])
                     self.assertFalse(enemy["elite"])

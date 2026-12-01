@@ -65,7 +65,8 @@ class EquipmentCatalogTest(unittest.TestCase):
 
         campaign.location = "smithy"
         stock = campaign.snapshot()["smith_stock"]
-        self.assertEqual(len({item["slot"] for item in stock}), 4)
+        self.assertEqual({item["slot"] for item in stock},
+                         {"main_hand", "off_hand", "outfit", "accessory", "head", "back"})
         self.assertEqual(stock, campaign.snapshot()["smith_stock"])
         campaign.world.hero.trips += 1
         self.assertNotEqual(stock, campaign.snapshot()["smith_stock"])
