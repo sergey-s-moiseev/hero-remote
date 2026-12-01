@@ -11,7 +11,7 @@ from hero_remote.narrative import NarrativeJournal
 from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.session import CLIENT_VERSION, SessionStore, _owner_key
 from hero_remote.solo_adventures import independent_campaign
-from hero_remote.speech import SCENE_TEMPO, VOICES, _segments, clean_line
+from hero_remote.speech import SCENE_PROSODY, VOICES, speech_markup
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
 from fastapi import HTTPException
@@ -127,34 +127,28 @@ class DialogueTest(unittest.TestCase):
         next_visit = world.record("gear_repaired", "hero")
         self.assertIsNotNone(campaign._dialogue_line(next_visit))
 
-    def test_voice_profiles_cover_the_cast_and_use_distinct_blends(self):
+    def test_voice_profiles_cover_the_cast_and_use_distinct_speakers(self):
         self.assertEqual(set(VOICES), set(NPCS) | set(ADVENTURERS) | {"hero_female", "hero_male"})
-        packs = {"sveta", "masha", "dima"}
+        speakers = {"aidar", "baya", "kseniya", "xenia", "eugene"}
         for voice in VOICES.values():
-            self.assertTrue(voice.blend)
-            self.assertAlmostEqual(sum(weight for _, weight in voice.blend), 1.0)
-            self.assertTrue(all(name in packs for name, _ in voice.blend))
-        self.assertEqual(len({(voice.blend, voice.speed) for voice in VOICES.values()}), len(VOICES))
+            self.assertIn(voice.speaker, speakers)
+        self.assertEqual(len({(v.speaker, v.rate, v.pitch, v.pause_ms) for v in VOICES.values()}),
+                         len(VOICES))
 
-    def test_clean_line_drops_untrusted_markup_without_touching_words(self):
-        line = "Проверь <метку> & **запись**, [[журнал]] + табель?"
-        self.assertEqual(clean_line(line), "Проверь <метку> & запись, журнал табель?")
+    def test_speech_markup_wraps_line_and_drops_untrusted_markup(self):
+        markup = speech_markup(VOICES["clerk"], "Проверь <метку> & **запись**, [[журнал]] + табель?")
+        self.assertTrue(markup.startswith("<speak><prosody "))
+        self.assertIn("rate=\"101%\"", markup)
+        self.assertIn("&amp;", markup)
+        self.assertIn(" плюс ", markup)
+        self.assertNotIn("*", markup)
+        self.assertNotIn("[[", markup)
 
-    def test_segments_keep_whole_line_and_split_only_long_replies(self):
-        def fake_g2p(text):
-            return "x" * len(text), set()
-
-        short = _segments(fake_g2p, "Первое. Второе! Третье?")
-        self.assertEqual(short, [("x" * 23, set())])
-        long_line = " ".join("Слово. " * 5 for _ in range(40))
-        parts = _segments(fake_g2p, long_line)
-        self.assertGreater(len(parts), 1)
-        self.assertTrue(all(len(ipa) <= 510 for ipa, _ in parts))
-
-    def test_scene_tempo_slows_defeat_and_leaves_regular_events(self):
-        self.assertLess(SCENE_TEMPO["defeat"], 1.0)
-        self.assertGreater(SCENE_TEMPO["guild_rank"], 1.0)
-        self.assertNotIn("quest_available", SCENE_TEMPO)
+    def test_scene_prosody_slows_defeat_and_lifts_guild_rank(self):
+        self.assertLess(SCENE_PROSODY["defeat"][0], 0)
+        self.assertLess(SCENE_PROSODY["defeat"][1], 0)
+        self.assertGreater(SCENE_PROSODY["guild_rank"][1], 0)
+        self.assertNotIn("quest_available", SCENE_PROSODY)
 
     def test_registrar_speaks_once_for_a_batch_of_ready_quests(self):
         campaign = Campaign(42)

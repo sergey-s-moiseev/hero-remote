@@ -83,8 +83,8 @@ def accepted_encodings(header):
 
 
 STATIC = Path(__file__).with_name("static")
-KOKORO_DIR = Path(os.environ.get("HERO_REMOTE_KOKORO_DIR",
-                                 STATIC.parents[1] / ".bench" / "voices" / "kokoro-ru"))
+SILERO_MODEL = Path(os.environ.get("HERO_REMOTE_SILERO_MODEL",
+                                   STATIC.parents[1] / ".bench" / "voices" / "v5_6_ru.pt"))
 COOKIE = "hero_owner"
 LOG = getLogger(__name__)
 
@@ -206,13 +206,13 @@ def create_app(path=None, *, postgres_dsn=None):
         app.state.ai_ledger = ledger
         make_budget = ledger.budget if ledger else SQLiteBudget
         app.state.speech = None
-        if (KOKORO_DIR / "onnx" / "model_quantized.onnx").is_file():
-            from .speech import KokoroSpeech
+        if SILERO_MODEL.is_file():
+            from .speech import SileroSpeech
 
             try:
-                app.state.speech = await asyncio.to_thread(KokoroSpeech, KOKORO_DIR)
+                app.state.speech = await asyncio.to_thread(SileroSpeech, SILERO_MODEL)
             except Exception:
-                LOG.exception("Не удалось загрузить голоса Kokoro")
+                LOG.exception("Не удалось загрузить голоса Silero")
         teacher_pool = None
         teacher = None
         submit_teacher = None

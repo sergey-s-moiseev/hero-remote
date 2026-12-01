@@ -4,8 +4,8 @@ services:
       target: speech
     volumes:
       - type: bind
-        source: .bench/voices/kokoro-ru
-        target: /app/.bench/voices/kokoro-ru
+        source: .bench/voices/v5_6_ru.pt
+        target: /app/.bench/voices/v5_6_ru.pt
         read_only: true
         bind:
           create_host_path: false

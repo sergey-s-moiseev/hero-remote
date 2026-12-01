@@ -20,11 +20,8 @@ CMD ["python", "-m", "uvicorn", "hero_remote.game_server:app", "--host", "0.0.0.
 
 FROM runtime AS speech
 USER root
-ENV HF_HOME=/app/.bench/hf
-# torch ставим отдельно с CPU-индекса: дефолтный wheel с PyPI тащит CUDA-зависимости.
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0'
 COPY requirements-tts.txt ./
-RUN pip install --no-cache-dir --ignore-requires-python -r requirements-tts.txt \
-    && python -c "from ruaccent import RUAccent; RUAccent().load(omograph_model_size='turbo3.1', use_dictionary=True, tiny_mode=False)" \
+RUN pip install --no-cache-dir -r requirements-tts.txt \
     && chown -R hero:hero /app/.bench
 USER hero
