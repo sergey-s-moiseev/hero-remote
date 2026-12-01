@@ -382,7 +382,13 @@ def _scenery_reach(radius, kind):
 
 def _obstacles(positions, scenery, landmarks):
     yield Box(*positions["old_cellar"], *CELLAR_FOOTPRINT, 0)
-    yield Box(*positions["dungeon_entry"], *DUNGEON_LODGE, 0)
+    lodge_x, lodge_z = positions["dungeon_entry"]
+    half_width, back, front = DUNGEON_LODGE
+    door_edge = 1.02
+    for side in (-1, 1):
+        yield Box(lodge_x + side * (half_width + door_edge) / 2, lodge_z,
+                  (half_width - door_edge) / 2, back, front, 0)
+    yield Box(lodge_x, lodge_z, door_edge, back, -2.30, 0)
     if "fortress_gate" in positions:
         yield Box(*positions["fortress_gate"], *FORTRESS_WALLS, 0)
     yield Circle(*TOWN_PROPS["well"], 0.83)
