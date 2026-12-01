@@ -794,6 +794,8 @@ func position_npcs(entries: Array) -> void:
 		var transition: Variant = npc.get("transition")
 		if look.is_empty():
 			continue
+		if npcs.has(id):
+			npcs[id].set_level(float(npc.get("level", look.get("level", 1))))
 		if transition is Dictionary:
 			var moving := _npc_avatar(npc, look)
 			npc_room_walks.erase(id)
@@ -846,6 +848,7 @@ func position_npcs(entries: Array) -> void:
 				add_child(server)
 				var in_tavern: bool = npc.id == "tavern_server"
 				server.prepare_table_service(look, Color("#dfc6a1") if in_tavern else Color("#ad8c5d"))
+				server.set_level(float(npc.get("level", look.get("level", 1))))
 				InteriorLighting.include(server)
 				var nameplate := Label3D.new()
 				nameplate.text = npc.label
@@ -925,6 +928,7 @@ func _npc_avatar(npc: Dictionary, look: Dictionary) -> HeroAvatar:
 		actor.prepare_table_service(look, Color("#dfc6a1") if id == "tavern_server" else Color("#ad8c5d"))
 	else:
 		actor.configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
+	actor.set_level(float(npc.get("level", look.get("level", 1))))
 	InteriorLighting.include(actor)
 	actor.rotation.y = 0.36 if id == "guard" else -0.16
 	var shopkeeper := id in SHOPKEEPERS.values()
@@ -1093,7 +1097,7 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 
 func _present_adventurer(model: HeroAvatar, member: Dictionary, in_bed: bool, at_table := false) -> void:
 	model.configure(member.get("gender", "male"), member.get("equipment", {}), member.get("equipment_details", {}),
-		in_bed, member.get("appearance", {}))
+		in_bed, member.get("appearance", {}), float(member.get("level", 1)))
 	var activity: String = member.get("activity", "idle")
 	if in_bed:
 		activity = "sleep"
@@ -1317,7 +1321,7 @@ func _update_adventurers(delta: float) -> void:
 			model.animate(delta, step, step / maxf(delta, 0.001), action, elapsed)
 			if bed != Vector3.ZERO:
 				_place_sleeping_guest(model, bed, bedroom)
-				name_anchor.position = Vector3.UP * 1.12
+				name_anchor.position = Vector3.UP * (1.12 / model.scale.y)
 			elif seat != Vector3.INF:
 				var across := table - seat
 				model.rotation.y = atan2(across.x, across.z)
@@ -1829,7 +1833,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	if not resting:
 		sleeping_on_bed = false
 	hero_look = {"gender": snapshot.get("gender", "male"), "equipment": snapshot.get("equipment", {}),
-		"details": snapshot.get("equipment_details", {}), "appearance": snapshot.get("appearance", {})}
+		"details": snapshot.get("equipment_details", {}), "appearance": snapshot.get("appearance", {}),
+		"level": float(snapshot.get("hero", {}).get("level", 1))}
 	_show_hero_equipment()
 	var activity: Variant = snapshot.get("pastime")
 	dining = activity is Dictionary and activity.get("action") in ["tavern_drink", "tavern_meal", "guild_chat", "tavern_chat", "guild_cards"] \
@@ -2020,7 +2025,7 @@ func _show_hero_equipment() -> void:
 		equipment.main_hand = round_shot.weapon
 		details = details.duplicate()
 		details.main_hand = {"visual": round_shot.visual}
-	avatar.configure(hero_look.gender, equipment, details, sleeping_on_bed, hero_look.appearance)
+	avatar.configure(hero_look.gender, equipment, details, sleeping_on_bed, hero_look.appearance, hero_look.level)
 	InteriorLighting.include(avatar)
 
 
@@ -2051,7 +2056,7 @@ func _place_sleeping_guest(guest: HeroAvatar, bed: Vector3, bedroom: String) -> 
 	if guest.uses_mixamo():
 		guest.set_anchor(mattress - guest.global_position, .18)
 	else:
-		var heels := mattress + room.global_basis.z * .82 + Vector3.UP * .11
+		var heels := mattress + room.global_basis.z * .82 * guest.scale.z + Vector3.UP * .11
 		guest.present(heels - guest.global_position, -PI / 2.0)
 
 
@@ -2311,9 +2316,9 @@ func _update_camera(delta: float, snap: bool) -> void:
 func _update_eye_camera(delta: float, snap: bool) -> void:
 	eye_yaw = avatar.rotation.y if snap else lerp_angle(eye_yaw, avatar.rotation.y, 1.0 - exp(-delta * 8.0))
 	var forward := Vector3(sin(eye_yaw), 0.0, cos(eye_yaw))
-	var eye := avatar.global_position + Vector3.UP * 1.64
+	var eye := avatar.global_position + Vector3.UP * 1.64 * avatar.scale.y
 	if dining_pose:
-		eye = _hero_table_seat() + Vector3.UP * 1.08
+		eye = _hero_table_seat() + Vector3.UP * (1.08 + 0.60 * (avatar.scale.y - 1.0))
 	if town != null and not town.active_room.is_empty():
 		var previous := eye - forward * 0.30
 		if not snap and camera.position.distance_squared_to(eye) < 0.81:

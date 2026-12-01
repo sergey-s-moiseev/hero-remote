@@ -3,7 +3,7 @@ import json
 import unittest
 from collections import Counter
 
-from hero_remote.campaign import CORPSE_TICKS, Campaign, Quest, Travel
+from hero_remote.campaign import ADVENTURERS, CORPSE_TICKS, Campaign, Quest, Travel
 from hero_remote.campaign_map import DUNGEON
 from hero_remote.decisions import Traits
 from hero_remote.equipment import CATALOG, RECIPE_CATALOG
@@ -207,7 +207,7 @@ class ExpeditionTest(unittest.TestCase):
         self.assertEqual(set(combat.details["assistance"]), set(resumed.party))
         resumed._finish_trip()
         self.assertFalse(resumed.party)
-        self.assertEqual(len(resumed.snapshot()["guild_adventurers"]), 5)
+        self.assertEqual({member["id"] for member in resumed.snapshot()["guild_adventurers"]}, set(ADVENTURERS))
 
     def test_blacksmith_repairs_and_barter_transfers_items(self):
         campaign = Campaign(0)

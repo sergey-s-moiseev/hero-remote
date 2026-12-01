@@ -69,6 +69,7 @@ CAST_PRIORITIES = {
     "west_ranger": "preparation", "charcoal_burner": "craft", "forest_keeper": "discovery",
     "east_lookout": "duty", "party_taya": "discovery", "party_klim": "hospitality",
     "party_vara": "solidarity", "party_miron": "preparation", "party_lada": "independence",
+    "party_neveya": "solidarity", "party_velmir": "discovery", "party_zlata": "duty",
 }
 
 

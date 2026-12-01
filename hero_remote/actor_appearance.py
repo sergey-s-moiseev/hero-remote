@@ -68,6 +68,9 @@ ADVENTURER_LOOKS = {
     "party_vara": (2, 9, 6, (1, 3), (0, 2)),
     "party_miron": (2, 3, 1, (0, 2), (1, 3)),
     "party_lada": (1, 0, 8, (0, 2), (1, 2)),
+    "party_neveya": (0, 7, 2, (1, 1), (2, 2)),
+    "party_velmir": (1, 4, 7, (2, 2), (3, 3)),
+    "party_zlata": (2, 8, 1, (0, 0), (1, 1)),
 }
 
 

@@ -18,6 +18,28 @@ def copy_save(campaign):
 
 
 class ProgressionTest(unittest.TestCase):
+    def test_veterans_keep_their_level_gear_and_training_in_older_worlds(self):
+        campaign = Campaign(42)
+        saved = copy_save(campaign)
+        veterans = (("party_neveya", 20, "blue", 1), ("party_velmir", 40, "purple", 2),
+                    ("party_zlata", 60, "gold", 3))
+        for member, _, _, _ in veterans:
+            del saved["adventurer_stock"][member]
+            del saved["minds"][member]
+        restored = load_campaign(saved)
+        self.assertEqual(restored._surface_level(), 1)
+        for world in (restored, load_campaign(copy_save(restored))):
+            for member, level, rarity, rank in veterans:
+                view = world._adventurer(member)
+                self.assertEqual(view["level"], level)
+                self.assertEqual(view["max_hp"], 100 + 5 * (level - 1))
+                self.assertEqual(view["guild_training"], 3)
+                self.assertEqual(set(view["skill_mastery"].values()), {rank})
+                self.assertEqual(len(view["equipment_details"]), 6)
+                self.assertEqual({item["rarity"] for item in view["equipment_details"].values()}, {rarity})
+                self.assertNotIn(member, world._group_candidates())
+        self.assertEqual(restored.solo_worlds["party_zlata"]._active_set_progress(), {"parade": 6})
+
     def test_hidden_stash_grows_from_real_wins_and_chests(self):
         campaign = Campaign(42)
         world = campaign.world

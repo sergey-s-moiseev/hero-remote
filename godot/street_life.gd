@@ -144,7 +144,8 @@ func build(loops: Dictionary, looks: Dictionary = {}) -> void:
 		walker.gait = fposmod(walker.distance * TAU / walker.stride, TAU)
 		add_child(walker.model)
 		if walker.model is HeroAvatar:
-			walker.model.configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
+			walker.model.configure(look.gender, look.equipment, look.equipment_details,
+				false, look.appearance, float(look.get("level", 1)))
 		walker.add_joint("LegL", 0.37)
 		walker.add_joint("LegR", -0.37)
 		walker.add_joint("ArmL", -0.17)

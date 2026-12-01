@@ -26,7 +26,7 @@ from .decisions import PRIORITIES, SIGN_TRUST, Mind, choose, decision_options, p
 from .enemy_behavior import preferred_action as enemy_preferred_action, temperament as enemy_temperament
 from .enemy_tags import ENEMY_TAGS
 from .monster_roster import FORTRESS_REGIONAL_GUARDS, MONSTERS, ROOM_POOLS, SURFACE_POOLS
-from .equipment import (AMMUNITION, CATALOG, GEAR_CONTENT, RECIPE_CATALOG, RECIPE_ORIGINS, ammunition_for,
+from .equipment import (AMMUNITION, CATALOG, GEAR_CONTENT, GEAR_SETS, RECIPE_CATALOG, RECIPE_ORIGINS, ammunition_for,
                         legendary_gear, random_recipe, random_set_item, recipe_id, recipe_pool, set_progress)
 from .flavor import (ADVENTURER_REACTIONS, ENEMY_NAMES, NPC_ENCOUNTERS, NPC_LINES, REPEAT_QUEST_LINES,
                      TAVERN_QUEST_LINES, WEATHER_FACTS, WEATHER_LINES, is_guild_contract_speech,
@@ -132,6 +132,9 @@ class Adventurer:
     weapon: str
     outfit: str
     shield: str | None = None
+    starting_level: int = 1
+    starting_rarity: str | None = None
+    extra_gear: tuple[str, ...] = ()
 
     @property
     def role(self):
@@ -139,7 +142,8 @@ class Adventurer:
 
     @property
     def equipment(self):
-        return {"main_hand": self.weapon, "outfit": self.outfit, "off_hand": self.shield}
+        return {"main_hand": self.weapon, "outfit": self.outfit, "off_hand": self.shield,
+                **{GEAR[item]: item for item in self.extra_gear}}
 
 
 ADVENTURERS = {
@@ -148,6 +152,16 @@ ADVENTURERS = {
     "party_vara": Adventurer("Варя", "class_knight", "female", (62.2, 18.7), 1, "war_axe", "plate_armor", "steel_shield"),
     "party_miron": Adventurer("Мирон", "class_knight", "male", (63.9, 18.9), 0, "longsword", "paladin_plate", "steel_shield"),
     "party_lada": Adventurer("Лада", "class_trickster", "female", (57.8, 17.4), 0, "hunting_bow", "leather_armor"),
+    "party_neveya": Adventurer("Невея", "class_healer", "female", (64.5, 14.2), 0,
+                               "staff.cast.archive.4", "robe.cloth.archive.4", "lantern.focus.archive.4",
+                               20, "blue", ("platok.hood.archive.4", "ovchina.cloak.archive.4", "medallion.trinket.archive.4")),
+    "party_velmir": Adventurer("Вельмир", "class_mage", "male", (64.7, 15.8), 0,
+                               "wand.cast.guild.5", "robe.cloth.guild.5", "tome.focus.guild.5",
+                               40, "purple", ("kapyushon.hood.guild.5", "meshkovina.cloak.guild.5", "seal.trinket.guild.5")),
+    "party_zlata": Adventurer("Злата", "class_knight", "female", (65.0, 17.6), 0,
+                              "parade_sword.slash.guild.5", "parade_uniform.heavy.guild.5", "parade_shield.guard.guild.5",
+                              60, "gold", tuple(f"{pair}.guild.5" for pair in GEAR_SETS["parade"]["pairs"]
+                                                if GEAR[f"{pair}.guild.5"] in ("head", "back", "accessory"))),
 }
 ROLE_LABELS = {"damage": "Урон", "healer": "Лекарь", "tank": "Танк"}
 PET_SKILLS = {"boar": "Грудью за смету", "bat": "Ультразвуковая проверка", "rat": "Подгрызть смету"}
@@ -457,9 +471,10 @@ class Campaign:
         self.fortress_room_kills = {}
         self.fortress_guard_damage = {}
         self.party = []
-        self.adventurer_stock = {member: {"gold": 14, "xp": 0, "level": 1, "potions": 1, "gear": {}, "loot": {},
+        self.adventurer_stock = {member: {"gold": 14, "xp": 0, "level": adventurer.starting_level,
+                                         "potions": 1, "gear": {}, "loot": {},
                                          "next_outing_tick": next_outing_tick(seed, member, 0)}
-                                 for member in ADVENTURERS}
+                                 for member, adventurer in ADVENTURERS.items()}
         self.quest_cursor = 0
         self.guild_rotation = 0
         self.sign_wait_until = 0
@@ -810,7 +825,8 @@ class Campaign:
                 equipment = {"main_hand": "rolling_pin", "off_hand": "pot_lid", "outfit": "starter_outfit"}
                 equipment.update({slot: GEAR_CONTENT["adventurers"].get(item, item)
                                   for slot, item in profile.equipment.items()})
-                other_score = equipment_score(equipment, {}, profile.specialization)
+                rarity = dict.fromkeys(profile.equipment, profile.starting_rarity)
+                other_score = equipment_score(equipment, rarity, profile.specialization)
             if comparable(hero.level, score, level, other_score):
                 result.append(member)
         return result
@@ -1235,6 +1251,8 @@ class Campaign:
         adventurer = ADVENTURERS[member]
         stock = self.adventurer_stock[member]
         solo = self.solo_worlds.get(member)
+        if solo is None and adventurer.starting_level > 1:
+            solo = independent_campaign(self._surface_host, member, adventurer)
         actor = solo.world.hero if solo else None
         pet = stock.get("pet")
         specialization = self._adventurer_class(member)
@@ -1414,7 +1432,8 @@ class Campaign:
         realm = self.shared_world
         heroes = ([session.campaign.world.hero.level for session in realm.players.values()] if realm
                   else [host.world.hero.level])
-        levels = [*heroes, *(host._adventurer_level(member) for member in ADVENTURERS)]
+        levels = [*heroes, *(host._adventurer_level(member) for member, adventurer in ADVENTURERS.items()
+                            if adventurer.starting_level == 1)]
         count = len(levels)
         return (2 * sum(levels) + count) // (2 * count)
 
@@ -6140,7 +6159,8 @@ class Campaign:
     def _group_candidates(self):
         if self.solo_adventurer or self.world.night_ticks_left:
             return ()
-        candidates = tuple(ADVENTURERS)
+        candidates = tuple(member for member, adventurer in ADVENTURERS.items()
+                           if self.world.hero.level >= adventurer.starting_level - 5)
         rotation = (self.seed + self.world.hero.trips) % len(candidates)
         count = len(candidates) if self._requires_party() else (
             (self.seed + self.world.hero.trips) % (len(candidates) + 1))

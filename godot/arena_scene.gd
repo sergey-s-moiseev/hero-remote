@@ -73,6 +73,8 @@ func set_match(facts: Dictionary) -> void:
 		competitor.reparent(get_parent(), true)
 	if is_instance_valid(competitor):
 		competitor.visible = not facts.is_empty()
+		if competitor.visible:
+			competitor.set_level(float(rival.get("level", look.get("level", 1))))
 	var expected := {}
 	for viewer: Dictionary in facts.get("spectators", []):
 		var id: String = viewer.id
@@ -82,6 +84,8 @@ func set_match(facts: Dictionary) -> void:
 			model.set_activity("sit", {"actor_id": id, "role": "npc", "seated": true})
 			model.set_seated(true)
 			spectator_models[id] = model
+		if spectator_models.has(id):
+			spectator_models[id].set_level(float(viewer.get("level", viewer.get("look", {}).get("level", 1))))
 		expected[id] = true
 	for id in spectator_models.keys():
 		if not expected.has(id):
@@ -107,7 +111,8 @@ func _figure(look: Dictionary, at: Vector3) -> HeroAvatar:
 	var actor := HeroAvatar.new()
 	add_child(actor)
 	actor.position = at
-	actor.configure(look.gender, look.get("equipment", {}), look.get("equipment_details", {}), false, look.appearance)
+	actor.configure(look.gender, look.get("equipment", {}), look.get("equipment_details", {}),
+		false, look.appearance, float(look.get("level", 1)))
 	return actor
 
 

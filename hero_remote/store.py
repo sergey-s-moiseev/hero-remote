@@ -541,7 +541,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
             stock["level_xp"] = 0
         if "next_outing_tick" not in previous:
             stock["next_outing_tick"] = next_outing_tick(campaign.seed, member, campaign.world.tick)
-            if "level" not in previous:
+            if "level" not in previous and adventurer.starting_level == 1:
                 stock["level"] = min(MAX_HERO_LEVEL, max(1, hero.level + adventurer.level_offset))
     campaign.durability.update(data.get("durability", {}))
     for slot, durability in campaign.durability.items():

@@ -5,7 +5,8 @@ const EquipmentVisual = preload("res://equipment_visuals.gd")
 const EquipmentFit = preload("res://equipment_fit.gd")
 const GUILD_HALL = preload("res://assets/profile/guild-hall.webp")
 const STONE_TERRACE = preload("res://assets/profile/stone-terrace.webp")
-const MIN_FRAME_HEIGHT := 2.35
+const MIN_FRAME_HEIGHT := 2.85
+const FRAME_CENTER := 1.12
 
 var avatar := HeroAvatar.new()
 var turntable := Node3D.new()
@@ -71,9 +72,9 @@ func _ready() -> void:
 	turntable.add_child(avatar)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = MIN_FRAME_HEIGHT
-	camera.position = Vector3(0, 1.40, 4.5)
+	camera.position = Vector3(0, FRAME_CENTER + .46, 4.5)
 	add_child(camera)
-	camera.look_at(Vector3(0, .94, 0))
+	camera.look_at(Vector3(0, FRAME_CENTER, 0))
 	camera.make_current()
 
 
@@ -108,13 +109,13 @@ func advance_preview(delta: float) -> bool:
 func apply_look(request: Dictionary) -> void:
 	EquipmentVisual.set_less_motion(bool(request.get("less_motion", false)))
 	avatar.configure(request.get("gender", "male"), request.get("equipment", {}),
-		request.get("details", {}), false, request.get("appearance", {}))
+		request.get("details", {}), false, request.get("appearance", {}), float(request.get("level", 1)))
 	if is_instance_valid(avatar.meshy) and is_instance_valid(avatar.meshy.skeleton):
 		var rig := avatar.meshy.skeleton
 		var hips := rig.find_bone("hips")
 		if hips >= 0:
 			var pivot := avatar.to_local(rig.to_global(rig.get_bone_global_rest(hips).origin))
-			avatar.position = Vector3(-pivot.x, 0, -pivot.z)
+			avatar.position = Vector3(-pivot.x, 0, -pivot.z) * avatar.scale.x
 	else:
 		avatar.position = Vector3.ZERO
 	target_angle = float(request.get("angle", -0.30))
@@ -140,7 +141,7 @@ func _frame_equipment(blend: float) -> void:
 				var point := mesh.global_transform * bounds.get_endpoint(index)
 				var sweep := Vector2(point.x, point.z).length()
 				radius = maxf(radius, sweep)
-				half_height = maxf(half_height, absf((point.y - .94) * pitch.y) + sweep * absf(pitch.z) + .08)
+				half_height = maxf(half_height, absf((point.y - FRAME_CENTER) * pitch.y) + sweep * absf(pitch.z) + .08)
 	var size := maxf(2.0 * half_height, (2.0 * radius + .18) / maxf(aspect, .01))
 	camera.size = lerpf(camera.size, size, blend)
 

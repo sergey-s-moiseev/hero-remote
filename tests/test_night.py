@@ -271,10 +271,13 @@ class NightTest(unittest.TestCase):
         self.assertEqual(events.count("rest_started"), 1)
         self.assertGreater(events.index("tavern_chat"), events.index("rested"))
         self.assertNotIn("encounter_started", events)
-        self.assertTrue(all(stock.get("night_social") and not stock.get("outing")
-                            for stock in campaign.adventurer_stock.values()))
-        self.assertTrue(all(any(event.kind in ("guild_chat", "tavern_drink", "tavern_chat")
-                                for event in solo.world.events) for solo in campaign.solo_worlds.values()))
+        for member, adventurer in ADVENTURERS.items():
+            stock = campaign.adventurer_stock[member]
+            self.assertFalse(stock.get("outing"))
+            self.assertEqual(bool(stock.get("night_social")), adventurer.starting_level == 1)
+            if stock.get("night_social"):
+                self.assertTrue(any(event.kind in ("guild_chat", "tavern_drink", "tavern_chat")
+                                    for event in campaign.solo_worlds[member].world.events))
 
     def test_broke_hero_keeps_talking_without_renting_or_ordering_ale(self):
         campaign = Campaign(42)

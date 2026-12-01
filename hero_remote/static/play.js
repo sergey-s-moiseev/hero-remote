@@ -121,6 +121,9 @@ const npcVoices = {
   party_vara: ["Milena", 7, 0.91, 1.15],
   party_miron: ["Yuri", 7, 0.81, 0.99],
   party_lada: ["Milena", 8, 1.11, 1.19],
+  party_neveya: ["Milena", 5, 0.92, 0.88],
+  party_velmir: ["Yuri", 6, 1.09, 1.03],
+  party_zlata: ["Milena", 4, 0.96, 1.11],
 };
 const voiceFamilies = {
   Milena: /milena|милена|irina|ирина|tatyana|татьяна|svetlana|светлана|dariya|дарья|alena|ал[её]на/i,
@@ -1025,7 +1028,8 @@ function renderEquipment(snapshot) {
   const details = snapshot.equipment_details || {};
   const visuals = Object.fromEntries(Object.entries(details).filter(([, item]) => item.visual)
     .map(([slot, item]) => [slot, {visual: item.visual, rarity: item.rarity, set: item.set}]));
-  equipmentLook = {gender: snapshot.gender, appearance: snapshot.appearance, equipment, details: visuals};
+  equipmentLook = {gender: snapshot.gender, appearance: snapshot.appearance, equipment, details: visuals,
+    level: snapshot.hero.level};
   const listKey = JSON.stringify([equipmentLook, snapshot.durability, snapshot.equipment_rarity, details]);
   if (wornListKey !== listKey) {
     wornListKey = listKey;
@@ -1576,7 +1580,7 @@ function renderHeroParty(party, enemyNames) {
   for (const [index, slot] of partySlots.entries()) fillPartySlot(slot, party[index], enemyNames);
   const looks = partySlots.map((_, index) => {
     const member = party[index];
-    return member ? {id: member.id, gender: member.gender, appearance: member.appearance,
+    return member ? {id: member.id, gender: member.gender, level: member.level, appearance: member.appearance,
       equipment: member.equipment, details: member.equipment_details} : null;
   });
   if (JSON.stringify(looks) !== JSON.stringify(partyLooks)) {
@@ -3061,7 +3065,7 @@ async function openHonorProfile({id, name, points}, place) {
       return row;
     }));
     stats.hidden = false;
-    honorLook = profile.look;
+    honorLook = {...profile.look, level: profile.level};
     honorAngle = -.3;
     honorPortrait.src = speakerPortrait(honorLook) || fallbackSpeakerPortrait(honorLook);
     honorPortrait.hidden = false;

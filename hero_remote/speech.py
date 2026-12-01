@@ -62,6 +62,9 @@ VOICES = {
     "party_vara": Voice("baya", 103, 1, 175),
     "party_miron": Voice("aidar", 90, -7, 285),
     "party_lada": Voice("kseniya", 101, 0, 205),
+    "party_neveya": Voice("xenia", 92, 0, 285),
+    "party_velmir": Voice("aidar", 106, 5, 190),
+    "party_zlata": Voice("baya", 96, -4, 250),
 }
 
 # Имена с прописной буквы отделены от обычных слов: Лука и лука, Мира и мира.

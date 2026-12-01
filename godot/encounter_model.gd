@@ -1,6 +1,7 @@
 extends Node3D
 
 const RegionalRoster := preload("res://assets/monster_roster.gd")
+const ActorScale := preload("res://actor_scale.gd")
 const BASE_MODELS := {
 	"training": preload("res://assets/encounters/training.glb"),
 	"forest": preload("res://assets/encounters/forest.glb"),
@@ -107,12 +108,7 @@ func _init(model_kind: String) -> void:
 func set_enemy_size(stats: Dictionary) -> void:
 	if pose_kind == "training" or not stats.has("level"):
 		return
-	var level := maxf(1.0, float(stats.level))
-	var attack := maxf(0.0, float(stats.get("attack", 0)))
-	var health := maxf(0.0, float(stats.get("enemy_max_hp", stats.get("hp", 0))))
-	var strength := 0.39 * attack / (attack + 9.0) + 0.29 * health / (health + 48.0)
-	var size := 0.83 + 0.70 * (level - 1.0) / (level + 14.0) + strength
-	scale = Vector3.ONE * size * lerpf(1.0, rarity_scale, 0.45)
+	scale = Vector3.ONE * ActorScale.for_level(float(stats.level)) * lerpf(1.0, rarity_scale, 0.45)
 
 
 func open_chest() -> void:

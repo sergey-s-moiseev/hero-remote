@@ -100,7 +100,8 @@ class CampaignTest(unittest.TestCase):
         campaign = Campaign(42)
         actors = [campaign]
         for member, adventurer in ADVENTURERS.items():
-            actors.append(independent_campaign(campaign, member, adventurer))
+            if adventurer.starting_level == 1:
+                actors.append(independent_campaign(campaign, member, adventurer))
         for actor in actors:
             actor.location = "square"
             actor.world.hero.hp = 38

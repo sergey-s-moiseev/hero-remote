@@ -9,7 +9,8 @@ from .campaign_map import (
 )
 from .equipment import GEAR_CONTENT, ammunition_for
 from .inventory import GEAR, add, count, gear_allowed, remove
-from .progression import allocate_aptitudes, next_level_xp, preferred_adventurer_class
+from .progression import (CLASSES, MASTERY_THRESHOLDS, PREFERRED_SKILLS, SPELL_LESSONS, allocate_aptitudes,
+                          class_combat_abilities, next_level_xp, preferred_adventurer_class)
 from .terrain import ENCOUNTERS
 from .world import RECOVERY_DESTINATION, RECOVERY_TICKS, TICK_SECONDS
 
@@ -20,12 +21,16 @@ WAIT_RANGE = (260, 520)
 GUILD_WAIT_CYCLE = int(26 / TICK_SECONDS)
 GUILD_WAIT_STOPS = ("guild_reception", "guild_training", "guild_office")
 # Keep the notice board's front edge open. The tavern's offsets are in its front aisle.
-BOARD_STANDING = ((-1.13, .55), (-.80, 1.87), (.62, 1.72), (1.46, .46), (2.65, 1.32))
-TAVERN_STANDING = ((-1.0, -2.65), (-.70, -3.90), (-.85, -1.35), (1.9, -3.45), (.48, -1.13))
+BOARD_STANDING = ((-1.13, .55), (-.80, 1.87), (.62, 1.72), (1.46, .46), (2.65, 1.32),
+                  (6.1, 0), (6.3, 1.6), (6.6, 3.4))
+TAVERN_STANDING = ((-1.0, -2.65), (-.70, -3.90), (-.85, -1.35), (1.9, -3.45), (.48, -1.13),
+                   (-2.2, -3.6), (1.8, -2.05), (3.3, -3.5))
 # The market has fixed vendor posts and a narrow approach from the square.
-MARKET_STANDING = ((2.15, 0), (-2.728, -1.575), (0, -3.15), (-4.1, 0), (-2.05, -3.551))
+MARKET_STANDING = ((2.15, 0), (-2.728, -1.575), (0, -3.15), (-4.1, 0), (-2.05, -3.551),
+                   (2.0, -2.25), (4.0, -1.0), (1.75, -4.5))
 PATRONS = {"party_taya": "Хранительнице звёзд", "party_klim": "Тихой Свече",
-           "party_vara": "Кузнецу грома", "party_miron": "Стражу рассвета", "party_lada": "Покровительнице троп"}
+           "party_vara": "Кузнецу грома", "party_miron": "Стражу рассвета", "party_lada": "Покровительнице троп",
+           "party_neveya": "Тихой Свече", "party_velmir": "Хранительнице звёзд", "party_zlata": "Стражу рассвета"}
 
 
 def next_outing_tick(seed, member, tick, trips=0):
@@ -34,6 +39,8 @@ def next_outing_tick(seed, member, tick, trips=0):
 
 
 def _start(campaign, member, adventurer, stock):
+    from .campaign import LESSONS
+
     seed = Random(f"solo-campaign:{campaign.seed}:{member}").getrandbits(63)
     solo = type(campaign)(seed, solo_adventurer=True)
     solo._surface_host, solo._surface_actor = campaign, member
@@ -48,11 +55,25 @@ def _start(campaign, member, adventurer, stock):
     hero.specialization = preferred_adventurer_class(solo.minds["hero"], adventurer.specialization)
     hero.level = stock["level"]
     hero.hp = hero.max_hp = 100 + 5 * (hero.level - 1)
-    hero.aptitudes = allocate_aptitudes(solo.minds["hero"], hero.level)
+    if adventurer.starting_level > 1:
+        hero.specialization = adventurer.specialization
+        profile = CLASSES[hero.specialization]
+        mind = solo.minds["hero"]
+        mind.preferences.setdefault(PREFERRED_SKILLS[profile.ability], 80)
+        hero.aptitudes = allocate_aptitudes(mind, hero.level, focus=profile.aptitude)
+        hero.guild_training = len(LESSONS)
+        lessons = SPELL_LESSONS.get(hero.specialization, ())
+        hero.learned_spells = [lesson.id for lesson in lessons]
+        rank = adventurer.starting_level // 20
+        hero.skill_experience = dict.fromkeys(
+            (profile.ability, *(lesson.action for lesson in lessons)), MASTERY_THRESHOLDS[rank - 1])
+        solo.practiced_abilities.update(class_combat_abilities(hero))
+    else:
+        hero.aptitudes = allocate_aptitudes(solo.minds["hero"], hero.level)
     for item in adventurer.equipment.values():
         item = GEAR_CONTENT["adventurers"].get(item, item)
         if item in GEAR and gear_allowed(item, hero.specialization):
-            solo._equip_upgrade(item)
+            solo._equip_upgrade(item, rarity=adventurer.starting_rarity)
     if hero.specialization == "class_hunter":
         ammunition = ammunition_for(solo.equipment["main_hand"])
         solo.ammunition[ammunition or "arrow"] = 8
@@ -154,10 +175,16 @@ def _guild_wait_destination(solo, tick):
 def advance_outings(campaign, roster, now):
     tick = campaign._surface_tick()
     night = bool(campaign.world.night_ticks_left)
+    realm = campaign.shared_world
+    highest_hero = (max(session.campaign.world.hero.level for session in realm.players.values())
+                    if realm and realm.players else campaign.world.hero.level)
     for member, adventurer in roster.items():
         if member in campaign.party or campaign._arena_reserved(member):
             continue
         stock = campaign.adventurer_stock[member]
+        if highest_hero < adventurer.starting_level - 5 and not any(
+                stock.get(key) for key in ("outing", "return_to_board", "night_social")):
+            continue
         solo = campaign.solo_worlds.get(member)
         if not night and stock.pop("night_social", False) and not stock.get("outing"):
             stock["return_to_board"] = True
@@ -217,7 +244,7 @@ def _standing_slots(location, count):
     terrain = GUILD_INTERIOR if location in GUILD_PLACES else SURFACE
     offsets = {BOARD: BOARD_STANDING, "market": MARKET_STANDING}.get(location) or (
         (radius * cos(index * tau / 12), radius * sin(index * tau / 12))
-        for radius in (1.45, 2.70, 3.5) for index in range(12)
+        for radius in (1.45, 2.70, 3.5, 4.65) for index in range(12)
     )
     slots = []
     reserved = _standing_slots(BOARD, count) if location in GUILD_PLACES and location != BOARD else ()

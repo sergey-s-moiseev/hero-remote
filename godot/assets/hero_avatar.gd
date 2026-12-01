@@ -3,6 +3,7 @@ extends Node3D
 signal equipment_set_completed
 
 const GearSetEffect = preload("res://assets/gear/gear_set_effect.gd")
+const ActorScale = preload("res://actor_scale.gd")
 
 const EquipmentVisual = preload("res://equipment_visuals.gd")
 const EquipmentFit = preload("res://equipment_fit.gd")
@@ -115,11 +116,18 @@ var _set_effect: GearSetEffect
 
 
 func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: Dictionary = {},
-		sleeping: bool = false, appearance: Dictionary = {}) -> void:
+		sleeping: bool = false, appearance: Dictionary = {}, level := 1.0) -> void:
 	var requested := profile if BODIES.has(profile) else "male"
 	if requested != fit_profile or appearance != fitted_parts:
 		_fit_body(requested, appearance)
 	_apply_equipment(SLEEP_GEAR if sleeping else equipment, {} if sleeping else details)
+	set_level(level)
+
+
+func set_level(level: float) -> void:
+	var size := ActorScale.for_level(level)
+	if not is_equal_approx(scale.x, size):
+		scale = Vector3.ONE * size
 
 
 func _fit_body(requested: String, appearance: Dictionary) -> void:
@@ -516,7 +524,7 @@ func _sync_mix_props() -> void:
 		table_mug.global_transform = hand.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.107, -0.052, 0))
 	if is_instance_valid(service_tray) and service_tray.visible:
 		var hand: Node3D = meshy.hand_sockets["L"]
-		service_tray.global_basis = global_basis.orthonormalized()
+		service_tray.global_basis = global_basis.orthonormalized().scaled(Vector3.ONE * scale.y)
 		service_tray.global_position = hand.global_position + service_tray.global_basis * Vector3(0, 0.11, 0.04)
 	if is_instance_valid(_linked_prop):
 		var left: Node3D = meshy.hand_sockets["L"]
@@ -863,7 +871,7 @@ func card_game_pose(clock: float, offset: Vector3, seat: int) -> void:
 
 
 func prepare_table_service(look: Dictionary, apron_color: Color) -> void:
-	configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
+	configure(look.gender, look.equipment, look.equipment_details, false, look.appearance, float(look.get("level", 1)))
 	var apron := WorkProps.asset(outfit, &"apron", Vector3(0, .85, .17))
 	_finish_prop_fabric(apron, apron_color)
 	var arm: Node3D = joints["ArmL"][0]
