@@ -767,6 +767,7 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 }
 .honor-profile-stats dt { display: flex; align-items: center; gap: 8px; }
 .honor-profile-stats :is(img, svg) { flex: 0 0 24px; width: 24px; height: 24px; object-fit: contain; }
+.honor-profile-stats .asset-picture { flex: 0 0 24px; inline-size: 24px; block-size: 24px; }
 .honor-profile-stats svg { stroke: #655031; stroke-width: 1.5; fill: none; }
 .honor-profile-stats dd { flex: none; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .honor-profile-facts p { margin-top: 8px; color: #514331; font-size: .87rem; }
@@ -2700,6 +2701,7 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
   .ammo-items { column-gap: 4px; }
   .ammo-items li { padding-inline: 3px; }
   .ammo-items img, #hero-sheet .ammo-items svg { width: 16px; height: 16px; }
+  .ammo-items .asset-picture { inline-size: 16px; block-size: 16px; }
   #aptitudes .skill-label > strong { font-size: .8rem; }
 }
 @media (width > 560px) and (max-height: 480px) {

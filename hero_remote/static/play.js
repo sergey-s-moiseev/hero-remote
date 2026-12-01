@@ -1923,7 +1923,7 @@ function updateEpisode(group) {
   content.className = "journal-row-text";
   const image = entry.querySelector(".journal-postcard")
     ? null : journalIllustration([overview, ...events.slice().reverse()]);
-  if (image) image.className = "journal-illustration";
+  if (image) image.classList.add("journal-illustration");
   content.append(...entry.childNodes);
 
   let row = group.node.firstElementChild;
