@@ -218,15 +218,20 @@ def dump_campaign(campaign, *, include_roster=True):
             "surface_claims": campaign.surface_claims, "npc_injuries": campaign.npc_injuries,
             "npc_life": campaign.npc_life,
             "beacon_stage": campaign.beacon_stage,
+            "honor_board": campaign.honor_board.dump(),
             "conversations": [thread.dump() for thread in campaign.conversations.values()],
             "market_auction": campaign.market_auction.dump(),
             "adventurer_stock": campaign.adventurer_stock} if include_roster else {}),
         "ambush": campaign.ambush,
+        "festival_treat_day": campaign.festival_treat_day,
+        "festival_offers": campaign.festival_offers,
         "appearance": campaign.appearance.copy(),
         "guild_rotation": campaign.guild_rotation,
         "sign_wait_until": campaign.sign_wait_until,
         "sign_rules": campaign.sign_rules,
         "rest_duration": campaign.rest_duration,
+        "rest_bed": campaign.rest_bed,
+        "hospital_bed": campaign.hospital_bed,
         "life_state": campaign.life_state,
         "guild_rank": campaign.guild_rank, "completed_quests": campaign.completed_quests,
         "auction": campaign.auction, "prayer_until": campaign.prayer_until,
@@ -325,6 +330,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     from .flavor import PEER_TRADE_LINES
     from .inventory import GEAR, Stack, item_rarity, max_durability, roll_properties
     from .solo_adventures import next_outing_tick
+    from .seasons import HonorBoard
     from .world import ELITE_SKILLS, ENEMY_LEVELS
 
     campaign = Campaign(data["seed"], solo_adventurer=data.get("solo_adventurer", False))
@@ -351,6 +357,9 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.local_quest_sources = data.get("local_quest_sources", {}).copy()
     campaign.local_quest_levels = data.get("local_quest_levels", {}).copy()
     campaign.beacon_stage = min(len(BEACON_STAGES), max(0, int(data.get("beacon_stage", 0))))
+    campaign.honor_board = HonorBoard.load(data.get("honor_board", {}))
+    campaign.festival_treat_day = data.get("festival_treat_day", -1)
+    campaign.festival_offers = data.get("festival_offers", {}).copy()
     campaign.fortress_progress = data.get("fortress_progress", 0)
     campaign.fortress_hunt_kills = data.get("fortress_hunt_kills", {}).copy()
     campaign.fortress_room_kills = data.get("fortress_room_kills", {}).copy()
@@ -379,8 +388,11 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.sign_wait_until = data.get("sign_wait_until", 0)
     campaign.sign_rules = data.get("sign_rules", [])
     campaign.rest_duration = data.get("rest_duration", 0)
+    campaign.rest_bed = data.get("rest_bed")
+    campaign.hospital_bed = data.get("hospital_bed")
     campaign.life_state = dict(data.get("life_state", {}))
     campaign.world = load_world(data["world"])
+    campaign.world.season_event = campaign._record_season_event
     mood = campaign.world.status_effects.get("mood")
     if mood and mood.effect_id == "purpose" and mood.expires_tick is None:
         expires = mood.granted_tick + int(LIFE_EFFECTS["purpose"].seconds / TICK_SECONDS)
@@ -660,7 +672,5 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     if pending := data.get("hesitation"):
         slot = pending.get("slot")
         if slot in campaign.equipment:
-            uids = pending.get("uids", ())
-            found = next((stack for stack in campaign.backpack if uids and stack.uid == uids[0]), None)
-            campaign._consider_gear(slot, found=found)
+            campaign._consider_gear(slot)
     return campaign

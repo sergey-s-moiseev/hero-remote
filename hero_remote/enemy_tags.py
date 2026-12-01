@@ -1,5 +1,7 @@
 """Теги видов противников. Первый тег определяет след победы."""
 
+from .monster_roster import MONSTERS
+
 ENEMY_TAGS = {
     "training": ("construct",),
     "forest": ("vermin",),
@@ -21,6 +23,8 @@ ENEMY_TAGS = {
     "bastion_captain": ("construct",),
     "furnace_keeper": ("construct",),
 }
+
+ENEMY_TAGS.update({kind: mob.tags for kind, mob in MONSTERS.items()})
 
 TAG_NAMES = {
     "beast": {"nom": "звери", "gen": "зверей"},

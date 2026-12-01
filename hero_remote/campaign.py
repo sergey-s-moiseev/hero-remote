@@ -1,9 +1,10 @@
 """Автономный поход от ратуши до подземелья."""
 from collections import Counter, deque
 from dataclasses import asdict, dataclass, replace
+from functools import cache
 from itertools import islice
 from logging import getLogger
-from math import ceil, dist
+from math import ceil, cos, dist, sin, tau
 from random import Random
 from time import time
 
@@ -24,6 +25,7 @@ from .conversation import (MAX_NARRATED, MAX_TURNS, RECENT_TOPICS, ROUTE_LINES, 
 from .decisions import PRIORITIES, SIGN_TRUST, Mind, choose, decision_options, prior_scores
 from .enemy_behavior import preferred_action as enemy_preferred_action, temperament as enemy_temperament
 from .enemy_tags import ENEMY_TAGS
+from .monster_roster import MONSTERS, ROOM_POOLS, SURFACE_POOLS
 from .equipment import (AMMUNITION, CATALOG, GEAR_CONTENT, RECIPE_CATALOG, RECIPE_ORIGINS, ammunition_for,
                         legendary_gear, random_recipe, random_set_item, recipe_id, recipe_pool, set_progress)
 from .flavor import (ADVENTURER_REACTIONS, ENEMY_NAMES, NPC_ENCOUNTERS, NPC_LINES, REPEAT_QUEST_LINES,
@@ -44,7 +46,7 @@ from .item_journal import journal_catalog, silhouette_for
 from .learning import LearningState
 from .life_effects import (COUNTERACTIONS, LIFE_REVIEWS, RESPONSE_LINES, VOICE_LINES, advance_environment, counter_weight,
                            finish_rest, record_battle, update_nights)
-from .local_quests import (ARCHIVE_MAX_LEVEL, ARCHIVE_MIN_LEVEL, BEACON_STAGES, BEACON_STORY, CELLAR_MAX_LEVEL,
+from .local_quests import (ARCHIVE_MAX_LEVEL, ARCHIVE_MIN_LEVEL, BEACON_STAGES, BEACON_STORY, CELLAR_MAX_LEVEL, FESTIVAL_QUESTS,
                            CELLAR_MIN_LEVEL, CIVIC_QUESTS, COAST_QUESTS, DUNGEON_REWARD_GRACE_LEVELS,
                            FORTRESS_FLOOR_BANDS, FORTRESS_HUNT_ENEMIES, FORTRESS_MAX_LEVEL, FORTRESS_MIN_LEVEL,
                            FORTRESS_QUESTS, HUNT_PACK_SIZE, LOCAL_QUESTS, NPC_COMMISSIONS, REPEATABLE_QUESTS,
@@ -61,8 +63,10 @@ from .solo_adventures import advance_outings, end_hire, independent_campaign, ne
 from .sign_impact import ACTIVITY, LESSONS as SIGN_LESSONS, authored_lesson, authored_text, decision_bias
 from .status_effects import (ActiveEffect, EFFECTS, FORTRESS_KEY_EFFECT, LIFE_EFFECTS, LIFE_ICON_INDEX,
                              PARTY_ABILITIES, PURPOSE_COOLDOWN_SECONDS, TEMPLE_BLESSINGS)
-from .terrain import ENCOUNTERS, HUNTING_GROUNDS, ROOM_CAPACITY
+from .terrain import ENCOUNTERS, HOSPITAL_BEDS, HUNTING_GROUNDS, ROOM_CAPACITY, TAVERN_BED_X, TAVERN_LEGACY_BED
 from .settlement import KIND as SETTLEMENT_KIND, NAME as SETTLEMENT_NAME
+from .seasons import (FESTIVAL_GREETINGS, SEASON_TICKS, HonorBoard, fair_stock, festival_at, festival_snapshot,
+                      honor_snapshot, record as record_season, synchronize)
 from .weather import surface_speed, weather_for, weather_placement_seed
 from .world import (ATTACKS, DAWN_HOUR, DAY_CYCLE_TICKS, DAYLIGHT_TICKS, DIRECTIONS, ELITE_SKILLS, ENEMIES, ENEMY_LEVELS,
                     FATIGUE_ATTACK_PERCENT, FATIGUE_INCOMING_PERCENT, NIGHT_MOB_ATTACK_PERCENT, NIGHT_RECOVERY_PERCENT,
@@ -112,7 +116,8 @@ def npc_identity(actor_id):
         return {}
     label, _, _ = NPCS[actor_id]
     name, _, role = label.partition(" · " if " · " in label else ", ")
-    return {"speaker_name": name, "speaker_role": role}
+    look = TOWN_LOOKS.get(actor_id)
+    return {"speaker_name": name, "speaker_role": role, **({"speaker_gender": look.gender} if look else {})}
 
 
 @dataclass(frozen=True)
@@ -249,7 +254,8 @@ DIALOGUE_EVENTS = {
     "quest_available": "guild_registrar", "quest_accepted": "guild_registrar", "quest_reward": "guild_registrar",
     "guild_training": "guild_instructor", "class_decision": "guild_instructor", "guild_rank": "guild_ranker",
     "class_reset": "guild_instructor",
-    "trade": "innkeeper", "room_ready": "innkeeper", "smith_trade": "blacksmith", "gear_repaired": "blacksmith",
+    "trade": "innkeeper", "room_ready": "innkeeper", "tavern_full": "innkeeper",
+    "smith_trade": "blacksmith", "gear_repaired": "blacksmith",
     "gear_replaced": "blacksmith", "prayer": "caretaker", "hospital_treatment": "physician",
     "tavern_drink": "tavern_server",
     "tavern_chat": "tavern_server",
@@ -297,6 +303,21 @@ PACK_VARIANTS = {"archive": ("sporeling", "dungeon"), "pantry": ("rat", "crawler
                  "antechamber": ("dungeon", "crawler"), "records_vault": ("crawler", "sporeling"),
                  "cistern": ("bat", "crawler"), "pump_room": ("rat", "bat")}
 FOREST_ENEMIES = ("forest", "boar", "fungus")
+
+
+@cache
+def _spawn_posts(site):
+    origin = ENCOUNTERS[site]
+    posts = [origin]
+    for radius in (1.10, 1.65):
+        for index in range(12):
+            angle = index * tau / 12
+            point = (round(origin[0] + radius * cos(angle), 3), round(origin[1] + radius * sin(angle), 3))
+            if SURFACE.hostile_clear(origin, point):
+                posts.append(point)
+    return tuple(posts)
+
+
 CHEST_LOOT = {"pantry": ("junk",), "records_vault": ("junk", "junk"), "cistern": ("potion", "junk")}
 CHEST_LOOT.update(dict.fromkeys(FORTRESS_SUPPLY_ROOMS, ("potion",)))
 CHEST_NOTICE_TICKS = 6
@@ -344,6 +365,7 @@ class Travel:
     reason: str = ""
     journey: bool = False
     purpose: str = ""
+    tavern_bed: int | None = None
 
 
 @dataclass
@@ -377,6 +399,7 @@ class Campaign:
         self.appearance = hero_look(seed)
         self.world = World(seed)
         self.world.life_event = self._remember_life_event
+        self.world.season_event = self._record_season_event
         self.possession = HeroInfluence(self)
         self.arena_duel = None
         self.arena_charge = None
@@ -411,6 +434,9 @@ class Campaign:
         self.next_local_trip = 0
         self.local_deferrals = 0
         self.beacon_stage = 0
+        self.honor_board = HonorBoard()
+        self.festival_treat_day = -1
+        self.festival_offers = {}
         self.commission_cursor = 0
         self.commission_history = []
         self.fortress_progress = 0
@@ -466,6 +492,8 @@ class Campaign:
         self.room_kills = {}
         self.rest_until = 0
         self.rest_paid = 0
+        self.rest_bed = None
+        self.hospital_bed = None
         self.rest_duration = 0
         self.sign_rules = []
         self.submit_sign_analysis = None
@@ -559,6 +587,8 @@ class Campaign:
                 ],
                 "auction": self.auction,
                 "market_auction": self._surface_host.market_auction.snapshot(self._surface_tick()),
+                "festival": festival_snapshot(self._surface_tick()),
+                "honor": honor_snapshot(self, ADVENTURERS, self._surface_tick()),
                 "praying": world.tick < self.prayer_until,
                 "encounters": self._surface_encounters(),
                 "room_encounters": [self._room_encounter(location) for location in DANGERS
@@ -636,8 +666,9 @@ class Campaign:
                                for slot, value in self.durability.items() if self.equipment[slot]},
                 "equipment_rarity": self.equipment_rarity.copy(),
                 "sign_ready_tick": world.sign_ready_tick, "sign_cooldown_ticks": SIGN_COOLDOWN_TICKS,
-                "rest_until": self.rest_until,
+                "rest_until": self.rest_until, "rest_bed": self._sleeping_bed(),
                 "recovery_end_tick": world.recovery_end_tick, "healing_ready_tick": world.healing_ready_tick,
+                "hospital_bed": self.hospital_bed if self._recovering_at_hospital() else None,
                 "delve_id": self.delve_id, "delve_level": delve_level}
 
     def _status_snapshot(self, slot, active):
@@ -697,11 +728,11 @@ class Campaign:
             level = quest.level or definition.level
             xp, gold = self._local_quest_rewards(quest.template, level)
             return dict(asdict(quest), title=definition.title, objective=step.objective if step else definition.objective,
-                        description=description, destination=PLACES[destination].label,
+                        description=description, destination=PLACES[destination].label, destination_id=destination,
                         source=self._local_quest_source(quest.template),
                         evidence=[item.finding for item in evidence],
                         level=level, xp=xp, gold=gold, rarity="common",
-                        giver=NPCS[definition.giver][0], turn_in=PLACES[definition.office].label,
+                        giver=NPCS[definition.giver][0], turn_in=PLACES[definition.office].label, turn_in_id=definition.office,
                         **({"reward_item": "Деталь ключа Горного Затвора", "group_required": True,
                             "targets": len(definition.hunt_route) * HUNT_PACK_SIZE,
                             "defeated": self.fortress_hunt_kills.get(quest.template, 0)}
@@ -709,8 +740,9 @@ class Campaign:
         definition = QUESTS[quest.template]
         rewarded = not self._outleveled(quest.template)
         return dict(asdict(quest), title=definition.title, objective=definition.objective,
-                    description=definition.description, destination=PLACES[quest.template].label,
+                    description=definition.description, destination=PLACES[quest.template].label, destination_id=quest.template,
                     turn_in=PLACES["guild_reception"].label, gold=self._quest_gold(quest) if rewarded else 0,
+                    turn_in_id="guild_reception",
                     level=quest.level or definition.level, xp=self._quest_xp(quest) if rewarded else 0,
                     rarity=definition.rarity,
                     group_required=definition.rarity != "common")
@@ -1116,13 +1148,14 @@ class Campaign:
         silhouette = silhouette_for(stack.item)
         if self.solo_adventurer or silhouette is None:
             return
+        discovery = None
         if silhouette not in self.discovered:
             self.discovered[silhouette] = {"first_tick": self.world.tick, "first_place": self.location,
                                            "item": stack.item, "rarity": item_rarity(stack.item, stack.rarity),
                                            "origins": [], "scars": [], "property_ids": stack.property_ids}
             self.item_journal_metrics["item_discovered"] += 1
-            self.world.record("item_discovered", "hero", silhouette=silhouette, item=stack.item,
-                              rarity=item_rarity(stack.item, stack.rarity), location=self.location)
+            discovery = self.world.record("item_discovered", "hero", silhouette=silhouette, item=stack.item,
+                                          rarity=item_rarity(stack.item, stack.rarity), location=self.location)
         entry = self.discovered[silhouette]
         origin = RECIPE_CATALOG[stack.item].origin
         if origin not in entry["origins"]:
@@ -1130,6 +1163,7 @@ class Campaign:
         for scar in stack.scars:
             if scar not in entry["scars"]:
                 entry["scars"].append(scar)
+        return discovery
 
     def _known_silhouette(self, item):
         return silhouette_for(item) in self.discovered
@@ -1158,8 +1192,8 @@ class Campaign:
         return {"id": npc.id, **actor, "look": villager_look(context.seed, npc)}
 
     def _adventurer_class(self, member):
-        if solo := self.solo_worlds.get(member):
-            return solo.world.hero.specialization
+        if (solo := self.solo_worlds.get(member)) and (specialization := solo.world.hero.specialization):
+            return specialization
         return ADVENTURERS[member].specialization
 
     def _adventurer(self, member):
@@ -1349,14 +1383,25 @@ class Campaign:
         count = len(levels)
         return (2 * sum(levels) + count) // (2 * count)
 
-    def _surface_stats(self, location):
+    def _surface_stats(self, location, kind=None):
         claim = self._surface_claim(location)
         if claim and "stats" in claim:
             return tuple(claim["stats"])
         baseline, hp, damage = SURFACE_COMBAT[location]
         level = self._surface_level()
         growth = max(0, level - baseline)
-        return level, hp + growth * 2, damage + growth // 4
+        mob = MONSTERS.get(kind or self._enemy_kind(location))
+        hp, damage = hp + growth * 2, damage + growth // 4
+        if mob:
+            return max(level, baseline) + mob.surface_level, hp + mob.surface_hp, damage
+        return level, hp, damage
+
+    def _surface_post(self, location):
+        generation = self._surface_generation(location)
+        if not generation:
+            return ENCOUNTERS[location]
+        posts = _spawn_posts(location)
+        return posts[generation % len(posts)]
 
     @staticmethod
     def _elite_dungeon(room):
@@ -1367,7 +1412,7 @@ class Campaign:
             level = self._enemy_level(kind, location=location)
             hp, damage = self._underground_stats(location, kind, level)
         elif location in SURFACE_COMBAT:
-            level, hp, damage = self._surface_stats(location)
+            level, hp, damage = self._surface_stats(location, kind)
         else:
             level = ENEMY_LEVELS[kind]
             hp, damage = ENEMIES[kind]
@@ -1376,9 +1421,11 @@ class Campaign:
     def _surface_encounters(self):
         hunt = self._key_hunt()
         entries = []
-        for location, position in ENCOUNTERS.items():
+        for location in ENCOUNTERS:
+            position = self._surface_post(location)
             claim = self._surface_claim(location)
-            if (location in self.occupancies and not (claim and "actor" in claim)) or (claim and "respawn" in claim):
+            hidden = location in self.occupancies and location not in SURFACE_POOLS
+            if (hidden and not (claim and "actor" in claim)) or (claim and "respawn" in claim):
                 continue
             kind = claim["kind"] if claim else self._enemy_kind(location)
             if (self.ambush and self.ambush["site"] == location and not self.ambush.get("fleeing")
@@ -1399,8 +1446,9 @@ class Campaign:
         return entries
 
     def _nearby_enemy(self, point, *, excluded=(), radius=ENEMY_NOTICE_RADIUS):
-        sources = sorted((dist(point, post), location, post) for location, post in ENCOUNTERS.items()
-                         if location != "field" and location not in excluded and location not in self.occupancies)
+        sources = sorted((dist(point, post), location, post) for location in ENCOUNTERS
+                         if location != "field" and location not in excluded and location not in self.occupancies
+                         for post in (self._surface_post(location),))
         for distance, location, post in sources:
             if distance > radius:
                 break
@@ -1415,7 +1463,7 @@ class Campaign:
         return None
 
     def _chase(self, site, point, until):
-        post = ENCOUNTERS[site]
+        post = self._surface_post(site)
         distance = dist(post, point)
         progress = max(0, 1 - 1.08 / distance) if distance else 0
         target = tuple(a + (b - a) * progress for a, b in zip(post, point))
@@ -1444,7 +1492,7 @@ class Campaign:
         self.pastime = None
         self.journey = None
         self.ambush = {"site": site, "destination": destination, "fleeing": True}
-        if SURFACE.hostile_clear(ENCOUNTERS[site], point):
+        if SURFACE.hostile_clear(self._surface_post(site), point):
             safe_tick = tick + ceil(safe_distance * duration / max(0.001, length))
             self.ambush.update(self._chase(site, point, safe_tick))
         self.travel = Travel(origin, destination, tick, tick + duration, path, "night_escape")
@@ -1485,7 +1533,7 @@ class Campaign:
         if night:
             return self._flee_surface(trip.origin, point, site)
         arrival = ARRIVALS[site]
-        if not (SURFACE.hostile_clear(point, arrival) and SURFACE.hostile_clear(ENCOUNTERS[site], arrival)):
+        if not (SURFACE.hostile_clear(point, arrival) and SURFACE.hostile_clear(self._surface_post(site), arrival)):
             return False
         approach = (point, arrival)
         speed = 4.6 * surface_speed(self._surface_weather()[0])
@@ -1547,6 +1595,49 @@ class Campaign:
     def _surface_tick(self):
         return self.shared_world.phase.tick if self.shared_world else self._surface_host.world.tick
 
+    def _record_season_event(self, event):
+        record_season(self, ADVENTURERS, event)
+
+    def _advance_season(self):
+        synchronize(self, ADVENTURERS, self._surface_tick())
+
+    def _visit_festival(self):
+        tick = self._surface_tick()
+        festival = festival_at(tick)
+        if not festival or self.location != festival.location:
+            return
+        host = self._npc_life_host()
+        host._advance_season()
+        actor = self._social_actor_id()
+        if actor not in host.honor_board.visitors:
+            host.honor_board.visitors.add(actor)
+            event = self.world.record("festival_visit", "hero", title=festival.title, location=self.location,
+                                      festival=festival.id)
+            speaker, line = FESTIVAL_GREETINGS[festival.id]
+            self._set_reaction(event, speaker, line)
+        day = tick // DAY_CYCLE_TICKS
+        if festival.id == "harvest" and self.festival_treat_day != day and "food" not in self.world.status_effects:
+            self.festival_treat_day = day
+            self.world.apply_life_status("full", "harvest_pie")
+
+    def _festival_quests(self):
+        tick = self._surface_tick()
+        season = festival_at(tick)
+        current = f"festival_{season.id}" if season else None
+        for key, quest in FESTIVAL_QUESTS.items():
+            status = self.local_quests.get(key)
+            if key != current and status == "available":
+                self._retire_stale_local_quest(key)
+            elif (key == current and status in (None, "rewarded") and self.festival_offers.get(key) != tick // SEASON_TICKS
+                  and self.world.hero.level >= quest.level and self.location == quest.office):
+                self.festival_offers[key] = tick // SEASON_TICKS
+                self._record_local_clue(key, level=self.world.hero.level)
+        return FESTIVAL_QUESTS
+
+    def _festival_reserve(self, reserve, tick):
+        festival = festival_at(tick)
+        return (reserve * 11 + 9) // 10 if festival and festival.id == "fair" else reserve
+
     def _weather_seed(self):
         return self.shared_world.roster_seed if self.shared_world else self._surface_host.seed
 
@@ -1591,12 +1682,17 @@ class Campaign:
             return claim
         return None
 
-    def _release_surface(self, *, defeated=False):
+    def _surface_generation(self, location):
+        return self._surface_host.surface_claims.get(location, {}).get("generation", 0)
+
+    def _release_surface(self, *, defeated=False, rotate=False):
         claim = self._surface_claim(self.location)
         if claim and claim.get("actor") == self._surface_claimant():
             claims = self._surface_host.surface_claims
-            if defeated:
-                claims[self.location] = {"respawn": self._surface_tick() + SURFACE_RESPAWN_TICKS}
+            generation = claim.get("generation", 0) + int(rotate and self.location in SURFACE_POOLS)
+            if defeated or generation:
+                claims[self.location] = {"respawn": self._surface_tick() + (SURFACE_RESPAWN_TICKS if defeated else 0),
+                                         "generation": generation}
             else:
                 del claims[self.location]
 
@@ -1757,7 +1853,7 @@ class Campaign:
                                                                   "shared_meeting", "conversation_turn",
                                                                   "conversation_promise"):
                 continue
-            if event.kind == "room_ready" and self._npc_job("innkeeper") != "work":
+            if event.kind in {"room_ready", "tavern_full"} and self._npc_job("innkeeper") != "work":
                 return None
             if event.kind == "conversation_promise" and not event.details.get("speech"):
                 continue
@@ -2234,10 +2330,12 @@ class Campaign:
             state = self._surface_host.learning.characters.get(learning_actor)
         learned_rules = state.voice_rules() if state else []
         in_settlement = event.kind == "trip_finished" or PLACES[self.location].zone in ("town", "guild")
+        festival = festival_at(self._surface_tick()) if in_settlement else None
         return {
             **self._voice_genders(actor_id),
             "weather": event.details.get("weather") or self._weather_snapshot()["kind"],
             **({"settlement": {"name": SETTLEMENT_NAME, "kind": SETTLEMENT_KIND}} if in_settlement else {}),
+            **({"festival": festival.title} if festival else {}),
             "traits": asdict(mind.traits),
             **({"quirk": mind.quirk} if not relevance or relevance in tags else {}),
             **({"quest": quest_context} if quest_context else {}),
@@ -2613,6 +2711,16 @@ class Campaign:
         mind = self._mind(actor_id)
         if situation in WEATHER_DECISIONS:
             facts = {**facts, "weather": self._decision_weather()}
+        if situation in {"outing", "guild_cards", "pastime", "auction_bid"}:
+            if festival := festival_at(self._surface_tick()):
+                facts = {**facts, "festival": festival.id}
+        if self.solo_adventurer and situation in {"outing", "pastime"}:
+            host = self._npc_life_host()
+            scores = host.honor_board.points
+            own = scores.get(self._social_actor_id(), 0)
+            gap = scores.get(host._social_actor_id(), 0) - own
+            if gap or own:
+                facts = {**facts, "honor_gap": gap}
         if actor_id == "hero" and self.sign_rules:
             self.sign_rules[:] = [rule for rule in self.sign_rules if rule["expires"] > self.world.tick]
             if self.sign_rules:
@@ -2901,6 +3009,7 @@ class Campaign:
             if self.world.tick % 16 == 0:
                 self._check_conversation_promises()
             if not self.shared_world and self is self._surface_host:
+                self._advance_season()
                 self._advance_market_auction()
         add_scars(self, new_events)
         if not self.solo_adventurer and self.world.tick > previous_tick:
@@ -3107,6 +3216,11 @@ class Campaign:
             self.minds["hero"].recover_in_town()
         if self.party and not world.combat and not self.travel and PLACES[self.location].zone in SAFE_ZONES:
             self._companion_field_treatment()
+        if self._recovering_at_hospital():
+            if self.hospital_bed is None:
+                self._assign_hospital_bed()
+        else:
+            self.hospital_bed = None
         if conversation or world.combat or world.recovery_end_tick:
             if world.recovery_end_tick:
                 self.possession.stop("unavailable")
@@ -3480,6 +3594,8 @@ class Campaign:
             self.retreating = True
             self._move("square")
             return
+        if self.location == "tavern_upper" and self.room_ready and self._book_tavern_room():
+            return
         if (self._resting_in_shelter() and self._needs_town_treatment()
                 and not world.can_restore_health(world.hero)):
             return
@@ -3500,10 +3616,11 @@ class Campaign:
             self._run_pastime(now)
             return
         hero = world.hero
-        if (not self.solo_adventurer and self.location in {"tavern", "tavern_upper"}
+        sleep_budget = world.balance.tavern_rest_cost + (2 if self.solo_adventurer else BUY_PRICE["potion"])
+        if (self.location in TAVERN_FLOORS
                 and leisure.get("last") and not leisure.get("booked")
                 and not self._needs_town_treatment()
-                and hero.gold >= world.balance.tavern_rest_cost + BUY_PRICE["potion"]
+                and hero.gold >= sleep_budget
                 and world.night_ticks_left > int((world.balance.tavern_rest_seconds + 12) / TICK_SECONDS)):
             self.pastime = {"action": "tavern_sleep", "target": "tavern_upper", "until": 0, "night": True}
             if self._book_tavern_room():
@@ -3533,6 +3650,7 @@ class Campaign:
         present = {visitor.location for visitor in visitors if visitor._available_to_talk()}
         duty = {actor for actor in ON_CALL if self._npc_duty_event(actor, visitors)}
         market = self.market_auction
+        festival = festival_at(tick)
         crowd = set()
         hour = (DAWN_HOUR + tick // NPC_HOUR_TICKS) % 24
         if market.lots and 8 <= hour < 18:
@@ -3547,7 +3665,8 @@ class Campaign:
                 previous_activity = "walk" if state["transition"] else state["activity"]
                 needs = advance_needs(needs, previous_activity, tick // NPC_HOUR_TICKS - state["hour"])
             waits = npc.id in NPCS and self._npc_waits_for_quest(npc.id, npc.work, visitors)
-            context = RoutineContext(seed, tick, weather, npc.work in present, npc.id in duty, needs, waits)
+            context = RoutineContext(seed, tick, weather, npc.work in present, npc.id in duty, needs, waits,
+                                     festival.id if festival else None)
             override = self.npc_jobs.get(npc.id)
             if (injury := self.npc_injuries.get(npc.id)) and npc.id not in TAVERN_STAFF:
                 if injury["flee"] <= tick < injury["until"]:
@@ -4204,7 +4323,8 @@ class Campaign:
                 self.hunts_since_cellar = min(self.hunts_since_cellar + 1, SURFACE_HUNTS_BEFORE_CELLAR)
                 self.hunts_since_delve = min(self.hunts_since_delve + 1, SURFACE_HUNTS_BEFORE_DELVE)
             enemy_stats = self._enemy_visual_stats(self.location, kind)
-            self._release_surface(defeated=True)
+            spawn = self._surface_post(self.location) if self.location in ENCOUNTERS else None
+            self._release_surface(defeated=True, rotate=True)
             act = self._victory_act(kind) if not self.solo_adventurer and world.hero.hp > 0 else None
             victory_tags = (*tags, act["name"]) if act else tags
             self._remember_combat_outcome(event, "victory", victory_tags, important=kind == "boss")
@@ -4241,9 +4361,11 @@ class Campaign:
                     self.corpses[enemy_id]["slot"] = slot
                 elif tracked:
                     level, hp, damage = self._patrol_stats(kind)
-                    self.corpses[enemy_id].update(position=hunt[2], level=level, hp=hp, attack=damage)
+                    self.corpses[enemy_id].update(position=list(hunt[2]), level=level, hp=hp, attack=damage)
                 elif self.ambush and self.ambush["site"] == self.location and "to" in self.ambush:
-                    self.corpses[enemy_id]["position"] = self.ambush["to"]
+                    self.corpses[enemy_id]["position"] = list(self.ambush["to"])
+                elif spawn:
+                    self.corpses[enemy_id]["position"] = list(spawn)
             if rewarded:
                 level = event.details["level"]
                 supplies = ("junk",) * (1 + int(self.location in UNDERGROUND and level >= 5))
@@ -4394,9 +4516,11 @@ class Campaign:
                 trip["portal_direction"] = ("exit" if travel.destination not in UNDERGROUND else
                                             "stairs" if leg <= UNDERGROUND else "enter")
             approach = trip.pop("approach")
-            trip["path"] = () if trip["portal"] else approach or self._travel_path(travel.origin, travel.destination)
-            if {trip["origin"], trip["destination"]} == TAVERN_FLOORS:
-                _, trip["heights"] = tavern_stair_route(trip["origin"])
+            bed = trip.pop("tavern_bed")
+            if leg == TAVERN_FLOORS:
+                trip["path"], trip["heights"] = tavern_stair_route(travel.origin, bed)
+            else:
+                trip["path"] = () if trip["portal"] else approach or self._travel_path(travel.origin, travel.destination)
         return trip
 
     def _travel_path(self, origin, destination, *, follow_roads=True):
@@ -4428,8 +4552,6 @@ class Campaign:
             self._discover_room(self.travel.destination)
 
     def _move(self, destination, *, compare_routes=False):
-        if self.solo_adventurer and destination == "tavern_upper":
-            return
         if self.journey and (self.retreating or destination != self.journey.goal and destination not in (
                 leg.destination for leg in self.journey.legs)):
             # Смена плана вне маршрута отменяет незавершённую поездку.
@@ -4457,7 +4579,8 @@ class Campaign:
         if (origin, hop) in (("dungeon_entry", "dungeon_landing"), ("fortress_gate", "fortress_entry")) and (
                 self._redirect_unready_delve(fortress=hop == "fortress_entry")):
             return
-        path = self._travel_path(origin, hop)
+        bed = self.rest_bed if leg == TAVERN_FLOORS else None
+        path = tavern_stair_route(origin, bed)[0] if bed is not None else self._travel_path(origin, hop)
         if not path:
             if self.route_selection:
                 self.policies["hero"].complete(self.route_selection, success=False)
@@ -4466,7 +4589,7 @@ class Campaign:
             return
         duration = 8
         # Preserve the simulation's travel times when the outdoor trail follows a longer road.
-        timing_path = self._travel_path(origin, hop, follow_roads=False) or path
+        timing_path = path if leg == TAVERN_FLOORS else self._travel_path(origin, hop, follow_roads=False) or path
         if leg not in PORTALS and (len(timing_path) > 2 or origin in GUILD_PLACES or hop in GUILD_PLACES or any(
                 PLACES[place].zone in ("outdoors", "dungeon") for place in (origin, hop))):
             tracking = self._key_hunt() and all(PLACES[place].zone in ("outdoors", "guild") for place in leg)
@@ -4480,7 +4603,7 @@ class Campaign:
         departure = self._departure_details(destination)
         self.travel = Travel(origin, hop, self.world.tick, self.world.tick + duration,
                              reason="impulse_hunt" if self.possession.hunt_run else "",
-                             purpose=departure.get("purpose", ""))
+                             purpose=departure.get("purpose", ""), tavern_bed=bed)
         self.world.record("travel_started", "hero", origin=origin, destination=hop, **departure)
         if self._walking_underground():
             self._explore_dungeon()
@@ -4501,7 +4624,7 @@ class Campaign:
     def _start_surface_journey(self, destination, *, via=(), compare_routes=False, fallback_direct=False):
         options = {
             "via": via, "extra_edges": unlocked_surface_edges(self.local_quests),
-            "risk_posts": tuple(post for site, post in ENCOUNTERS.items() if site != "field"),
+            "risk_posts": tuple(self._surface_post(site) for site in ENCOUNTERS if site != "field"),
             "tracking_speed": FORTRESS_TRACKING_SPEED if self._key_hunt() else None,
         }
         self.journey = shortcut = plan_journey(self.location, destination, **options)
@@ -4599,7 +4722,9 @@ class Campaign:
             self.room_ready = False
         self.world.record("arrived", "hero", origin=trip.origin, destination=self.location,
                           start_tick=trip.start_tick,
-                          **({"approach": [list(point) for point in trip.approach]} if trip.approach else {}))
+                          **({"approach": [list(point) for point in trip.approach]} if trip.approach else {}),
+                          **({"tavern_bed": trip.tavern_bed} if trip.tavern_bed is not None else {}))
+        self._visit_festival()
         if self.journey:
             if trip.destination == self.journey.goal:
                 self.journey = None
@@ -4754,6 +4879,8 @@ class Campaign:
         self.party.clear()
 
     def _local_quest_id(self, key):
+        if key in self.festival_offers:
+            return f"{key}:{self.festival_offers[key]}"
         return f"{key}:{self.commission_cursor}" if key in REPEATABLE_QUESTS else key
 
     def _local_quest_source(self, key):
@@ -4893,7 +5020,7 @@ class Campaign:
     def _beacon_work(self):
         stage = self._beacon_host().beacon_stage
         for key in BEACON_STAGES[:stage]:
-            self._retire_stale_beacon_quest(key)
+            self._retire_stale_local_quest(key)
         if stage == len(BEACON_STAGES) or not self.completed_quests:
             return None
         key = BEACON_STAGES[stage]
@@ -4907,7 +5034,7 @@ class Campaign:
             self._record_local_clue(key, level=self.world.hero.level)
         return key
 
-    def _retire_stale_beacon_quest(self, key):
+    def _retire_stale_local_quest(self, key):
         if self.local_quests.get(key) in (None, "rewarded"):
             return
         del self.local_quests[key]
@@ -4919,6 +5046,11 @@ class Campaign:
 
     def _local_work(self, now, *, safe_only=False):
         world, hero = self.world, self.world.hero
+        festival_quests = self._festival_quests() if self.local_goal is None else FESTIVAL_QUESTS
+        if self.local_goal in FESTIVAL_QUESTS and self.local_quests.get(self.local_goal) == "available":
+            active = festival_at(self._surface_tick())
+            if not active or self.local_goal != f"festival_{active.id}":
+                self._retire_stale_local_quest(self.local_goal)
         safe = PLACES[self.location].zone in SAFE_ZONES
         key_hunt = not safe_only and self._fortress_level_eligible() and self._fortress_parts() < len(FORTRESS_QUESTS)
         can_start_beacon = not self.local_goal and safe and not safe_only and not key_hunt
@@ -4956,7 +5088,7 @@ class Campaign:
                     commission_cooldown = True
                 if not commission_cooldown and not self._post_local_commission():
                     return True
-                pool = LOCAL_QUESTS | COAST_QUESTS | REPEATABLE_QUESTS
+                pool = LOCAL_QUESTS | COAST_QUESTS | REPEATABLE_QUESTS | festival_quests
             candidates = {}
             for key, quest in pool.items():
                 status = self.local_quests.get(key)
@@ -5082,7 +5214,7 @@ class Campaign:
     def _reward_local_quest(self, key):
         if key in BEACON_STORY:
             if BEACON_STAGES.index(key) != self._beacon_host().beacon_stage:
-                self._retire_stale_beacon_quest(key)
+                self._retire_stale_local_quest(key)
                 return
             if self.local_quests.get(key) != "objective_complete" or self._next_local_evidence(key):
                 return
@@ -5611,7 +5743,7 @@ class Campaign:
             level = self._cellar_enemy_level()
             hp, damage = self._underground_stats(target, kind, level)
         else:
-            level, hp, damage = self._surface_stats(target)
+            level, hp, damage = self._surface_stats(target, kind)
         return self._fight_cost(Actor("estimate", kind, hp, hp, damage, level=level))
 
     def _redirect_unready_delve(self, *, fortress=False):
@@ -6384,7 +6516,7 @@ class Campaign:
                 and self.location not in (RECOVERY_DESTINATION, "temple") and self._use_potion_when_wounded()):
             return True
         cost = world.balance.tavern_rest_cost
-        tavern_available = (not self.solo_adventurer and night_left >= duration and hero.gold >= cost
+        tavern_available = (night_left >= duration and hero.gold >= cost
                             and (hero.potions or hero.gold >= cost + BUY_PRICE["potion"]))
         host = self._surface_host
         physician_on_duty = host._npc_at_office("physician", RECOVERY_DESTINATION)
@@ -6404,31 +6536,94 @@ class Campaign:
             return False
         return self._book_tavern_room()
 
+    def _bed_guests(self):
+        host = self._surface_host
+        realm = host.shared_world
+        players = (session.campaign for session in realm.players.values()) if realm else (host,)
+        return (*players, *host.solo_worlds.values())
+
+    def _recovering_at_hospital(self):
+        return self.location == RECOVERY_DESTINATION and self.world.tick < self.world.recovery_end_tick
+
+    def _assign_hospital_bed(self):
+        occupied = {guest.hospital_bed for guest in self._bed_guests() if guest._recovering_at_hospital()}
+        free = [slot for slot in range(len(HOSPITAL_BEDS)) if slot not in occupied]
+        if free:
+            self.hospital_bed = Random(f"hospital-bed:{self.seed}:{self._social_actor_id()}:{self._surface_tick()}").choice(free)
+
+    def _tavern_reservations(self):
+        assigned, legacy = {}, []
+        for guest in self._bed_guests():
+            upstairs = guest.location == "tavern_upper" and not guest.travel
+            sleeping = upstairs and guest.rest_until > guest.world.tick
+            arriving = (guest.room_ready and guest.world.night_ticks_left
+                        and (upstairs or guest.travel and guest.travel.destination == "tavern_upper"))
+            if sleeping or (arriving and guest.rest_bed is not None):
+                if guest.rest_bed is None:
+                    legacy.append(guest)
+                else:
+                    assigned[guest] = guest.rest_bed
+        taken = set(assigned.values())
+        old_order = (TAVERN_LEGACY_BED, *(bed for bed in range(len(TAVERN_BED_X)) if bed != TAVERN_LEGACY_BED))
+        assigned.update(zip(legacy, (bed for bed in old_order if bed not in taken)))
+        return assigned
+
+    def _sleeping_bed(self):
+        if self.location == "tavern_upper" and not self.travel and self.rest_until > self.world.tick:
+            return self.rest_bed if self.rest_bed is not None else self._tavern_reservations().get(self)
+        return None
+
     def _book_tavern_room(self):
         world = self.world
         hero = world.hero
+        if self.travel or self.rest_until:
+            return False
         activity = self.pastime or {}
         requested = activity.get("sleep_seconds", 0) if activity.get("action") == "tavern_sleep" else 0
         duration = int(max(world.balance.tavern_rest_seconds, requested) / TICK_SECONDS)
         cost = world.balance.tavern_rest_cost
         if world.night_ticks_left < duration or hero.gold < cost:
+            self.room_ready = False
             return False
+        if self.location not in TAVERN_FLOORS:
+            self._move("tavern")
+            return self.travel is not None
+        reservations = self._tavern_reservations()
+        bed = reservations.get(self)
+        leisure = self._night_leisure()
+        if bed is None:
+            free = [slot for slot in range(len(TAVERN_BED_X)) if slot not in reservations.values()]
+            if not free:
+                self.room_ready = False
+                if self.location == "tavern_upper":
+                    self._move("tavern")
+                    return True
+                if world.tick >= leisure.get("bed_retry_tick", 0):
+                    leisure["bed_retry_tick"] = world.tick + int(16 / TICK_SECONDS)
+                    world.record("tavern_full", "hero", location="tavern", text=NPC_LINES["tavern_full"][0])
+                    return True
+                return False
+            choices = [slot for slot in free if slot != self.rest_bed] or free
+            bed = Random(f"tavern-bed:{self.seed}:{self._social_actor_id()}:{self._surface_tick()}").choice(choices)
         if self.location != "tavern_upper":
             if self.location == "tavern" and not self.room_ready and self._npc_job("innkeeper") == "work":
                 self.room_ready = True
                 world.record("room_ready", "hero", location=self.location)
                 return True
+            self.room_ready = True
+            self.rest_bed = bed
             self._move("tavern_upper")
-            return True
+            return self.travel is not None
         self.room_ready = False
+        self.rest_bed = bed
         self.rest_paid = cost
         self.rest_duration = duration
         hero.gold -= self.rest_paid
         self.rest_until = world.tick + duration
-        self._night_leisure()["booked"] = True
+        leisure["booked"] = True
         if self.pastime and self.pastime["action"] == "tavern_sleep":
             self.pastime = None
-        self.world.record("rest_started", "hero", location=self.location, cost=self.rest_paid)
+        self.world.record("rest_started", "hero", location=self.location, cost=self.rest_paid, bed=bed)
         return True
 
     def _check_rest(self):
@@ -6884,7 +7079,7 @@ class Campaign:
         return ((durability is None or durability > 0) and self._slot_available(GEAR[item])
                 and gear_allowed(item, self.world.hero.specialization) and self._has_ammunition(item))
 
-    def _consider_gear(self, slot, *, found=None):
+    def _consider_gear(self, slot):
         current = self._worn_stack(slot) if self.equipment[slot] else None
         candidates = [stack for stack in self._spare_gear()
                       if GEAR[stack.item] == slot and self._wearable_gear(stack.item, stack.durability)]
@@ -6904,12 +7099,10 @@ class Campaign:
             take_equipment(self.backpack, selected)
             self._equip_upgrade(selected.item, selected.durability, selected.rarity,
                                 scars=selected.scars, uid=selected.uid, property_ids=selected.property_ids)
-        if selected is not current or found is not None and found.uid != selected.uid:
-            alternative = current if selected is not current else found
-            self._record_gear_choice(self._worn_stack(slot), alternative, equipped=selected is not current)
+            self._record_gear_choice(self._worn_stack(slot), current)
         return selected is not current
 
-    def _record_gear_choice(self, selected, alternative, *, equipped):
+    def _record_gear_choice(self, selected, alternative):
         specialization = self.world.hero.specialization
         description = describe_item(selected.item)
         if alternative and not gear_allowed(alternative.item, specialization):
@@ -6943,20 +7136,37 @@ class Campaign:
                 reason = "equal"
         progress = self._active_set_progress()
         self.world.record("gear_choice", "hero", slot=description["slot"], shape=description.get("shape"),
-                          item=selected.item, uid=selected.uid, rarity=selected.rarity, reason=reason, equipped=equipped,
+                          item=selected.item, uid=selected.uid, rarity=selected.rarity, reason=reason, equipped=True,
                           **({"set_progress": progress} if progress else {}))
 
     def _equip_acquired_gear(self, item, rarity=None, *, acquisition=None, event=None):
         slot = GEAR[item]
+        uid = None
         if self._add_pack_item(item, rarity=rarity, acquisition=acquisition, event=event):
-            self._consider_gear(slot, found=self.backpack[-1])
+            uid = self.backpack[-1].uid
+            self._consider_gear(slot)
         elif self._has_ammunition(item) and self._is_upgrade(item, rarity):
             current = self._worn_stack(slot) if self.equipment[slot] else None
             uid = self._allocate_item_uid()
             properties = roll_properties(item, rarity, seed=f"{self.seed}:{uid}")
             self._record_item_acquisition(Stack(item, rarity=rarity, uid=uid, property_ids=properties), acquisition, event)
             self._equip_upgrade(item, rarity=rarity, uid=uid, property_ids=properties)
-            self._record_gear_choice(self._worn_stack(slot), current, equipped=True)
+            self._record_gear_choice(self._worn_stack(slot), current)
+        selected = uid is not None and self.equipment_uid.get(slot) == uid
+        if acquisition == "loot" and event and not self.solo_adventurer:
+            if selected:
+                stack = self._worn_stack(slot)
+                event.details.update(showcase=True, card=self._item_card(stack))
+                self.item_journal_metrics["loot_showcase"] += 1
+                self._set_reaction(event, "hero", ITEM_LINES["item_found"][0].format(
+                    item=SPOKEN_ITEM_NAMES[stack.item].capitalize()))
+            if discovery_seq := event.details.pop("_discovery_seq", None):
+                discovery = self.world.events[discovery_seq - self.world.event_offset - 1]
+                if not selected:
+                    discovery.details["quiet_gear"] = True
+            if event.kind == "loot" and not selected:
+                event.details["quiet_gear"] = True
+        return selected
 
     def _is_upgrade(self, item, rarity=None, durability=None, property_ids=()):
         if not self._slot_available(GEAR[item]) or not gear_allowed(item, self.world.hero.specialization) or durability == 0:
@@ -7032,7 +7242,7 @@ class Campaign:
         return {"affection": score, "attachment": label, "keepsake": keepsake,
                 "omen": uid in self._item_omens}
 
-    def _item_episode(self, stack, outcome, delta=0, *, event=None, source=None, reason=None):
+    def _item_episode(self, stack, outcome, delta=0, *, event=None, source=None, reason=None, announce=True):
         uid = stack.uid
         if uid is None:
             return
@@ -7052,6 +7262,8 @@ class Campaign:
         old = next((memory for memory in memories if str(memory.event_id).startswith("item:")
                     and (f"item:{stack.item}" in memory.tags or source and source in memory.tags)), None)
         mind.remember(f"item:{event.seq}:{uid}:{outcome}", outcome, tags, important=outcome in IMPORTANT_ITEM_EVENTS)
+        if not announce:
+            return
         scene = item_scene(stack.item, stack.scars, gear_properties(stack.item, stack.rarity, stack.property_ids))
         scene.setdefault("name", ITEM_NAMES[stack.item])
         scene["short_name"] = SPOKEN_ITEM_NAMES[stack.item]
@@ -7108,18 +7320,12 @@ class Campaign:
 
     def _record_item_acquisition(self, stack, acquisition, event, *, new_scar=False):
         if acquisition is not None:
-            first_silhouette = silhouette_for(stack.item) is not None and not self._known_silhouette(stack.item)
-            self._discover_item(stack)
-            if acquisition == "loot" and event and not self.solo_adventurer:
-                rarity = item_rarity(stack.item, stack.rarity)
-                if first_silhouette or event.details.get("scripted") or RARITY_RANK[rarity] >= RARITY_RANK["green"]:
-                    event.details.update(showcase=True, card=self._item_card(stack))
-                    self.item_journal_metrics["loot_showcase"] += 1
-                if first_silhouette:
-                    event.details["new_silhouette"] = True
+            discovery = self._discover_item(stack)
+            if acquisition == "loot" and event and discovery:
+                event.details.update(new_silhouette=True, _discovery_seq=discovery.seq)
         if acquisition == "loot":
             bonus = max(-2, min(3, round(3 * taste_score(self._item_taste(), stack.item))))
-            self._item_episode(stack, "item_found", 1 + bonus, event=event)
+            self._item_episode(stack, "item_found", 1 + bonus, event=event, announce=False)
         elif acquisition in {"card", "gift"}:
             self._item_episode(stack, "item_found", 2, event=event)
         if new_scar or acquisition == "gift" and stack.scars:
@@ -7360,6 +7566,7 @@ class Campaign:
         if escrow.item in GEAR and not escrow.property_ids:
             escrow.property_ids = roll_properties(escrow.item, escrow.rarity, seed=f"{self.seed}:auction:{market.next_id}")
         reserve = max(2, gear_price(escrow) if escrow.item in GEAR else quantity * SELL_PRICE[escrow.item])
+        reserve = self._festival_reserve(reserve, tick)
         lot = market.submit(self._social_actor_id(), escrow, reserve, tick)
         if lot is None:
             return False
@@ -7507,6 +7714,13 @@ class Campaign:
                 and not any(lot.seller in TRADERS for lot in (*market.pending, *market.lots))):
             slot = tick // (4 * NPC_HOUR_TICKS) % len(TRADERS)
             rng = Random(f"auction-set:{self._weather_seed()}:{tick}")
+            festival = festival_at(tick)
+            if festival and festival.id == "fair":
+                stack = Stack(rng.choice(fair_stock()), rarity="blue")
+                if market.submit(TRADERS[slot], stack, self._festival_reserve(gear_price(stack), tick), tick):
+                    market.advance(self._weather_seed(), tick, self._market_offers, self._settle_market_lot,
+                                   self._return_market_lot)
+                    return
             rare = rng.random() < .005
             item = random_set_item(rng, None) if rare else None
             stack = Stack(item, rarity="gold") if item else None
@@ -7744,26 +7958,32 @@ class Campaign:
     def _enemy_kind(self, location):
         if location == "old_cellar":
             return None
-        if location == "forest":
-            if self.shared_world:
-                claim = self._surface_claim(location)
-                if claim and (kind := claim.get("kind")):
-                    return kind
-                slot = self.shared_world.roster_seed + self._surface_tick() // 1200
-            else:
-                host = self._surface_host
-                slot = host.seed + host.world.hero.trips
-            return FOREST_ENEMIES[slot % len(FOREST_ENEMIES)]
-        if location in PACK_VARIANTS or location in FORTRESS_PACK_ROOMS:
+        if pool := SURFACE_POOLS.get(location):
+            if (claim := self._surface_claim(location)) and (kind := claim.get("kind")):
+                return kind
+            if location == "forest":
+                seed = self.shared_world.roster_seed if self.shared_world else self._surface_host.seed
+                first = FOREST_ENEMIES[seed % len(FOREST_ENEMIES)]
+                pool = (first, *(kind for kind in pool if kind != first))
+            return pool[self._surface_generation(location) % len(pool)]
+        if location in ROOM_POOLS or location in PACK_VARIANTS or location in FORTRESS_PACK_ROOMS:
             return self._pack_member(location, self.room_kills.get(location, 0))
         return HUNTING_GROUNDS[location].kind if location in HUNTING_GROUNDS else DANGERS.get(location)
 
     def _pack_member(self, location, index):
+        # Expedition leaders and quest patrols retain their authored identities.
+        if index == 0 and location == "fortress_slag":
+            return "slag_hound"
+        if index == 0 and location == "fortress_observatory":
+            return "runestone_sentry"
         if location in FORTRESS_PACK_ROOMS and index == 2 and FORTRESS_ROOMS[location] == 3:
             return "furnace_keeper"
         if location in FORTRESS_PACK_ROOMS and index == 1:
             return "forge_sentinel" if FORTRESS_ROOMS[location] > 1 else "dwarf_guard"
         variants = PACK_VARIANTS.get(location, (DANGERS[location],))
+        visit = self.cellar_visit_id if location in CELLAR_ROOMS else self.delve_id
+        if visit > 1 and (pool := ROOM_POOLS.get(location)):
+            return pool[(visit - 1 + index) % len(pool)]
         return variants[index % len(variants)]
 
     def _room_encounter(self, location):
@@ -7810,7 +8030,7 @@ class Campaign:
         if location in CELLAR_COMBAT:
             return self._cellar_enemy_level()
         if location in SURFACE_COMBAT:
-            return self._surface_stats(location)[0]
+            return self._surface_stats(location, kind)[0]
         if floor := FORTRESS_ROOMS.get(location):
             return self._expedition_level(fortress=True, floor=floor)
         level = self.delve_level or self._expedition_level()
@@ -7848,7 +8068,8 @@ class Campaign:
                     if place == self.location or next_hop(self.location, place, plan) != self.location:
                         choices.append((dist(point, ARRIVALS[place]), place, kind))
         else:
-            for place, position in ENCOUNTERS.items():
+            for place in ENCOUNTERS:
+                position = self._surface_post(place)
                 if not self._room_remaining(place):
                     continue
                 kind = self._enemy_kind(place)
@@ -7962,14 +8183,15 @@ class Campaign:
                 guard.hp = max(1, guard.max_hp - damage_taken)
         else:
             if self.location in SURFACE_COMBAT:
-                level, hp, damage = self._surface_stats(self.location)
+                level, hp, damage = self._surface_stats(self.location, kind)
                 enemy_id = self.world.start_combat(kind, now, level=level, stats=(hp, damage), companions=self.party,
                                                    reward_scale=self._combat_reward_scale(kind))
             else:
                 enemy_id = self.world.start_combat(kind, now, companions=self.party,
                                                    reward_scale=self._combat_reward_scale(kind))
             if self.location in ENCOUNTERS:
-                claim = {"actor": self._surface_claimant(), "kind": kind}
+                claim = {"actor": self._surface_claimant(), "kind": kind,
+                         "generation": self._surface_generation(self.location)}
                 if self.location in SURFACE_COMBAT:
                     claim["stats"] = [level, hp, damage]
                 self._surface_host.surface_claims[self.location] = claim
@@ -8178,14 +8400,11 @@ class Campaign:
             scripted = isinstance(drop, dict) and drop.get("scripted")
             event = self.world.record("loot", "hero", item=item, rarity=rarity,
                                       **({"scripted": True} if scripted else {}))
-            if upgrade:
-                self._equip_acquired_gear(item, rarity=rarity, acquisition="loot", event=event)
+            if item in GEAR:
+                if self._equip_acquired_gear(item, rarity=rarity, acquisition="loot", event=event) and rarity == "purple":
+                    self._observe_item_omen()
             else:
-                self._add_pack_item(item, rarity=rarity if item in GEAR else None, acquisition="loot", event=event)
+                self._add_pack_item(item)
                 if item == "potion":
                     self.world.hero.potions += 1
-                if item in GEAR:
-                    self._consider_gear(GEAR[item], found=self.backpack[-1])
-            if item in GEAR and rarity == "purple":
-                self._observe_item_omen()
         return True

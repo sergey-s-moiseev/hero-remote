@@ -2,7 +2,6 @@ extends Node3D
 
 const ClothWind := preload("res://cloth_wind.gd")
 
-const GRASS := Color("#68744a")
 const MOUNTAIN := preload("res://assets/environment/cliff.glb")
 const GROUND := preload("res://assets/environment/ground.gdshader")
 const WIND := preload("res://assets/environment/vegetation_wind.gdshader")
@@ -10,7 +9,10 @@ const LAND_SURFACES := preload("res://assets/environment/surfaces-land.png")
 const PACKED_EARTH := preload("res://assets/environment/packed-earth.webp")
 const SAND_GRAIN := preload("res://assets/environment/sand-grain.webp")
 const BRIDGE := preload("res://assets/environment/bridge.glb")
-const MEADOW := preload("res://assets/environment/meadow.png")
+const MEADOW := preload("res://assets/environment/painted-meadow.webp")
+const FOREST_FLOOR := preload("res://assets/environment/painted-forest.webp")
+const QUARRY_STONE := preload("res://assets/environment/painted-quarry.webp")
+const SHORE_SAND := preload("res://assets/environment/painted-shore.webp")
 const WATER := preload("res://assets/environment/water.gdshader")
 const WATER_GRAIN := preload("res://assets/environment/water-grain.png")
 const COAST_MODELS := {
@@ -247,8 +249,8 @@ static func animate_bucket_water(room: Node3D) -> void:
 
 
 static func cover_ground(instance: MeshInstance3D) -> void:
-	instance.material_override.vertex_color_use_as_albedo = true
 	instance.material_override.albedo_texture = MEADOW
+	instance.material_override.albedo_color = Color(0.91, 0.91, 0.87)
 	instance.material_override.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 
@@ -268,7 +270,6 @@ static func ground_base(opening: Array) -> Mesh:
 		for point: Vector2 in [rect.position, Vector2(rect.end.x, rect.position.y), Vector2(rect.position.x, rect.end.y),
 				Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]:
 			surface.set_normal(Vector3.UP)
-			surface.set_color(GRASS)
 			surface.set_uv(point * 0.43)
 			surface.add_vertex(Vector3(point.x, -0.060, point.y))
 	return surface.commit()
@@ -279,9 +280,6 @@ func _ground(layout: Dictionary) -> void:
 	var groves: Array = layout.groves
 	var cellar_opening: Array = layout.get("cellar_opening", [])
 	var shore: Array = layout.get("coast", {}).get("line", [])
-	var meadow_color := Color("#949457")
-	var forest_color := Color("#485e3d")
-	var foothill_color := Color("#8c8268")
 	var noise := FastNoiseLite.new()
 	noise.seed = 7219
 	noise.frequency = 0.26
@@ -293,27 +291,22 @@ func _ground(layout: Dictionary) -> void:
 	var bottom: int = int(bounds[3])
 	var row_width := right - left + 1
 	var shores := PackedFloat32Array()
-	var shades := PackedColorArray()
 	var biomes := PackedVector2Array()
 	for y in range(top, bottom + 1):
 		shores.append(_coast_x(y, shore))
 		for x in range(left, right + 1):
-			var shade := GRASS.lerp(meadow_color, (noise.get_noise_2d(x, y) + 1.0) * 0.32)
 			var canopy := 0.0
 			for grove in groves:
 				var distance := Vector2((x - grove[0]) / grove[2], (y - grove[1]) / grove[3]).length()
 				canopy += 1.0 - smoothstep(0.33, 1.05, distance)
-			shade = shade.lerp(forest_color, clampf(canopy * 0.64, 0.0, 0.85))
 			var scree := 0.0
+			var variation := noise.get_noise_2d(x, y) * 0.14
 			for peak in layout.get("mountains", []):
 				var distance := Vector2(x - peak[0], y - peak[1]).length() / float(peak[2])
-				scree = maxf(scree, 1.0 - smoothstep(0.8, 1.72, distance + noise.get_noise_2d(x, y) * 0.14))
+				scree = maxf(scree, 1.0 - smoothstep(0.8, 1.72, distance + variation))
 			var quarry := 1.0 - smoothstep(0.75, 1.55, Vector2((x - 27.3) / 6.0, (y - 18.0) / 7.0).length())
 			scree = maxf(scree, quarry)
 			biomes.append(Vector2(clampf(canopy * 0.72, 0.0, 1.0), clampf(scree, 0.0, 1.0)))
-			shade = shade.lerp(foothill_color, scree * 0.80)
-			var distance_to_edge := mini(mini(x - left, right - x), mini(y - top, bottom - y))
-			shades.append(GRASS.lerp(shade, smoothstep(0.0, 3.0, distance_to_edge)))
 	var offsets := [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN,
 		Vector2i.RIGHT, Vector2i.ONE, Vector2i.DOWN]
 	var cut := Rect2i()
@@ -328,7 +321,6 @@ func _ground(layout: Dictionary) -> void:
 				var row := y + offset.y - top
 				var column := x + offset.x - left
 				surface.set_normal(Vector3.UP)
-				surface.set_color(shades[row * row_width + column])
 				surface.set_uv2(biomes[row * row_width + column])
 				var world_x := maxf(x + offset.x, shores[row])
 				surface.set_uv(Vector2(world_x, y + offset.y) * 0.43)
@@ -337,6 +329,9 @@ func _ground(layout: Dictionary) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = GROUND
 	material.set_shader_parameter("meadow", MEADOW)
+	material.set_shader_parameter("forest_floor", FOREST_FLOOR)
+	material.set_shader_parameter("quarry_stone", QUARRY_STONE)
+	material.set_shader_parameter("shore_sand", SHORE_SAND)
 	material.set_shader_parameter("land", LAND_SURFACES)
 	material.set_shader_parameter("packed_earth", PACKED_EARTH)
 	material.set_shader_parameter("sand_grain", SAND_GRAIN)
@@ -415,7 +410,7 @@ func _ground_cover(layout: Dictionary) -> void:
 	var bounds: Array = layout.get("town_clearing", [-14, -14, 15, 11])
 	var town := Rect2(bounds[0], bounds[1], bounds[2] - bounds[0], bounds[3] - bounds[1])
 	var shore: Array = layout.get("coast", {}).get("line", [])
-	var footprints: Array = layout.get("town_building_footprints", [])
+	var footprints: Array = layout.get("scenery_footprints", layout.get("town_building_footprints", []))
 	for sample in range(3200):
 		var spot := Vector2(rng.randf_range(layout.bounds[0], layout.bounds[2]),
 			rng.randf_range(layout.bounds[1], layout.bounds[3]))

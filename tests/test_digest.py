@@ -32,7 +32,7 @@ class AbsenceDigestTests(unittest.TestCase):
         self.assertIn("Тая", digest["rows"][0]["note"])
         self.assertTrue(all(row["title"] not in row["note"] and "!" not in row["note"] for row in digest["rows"]))
 
-    def test_the_ending_leads_and_recent_beacon_progress_does_not_fill_the_recap(self):
+    def test_the_ending_consolidates_beacon_progress_and_prioritizes_a_legendary_item(self):
         start = 50
         rows = [beacon(1, seconds=51), beacon(2, "beacon_surveyor", seconds=55),
                 beacon(3, "beacon_cause", seconds=57), beacon(4, "beacon_light", seconds=60, completed=True),
@@ -42,9 +42,13 @@ class AbsenceDigestTests(unittest.TestCase):
         first = build_digest(rows, start, start + ABSENCE_SECONDS)
         second = build_digest(rows, start, start + ABSENCE_SECONDS)
         self.assertEqual(first, second)
-        self.assertEqual([row["seq"] for row in first["rows"]], [4, 5, 3, 6])
+        self.assertEqual([row["seq"] for row in first["rows"]], [4, 5, 6])
         self.assertIn("доску", first["rows"][0]["note"])
         self.assertNotIn("image", first["rows"][0])
+        self.assertEqual(first["rows"][0]["thumbnail"], "/art/digest/beacon.webp")
+        self.assertEqual(first["rows"][1]["item"]["rarity"], "gold")
+        self.assertGreater(first["rows"][1]["item"]["damage"], 0)
+        self.assertTrue(first["rows"][1]["action"])
 
     def test_postcard_is_attached_only_when_the_event_leads(self):
         start = 50

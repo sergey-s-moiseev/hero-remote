@@ -6,6 +6,7 @@ const GearSetEffect = preload("res://assets/gear/gear_set_effect.gd")
 
 const EquipmentVisual = preload("res://equipment_visuals.gd")
 const EquipmentFit = preload("res://equipment_fit.gd")
+const WorkProps = preload("res://assets/npc_props.gd")
 const CatalogHero = preload("res://assets/catalog_hero.gd")
 const AvatarParts = preload("res://assets/avatar_parts.gd")
 const MeshyHero = preload("res://assets/meshy_hero.gd")
@@ -69,7 +70,7 @@ var outfit: Node3D
 var meshy: MeshyHero
 var prototype_outfit: Array[Node] = []
 var joints := {}
-var armor_pieces: Array[MeshInstance3D] = []
+var armor_pieces: Array[Node3D] = []
 var robe_panels := {}
 var worn := {}
 var generated := {}
@@ -82,6 +83,7 @@ var holding_bow := false
 var holding_two_handed := false
 var holding_two_handed_melee := false
 var carrying_shield := false
+var shield_guard := 0.0
 var seated := false
 var table_mug: Node3D
 var service_tray: Node3D
@@ -108,6 +110,7 @@ var _linked_prop: Node3D
 var _link_anchor := Vector3.ZERO
 var speaking := false
 var _smile_time := 0.0
+var _pendant_movement := 0.0
 var _set_effect: GearSetEffect
 
 
@@ -123,6 +126,7 @@ func _fit_body(requested: String, appearance: Dictionary) -> void:
 	clear_props()
 	_mix_action = "idle"
 	_mix_elapsed = 1.0
+	shield_guard = 0.0
 	if is_instance_valid(meshy):
 		remove_child(meshy)
 		meshy.queue_free()
@@ -160,43 +164,39 @@ func _fit_body(requested: String, appearance: Dictionary) -> void:
 	generated.clear()
 	armor_pieces.clear()
 	robe_panels.clear()
+	if is_instance_valid(meshy):
+		return
 	for robes in ["mage_robe", "healer_robe"]:
-		var panels: Array[MeshInstance3D] = []
+		var panels: Array[Node3D] = []
 		for limb in ["LegR", "LegL"]:
-			var panel := CylinderMesh.new()
-			panel.top_radius = 0.126
-			panel.bottom_radius = 0.142
-			panel.height = 0.36
-			panel.radial_segments = 8
-			var fabric := StandardMaterial3D.new()
-			fabric.albedo_color = OUTFIT_FINISHES[robes].cloth
-			panels.append(_armor_piece(joints[limb][1], panel, fabric, Vector3(0, -0.16, 0.013), Vector3.ONE))
+			var panel := WorkProps.asset(joints[limb][1], &"fallback-robe-panel", Vector3(0, -0.16, 0.013))
+			_finish_prop_fabric(panel, OUTFIT_FINISHES[robes].cloth)
+			panels.append(panel)
 		robe_panels[robes] = panels
-	var iron := StandardMaterial3D.new()
-	iron.albedo_color = Color("#8293a2")
-	iron.metallic = 0.36
-	iron.roughness = 0.42
-	var breastplate := SphereMesh.new()
-	breastplate.radius = 0.5
-	breastplate.height = 1.0
 	var female := fit_profile == "female"
 	var torso_fit := AvatarParts.clothing_fit(fitted_parts)
 	var chest_center := Vector3(0, 1.057, 0.164) if female else Vector3(0, 1.04, 0.116)
-	armor_pieces.append(_armor_piece(outfit, breastplate, iron, chest_center * torso_fit,
+	armor_pieces.append(_armor_piece(outfit, chest_center * torso_fit,
 		Vector3(0.37, 0.43, 0.239 if female else 0.19) * torso_fit))
 	for limb in ["ArmR", "ArmL"]:
-		armor_pieces.append(_armor_piece(joints[limb][1], breastplate, iron,
+		armor_pieces.append(_armor_piece(joints[limb][1],
 			Vector3(-0.025 if limb == "ArmR" else 0.025, -0.043, 0.015), Vector3(0.27, 0.19, 0.24)))
 
 
-func _armor_piece(parent: Node3D, mesh: Mesh, material: Material, offset: Vector3, size: Vector3) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	part.mesh = mesh
-	part.material_override = material
-	part.position = offset
+func _armor_piece(parent: Node3D, offset: Vector3, size: Vector3) -> Node3D:
+	var part := WorkProps.asset(parent, &"fallback-breastplate", offset)
 	part.scale = size
-	parent.add_child(part)
 	return part
+
+
+func _finish_prop_fabric(model: Node3D, color: Color) -> void:
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for index in part.mesh.get_surface_count():
+			var source := part.get_active_material(index) as StandardMaterial3D
+			if source:
+				var fabric := source.duplicate() as StandardMaterial3D
+				fabric.albedo_color *= color
+				part.set_surface_override_material(index, fabric)
 
 
 func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
@@ -244,14 +244,12 @@ func _apply_equipment(equipment: Dictionary, details: Dictionary) -> void:
 			for panel in robe_panels[robes]:
 				panel.visible = clothing == robes
 	_update_generated("main_hand", weapon, weapon_visual)
-	_update_generated("off_hand", shield if not holding_two_handed or is_shield else null, shield_visual, holding_two_handed)
-	_update_generated("outfit", clothing, outfit_visual)
-	if generated.has("outfit"):
-		generated.outfit.visible = not fitted
+	_update_generated("outfit", null if fitted else clothing, outfit_visual)
 	_update_generated("accessory", accessory, _visual_with_rarity(accessory_detail.get("visual", {}), accessory_detail))
 	for slot in ["head", "back"]:
 		var detail: Dictionary = details.get(slot, {})
 		_update_generated(slot, equipment.get(slot), _visual_with_rarity(detail.get("visual", {}), detail))
+	_update_generated("off_hand", shield if not holding_two_handed or is_shield else null, shield_visual, holding_two_handed)
 	_show_hair(not generated.has("head"))
 	if not _set_effect:
 		for detail: Dictionary in details.values():
@@ -287,6 +285,8 @@ func _visual_with_rarity(visual: Dictionary, detail: Dictionary) -> Dictionary:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	var guarding := _activity == "combat" or (_mix_action in ["defend", "assist_guard"] and _mix_elapsed < 0.85)
+	shield_guard = move_toward(shield_guard, float(carrying_shield and not seated and guarding), delta * 5.0)
 	if is_instance_valid(meshy):
 		if uses_mixamo():
 			_mix_pose(delta)
@@ -297,6 +297,8 @@ func _process(delta: float) -> void:
 			var rig: Skeleton3D = meshy.skeleton
 			var collar := outfit.to_local(rig.to_global(rig.get_bone_global_pose(rig.find_bone("head")).origin))
 			accessory.position = collar + Vector3(0, -0.025, 0.14) + EquipmentFit.offset(accessory.get_meta("fit"))
+		elif accessory and accessory.has_meta("trough_pendant"):
+			_sway_pendant(accessory)
 		if holding_two_handed_melee and not seated:
 			_align_two_handed_weapon(generated.main_hand)
 	if carrying_shield and not seated:
@@ -304,16 +306,28 @@ func _process(delta: float) -> void:
 
 
 func _align_shield(shield: Node3D) -> void:
-	var torso := body.global_basis.orthonormalized()
-	var from_torso := shield.global_position - body.global_position
-	var outward := from_torso.slide(torso.y)
-	if outward.length_squared() < .0001:
-		outward = torso.x
-	outward = outward.normalized()
-	var facing := Basis(torso.y.cross(outward), torso.y, outward)
-	var grip := shield.get_parent_node_3d().global_basis.orthonormalized()
-	shield.basis = (grip.transposed() * facing * Basis.from_euler(EquipmentFit.angles(shield.get_meta("fit")))) \
-		.scaled_local(shield.scale)
+	# +Z is the plate face. Turn it toward the threat when braced, keeping its
+	# long axis vertical even when the wrist rolls through a combat animation.
+	var forward := body.global_basis.z.slide(Vector3.UP).normalized()
+	var left := Vector3.UP.cross(forward)
+	var outward := left.rotated(Vector3.UP, lerpf(-0.25, -1.18, shield_guard))
+	var facing := Basis(Vector3.UP.cross(outward), Vector3.UP, outward)
+	var grip := shield.get_parent_node_3d().global_basis.inverse()
+	var fit: Dictionary = shield.get_meta("fit")
+	var base: Transform3D = shield.get_meta("fit_base")
+	var size := base.basis.get_scale() * EquipmentFit.scaling(fit)
+	shield.basis = grip * facing * Basis.from_euler(EquipmentFit.angles(fit)).scaled_local(size)
+
+
+func _sway_pendant(pendant: Node3D) -> void:
+	var fit: Dictionary = pendant.get_meta("fit")
+	var base: Transform3D = pendant.get_meta("fit_base")
+	var sway := Vector3.ZERO
+	if not EquipmentVisual.less_motion_enabled():
+		var amplitude := .025 + .13 * _pendant_movement
+		sway = Vector3(cos(idle_time * 6.0) * .42, 0, sin(idle_time * 5.4)) * amplitude
+	pendant.basis = (base.basis * Basis.from_euler(EquipmentFit.angles(fit)) *
+		Basis.from_euler(sway)).scaled_local(EquipmentFit.scaling(fit))
 
 
 func _align_two_handed_weapon(weapon: Node3D) -> void:
@@ -476,7 +490,10 @@ func _mix_pose(delta: float) -> void:
 			if not _held_props.has("R"):
 				pose = AnimationSet.two_handed_pose(int(fitted_parts.get("torso", 0)))
 		elif carrying_shield:
-			pose = AnimationSet.ARM_POSES["shield"]
+			pose = {}
+			for bone in AnimationSet.ARM_POSES["shield_carry"]:
+				var carry: Vector3 = AnimationSet.ARM_POSES["shield_carry"][bone]
+				pose[bone] = carry.lerp(AnimationSet.ARM_POSES["shield_guard"][bone], shield_guard)
 		elif holding_bow:
 			pose = AnimationSet.ARM_POSES["bow"]
 	meshy.apply_mix(body, joints, delta, pose, 0.0 if pose.is_empty() else 1.0,
@@ -576,7 +593,26 @@ func _hand_visual(item: Variant, visual: Dictionary) -> Dictionary:
 
 
 func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: bool = false) -> void:
-	var key := [item, visual, stowed]
+	var shape: String = visual.get("shape", "")
+	var pendant: bool = slot == "accessory" and visual.get("asset") == "trough_trinket"
+	var pendant_clearance := 0.0
+	if pendant and is_instance_valid(meshy) and meshy.catalog:
+		var style := meshy.catalog.worn_style
+		var armor := style in ["plate", "guard", "lamellar", "brigandine", "mail", "scales"] or style.ends_with("_heavy")
+		if fit_profile == "male":
+			pendant_clearance = .04
+			if armor:
+				pendant_clearance = .18 if meshy.catalog.fitted_build == 2 else .11
+	var back_offset := -.24
+	if stowed and visual.get("guard", shape in EquipmentVisual.SHIELDS):
+		var cape: Node3D = generated.get("back")
+		var clearance := .276
+		if cape:
+			clearance = .50 if cape.get_meta("back_model", "") == "pack_cloak" else .43
+		back_offset = EquipmentVisual.SHIELD_CLEARANCE - clearance
+	var key := [item, visual, stowed, back_offset, pendant_clearance]
+	if slot == "back" and is_instance_valid(meshy) and meshy.catalog:
+		key.append(meshy.catalog.worn_style)
 	var key_name := slot + "_mesh"
 	if worn.get(key_name) == key:
 		return
@@ -584,11 +620,10 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 	if generated.has(slot):
 		var old: Node3D = generated[slot]
 		old.hide()
-		if slot in ["head", "back"] and old.get_parent() is BoneAttachment3D:
+		if old.get_parent() is BoneAttachment3D:
 			old.get_parent().queue_free()
 		old.queue_free()
 		generated.erase(slot)
-	var shape: String = visual.get("shape", "")
 	if item == null or shape.is_empty():
 		return
 	var parent := outfit
@@ -596,7 +631,7 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 	var side := "L" if slot == "off_hand" or shape == "bow" else "R"
 	if held:
 		parent = meshy.hand_sockets[side] if is_instance_valid(meshy) else joints["Arm" + side][0]
-	elif slot in ["head", "back"] and is_instance_valid(meshy):
+	elif (slot in ["head", "back"] or pendant) and is_instance_valid(meshy):
 		var attachment := BoneAttachment3D.new()
 		attachment.bone_name = "head" if slot == "head" else "spine"
 		meshy.skeleton.add_child(attachment)
@@ -605,37 +640,85 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 	if held:
 		_mount_gripped_item(model, side, shape, visual.get("grip", ""))
 	elif stowed:
-		var is_shield: bool = visual.get("guard", shape in EquipmentVisual.SHIELDS)
-		var back_offset := EquipmentVisual.SHIELD_CLEARANCE - .276 if is_shield else -.24
 		model.position = Vector3(0, .99, back_offset) * EquipmentFit.body_size(fit_profile)
 		model.rotation = Vector3(0, PI, .13)
 		if not model.has_meta("textured") and not model.has_meta("recipe_grip"):
 			model.position -= model.basis * EquipmentVisual.procedural_grip(shape)
 	elif slot == "outfit":
 		model.scale *= AvatarParts.clothing_fit(fitted_parts)
-	elif slot in ["head", "back"]:
-		var lift := 0.155 if slot == "head" else 0.18
-		if parent is BoneAttachment3D:
-			var rig := meshy.skeleton
-			var rest := rig.get_bone_global_rest(rig.find_bone(parent.bone_name))
-			var size := EquipmentFit.body_size(fit_profile)
-			var inverse_frame := rest.basis.inverse() * rig.global_basis.inverse() * global_basis
-			model.transform = Transform3D(inverse_frame.scaled_local(Vector3.ONE * size),
-				inverse_frame * Vector3(0, lift * size, 0.035 if slot == "head" else 0))
-		else:
-			var height := 1.51 if slot == "head" else 1.17
-			model.position = Vector3(0, height + lift - (0.10 if fit_profile == "female" else 0), 0)
+	elif slot == "head":
+		_fit_headwear(model, parent)
+	elif slot == "back":
+		model.set_meta("back_model", visual.get("model", shape))
+		_mount_cape(model)
 	generated[slot] = model
 	if slot == "outfit":
 		return
 	if slot == "accessory":
 		model.position *= EquipmentFit.body_size(fit_profile)
-		if shape == "chain" and model.has_meta("textured") and is_instance_valid(meshy):
+		if pendant and parent is BoneAttachment3D:
+			var rig := meshy.skeleton
+			var spine := rig.get_bone_global_rest(rig.find_bone("spine"))
+			var bone_to_avatar := global_transform.affine_inverse() * rig.global_transform * spine
+			model.position.z += pendant_clearance
+			model.transform = bone_to_avatar.affine_inverse() * model.transform
+		elif shape == "chain" and model.has_meta("textured") and is_instance_valid(meshy):
 			model.set_meta("collar_chain", true)
 			model.rotation.x = 0.56
 	model.set_meta("fit_base", model.transform)
 	EquipmentFit.settle(model, EquipmentFit.item_key(fit_profile, slot, shape, visual.get("asset", shape), stowed),
 		EquipmentFit.item_key(fit_profile, slot, shape, "", stowed))
+
+
+func _fit_headwear(model: Node3D, socket: Node3D) -> void:
+	var female := fit_profile == "female"
+	if socket is not BoneAttachment3D:
+		model.position = Vector3(0, 1.70 if female else 1.72, -0.01)
+		return
+	var rig := meshy.skeleton
+	var rest := rig.get_bone_global_rest(rig.find_bone("head"))
+	var size := EquipmentFit.body_size(fit_profile)
+	var inverse_frame := rest.basis.inverse() * rig.global_basis.inverse() * global_basis
+	if meshy.catalog:
+		# The asset origin is on its lower rim. The head bone sits by the jaw, with
+		# different brow height and skull depth on the two catalog silhouettes.
+		var brow := Vector3(0, .287, -.006) if female else Vector3(0, .242, .020)
+		var fit := Vector3(1.04, 1.10, 1.0) if female else Vector3.ONE
+		model.transform = Transform3D(inverse_frame.scaled_local(fit * size), inverse_frame * (brow * size))
+	else:
+		model.transform = Transform3D(inverse_frame.scaled_local(Vector3.ONE * size),
+			inverse_frame * Vector3(0, .188 * size, .025 * size))
+
+
+func _mount_cape(model: Node3D) -> void:
+	var female := fit_profile == "female"
+	if not model.get_parent() is BoneAttachment3D:
+		model.position = Vector3(0, 1.33 if female else 1.43, 0)
+		model.scale = Vector3(0.79, 0.90, 0.83) if female else Vector3.ONE
+		return
+
+	# Drape origin is at the base of the neck. The spine follows torso movement
+	# independently of head turns, and shoulder spacing sizes the yoke.
+	var rig := meshy.skeleton
+	var spine := rig.get_bone_global_rest(rig.find_bone("spine"))
+	var neck := rig.get_bone_global_rest(rig.find_bone("head")).origin
+	var left := rig.get_bone_global_rest(rig.find_bone("upper_arm.L")).origin
+	var right := rig.get_bone_global_rest(rig.find_bone("upper_arm.R")).origin
+	var rig_to_avatar := global_transform.affine_inverse() * rig.global_transform
+	var bone_to_avatar := rig_to_avatar * spine
+	var size := EquipmentFit.body_size(fit_profile)
+	var shoulders := (rig_to_avatar.basis * (left - right)).length() / size
+	var torso: Array = EquipmentFit.body(fit_profile).get("torso", [1.0, 1.0])
+	var depth := (0.80 if female else 1.0) * float(torso[1])
+	if meshy.catalog:
+		var style := meshy.catalog.worn_style
+		var heavy := style in ["plate", "guard", "lamellar", "brigandine", "mail", "scales"] or style.ends_with("_heavy")
+		var bulk := [1.0, .90, 1.10][meshy.catalog.fitted_build] as float
+		depth *= bulk * (1.29 if heavy else 1.0)
+	var fit := Vector3(clampf(0.29 + shoulders * 1.34, 0.62, 1.18) * float(torso[0]),
+		0.91 if female else 1.0, depth)
+	var collar := rig_to_avatar * neck
+	model.transform = bone_to_avatar.affine_inverse() * Transform3D(Basis.from_scale(fit * size), collar)
 
 
 func refit(target := "") -> void:
@@ -649,6 +732,11 @@ func refit(target := "") -> void:
 					generated[entry].get_meta("fit_fallback"))
 	if is_instance_valid(meshy) and (target.is_empty() or slot not in items):
 		meshy.refit(target)
+		if target in ["", "body"] and generated.has("back"):
+			var cape: Node3D = generated.back
+			_mount_cape(cape)
+			cape.set_meta("fit_base", cape.transform)
+			EquipmentFit.settle(cape, cape.get_meta("fit_key"), cape.get_meta("fit_fallback"))
 
 
 func _show_hair(visible_hair: bool) -> void:
@@ -699,13 +787,6 @@ func _mount_gripped_item(model: Node3D, side: String, shape: String, grip_style 
 		grip = EquipmentVisual.procedural_grip(shape)
 	var rotated := basis.scaled_local(model.scale)
 	model.transform = Transform3D(rotated, origin - rotated * grip)
-
-
-func _prop_box(parent: Node3D, offset: Vector3, size: Vector3, tint: Color) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	var material := StandardMaterial3D.new()
-	material.albedo_color = tint
-	return _armor_piece(parent, mesh, material, offset, size)
 
 
 func _tint(model: Node3D, palette: Dictionary) -> void:
@@ -775,11 +856,12 @@ func card_game_pose(clock: float, offset: Vector3, seat: int) -> void:
 
 func prepare_table_service(look: Dictionary, apron_color: Color) -> void:
 	configure(look.gender, look.equipment, look.equipment_details, false, look.appearance)
-	_prop_box(outfit, Vector3(0, 0.85, 0.17), Vector3(0.25, 0.27, 0.025), apron_color)
+	var apron := WorkProps.asset(outfit, &"apron", Vector3(0, .85, .17))
+	_finish_prop_fabric(apron, apron_color)
 	var arm: Node3D = joints["ArmL"][0]
 	service_tray = Node3D.new()
 	arm.add_child(service_tray)
-	_cup_disk(service_tray, Vector3.ZERO, 0.24, 0.047, Color("#543726"))
+	WorkProps.asset(service_tray, &"tray")
 	_make_mug(service_tray, Vector3(-0.091, 0.032, -0.058))
 	_make_mug(service_tray, Vector3(0.093, 0.032, 0.045))
 
@@ -798,32 +880,15 @@ func _make_mug(parent: Node3D, offset: Vector3) -> Node3D:
 	var mug := Node3D.new()
 	parent.add_child(mug)
 	mug.position = offset
-	var wood := Color("#926143")
-	_cup_disk(mug, Vector3(0, 0.066, 0), 0.072, 0.132, wood)
-	_cup_disk(mug, Vector3(0, 0.016, 0), 0.075, 0.019, Color("#53392e"))
-	_cup_disk(mug, Vector3(0, 0.128, 0), 0.076, 0.020, Color("#70472f"))
-	_cup_disk(mug, Vector3(0, 0.139, 0), 0.063, 0.015, Color("#e6c991"))
-	_prop_box(mug, Vector3(-0.108, 0.055, 0), Vector3(0.025, 0.079, 0.036), wood)
-	for height in [0.020, 0.091]:
-		_prop_box(mug, Vector3(-0.089, height, 0), Vector3(0.046, 0.022, 0.037), wood)
+	WorkProps.asset(mug, &"mug")
 	return mug
-
-
-func _cup_disk(parent: Node3D, offset: Vector3, radius: float, height: float, tint: Color) -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 9
-	var material := StandardMaterial3D.new()
-	material.albedo_color = tint
-	_armor_piece(parent, mesh, material, offset, Vector3.ONE)
 
 
 func animate(delta: float, distance: float, speed: float, action: String, elapsed: float) -> void:
 	if fit_profile.is_empty():
 		return
 	idle_time += delta
+	_pendant_movement = lerpf(_pendant_movement, clampf(speed / 1.4, 0.0, 1.0), minf(1.0, delta * 5.0))
 	if _set_effect:
 		_set_effect.animate(delta, speed > 0.08)
 	if meshy and meshy.catalog:
@@ -843,7 +908,7 @@ func animate(delta: float, distance: float, speed: float, action: String, elapse
 	var left_arm := lerpf(0.13 - breath * 0.025, swing * 0.30, gait_weight)
 	if not seated:
 		if carrying_shield:
-			left_arm -= .58
+			left_arm -= lerpf(.18, .66, shield_guard)
 		elif holding_bow:
 			left_arm -= .72
 

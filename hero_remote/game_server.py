@@ -25,6 +25,7 @@ from .balance import Balance
 from .campaign import npc_identity
 from .credentials import load_credential
 from .inventory import ITEM_NAMES, describe_item, item_rarity
+from .journal import quiet_gear_event
 from .ledger import LedgerError, PostgresLedger, SQLiteBudget, campaign_usage, daily_campaign_usage
 from .narrative import NarrativeJournal, journal_items, saved_generated_speech
 from .postgres import configured_dsn
@@ -375,13 +376,16 @@ def create_app(path=None, *, postgres_dsn=None):
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
         response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
         path = request.url.path
-        if path.startswith(f"{scene_path}/"):
-            # Путь сцены версионирован CLIENT_VERSION, поэтому кэшируется подолгу.
-            response.headers["Cache-Control"] = "public, max-age=3600"
-        elif path.startswith(("/art/", "/music/", "/effects/", "/fonts/", "/sound/")):
-            response.headers["Cache-Control"] = "public, max-age=300"
+        static_asset = path.startswith(("/art/", "/music/", "/effects/", "/fonts/", "/sound/"))
+        versioned = (path.startswith(f"{scene_path}/") or
+                     (static_asset or path in {"/play.css", "/play.js"})
+                     and request.query_params.get("v") == str(CLIENT_VERSION))
+        if response.status_code in {200, 206, 304} and versioned:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif response.status_code in {200, 206, 304} and static_asset:
+            response.headers["Cache-Control"] = "public, max-age=86400"
         else:
-            # API и HTML по-прежнему не кэшируются.
+            # Ответы API, входная страница и ошибки не кэшируются.
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -500,6 +504,8 @@ def create_app(path=None, *, postgres_dsn=None):
             if event["kind"] == "arrived" and age < 1 / TICK_SECONDS:
                 continue
             details = event["details"]
+            if quiet_gear_event(event["kind"], details):
+                continue
             reaction = details.get("_reaction")
             if reaction and not details.get("speech") and reaction_is_nearby(snapshot, reaction):
                 yield event
@@ -511,6 +517,12 @@ def create_app(path=None, *, postgres_dsn=None):
         for event in reversed(snapshot["events"]):
             if snapshot["tick"] - event["tick"] >= 8 / TICK_SECONDS:
                 break
+            if event["kind"] == "loot" and event["details"].get("showcase") and seq in (None, event["seq"]):
+                reaction = event["details"].get("_reaction")
+                if reaction and reaction_is_nearby(snapshot, reaction):
+                    return {"npc": reaction["actor"], "speaker": snapshot["name"], "line": reaction["line"],
+                            **npc_identity(reaction["actor"]), "seq": event["seq"],
+                            "location": snapshot["location"], "transient": True}
             if event["kind"] in {"status_applied", "life_response"} and seq in (None, event["seq"]):
                 if speech := event["details"].get("speech"):
                     return {**speech, "speaker": snapshot["name"], "seq": event["seq"],
@@ -634,7 +646,7 @@ def create_app(path=None, *, postgres_dsn=None):
         except Exception:
             LOG.exception("Ошибка синтеза реплики NPC %s", conversation["npc"])
             raise HTTPException(503) from None
-        return Response(audio, media_type="audio/wav")
+        return Response(audio, media_type="audio/ogg")
 
     @app.get("/fonts/PTSerif-Bold.ttf")
     async def heading_font():
@@ -687,6 +699,16 @@ def create_app(path=None, *, postgres_dsn=None):
             raise HTTPException(404, "Мир не найден")
         result = invoke(request.app.state.store.call_arena, hero_owner, command.request_id)
         return with_journal(request, hero_owner, result)
+
+    @app.get("/api/honor/{actor}")
+    async def read_honor_participant(actor: str, request: Request, previous: bool = False,
+                                     hero_owner: str | None = Cookie(default=None)):
+        if not hero_owner:
+            raise HTTPException(404, "Мир не найден")
+        profile = invoke(request.app.state.store.honor_participant, hero_owner, actor, previous=previous)
+        if profile is None:
+            raise HTTPException(404, "Участник не найден")
+        return profile
 
     @app.get("/api/journal")
     async def read_journal(request: Request, before: Annotated[int | None, Query(ge=1)] = None,

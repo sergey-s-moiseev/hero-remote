@@ -509,6 +509,10 @@ def prior_scores(observation: Observation) -> dict[str, float]:
             scores[action] += (o.preferences.get(preference, 50) - 50) / 2
     if o.situation == "guild_cards":
         scores[facts["preferred_stake"]] += 18
+        if facts.get("festival") == "cards":
+            scores[facts["preferred_stake"]] += 8
+    if o.situation == "auction_bid" and facts.get("festival") == "fair":
+        scores["bid_market"] += 5
     if facts.get("out_of_ammunition"):
         scores["flee"] += 28
     if facts.get("supply_chest"):
@@ -558,6 +562,14 @@ def prior_scores(observation: Observation) -> dict[str, float]:
     # ситуации) получают умеренный скор любопытства, чтобы выбор не падал.
     for action in o.actions:
         scores.setdefault(action, 40 + curiosity / 5)
+    if o.situation == "pastime":
+        gap = facts.get("honor_gap", 0)
+        if "tavern_meal" in scores:
+            scores["tavern_meal"] += 5 * (facts.get("festival") == "harvest") + 4 * (gap < 0)
+        if gap < 0:
+            scores["tavern_drink"] += 4
+        if 0 < gap <= 3:
+            scores["pursue_quest"] += 7
     if o.situation in {"route", "surface_route"}:
         shift = facts.get("courage_modifier", 0) / 2
         if "explore" in scores:

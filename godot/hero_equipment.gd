@@ -2,6 +2,7 @@ extends Node3D
 
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const EquipmentVisual = preload("res://equipment_visuals.gd")
+const EquipmentFit = preload("res://equipment_fit.gd")
 const MIN_FRAME_HEIGHT := 2.35
 
 var avatar := HeroAvatar.new()
@@ -9,10 +10,23 @@ var camera := Camera3D.new()
 var last_request := ""
 var target_angle := -0.30
 var still := false
+var request_revision := -1
+var ready_revision := -2
 var ready_sent := false
+var request_property: String
+
+
+func _init(property := "heroRemoteEquipment") -> void:
+	request_property = property
 
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		EquipmentFit.load_saved()
+		if JavaScriptBridge.eval("location.search") == "?honor":
+			request_property = "heroRemoteHonor"
+	else:
+		set_process(false)
 	var lighting := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -45,7 +59,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var raw: Variant = JavaScriptBridge.eval("window.parent.heroRemoteEquipment || ''")
+	var raw: Variant = JavaScriptBridge.eval("window.parent.%s || ''" % request_property)
 	if raw is not String or raw.is_empty():
 		avatar.hide()
 		return
@@ -54,10 +68,11 @@ func _process(delta: float) -> void:
 		if request is not Dictionary:
 			return
 		last_request = raw
+		request_revision = int(request.get("revision", -1))
 		apply_look(request)
-	if advance_preview(delta) and not ready_sent:
-		ready_sent = true
-		_notify_ready.call_deferred()
+	if advance_preview(delta) and ready_revision != request_revision:
+		ready_revision = request_revision
+		_notify_ready.call_deferred(request_revision)
 
 
 func advance_preview(delta: float) -> bool:
@@ -109,6 +124,9 @@ func _frame_equipment(blend: float) -> void:
 	camera.size = lerpf(camera.size, size, blend)
 
 
-func _notify_ready() -> void:
+func _notify_ready(revision: int) -> void:
 	await RenderingServer.frame_post_draw
-	JavaScriptBridge.eval("window.parent.postMessage('hero-remote-equipment-ready', window.location.origin)")
+	var message: Variant = "hero-remote-equipment-ready"
+	if revision >= 0:
+		message = {"type": "hero-remote-honor-ready", "revision": revision}
+	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin)" % JSON.stringify(message))

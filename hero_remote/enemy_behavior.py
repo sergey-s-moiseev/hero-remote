@@ -1,5 +1,7 @@
 """Проверяемые склонности противников в пределах уже разрешённых действий."""
 
+from .monster_roster import MONSTERS
+
 SPECIES_TEMPER = {
     "forest": 8, "boar": 26, "fungus": -2,
     "dungeon": -6, "mimic": 29, "bat": -17, "rat": -20,
@@ -7,6 +9,8 @@ SPECIES_TEMPER = {
     "sporeling": -2, "crawler": 10, "dwarf_guard": -9, "forge_sentinel": -13,
     "fortress_castellan": 10, "bastion_captain": 15, "furnace_keeper": -12,
 }
+SPECIES_TEMPER.update({kind: SPECIES_TEMPER.get(mob.body, 8 if mob.body == "worm" else 0)
+                      for kind, mob in MONSTERS.items()})
 
 
 def temperament(kind, mind):

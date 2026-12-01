@@ -66,6 +66,7 @@ class RoutineContext:
     duty_event: bool = False
     needs: Needs = Needs()
     quest_visit: bool = False
+    festival: str | None = None
 
     @property
     def clock(self):
@@ -143,6 +144,15 @@ def decide(npc, context):
         elif hour == SHIFT_START:
             return "work"
     scheduled = next(activity for start, end, activity in SCHEDULE if start <= hour < end)
+    if context.festival == "harvest" and npc.work == "market" and 17 <= hour < 19:
+        return "work"
+    if role == "villager" and 10 <= hour < 17:
+        if context.festival == "fair" and npc.id in {"villager_2", "villager_5"}:
+            return "market"
+        if context.festival == "ship" and npc.id in {"villager_3", "villager_6", "villager_8"}:
+            return "port"
+    if role == "villager" and hour >= 19 and context.festival == "cards" and npc.id in {"villager_2", "villager_5"}:
+        return "guild"
     if role == "villager":
         if scheduled == "work":
             return "break"
@@ -165,6 +175,10 @@ def destination(npc, context, activity):
     """Return a map place, independent of the character's current location."""
     if activity == "market":
         return "market"
+    if activity == "port":
+        return "trade_port"
+    if activity == "guild":
+        return "guild_reception"
     if activity == "tavern":
         return "tavern"
     if activity == "patrol":

@@ -18,6 +18,7 @@ from hero_remote.session import CLIENT_VERSION, SessionStore
 
 def asgi_request(app, method, path, body=None, headers=()):
     """Минимальный ASGI-прогон запроса без TestClient (httpx не установлен)."""
+    path, _, query = path.partition("?")
     raw = b"" if body is None else json.dumps(body).encode()
     raw_headers = [(key.encode(), value.encode()) for key, value in headers]
     if body is not None:
@@ -27,7 +28,7 @@ def asgi_request(app, method, path, body=None, headers=()):
     async def main():
         scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"},
                  "http_version": "1.1", "method": method, "scheme": "http",
-                 "path": path, "raw_path": path.encode(), "query_string": b"",
+                 "path": path, "raw_path": path.encode(), "query_string": query.encode(),
                  "root_path": "", "headers": raw_headers, "client": ("test", 1234),
                  "server": ("testserver", 80)}
         messages = []
@@ -240,12 +241,19 @@ class CacheControlTests(unittest.TestCase):
 
         status, headers = asgi_get(app, f"/scene/v{CLIENT_VERSION}/index.js")
         self.assertEqual(status, 200)
-        self.assertEqual(headers["cache-control"], "public, max-age=3600")
+        self.assertEqual(headers["cache-control"], "public, max-age=31536000, immutable")
         self.assertEqual(headers["cross-origin-opener-policy"], "same-origin")
 
-        for path in ("/art/nonexistent.png", "/music/nonexistent.mp3", "/fonts/PTSerif-Bold.ttf"):
-            _, headers = asgi_get(app, path)
-            self.assertEqual(headers["cache-control"], "public, max-age=300", path)
+        for path in ("/art/hero-female.webp", "/fonts/PTSerif-Bold.ttf", "/play.css"):
+            status, headers = asgi_get(app, f"{path}?v={CLIENT_VERSION}")
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["cache-control"], "public, max-age=31536000, immutable", path)
+        status, headers = asgi_get(app, "/art/hero-female.webp")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["cache-control"], "public, max-age=86400")
+        status, headers = asgi_get(app, f"/art/nonexistent.png?v={CLIENT_VERSION}")
+        self.assertEqual(status, 404)
+        self.assertEqual(headers["cache-control"], "no-store")
 
 
 if __name__ == "__main__":

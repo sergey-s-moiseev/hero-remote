@@ -1,19 +1,31 @@
 class_name NpcProps
 extends RefCounted
 
-const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const EquipmentVisual = preload("res://equipment_visuals.gd")
 const ClothWind := preload("res://cloth_wind.gd")
+const MODELS := {
+	&"shovel": preload("res://assets/work/shovel.glb"),
+	&"chisel": preload("res://assets/work/chisel.glb"),
+	&"flag-pole": preload("res://assets/work/flag-pole.glb"),
+	&"flag-cloth": preload("res://assets/work/flag-cloth.glb"),
+	&"rope": preload("res://assets/work/rope.glb"),
+	&"mooring_pole": preload("res://assets/work/mooring-pole.glb"),
+	&"ledger": preload("res://assets/work/ledger.glb"),
+	&"quill": preload("res://assets/work/quill.glb"),
+	&"lectern": preload("res://assets/work/lectern.glb"),
+	&"mug": preload("res://assets/work/mug.glb"),
+	&"cloth": preload("res://assets/work/cloth.glb"),
+	&"broom": preload("res://assets/work/broom.glb"),
+	&"bandage": preload("res://assets/work/bandage.glb"),
+	&"training_weapon": preload("res://assets/work/training-weapon.glb"),
+	&"tray": preload("res://assets/work/tray.glb"),
+	&"apron": preload("res://assets/work/apron.glb"),
+	&"fallback-breastplate": preload("res://assets/work/fallback-breastplate.glb"),
+	&"fallback-robe-panel": preload("res://assets/work/fallback-robe-panel.glb"),
+}
+const HELD_GEAR := {&"hammer": ["main_hand", .65], &"axe": ["main_hand", .68], &"basket": ["off_hand", .78]}
 const IDS := [&"hammer", &"axe", &"shovel", &"chisel", &"flag", &"rope", &"mooring_pole",
 	&"ledger", &"quill", &"lectern", &"mug", &"cloth", &"broom", &"bandage", &"training_weapon", &"tray", &"basket"]
-
-const WOOD := Color("#715032")
-const WOOD_EDGE := Color("#a57647")
-const STEEL := Color("#798588")
-const PAPER := Color("#e6d6ac")
-const CLOTH := Color("#83a99d")
-const ROPE := Color("#b99a62")
-static var _materials: Dictionary = {}
 
 
 class GripSpan:
@@ -37,7 +49,7 @@ class GripSpan:
 		global_position = (left.global_position + right.global_position) * 0.5
 
 
-static func hold(avatar: HeroAvatar, id: StringName, side := "R") -> Node3D:
+static func hold(avatar: Node3D, id: StringName, side := "R") -> Node3D:
 	if side not in ["R", "L"] or not avatar.uses_mixamo():
 		return null
 	var prop := build(id)
@@ -46,7 +58,7 @@ static func hold(avatar: HeroAvatar, id: StringName, side := "R") -> Node3D:
 	return prop
 
 
-static func place(avatar: HeroAvatar, id: StringName, anchor: Vector3, yaw := 0.0) -> Node3D:
+static func place(avatar: Node3D, id: StringName, anchor: Vector3, yaw := 0.0) -> Node3D:
 	if not avatar.uses_mixamo():
 		return null
 	var prop := build(id)
@@ -56,7 +68,7 @@ static func place(avatar: HeroAvatar, id: StringName, anchor: Vector3, yaw := 0.
 	return prop
 
 
-static func link(avatar: HeroAvatar, id: StringName, anchor: Vector3) -> Node3D:
+static func link(avatar: Node3D, id: StringName, anchor: Vector3) -> Node3D:
 	if id != &"rope" or not avatar.uses_mixamo():
 		return null
 	var rope := build(id)
@@ -65,7 +77,7 @@ static func link(avatar: HeroAvatar, id: StringName, anchor: Vector3) -> Node3D:
 	span.left = avatar.meshy.hand_sockets["L"]
 	span.right = avatar.meshy.hand_sockets["R"]
 	span.top_level = true
-	_cylinder(span, Vector3.ZERO, 0.016, 1.0, ROPE)
+	asset(span, &"rope")
 	rope.add_child(span)
 	return rope
 
@@ -76,107 +88,31 @@ static func build(id: StringName) -> Node3D:
 		return null
 	var prop := Node3D.new()
 	prop.name = id
-	match id:
-		&"hammer":
-			_gear(prop, "main_hand", "hammer", 0.65)
-		&"axe":
-			_gear(prop, "main_hand", "axe", 0.68)
-		&"basket":
-			_gear(prop, "off_hand", "basket", 0.78)
-		&"shovel":
-			_cylinder(prop, Vector3(0, 0.27, 0), 0.027, 0.85, WOOD)
-			_box(prop, Vector3(0, 0.75, 0), Vector3(0.22, 0.21, 0.045), STEEL)
-			_box(prop, Vector3(0, 0.85, 0), Vector3(0.15, 0.07, 0.035), STEEL)
-		&"chisel":
-			_cylinder(prop, Vector3.ZERO, 0.032, 0.16, WOOD)
-			_box(prop, Vector3(0, 0.145, 0), Vector3(0.034, 0.19, 0.025), STEEL)
-		&"flag":
-			_cylinder(prop, Vector3(0, 0.24, 0), 0.019, 0.73, WOOD)
-			var flag := QuadMesh.new()
-			flag.size = Vector2(.32, .22)
-			flag.subdivide_width = 8
-			flag.subdivide_depth = 5
-			var panel := MeshInstance3D.new()
-			panel.mesh = flag
-			panel.position = Vector3(.16, .45, 0)
-			var fabric := ClothWind.painted(CLOTH, .085, ClothWind.Attachment.SIDE)
-			fabric.set_shader_parameter("stripe", PAPER)
-			panel.material_override = fabric
+	if HELD_GEAR.has(id):
+		var fit: Array = HELD_GEAR[id]
+		EquipmentVisual.build(prop, fit[0], {"shape": String(id), "color": Color("#798588"),
+			"accent": Color("#a57647"), "scale": fit[1], "level": 1}, false)
+	elif id == &"flag":
+		asset(prop, &"flag-pole")
+		var flag := asset(prop, &"flag-cloth")
+		for panel: MeshInstance3D in flag.find_children("*", "MeshInstance3D", true, false):
+			for index in panel.mesh.get_surface_count():
+				var material := panel.get_active_material(index) as StandardMaterial3D
+				if material:
+					var fabric := ClothWind.painted(material.albedo_color, .085, ClothWind.Attachment.SIDE, material)
+					panel.set_surface_override_material(index, fabric)
 			panel.extra_cull_margin = .09
-			prop.add_child(panel)
-		&"rope":
-			# HeroAvatar stretches this unit strand from the hands to the anchor.
-			_cylinder(prop, Vector3.ZERO, 0.018, 1.0, ROPE)
-		&"mooring_pole":
-			_cylinder(prop, Vector3(0, 0.30, 0), 0.075, 0.60, WOOD)
-			_cylinder(prop, Vector3(0, 0.55, 0), 0.086, 0.08, STEEL)
-		&"ledger":
-			_box(prop, Vector3(0, 0.026, 0), Vector3(0.30, 0.035, 0.20), PAPER)
-			_box(prop, Vector3(0, 0.012, 0), Vector3(0.32, 0.022, 0.22), WOOD)
-			_box(prop, Vector3(0, 0.045, 0), Vector3(0.015, 0.009, 0.19), WOOD_EDGE)
-		&"quill":
-			_cylinder(prop, Vector3(0, 0.019, 0), 0.008, 0.20, PAPER)
-			var feather := _box(prop, Vector3(0.012, 0.108, 0), Vector3(0.041, 0.13, 0.009), PAPER)
-			feather.rotation.z = -0.22
-		&"lectern":
-			_box(prop, Vector3(0, 0.035, 0), Vector3(0.41, 0.07, 0.34), WOOD)
-			_box(prop, Vector3(0, 0.47, 0), Vector3(0.093, 0.92, 0.093), WOOD)
-			_box(prop, Vector3(0, 0.94, 0), Vector3(0.49, 0.065, 0.34), WOOD_EDGE).rotation.x = -0.17
-		&"mug":
-			_cylinder(prop, Vector3(0.050, 0.051, 0), 0.058, 0.104, WOOD_EDGE)
-			_cylinder(prop, Vector3(0.050, 0.095, 0), 0.061, 0.018, WOOD)
-			_cylinder(prop, Vector3(0.050, 0.104, 0), 0.048, 0.010, PAPER)
-			_box(prop, Vector3(-0.020, 0.046, 0), Vector3(0.029, 0.072, 0.028), WOOD)
-		&"cloth":
-			_box(prop, Vector3(0, 0, 0.023), Vector3(0.16, 0.105, 0.035), CLOTH)
-			_box(prop, Vector3(0.062, -0.008, 0.040), Vector3(0.022, 0.087, 0.015), PAPER)
-		&"broom":
-			_cylinder(prop, Vector3(0, -0.15, 0), 0.020, 1.08, WOOD)
-			_box(prop, Vector3(0, -0.74, 0), Vector3(0.22, 0.19, 0.086), ROPE)
-			_box(prop, Vector3(0, -0.68, 0), Vector3(0.22, 0.042, 0.091), WOOD_EDGE)
-		&"bandage":
-			_cylinder(prop, Vector3.ZERO, 0.058, 0.091, PAPER).rotation.z = PI / 2.0
-			_box(prop, Vector3(0, -0.077, 0.034), Vector3(0.083, 0.090, 0.014), PAPER)
-		&"training_weapon":
-			_box(prop, Vector3.ZERO, Vector3(0.052, 0.16, 0.052), WOOD)
-			_box(prop, Vector3(0, 0.086, 0), Vector3(0.19, 0.039, 0.059), WOOD)
-			_box(prop, Vector3(0, 0.32, 0), Vector3(0.071, 0.44, 0.042), WOOD_EDGE)
-		&"tray":
-			_cylinder(prop, Vector3(0, 0.043, 0), 0.215, 0.036, WOOD)
-			_cylinder(prop, Vector3(0, 0.062, 0), 0.200, 0.015, WOOD_EDGE)
+	else:
+		var model := asset(prop, id)
+		if id == &"mug":
+			model.position.x = .05
+			model.scale *= .82
 	return prop
 
 
-static func _gear(parent: Node3D, slot: String, shape: String, size: float) -> void:
-	EquipmentVisual.build(parent, slot, {"shape": shape, "color": STEEL,
-		"accent": WOOD_EDGE, "scale": size, "level": 1}, false)
-
-
-static func _box(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	return _part(parent, mesh, at, color)
-
-
-static func _cylinder(parent: Node3D, at: Vector3, radius: float, height: float, color: Color) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 8
-	mesh.rings = 0
-	return _part(parent, mesh, at, color)
-
-
-static func _part(parent: Node3D, mesh: Mesh, at: Vector3, color: Color) -> MeshInstance3D:
-	if not _materials.has(color):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = 0.84
-		_materials[color] = material
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	instance.material_override = _materials[color]
-	instance.position = at
-	parent.add_child(instance)
-	return instance
+static func asset(parent: Node3D, id: StringName, at := Vector3.ZERO) -> Node3D:
+	var scene: PackedScene = MODELS[id]
+	var model := scene.instantiate() as Node3D
+	parent.add_child(model)
+	model.position += at
+	return model

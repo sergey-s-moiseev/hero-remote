@@ -9,6 +9,7 @@ const LARGE_SHIELD_SCALE := {"kite_shield": 1.4, "tower_shield": 1.2}
 const SHIELD_CLEARANCE := .090
 const PIN := preload("res://assets/rolling_pin.glb")
 const LID := preload("res://assets/pot_lid.glb")
+const SHIELD_GRIP := preload("res://assets/work/shield-grip.glb")
 const RECIPE_WEAPONS := {
 	"sword": "sword", "dagger": "dagger", "axe": "axe", "spear": "spear", "great_axe": "double_axe",
 	"war_hammer": "hammer", "bow": "bow", "crossbow": "crossbow", "sling": "sling", "staff": "staff", "wand": "wand",
@@ -190,7 +191,8 @@ static func _finish_rarity(model: Node3D, slot: String, visual: Dictionary) -> v
 			var span := Vector2.ZERO
 			if cloth:
 				var bounds := part.get_aabb()
-				span = Vector2(bounds.position.y, bounds.end.y - 0.06)
+				# Leave the reinforced shoulder yoke still while the sides and hem lift.
+				span = Vector2(bounds.position.y, bounds.end.y - 0.22)
 				part.extra_cull_margin = .24
 			for index in part.mesh.get_surface_count():
 				var source := part.get_active_material(index) as StandardMaterial3D
@@ -198,7 +200,7 @@ static func _finish_rarity(model: Node3D, slot: String, visual: Dictionary) -> v
 					var finish := rarity_material(source, rarity, source.albedo_color)
 					if cloth and finish is ShaderMaterial:
 						finish.set_shader_parameter("cloth_height", span)
-						finish.set_shader_parameter("cloth_strength", .24)
+						finish.set_shader_parameter("cloth_strength", .22)
 					part.set_surface_override_material(index, finish)
 	var anchor := model.find_child("FastenerAnchor", true, false) as Node3D
 	if anchor:
@@ -214,20 +216,40 @@ static func _recipe(model: Node3D, slot: String, visual: Dictionary, base: Color
 	var span := maxf(0.12, float(visual.get("length", 0.4)))
 	var authored := _mesh_item(visual.asset)
 	var wearable := slot in ["head", "back"]
+	var shield_shape := "round_shield" if silhouette == "shield" else silhouette
+	var conventional_shield := slot == "off_hand" and shield_shape in SHIELDS
 	if not authored and wearable:
+		authored = _mesh_item("cloth_cloak" if silhouette == "cloak" else silhouette)
+	elif not authored and conventional_shield:
+		authored = _mesh_item(shield_shape)
+	elif not authored and slot == "main_hand" and RECIPE_WEAPONS.has(silhouette):
+		authored = _mesh_item(RECIPE_WEAPONS[silhouette])
+	elif not authored and slot in ["main_hand", "off_hand", "accessory"]:
 		authored = _mesh_item(silhouette)
 	if authored != null:
 		model.add_child(authored)
 		model.set_meta("textured", true)
 		if wearable:
 			_finish_wearable(authored, base, trim)
+		else:
+			_finish_item(authored, base)
+			if slot == "accessory":
+				authored.scale *= minf(1.0, 0.17 / span)
+		if conventional_shield:
+			_fit_shield_handle(model, shield_shape)
+		if not wearable and not model.find_child("StampAnchor", true, false):
+			_recipe_anchors(model, Vector3(.03, span * .18, .065))
 	else:
 		model.set_meta("recipe_grip", true)
 		_recipe_placeholder(model, slot, silhouette, conversion, span, base, trim, female)
 	if slot == "accessory":
 		var wear: String = visual.get("wear", "chest")
-		model.position = Vector3(0.18 if wear == "belt" else 0.0,
-			0.76 if wear == "belt" else 1.28 if wear == "neck" else 1.14, 0.29 if female else 0.26)
+		if authored and visual.asset == "trough_trinket":
+			model.set_meta("trough_pendant", true)
+			model.position = Vector3(0, 1.40 if female else 1.42, .22 if female else .20)
+		else:
+			model.position = Vector3(0.18 if wear == "belt" else 0.0,
+				0.76 if wear == "belt" else 1.28 if wear == "neck" else 1.14, 0.29 if female else 0.26)
 	model.set_meta("asset_slot", visual.asset)
 
 
@@ -239,7 +261,12 @@ static func _finish_wearable(model: Node3D, base: Color, trim: Color) -> void:
 			if source == null:
 				continue
 			var finish := source.duplicate() as StandardMaterial3D
-			finish.albedo_color = trim if source.resource_name.begins_with("Trim") else base
+			if source.resource_name.begins_with("Trim"):
+				finish.albedo_color = trim
+			elif source.resource_name.begins_with("Lining"):
+				finish.albedo_color = base.darkened(.54)
+			else:
+				finish.albedo_color = base
 			part.set_surface_override_material(index, finish)
 
 
@@ -262,6 +289,10 @@ static func _recipe_placeholder(model: Node3D, slot: String, shape: String, conv
 	var anchor_position := Vector3(0.03, span * 0.18, 0.065)
 	if slot == "outfit":
 		anchor_position = Vector3(0.12, 1.05, 0.25)
+	_recipe_anchors(model, anchor_position)
+
+
+static func _recipe_anchors(model: Node3D, anchor_position: Vector3) -> void:
 	for label in ["StampAnchor", "ScarAnchor", "FastenerAnchor"]:
 		var anchor := Marker3D.new()
 		anchor.name = label
@@ -285,6 +316,13 @@ static func _household_recipe(node: Node3D, shape: String, conversion: String,
 			_recipe_organic(node, shape, span, base, trim)
 		"wet_towel", "scroll", "key", "candle", "medallion":
 			_recipe_small(node, shape, span, base, trim)
+		"apron":
+			_box(node, Vector3(0, -.07, .04), Vector3(.14, .16, .025), base)
+			_box(node, Vector3(0, -.12, .059), Vector3(.071, .052, .017), trim)
+			_box(node, Vector3(0, .023, .039), Vector3(.16, .022, .023), trim)
+		"boot":
+			_box(node, Vector3(0, -.055, .024), Vector3(.071, .12, .067), base)
+			_box(node, Vector3(0, -.107, .046), Vector3(.082, .038, .104), trim)
 		"anchor":
 			_disk(node, Vector3(0, span * 0.16, 0), 0.047, span * 0.75, base, false, 8)
 			for side in [-1.0, 1.0]:
@@ -440,13 +478,9 @@ static func _fit_shield_handle(model: Node3D, shape: String) -> void:
 	var clearance := SHIELD_CLEARANCE / model.scale.z
 	for child in model.get_children():
 		child.position += Vector3.BACK * clearance - blank_grip
-	var leather := Color("#574231")
-	_box(model, Vector3.ZERO, Vector3(.133, .038, .036), leather)
-	for side in [-1.0, 1.0]:
-		_box(model, Vector3(side * .061, 0, clearance * .50),
-			Vector3(.036, .036, clearance), leather)
-		_box(model, Vector3(side * .061, 0, clearance),
-			Vector3(.048, .071, .026), Color("#635746"))
+	var grip := SHIELD_GRIP.instantiate() as Node3D
+	model.add_child(grip)
+	grip.scale.z = clearance / SHIELD_CLEARANCE
 
 
 static func _weapon(node: Node3D, shape: String, steel: Color, trim: Color) -> void:

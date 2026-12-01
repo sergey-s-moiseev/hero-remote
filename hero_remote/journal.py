@@ -99,9 +99,13 @@ def episode_ref(events, index):
 
 
 def _in_feed(event):
-    return (event.kind in FEED_EVENTS
+    return (not quiet_gear_event(event.kind, event.details) and (event.kind in FEED_EVENTS
             or event.kind == "round_resolved" and bool(event.details.get("escaped"))
-            or event.kind == "hunt_started" and event.details.get("reason") not in (None, "free_hunt"))
+            or event.kind == "hunt_started" and event.details.get("reason") not in (None, "free_hunt")))
+
+
+def quiet_gear_event(kind, details):
+    return details.get("quiet_gear", False) or kind == "gear_choice" and details.get("equipped") is False
 
 
 def _arrival_has_reply(events, index):
@@ -146,6 +150,8 @@ def recent_feed(events, limit=5):
     loot = {}
     for index in range(len(events) - 1, max(-1, len(events) - 601), -1):
         event = events[index]
+        if event.details.get("quiet_gear"):
+            continue
         if event.kind not in ("loot", "chest_opened") and not _in_feed(event):
             continue
         episode = episode_ref(events, index)

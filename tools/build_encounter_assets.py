@@ -124,9 +124,14 @@ def chest(root, mimic):
 
 def training(root):
     torso = part("Torso", root, (0, 0, 0))
-    box("Cross stand", (0, 0, .07), (.78, .14, .103), "brown", torso)
-    box("Cross stand", (0, 0, .07), (.14, .72, .103), "brown", torso)
+    for angle in (.16, pi/2+.10):
+        runner = box("Chamfered cross stand", (0, 0, .055), (.82, .17, .11), "plank", torso, .036)
+        runner.rotation_euler.z = angle
+        for side in (-1, 1):
+            x, y = side*.343*cos(angle), side*.343*sin(angle)
+            ellipsoid("Stand nail", (x, y, .107), (.025, .023, .014), "brass", torso)
     cylinder("Post", (0, 0, .07), (0, 0, 1.60), .083, .063, "plank", torso)
+    cylinder("Post socket", (0, 0, .095), (0, 0, .208), .129, .102, "brown", torso)
     ellipsoid("Patched sack", (0, -.016, 1.05), (.34, .235, .34), "ochre", torso)
     for index, shade in enumerate(("cream", "berry_red", "cream", "berry_red")):
         ellipsoid("Target", (.055, -.215-index*.015, 1.072), (.173-index*.035, .039, .176-index*.035), shade, torso)
@@ -143,8 +148,13 @@ def training(root):
         stitch.rotation_euler.y = -.57
     arm = part("ArmR", torso, (-.22, 0, 1.18))
     cylinder("Stick arm", (0, 0, 0), (-.46, 0, -.04), .056, .031, "plank", arm)
-    box("Practice sword", (-.45, -.017, .10), (.10, .07, .45), "navy", arm, .027)
-    box("Cross guard", (-.45, -.033, -.055), (.27, .073, .067), "brown", arm, .022)
+    cylinder("Bound practice grip", (-.45, -.024, -.18), (-.45, -.024, -.051), .040, .038, "brown", arm)
+    ellipsoid("Practice pommel", (-.45, -.024, -.183), (.057, .042, .037), "brass", arm)
+    guard = box("Carved practice crosspiece", (-.45, -.026, -.049), (.251, .073, .064), "plank", arm, .033)
+    guard.rotation_euler.y = .09
+    blade = box("Pale oak practice blade", (-.425, -.020, .101), (.097, .057, .302), "maple", arm, .026)
+    blade.rotation_euler.y = .115
+    ellipsoid("Rounded practice tip", (-.404, -.020, .246), (.045, .028, .065), "maple", arm)
     ellipsoid("Stitched head", (0, -.015, 1.58), (.24, .20, .24), "ochre", torso)
     for x, size in ((-.09, .058), (.095, .037)):
         eye(torso, x, -.185, 1.60, size)

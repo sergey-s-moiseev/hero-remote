@@ -7,7 +7,7 @@ from math import dist
 from types import SimpleNamespace
 
 from .activities import hero_activity
-from .campaign_map import ARRIVALS, SURFACE_PLACES, UNDERGROUND, visible_path
+from .campaign_map import ARRIVALS, SURFACE_PLACES, TAVERN_FLOORS, UNDERGROUND, visible_path
 from .decisions import decision_options, prior_scores
 from .progression import CLASSES
 from .solo_adventures import standing_position
@@ -174,12 +174,16 @@ class SharedWorld:
             self.host = next((row.campaign for row in self.players.values()), None)
             if self.host:
                 self.host.beacon_stage = campaign.beacon_stage
+                self.host.honor_board = campaign.honor_board
         if self.host:
             for item in self.players.values():
                 item.dirty = True
             for site, claim in tuple(self.host.surface_claims.items()):
                 if claim.get("actor") == actor:
-                    self.host.surface_claims.pop(site)
+                    if generation := claim.get("generation"):
+                        self.host.surface_claims[site] = {"respawn": self.phase.tick, "generation": generation}
+                    else:
+                        self.host.surface_claims.pop(site)
             for member in campaign.party:
                 solo = self.host.solo_worlds.get(member)
                 if solo:
@@ -316,6 +320,7 @@ class SharedWorld:
 
     def interact(self):
         if self.host:
+            self.host._advance_season()
             self.host._advance_npc_life()
             self.host._advance_market_auction()
         for left, right in combinations(sorted(self.players), 2):
@@ -532,8 +537,8 @@ class SharedWorld:
         if viewer.location in UNDERGROUND or peer.location in UNDERGROUND:
             return False
         if "tavern_upper" in (viewer.location, peer.location):
-            return False
-        if peer.travel and (peer.travel.destination in UNDERGROUND or peer.travel.destination == "tavern_upper"):
+            return viewer.location in TAVERN_FLOORS and peer.location in TAVERN_FLOORS
+        if peer.travel and peer.travel.destination in UNDERGROUND:
             return False
         if peer.location == viewer.location:
             return True
@@ -554,7 +559,8 @@ class SharedWorld:
         if trip:
             trip["start_tick"] += offset
             trip["end_tick"] += offset
-        return {"location": peer.location, "position": position,
+        return {"location": peer.location, "position": position, "rest_bed": peer._sleeping_bed(),
+                "hospital_bed": peer.hospital_bed if peer._recovering_at_hospital() else None,
                 "tick": viewer.world.tick, "travel": trip, "completed": [],
                 "fighting": bool(peer.world.combat or self.following(peer)), "arena_searching": searching}
 

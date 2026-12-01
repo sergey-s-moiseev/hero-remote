@@ -17,5 +17,20 @@ cp -p "$catalog"/models/*.glb godot/hero_catalog/
 godot --headless --path godot --log-file "$PWD/.bench/godot-catalog-import.log" --editor --import --quit
 godot --headless --path godot --script res://view.gd --check-only
 godot --headless --path godot --log-file "$PWD/.bench/godot-export.log" --export-release Web ../.bench/godot/index.html
+godot --headless --path godot --log-file "$PWD/.bench/godot-profile-export.log" --export-pack "Web Profile" ../.bench/godot/profile.pck
+python3 - <<'PY'
+from pathlib import Path
+
+output = Path(".bench/godot")
+source = (output / "index.html").read_text()
+start = "engine.startGame({"
+if source.count(start) != 1:
+    raise SystemExit("Godot Web bootstrap changed. Check the equipment preview entry point.")
+source = source.replace(start, start + """
+			mainPack: 'profile.pck',
+			args: ['res://equipment_preview.tscn'],
+			focusCanvas: false,""")
+(output / "profile.html").write_text(source)
+PY
 gzip -kf .bench/godot/index.wasm
 cp "$catalog/appearance_catalog.json" .bench/godot/creator-catalog.json

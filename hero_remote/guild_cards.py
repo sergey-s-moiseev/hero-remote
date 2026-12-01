@@ -4,6 +4,7 @@ from random import Random
 
 from .inventory import GEAR, add, can_add, count, gear_price, remove, take_equipment
 from .gear_scars import add_scar
+from .seasons import festival_at
 from .world import TICK_SECONDS
 
 
@@ -55,7 +56,9 @@ def _ready(campaign):
 
 def _card_night(campaign):
     leisure = campaign._night_leisure()
-    return bool((campaign.seed + leisure["cycle"]) % 2) and not leisure.get("played_cards")
+    festival = festival_at(campaign._surface_tick())
+    return ((festival and festival.id == "cards" or bool((campaign.seed + leisure["cycle"]) % 2))
+            and not leisure.get("played_cards"))
 
 
 def plan_card_visit(campaign):
@@ -130,6 +133,12 @@ def _play(host, first, second, action, bet, table):
     if winner is not None:
         victor, loser = players[winner], players[1 - winner]
         victor.world.apply_life_status("inspired", "cards_won")
+        festival = festival_at(host._surface_tick())
+        if festival and festival.id == "cards":
+            victor.world.hero.gold += 4
+            victor.world.apply_status("drink", "tipsy", "hero", reason="festival_cards")
+            loser.world.apply_life_status("card_loss", "festival_cards")
+            victor.world.record("festival_cards_won", "hero", gold=4)
         if action == "cards_gold":
             loser.world.hero.gold -= bet
             victor.world.hero.gold += bet

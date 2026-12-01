@@ -24,7 +24,7 @@ COAST_INLAND_EDGE = max(x for x, _ in COAST) + HERO_RADIUS
 COAST_MODELS = (
     ("salt-pier", -27.0, -3.0, 0.0),
     ("salt-harbor-office", -19.5, -6.5, 0.0),
-    ("salt-warehouse", -21.2, 10.5, 0.0),
+    ("salt-warehouse", -21.7, -10.6, 0.0),
     ("salt-beacon", -23.2, -14.8, 0.0),
     ("salt-cog", -31.0, 2.0, 0.0),
     ("salt-skiff", -28.3, -6.7, 1.1),
@@ -48,6 +48,23 @@ TOWN_BUILDINGS = {
     "ferry": (5.0, 4.0, 3.141593), "quarry_office": (6.0, 5.0, 1.570796),
     "hospital": (9.0, 7.0, 3.141593),
 }
+# Extra width and front reach in the fitted render meshes, measured from each door anchor.
+# Footpaths use the wall footprint. Trees and ground cover also clear its eaves and verandas.
+TOWN_OVERHANGS = {
+    "tavern": (0.62, 0.10), "town_hall": (0.08, 0.90), "temple": (0.71, 0.90),
+    "hospital": (0.08, 1.25), "smithy": (0.08, 0.21), "quarry_office": (0.61, 0.20),
+    "house_1": (0.90, 0.10), "house_2": (1.02, 0.10), "house_3": (1.00, 0.10), "house_4": (1.02, 0.10),
+    "ferry": (0.73, -0.20),
+}
+COAST_CANOPIES = {
+    "salt-harbor-office": (1.92, -1.37, 1.37), "salt-warehouse": (3.00, -2.85, 2.09),
+    "salt-beacon": (1.03, -1.03, 1.03),
+}
+LANDMARK_CANOPIES = {
+    "watch-post": (1.27, -0.91, 0.91), "signal-tower": (1.34, -1.17, 1.28),
+    "charcoal-kiln": (1.16, -1.19, 1.20), "cold-kiln": (1.23, -1.21, 1.23),
+    "camp-tent": (1.37, -1.14, 1.00),
+}
 TOWN_POSITIONS = {
     "tavern": (0.0, -4.8), "town_hall": (10.5, -3.9), "temple": (-10.7, -11.0),
     "house_1": (10.65, -17.0), "house_2": (-6.5, -19.0), "house_3": (10.3, 8.3),
@@ -58,6 +75,8 @@ ROOM_CAPACITY = {
     "town_hall": (6, 6), "smithy": (4, 6), "hospital": (6, 4),
     **{f"house_{n}": (3 + int(n == 1), 2) for n in range(1, 5)},
 }
+TAVERN_BED_X = (-4.88, -2.79, -.75, 2.98, 4.75)
+TAVERN_LEGACY_BED = 3
 TOWN_VISITS = {
     "tavern": ((0, -1.0), (0, -2.04), (.40, -2.51)),
     "town_hall": ((0, -1.03), (0, -1.58), (.36, -1.87)),
@@ -67,6 +86,17 @@ TOWN_VISITS = {
     "hospital": ((0, -1.05), (0, -2.2), (0.62, -2.7)),
     **{f"house_{n}": ((0, -1.03), (0, -1.76)) for n in range(1, 5)},
 }
+TAVERN_LAYOUT = {
+    "stair_foot": (-4.74, 0.0, -1.15),
+    "stair_top": (-4.74, 2.35, -5.20),
+    "corridor_z": -5.78,
+    "bed_door": (2.12, 2.35, -6.10),
+    "bed_approach": (2.12, 2.35, -7.22),
+    "bed_surface": (2.98, 3.043, -7.50),
+    "beds": tuple((x, 3.043, -7.50) for x in TAVERN_BED_X),
+}
+HOSPITAL_BEDS = ((-2.82, .693, -3.27),
+                 *((x, .693, -6.37) for x in (-3.39, -1.76, 1.76, 3.39)))
 TOWN_PROPS = {"well": (-0.7, 4.55), "stall": (-4.05, 4.65), "bench": (3.05, 1.7, -0.22)}
 OUTPOST_PROPS = {"ferry_shelter": (24.55, -5.2), "quarry_cart": (24.75, 18.4)}
 # Site, model, world X/Z, yaw and obstacle radius.
@@ -87,12 +117,19 @@ LANDMARKS = (
     ("birch_edge", "birch", 28.32, 2.22, 1.20, 0.41),
     ("river_stones", "rock", 31.60, 7.20, -0.42, 0.56),
 )
+SCENIC_LANDMARK_POSITIONS = {"west_post": (-9.55, 15.45)}
 TOWN_TREES = (
     (-19.2, -7.2), (-17.4, -9.6), (-12.2, -14.8), (-6.5, -16.1),
     (-4.7, -15.0), (-0.9, -15.6), (2.4, -14.6), (7.7, -10.6),
     (8.7, -12.8), (12.2, -12.7), (16.1, -11.4), (-8.8, 7.1),
     (-6.4, 7.1), (-10.0, 8.3), (3.5, 7.2), (5.7, 11.0), (7.0, 16.5),
 )
+SCENIC_TOWN_TREES = (
+    (-21.25, -10.8), (-16.3, -18.15), (-6.5, -16.1),
+    (-0.9, -16.5), (3.2, -16.3), (-8.90, 4.90),
+    (3.65, 6.95), (3.85, 16.95), (8.0, 18.3),
+)
+TOWN_CROWN_REACH = 2.17
 TOWN_BARRELS = ((-3.1, -4.15), (2.55, -4.25), (-2.45, 4.5), (1.45, 4.65), (-9.4, 5.75))
 TOWN_CLEARING = (-14, -14, 15, 11)
 
@@ -306,6 +343,36 @@ class Box:
         return True
 
 
+def _visual_footprints(positions, landmarks):
+    for name, (width, depth, yaw) in TOWN_BUILDINGS.items():
+        eave, front = TOWN_OVERHANGS[name]
+        yield Box(*positions[name], width / 2 + eave, -0.70 - depth, front, yaw)
+    for name, x, y, yaw in COAST_MODELS:
+        if name in COAST_CANOPIES:
+            yield Box(x, y, *COAST_CANOPIES[name], yaw)
+    for name, x, y, yaw, _ in landmarks:
+        if name in LANDMARK_CANOPIES:
+            yield Box(x, y, *LANDMARK_CANOPIES[name], yaw)
+    yield Box(GUILD[0] - 0.42, GUILD[1], 11.50, -11.65, 12.58, 0)
+    yield Box(*OUTPOST_PROPS["ferry_shelter"], 1.12, -0.66, 0.66, 0)
+    yield Box(*OUTPOST_PROPS["quarry_cart"], 0.60, -0.72, 0.72, -0.31)
+    yield Box(*positions["old_cellar"], *CELLAR_FOOTPRINT, 0)
+    yield Box(*positions["dungeon_entry"], *DUNGEON_LODGE, 0)
+    if "fortress_gate" in positions:
+        yield Box(*positions["fortress_gate"], *FORTRESS_WALLS, 0)
+
+
+def _scenery_reach(radius, kind):
+    # The oak has the widest crown of the scatter models. Allow for its shader sway.
+    if kind in {"tree", "pine"}:
+        return 1.70 * (0.68 + radius)
+    if kind == "twig":
+        return 0.86
+    if kind == "idol":
+        return 0.53
+    return radius * 1.22
+
+
 def _obstacles(positions, scenery, landmarks):
     yield Box(*positions["old_cellar"], *CELLAR_FOOTPRINT, 0)
     yield Box(*positions["dungeon_entry"], *DUNGEON_LODGE, 0)
@@ -379,31 +446,37 @@ class Surface:
         buildings = {name: Box(*positions[name], width / 2 + 0.08, -0.7 - depth, -0.57, yaw)
                      for name, (width, depth, yaw) in TOWN_BUILDINGS.items()}
         footprints = tuple(buildings.values())
+        visible_landmarks = tuple((kind, *SCENIC_LANDMARK_POSITIONS.get(site, (x, z)), yaw, radius)
+                                  for site, kind, x, z, yaw, radius in LANDMARKS if site in positions)
+        scenery_footprints = tuple(_visual_footprints(positions, visible_landmarks))
 
         def clears_buildings(point, reach):
-            return all(box.clearance(point) >= reach for box in footprints)
+            return all(box.clearance(point) >= reach for box in scenery_footprints)
 
-        # The rendered crown is wider than the walking obstacle around a tree trunk.
-        town_trees = tuple(point for point in TOWN_TREES if clears_buildings(point, 2.05))
+        town_trees = tuple(point for point in SCENIC_TOWN_TREES if clears_buildings(point, TOWN_CROWN_REACH))
+        town_barrels = tuple(point for point in TOWN_BARRELS if clears_buildings(point, 0.38))
         scenery = (*_scatter(positions, landmarks), *COAST_SCENERY)
         visible_scenery = tuple((x, z, radius, kind) for x, z, radius, kind in scenery
-                                if clears_buildings((x, z), 1.65 * (0.68 + radius) if kind in {"tree", "pine"} else radius))
+                                if clears_buildings((x, z), _scenery_reach(radius, kind))
+                                and all(dist((x, z), tree) >= 1.45 for tree in town_trees))
         self.layout = {"bounds": BOUNDS, "roads": (*ROADS, *COAST_ROADS), "river": RIVER, "river_radius": RIVER_RADIUS,
                        "coast": {"label": "Великое море", "line": COAST, "deck": COAST_DECK, "models": COAST_MODELS},
                        "bridges": BRIDGES, "guild": GUILD, "guild_furnishings": GUILD_FURNISHINGS,
                        "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES,
                        "scenery": visible_scenery,
                        "town_buildings": TOWN_BUILDINGS, "town_building_footprints": tuple(map(astuple, footprints)),
-                       "room_capacity": ROOM_CAPACITY,
+                       "scenery_footprints": tuple(map(astuple, scenery_footprints)),
+                       "room_capacity": ROOM_CAPACITY, "tavern_layout": TAVERN_LAYOUT, "hospital_beds": HOSPITAL_BEDS,
                        "town_props": TOWN_PROPS, "town_clearing": TOWN_CLEARING,
-                       "town_trees": town_trees, "town_barrels": TOWN_BARRELS, "outpost_props": OUTPOST_PROPS,
+                       "town_trees": town_trees, "town_barrels": town_barrels, "outpost_props": OUTPOST_PROPS,
                        "dungeon_lodge": (*positions["dungeon_entry"], *DUNGEON_LODGE),
                        "cellar_entrance": (*positions["old_cellar"], *CELLAR_FOOTPRINT),
-                       "cellar_opening": CELLAR_OPENING, "landmarks": landmarks}
+                       "cellar_opening": CELLAR_OPENING, "landmarks": visible_landmarks}
         if "fortress_gate" in positions:
             self.layout["fortress_walls"] = (*positions["fortress_gate"], *FORTRESS_WALLS)
         self.river_disks = tuple(_river_disks())
-        # Keep established routes stable when culling decoration near buildings.
+        # The navigation footprint also keeps clearances for doors and roads
+        # when a crown or other decorative object is culled or moved.
         self.obstacles = (*footprints, *_obstacles(positions, scenery, landmarks), *self.river_disks)
         # A visit can cross its own building footprint along the authored door path.
         self._door_segments = {}

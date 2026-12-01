@@ -59,7 +59,7 @@ class GearAttachmentTest(unittest.TestCase):
         backup = campaign.backpack[-1]
 
         with patch.object(campaign, "decide") as decide:
-            self.assertTrue(campaign._consider_gear("outfit", found=backup))
+            self.assertTrue(campaign._consider_gear("outfit"))
             decide.assert_not_called()
         self.assertEqual(campaign.equipment_uid["outfit"], backup.uid)
         self.assertEqual(campaign.world.events[-1].details["reason"], "stronger")
@@ -72,8 +72,7 @@ class GearAttachmentTest(unittest.TestCase):
         nighttime = "wet_towel.cloth.tavern.1"
         campaign._equip_upgrade(daytime, rarity="green", property_ids=("guild",))
         campaign._add_pack_item(nighttime, rarity="green", property_ids=("tavern",))
-        seen = campaign.backpack[-1]
-        self.assertFalse(campaign._consider_gear("outfit", found=seen))
+        self.assertFalse(campaign._consider_gear("outfit"))
         campaign.world.tick = DAYLIGHT_TICKS
         self.assertTrue(campaign._equip_spare())
         self.assertEqual(campaign.equipment["outfit"], nighttime)

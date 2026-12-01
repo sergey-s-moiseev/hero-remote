@@ -7,6 +7,7 @@ Decision tokens refer to a combat snapshot, independent of the journal cursor.
 from dataclasses import dataclass, field, replace
 from random import Random
 
+from .monster_roster import MONSTERS
 from .balance import DEFAULT_BALANCE
 from .equipment import PROJECTILE_BASES
 from .gear_rules import GearModifiers
@@ -48,6 +49,9 @@ ENEMY_LEVELS = {"training": 1, "forest": 2, "boar": 2, "fungus": 3, "dungeon": 3
                 "mimic": 3, "bat": 4, "rat": 5, "seal_guard": 4, "boss": 5, "warden": 5, "overseer": 5, "sporeling": 4, "crawler": 4,
                 "dwarf_guard": 11, "forge_sentinel": 12, "fortress_castellan": 13,
                 "bastion_captain": 11, "furnace_keeper": 12}
+ENEMIES.update({kind: (mob.hp, mob.attack) for kind, mob in MONSTERS.items()})
+ENEMY_LEVELS.update({kind: mob.level for kind, mob in MONSTERS.items()})
+ENEMY_MOVESETS.update({kind: mob.moveset for kind, mob in MONSTERS.items()})
 ELITE_SKILLS = {"boss": ("quake", 4), "warden": ("mend", 3),
                 "seal_guard": ("mend", 4), "overseer": ("quake", 3),
                 "bastion_captain": ("quake", 4), "furnace_keeper": ("mend", 3),
@@ -141,6 +145,7 @@ class World:
         self.events: list[Event] = []
         self.event_offset = 0
         self.event_clock = None
+        self.season_event = None
         self.combat: Combat | None = None
         self.rage = None
         self.paused = False
@@ -169,6 +174,8 @@ class World:
         occurred_at_ms = int(self.event_clock() * 1000) if self.event_clock is not None else None
         event = Event(self.event_offset + len(self.events) + 1, self.tick, kind, actor_id, details, occurred_at_ms)
         self.events.append(event)
+        if self.season_event:
+            self.season_event(event)
         return event
 
     def start_combat(self, kind="training", now=0.0, *, level=None, stats=None, group_required=False,

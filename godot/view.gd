@@ -21,6 +21,7 @@ const WetCellar = preload("res://wet_cellar.gd")
 const PossessionVisuals = preload("res://possession_visuals.gd")
 const ArenaScene = preload("res://arena_scene.gd")
 const Landmarks = preload("res://landmark_ensemble.gd")
+const FestivalScene = preload("res://festival_scene.gd")
 const Terrain = preload("res://terrain_view.gd")
 const SignVisuals = preload("res://sign_visuals.gd")
 const ActorPerformance = preload("res://actor_performance.gd")
@@ -134,6 +135,10 @@ var party_downstairs := false
 var guild_open := false
 var solo_outings := {}
 var resting := false
+var sleeping_on_bed := false
+var rest_mattress := Vector3.ZERO
+var tavern_beds: Array[Vector3] = []
+var hospital_beds: Array[Vector3] = []
 var first_person := false
 var eye_yaw := 0.0
 var previous_first_person := false
@@ -163,6 +168,8 @@ var last_impulse_event := 0
 var rage_until := 0.0
 var public_arena: Node3D
 var landmarks: Node3D
+var festivals: Node3D
+var honor_label: Label3D
 var match_arena: Node3D
 var in_arena_match := false
 var arena_id := ""
@@ -239,6 +246,10 @@ func _ready() -> void:
 			"?equipment":
 				set_process(false)
 				add_child(HeroEquipment.new())
+				return
+			"?honor":
+				set_process(false)
+				add_child(HeroEquipment.new("heroRemoteHonor"))
 				return
 			"?party":
 				set_process(false)
@@ -407,11 +418,25 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}, placement_
 	chests.clear()
 	guild_details = Node3D.new()
 	stage.add_child(guild_details)
+	honor_label = null
 	dungeon_details = Node3D.new()
 	stage.add_child(dungeon_details)
 	public_arena = null
 	match_arena = null
-	var buildings: Dictionary = map_data.get("terrain", {}).get("town_buildings", {})
+	var layout: Dictionary = map_data.get("terrain", {})
+	var buildings: Dictionary = layout.get("town_buildings", {})
+	var tavern_layout: Dictionary = layout.get("tavern_layout", {})
+	tavern_beds.clear()
+	hospital_beds.clear()
+	for bed: Array in tavern_layout.get("beds", []):
+		if bed.size() == 3:
+			tavern_beds.append(Vector3(bed[0], bed[1], bed[2]))
+	var legacy: Array = tavern_layout.get("bed_surface", [])
+	if tavern_beds.is_empty() and legacy.size() == 3:
+		tavern_beds.append(Vector3(legacy[0], legacy[1], legacy[2]))
+	for bed: Array in layout.get("hospital_beds", []):
+		if bed.size() == 3:
+			hospital_beds.append(Vector3(bed[0], bed[1], bed[2]))
 	var biome: String = map_data.get("dungeon", {}).get("biome", "")
 	wet_cellar = null
 	if biome == "cellar":
@@ -449,6 +474,8 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}, placement_
 			places.build_guild(guild_details, center, map_data.get("terrain", {}).get("guild_furnishings", []))
 		elif node.id == "guild_kennel":
 			places.build_kennel(guild_details, center)
+		elif node.id == "guild_office":
+			honor_label = FestivalScene.build_honor(guild_details, center + Vector3(.65, 1.46, -1.71))
 		if dungeon_room:
 			dungeon_rooms[node.id] = true
 			var fixtures: Array = node.get("fixtures", [])
@@ -504,6 +531,8 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}, placement_
 		landmarks.fx = performance.fx
 		landmarks.stage_sound = _announce_combat_sound
 		landmarks.build(points, map_data.terrain)
+		festivals = FestivalScene.new()
+		add_child(festivals)
 		if map_data.terrain.has("guild") and points.has("guild_gate"):
 			_build_guild(map_data.terrain.guild)
 		surface_built = true
@@ -1015,9 +1044,11 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 				"joining": false, "leaving": false}
 			model.hide()
 		var model: Node3D = adventurers[id]
-		model.configure(member.get("gender", "male"), member.get("equipment", {}), member.get("equipment_details", {}), false,
+		var outing: Dictionary = solo_outings.get(id, {})
+		var in_bed: bool = outing.get("rest_bed") != null or outing.get("hospital_bed") != null
+		model.configure(member.get("gender", "male"), member.get("equipment", {}), member.get("equipment_details", {}), in_bed,
 			member.get("appearance", {}))
-		model.set_activity(member.get("activity", "idle"), {
+		model.set_activity("sleep" if in_bed else member.get("activity", "idle"), {
 			"actor_id": id, "role": "party", "class_id": member.get("class_id", ""),
 			"seated": member.get("activity", "") in ["sit", "drink", "cards", "social"], "tick": snapshot_tick,
 		})
@@ -1114,6 +1145,8 @@ func _update_adventurers(delta: float) -> void:
 		var sip := false
 		var table_age := 0.0
 		var at_guild := false
+		var bed := Vector3.ZERO
+		var bedroom := ""
 		if walk.leaving:
 			var next_distance := minf(walk.leave_distance, party_trail.length)
 			walk.trail_distance = move_toward(walk.trail_distance, next_distance, 4.6 * delta)
@@ -1152,6 +1185,17 @@ func _update_adventurers(delta: float) -> void:
 		elif solo_outings.has(id):
 			_update_solo_walk(model, walk, solo_outings[id], delta)
 			var outing: Dictionary = solo_outings[id]
+			if not outing.get("travel") and walk.solo_leg.is_empty():
+				if outing.location == "tavern_upper":
+					bedroom = "tavern"
+					bed = _bed_position(tavern_beds, outing.get("rest_bed"))
+				elif outing.location == "hospital":
+					bedroom = "hospital"
+					bed = _bed_position(hospital_beds, outing.get("hospital_bed"))
+				if bed != Vector3.ZERO and town != null:
+					var anchor: Node3D = town.rooms[bedroom].anchor
+					model.position = anchor.to_global(bed - Vector3.UP * .693)
+					model.visible = _adventurer_visible(model.position, true)
 			at_guild = (model.visible and outing.location == "guild_board" and walk.solo_tick >= 0.0
 				and walk.solo_leg.is_empty() and not outing.get("travel") and not outing.get("fighting", false))
 			if outing.get("fighting", false) and model.visible:
@@ -1218,7 +1262,10 @@ func _update_adventurers(delta: float) -> void:
 			if Vector2(facing.x, facing.z).length_squared() > 0.00001:
 				model.rotation.y = lerp_angle(model.rotation.y, atan2(facing.x, facing.z), 1.0 - exp(-delta * 12.0))
 			model.animate(delta, step, step / maxf(delta, 0.001), action, elapsed)
-			if seat != Vector3.INF:
+			if bed != Vector3.ZERO:
+				_place_sleeping_guest(model, bed, bedroom)
+				name_anchor.position = Vector3.UP * 1.12
+			elif seat != Vector3.INF:
 				var across := table - seat
 				model.rotation.y = atan2(across.x, across.z)
 				if card_seat.is_empty():
@@ -1318,6 +1365,8 @@ func _adventurer_visible(at: Vector3, independent: bool, room_front := -0.40) ->
 		return guild_open
 	if town != null:
 		var room: String = town.interior_at(at, room_front)
+		if room == "tavern" and at.y >= Town.TAVERN_UPPER - .38:
+			return town.tavern_upstairs.visible
 		return room.is_empty() or town.room_is_open(room)
 	return true
 
@@ -1347,9 +1396,7 @@ func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delt
 		return
 	var next: Dictionary = outing.travel if outing.get("travel") is Dictionary else {}
 	var standing: Variant = outing.get("standing_position")
-	if outing.location == "tavern_upper":
-		model.hide()
-		return
+	var floor_y := Town.TAVERN_UPPER if outing.location == "tavern_upper" else 0.0
 	if outing.get("arena_searching", false):
 		if walk.solo_tick < 0.0:
 			model.position = Vector3(point[0], 0, point[1])
@@ -1360,7 +1407,7 @@ func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delt
 		model.visible = _adventurer_visible(model.position, true)
 		return
 	if walk.solo_tick < 0.0:
-		var arrival := Vector3(point[0], 0, point[1])
+		var arrival := Vector3(point[0], floor_y, point[1])
 		if walk.initialized and outing.location == "guild_board" and walk.guild_distance < walk.guild.length:
 			_walk_guild(model, walk, walk.guild.length, delta)
 			model.visible = guild_open
@@ -1397,7 +1444,7 @@ func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delt
 			walk.last_end = int(leg.end_tick)
 			walk.solo_leg = {}
 	elif standing is Array:
-		var at := Vector3(standing[0], 0, standing[1])
+		var at := Vector3(standing[0], floor_y, standing[1])
 		model.position = model.position.move_toward(at, 3.0 * delta)
 	else:
 		var at := Vector3(point[0], 0, point[1])
@@ -1708,7 +1755,15 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		return
 	if location != next_location:
 		performance.stop_talk()
-	resting = next_location == "tavern_upper" and int(snapshot.get("rest_until", 0)) > int(snapshot.get("tick", 0))
+	rest_mattress = Vector3.ZERO
+	var tick := int(snapshot.get("tick", 0))
+	if next_location == "tavern_upper" and int(snapshot.get("rest_until", 0)) > tick:
+		rest_mattress = _bed_position(tavern_beds, snapshot.get("rest_bed", mini(3, tavern_beds.size() - 1)))
+	elif next_location == "hospital" and int(snapshot.get("recovery_end_tick", 0)) > tick:
+		rest_mattress = _bed_position(hospital_beds, snapshot.get("hospital_bed"))
+	resting = rest_mattress != Vector3.ZERO
+	if not resting:
+		sleeping_on_bed = false
 	hero_look = {"gender": snapshot.get("gender", "male"), "equipment": snapshot.get("equipment", {}),
 		"details": snapshot.get("equipment_details", {}), "appearance": snapshot.get("appearance", {})}
 	_show_hero_equipment()
@@ -1796,14 +1851,19 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		visible_combat = {"enemy_id": performance.opponent_id, "slot": performance.opponent_slot}
 	position_mobs(encounters, visible_combat)
 	position_chests(snapshot.get("chests", []))
-	avatar.set_activity(snapshot.get("activity", "idle"), {
+	var hero_activity: String = snapshot.get("activity", "idle")
+	if resting:
+		hero_activity = "sleep" if sleeping_on_bed else "walk"
+	avatar.set_activity(hero_activity, {
 		"actor_id": "hero", "role": "hero", "indoors": dungeon_rooms.has(location) or location == "guild_board"
-			or (town != null and town.rooms.has(location)),
+			or location == "tavern_upper" or (town != null and town.rooms.has(location)),
 		"seated": dining, "injured": int(snapshot.get("hero", {}).get("hp", 100)) <
 			float(snapshot.get("hero", {}).get("max_hp", 100)) * 0.5,
 		"chest_phase": chest_visit.get("phase", ""), "tick": snapshot_tick,
 		"night": fposmod(snapshot_tick + phase_offset, day_cycle_ticks) >= daylight_ticks,
 	})
+	if resting:
+		_pose_bed_rest()
 	var extras: Array = snapshot.get("extras", [])
 	resident_ids.clear()
 	for resident: Dictionary in extras:
@@ -1815,6 +1875,10 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		var auction: Variant = snapshot.get("market_auction")
 		landmarks.update_market(auction if auction is Dictionary else {})
 		landmarks.update_beacon(bool(snapshot.get("beacon_lit", false)))
+	if festivals != null:
+		festivals.update(snapshot.get("festival"), points)
+	if is_instance_valid(honor_label):
+		honor_label.text = FestivalScene.honor_text(snapshot.get("honor", {}))
 	_set_adventurers(snapshot.get("party", []), snapshot.get("guild_adventurers", []) + snapshot.get("shared_actors", []))
 	_seat_tavern_adventurers(activity)
 	position_npcs(snapshot.get("npcs", []) + extras)
@@ -1878,8 +1942,39 @@ func _show_hero_equipment() -> void:
 		equipment.main_hand = round_shot.weapon
 		details = details.duplicate()
 		details.main_hand = {"visual": round_shot.visual}
-	avatar.configure(hero_look.gender, equipment, details, resting, hero_look.appearance)
+	avatar.configure(hero_look.gender, equipment, details, sleeping_on_bed, hero_look.appearance)
 	InteriorLighting.include(avatar)
+
+
+func _pose_bed_rest() -> bool:
+	if not resting or town == null:
+		return false
+	# The world may enter the room before the client finishes walking to it.
+	if not travel.is_empty() and visual_distance < hero_route.length - 0.02:
+		return false
+	if not sleeping_on_bed:
+		sleeping_on_bed = true
+		_show_hero_equipment()
+		avatar.set_activity("sleep", {"actor_id": "hero", "role": "hero", "indoors": true})
+	_place_sleeping_guest(avatar, rest_mattress, "hospital" if location == "hospital" else "tavern")
+	return true
+
+
+func _bed_position(beds: Array[Vector3], slot: Variant) -> Vector3:
+	if slot == null or int(slot) < 0 or int(slot) >= beds.size():
+		return Vector3.ZERO
+	return beds[int(slot)]
+
+
+func _place_sleeping_guest(guest: HeroAvatar, bed: Vector3, bedroom: String) -> void:
+	var room: Node3D = town.rooms[bedroom].anchor
+	var mattress := room.to_global(bed)
+	guest.rotation.y = room.global_rotation.y
+	if guest.uses_mixamo():
+		guest.set_anchor(mattress - guest.global_position, .18)
+	else:
+		var heels := mattress + room.global_basis.z * .82 + Vector3.UP * .11
+		guest.present(heels - guest.global_position, -PI / 2.0)
 
 
 func _play_combat_round(recent: Dictionary) -> void:
@@ -2016,6 +2111,8 @@ func _update_camera(delta: float, snap: bool) -> void:
 		terrain.visible = not dungeon_open
 	if landmarks != null:
 		landmarks.visible = not dungeon_open
+	if festivals != null:
+		festivals.visible = not dungeon_open
 	for mob in outdoor_mobs.values():
 		if dungeon_open:
 			mob.hide()
@@ -2046,6 +2143,15 @@ func _update_camera(delta: float, snap: bool) -> void:
 			focus = town.room_focus(room)
 			if room == "tavern":
 				focus.y += ground_position.y
+				if not town.tavern_ground_visible:
+					var upper_focus := ground_position
+					if sleeping_on_bed:
+						var anchor: Node3D = town.rooms.tavern.anchor
+						upper_focus = anchor.to_global(rest_mattress)
+					focus = focus.lerp(upper_focus + Vector3.UP * .2, .54)
+			elif room == "hospital" and sleeping_on_bed:
+				var anchor: Node3D = town.rooms.hospital.anchor
+				focus = focus.lerp(anchor.to_global(rest_mattress) + Vector3.UP * .2, .54)
 			distance_scale = 0.56 if room == "tavern" else 0.46
 			if room == "tavern" and tavern_seats.has("hero"):
 				var station: Dictionary = town.tavern_guest(tavern_seats.hero)
@@ -2091,7 +2197,7 @@ func _update_camera(delta: float, snap: bool) -> void:
 		focus = ground_position.lerp(combat_actor.position, 0.48) + Vector3.UP * 0.32
 		distance_scale = minf(distance_scale, 0.67)
 	if has_position:
-		selection.visible = not first_person and not performance.round_active() and not resting and not dining
+		selection.visible = not first_person and not performance.round_active() and not sleeping_on_bed and not dining
 		if selection.visible:
 			performance.fx.orbit_statuses(SELECTION_RADIUS, 0.0 if paused else delta, less_motion)
 	for id in place_labels:
@@ -2407,19 +2513,11 @@ func _process(delta: float) -> void:
 		avatar.animate(delta, 0.0, 1.45 if debug_pose in ["walk", "run"] else 0.0, pose_action, fposmod(idle_clock, 2.0))
 	else:
 		avatar.animate(delta, step.length(), speed, action, time)
-	if resting and town != null:
-		var bed: Vector3 = town.tavern_seat([1.52, -1.98]) + Vector3.UP * 3.07
-		avatar.rotation.y = town.rooms.tavern.anchor.rotation.y
-		if avatar.uses_mixamo():
-			avatar.set_anchor(bed - avatar.position, 0.0)
-		else:
-			avatar.present(bed - avatar.position, -PI / 2.0)
-	elif dining:
+	if not _pose_bed_rest():
 		avatar.clear_anchor()
-		_pose_at_table()
-	else:
-		avatar.clear_anchor()
-	avatar.animate_find(delta, performance.round_active() or resting or less_motion)
+		if dining:
+			_pose_at_table()
+	avatar.animate_find(delta, performance.round_active() or sleeping_on_bed or less_motion)
 	_update_adventurers(delta)
 	for id in civilian_attacks:
 		var injury: Dictionary = civilian_attacks[id]

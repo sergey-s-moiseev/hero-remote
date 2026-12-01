@@ -136,7 +136,8 @@ const TRANSITIONS := {
 
 # Arm replacements use the legacy armature-space Euler convention.
 const ARM_POSES := {
-	"shield": {"upper_arm.L": Vector3(-0.324, 0.0, -0.23), "forearm.L": Vector3(-0.2595, 0.0, 0.0)},
+	"shield_carry": {"upper_arm.L": Vector3(-0.08, 0.0, -0.29), "forearm.L": Vector3(-0.25, 0.0, 0.0)},
+	"shield_guard": {"upper_arm.L": Vector3(-0.46, 0.0, -0.31), "forearm.L": Vector3(-0.48, 0.0, 0.0)},
 	"bow": {"upper_arm.L": Vector3(-0.4248, 0.0, -0.23), "forearm.L": Vector3(-0.3029, 0.0, 0.0)},
 	"tray": {"upper_arm.L": Vector3(-0.90, 0.0, -0.23), "forearm.L": Vector3(-0.5075, 0.0, 0.0)},
 }

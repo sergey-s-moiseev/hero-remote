@@ -2,6 +2,7 @@ extends Node3D
 
 const CatalogHero = preload("res://assets/catalog_hero.gd")
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
+const PEDESTAL := preload("res://assets/work/creator-pedestal.glb")
 const START_ANGLE := -0.32
 const BODY_CENTER := 0.94
 const BODY_SIZE := 2.36
@@ -48,9 +49,7 @@ func _ready() -> void:
 	_light_avatar(false)
 
 	_backdrop()
-	_disc(0.87, 0.15, -0.09, Color("#594537"))
-	_disc(0.88, 0.026, -0.086, Color("#8d6337"))
-	_disc(0.83, 0.04, -0.023, Color("#725542"))
+	add_child(PEDESTAL.instantiate())
 
 	add_child(avatar)
 	add_child(catalog)
@@ -85,22 +84,6 @@ func _backdrop() -> void:
 	panel.position = Vector3(0, 1.0, -3.0)
 	panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(panel)
-
-
-func _disc(radius: float, height: float, y: float, color: Color) -> void:
-	var shape := CylinderMesh.new()
-	shape.top_radius = radius
-	shape.bottom_radius = radius
-	shape.height = height
-	shape.radial_segments = 64
-	var surface := StandardMaterial3D.new()
-	surface.albedo_color = color
-	surface.roughness = 0.92
-	var model := MeshInstance3D.new()
-	model.mesh = shape
-	model.material_override = surface
-	model.position.y = y
-	add_child(model)
 
 
 func _aim(center: float) -> void:

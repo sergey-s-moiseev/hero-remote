@@ -75,6 +75,21 @@ Row 4, column 3: the arena — a crossed pair of wooden swords over sand.
 Row 4, column 4: sleep — a closed eye with three z-shaped curls.
 ~~~
 
+### Игровой атлас v84
+
+Промпт использовался во встроенном ImageGen для v84. В игре атлас заменили изображениями из Godot и рисованными иконками интерфейса.
+
+~~~text
+Use case: illustration-story. Make one square atlas of exactly 16 small hand-painted vignette icons in a strict evenly spaced 4 by 4 grid. Each pictogram centered inside its own equal square cell, a margin of blank space about 18% on all four sides, no artwork crossing cell edges. Background solid ivory cream #f3e6cb throughout. No painted frames, labels, letters, or numbers. Medieval Russian village fantasy satire with chunky toy-like brush painted forms, strong clear dark outlines, matte, chestnut, warm ochre, forest teal, oxblood details. Icons need to be identifiable at 44px. Left to right row one: open wooden treasure chest with gem; crossed rolling pin and short wooden sword; dented empty iron helmet; two clinking wooden tankards. Row two: tied golden wheat sheaf; red and cream striped market tent; tiny wooden sailing cog with folded sail; two playing cards with gold cup. Row three: brass medal with laurels; warm flame in a lantern on a post; blue-grey cloud with rain and lightning; rolled parchment tied with red ribbon. Row four: two speech bubbles bumping; brass hourglass; crossed wooden swords over round patch of sand; rising sun over green village rooftops. Output only the tidy 4x4 asset atlas.
+~~~
+
 ## 4. Порядок
 
 Сначала виды — подтверждение направления; затем листы моделей и атлас виньеток. Всё встаёт в слоты примитивов первого прохода без изменения логики.
+
+## Иллюстрации доски и журнала
+
+Встроенный ImageGen, 2026-12-01. Из двух листов вырезаны отдельные изображения WebP.
+
+- `hero_remote/static/art/honor/`. Запрос: «Медали с дубовыми ветвями из золота, серебра и бронзы на бордовой, синей и зелёной лентах. Щит гильдии из дерева с латунной звездой. Ровный тёмный фон, единый лист 2 × 2, без надписей».
+- `hero_remote/static/art/quests/`. Запрос: «Четыре широкие иллюстрации для поручений на листе 2 × 2: мост в осеннем лесу, арки архива с фонарём и сундуком, доска у деревянной гильдии, крепость у горного перевала. Имитация гравюры, приглушённые охра и зелень, без надписей».

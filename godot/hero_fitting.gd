@@ -1,7 +1,6 @@
 extends "res://hero_equipment.gd"
 
 # The admin fitting room: the equipment preview, driven by the admin page instead of the game.
-const EquipmentFit = preload("res://equipment_fit.gd")
 
 const ACTIONS := ["attack", "strike", "magic", "shoot", "defend", "talk", "potion", "flee"]
 const ITEM_TARGETS := ["hand.R", "hand.L", "head", "accessory", "main_hand", "off_hand", "back"]

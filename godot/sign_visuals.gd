@@ -1,5 +1,6 @@
 extends RefCounted
 
+const COIN := preload("res://assets/work/coin.glb")
 const COLORS := {
 	"heal": Color("#88e2ac"), "supply_potion": Color("#78dbc9"), "lost_potion": Color("#966bad"),
 	"ward": Color("#8ad8ff"), "foe_barrier": Color("#9574ed"), "foe_exposed": Color("#e7a373"),
@@ -26,6 +27,8 @@ static func play(parent: Node3D, at: Vector3, effect: String, sequence: int, goo
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.albedo_color = color
 	var wind := effect == "headwind"
+	var gold := effect.begins_with("gold")
+	var coin_materials := {}
 	var falling := effect in ["gold_loss", "lost_potion", "wear_gear", "frailty"]
 	if effect in ["ward", "foe_barrier", "foe_exposed", "frailty", "heal"]:
 		var ring := TorusMesh.new()
@@ -41,29 +44,45 @@ static func play(parent: Node3D, at: Vector3, effect: String, sequence: int, goo
 		var side := Vector3(cos(phase), 0, sin(phase))
 		var origin := side * 0.30 + Vector3.UP * (1.36 if falling else 0.55)
 		var destination := side * rng.randf_range(0.72, 1.28) + Vector3.UP * (0.13 if falling else 2.01)
-		var mesh: Mesh
-		if effect.begins_with("gold"):
-			var coin := CylinderMesh.new()
-			coin.top_radius = 0.093
-			coin.bottom_radius = 0.093
-			coin.height = 0.029
-			coin.radial_segments = 8
-			mesh = coin
-		else:
-			var spark := BoxMesh.new()
-			spark.size = Vector3(0.46, 0.03, 0.045) if wind else Vector3(0.055, 0.15, 0.06)
-			mesh = spark
 		if wind:
 			origin = Vector3(-1.8, rng.randf_range(0.30, 1.65), side.z * 0.76)
 			destination = origin + Vector3(3.85, 0.15, -0.35)
-		var particle := _instance(root, mesh, material, origin)
+		var particle: Node3D
+		if gold:
+			particle = _coin(root, origin, color, coin_materials)
+		else:
+			var spark := BoxMesh.new()
+			spark.size = Vector3(0.46, 0.03, 0.045) if wind else Vector3(0.055, 0.15, 0.06)
+			particle = _instance(root, spark, material, origin)
 		particle.rotation_degrees = Vector3(rng.randf_range(0, 65), index * 32, index * 13)
 		if not less_motion:
 			root.create_tween().tween_property(particle, "position", destination, 0.72).set_ease(Tween.EASE_OUT)
 	var fade := root.create_tween()
 	fade.tween_property(material, "albedo_color:a", 0.0, 0.72)
+	for finish in coin_materials.values():
+		fade.parallel().tween_property(finish, "albedo_color:a", 0.0, 0.72)
 	root.create_tween().tween_callback(root.queue_free).set_delay(1.2 if good else 1.0)
 	return color
+
+
+static func _coin(root: Node3D, at: Vector3, color: Color, finishes: Dictionary) -> Node3D:
+	var model := COIN.instantiate() as Node3D
+	root.add_child(model)
+	model.position = at
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for index in part.mesh.get_surface_count():
+			var source := part.get_active_material(index) as StandardMaterial3D
+			if not source:
+				continue
+			if not finishes.has(source):
+				var finish := source.duplicate() as StandardMaterial3D
+				finish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				finish.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				finish.albedo_color *= color
+				finishes[source] = finish
+			part.set_surface_override_material(index, finishes[source])
+	return model
 
 
 static func _blessing(root: Node3D, less_motion: bool) -> void:

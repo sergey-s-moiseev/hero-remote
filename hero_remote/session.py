@@ -26,7 +26,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 83
+CLIENT_VERSION = 90
 ANIMATION_DEFAULT = "mixamo"
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
@@ -532,6 +532,14 @@ class SessionStore:
                 raise ValueError("Для похода оба героя должны находиться рядом и согласиться")
             self._save(key, session)
             return self._snapshot(session)
+
+    def honor_participant(self, owner, actor, *, previous):
+        from .campaign import ADVENTURERS
+        from .seasons import honor_participant
+
+        with self._lock:
+            session = self._get(_owner_key(owner))
+            return honor_participant(session.campaign, ADVENTURERS, actor, previous=previous)
 
     def journal_page(self, owner, before=None):
         with self._lock:

@@ -11,7 +11,7 @@ from hero_remote.narrative import NarrativeJournal
 from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.session import CLIENT_VERSION, SessionStore, _owner_key
 from hero_remote.solo_adventures import independent_campaign
-from hero_remote.speech import SCENE_TEMPO, VOICES, _chunks, clean_line
+from hero_remote.speech import SCENE_TEMPO, VOICES, _segments, clean_line
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
 from fastapi import HTTPException
@@ -104,7 +104,8 @@ class DialogueTest(unittest.TestCase):
         self.assertTrue(journal.use_dialogue(conversation, "world", conversation["line"]))
         entry = journal.entry(self.event, "world")
         self.assertEqual(entry["speech"], {"speaker": conversation["speaker"], "line": conversation["line"],
-                                           "speaker_name": "Фрол", "speaker_role": "писарь гильдии"})
+                                           "speaker_name": "Фрол", "speaker_role": "писарь гильдии",
+                                           "speaker_gender": "male"})
         self.assertNotIn(conversation["line"], entry["text"])
 
     def test_smith_speaks_once_per_visit_and_stalled_audio_expires(self):
@@ -139,9 +140,16 @@ class DialogueTest(unittest.TestCase):
         line = "Проверь <метку> & **запись**, [[журнал]] + табель?"
         self.assertEqual(clean_line(line), "Проверь <метку> & запись, журнал табель?")
 
-    def test_long_replies_split_into_sentences(self):
-        self.assertEqual(_chunks("Первое. Второе! Третье?"), ["Первое.", "Второе!", "Третье?"])
-        self.assertEqual(_chunks("Одно длинное без знаков"), ["Одно длинное без знаков"])
+    def test_segments_keep_whole_line_and_split_only_long_replies(self):
+        def fake_g2p(text):
+            return "x" * len(text), set()
+
+        short = _segments(fake_g2p, "Первое. Второе! Третье?")
+        self.assertEqual(short, [("x" * 23, set())])
+        long_line = " ".join("Слово. " * 5 for _ in range(40))
+        parts = _segments(fake_g2p, long_line)
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(len(ipa) <= 510 for ipa, _ in parts))
 
     def test_scene_tempo_slows_defeat_and_leaves_regular_events(self):
         self.assertLess(SCENE_TEMPO["defeat"], 1.0)

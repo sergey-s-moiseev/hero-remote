@@ -11,7 +11,12 @@ const LANTERN := preload("res://assets/environment/lantern.glb")
 const MUSHROOMS := preload("res://assets/environment/mushrooms.glb")
 const BARREL := preload("res://assets/village/barrel.glb")
 const ARCHIVE_LODGE := preload("res://assets/environment/archive-lodge.glb")
-const ARCHIVE_CLUTTER := preload("res://assets/interiors/archive-clutter.webp")
+const ARCHIVE_WEB := preload("res://assets/interiors/archive_corner_web.glb")
+const ARCHIVE_DEBRIS := [
+	preload("res://assets/interiors/archive_fallen_folios.glb"),
+	preload("res://assets/interiors/archive_rolled_parchment.glb"),
+	preload("res://assets/interiors/archive_damaged_bindings.glb"),
+]
 const FORTRESS := preload("res://assets/environment/fortress.glb")
 const PORTCULLIS := preload("res://assets/environment/portcullis.glb")
 
@@ -36,7 +41,9 @@ const PROPS := {
 	"altar": preload("res://assets/interiors/altar.glb"),
 	"portal": preload("res://assets/interiors/portal.glb"),
 	"fog_module": preload("res://assets/interiors/fog_module.glb"),
-	"stone_module": preload("res://assets/interiors/stone_module.glb"),
+	"crypt_ashlar": preload("res://assets/interiors/crypt_ashlar.glb"),
+	"crypt_coping": preload("res://assets/interiors/crypt_coping.glb"),
+	"crypt_paving": preload("res://assets/interiors/crypt_paving.glb"),
 	"moss_module": preload("res://assets/interiors/moss_module.glb"),
 	"rubble_module": preload("res://assets/interiors/rubble_module.glb"),
 }
@@ -253,8 +260,8 @@ func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: S
 		palette = [Color("#414b56"), Color("#586472"), palette[2], palette[3]]
 	_stone_batch(parent, "moss_module", moss, Vector3(0.15, 0.07, 0.36), palette[2])
 	_stone_batch(parent, "rubble_module", rubble, Vector3(0.28, 0.08, 0.37), palette[2].darkened(0.08))
-	_stone_batch(parent, "stone_module", walls, Vector3(1.01, 0.27, 0.39), palette[0])
-	_stone_batch(parent, "stone_module", caps, Vector3(1.02, 0.20, 0.48), palette[1])
+	_stone_batch(parent, "crypt_ashlar", walls, Vector3(1.01, 0.27, 0.39), palette[0])
+	_stone_batch(parent, "crypt_coping", caps, Vector3(1.02, 0.20, 0.48), palette[1])
 	var colors := [Color("#64716d"), Color("#535e60"), Color("#4d5a58"), Color("#68665c")]
 	if archive:
 		colors = ARCHIVE_PAVING
@@ -263,7 +270,7 @@ func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: S
 		colors = [stone, stone.darkened(0.12), stone.darkened(0.20), stone.lightened(0.08)]
 	for index in range(paving.size()):
 		var material := _archive_paving_material(colors[index]) if archive else null
-		_stone_batch(parent, "stone_module", paving[index], Vector3(1.0, 0.11, 0.968), colors[index], material)
+		_stone_batch(parent, "crypt_paving", paving[index], Vector3(1.0, 0.11, 0.968), colors[index], material)
 	if archive and not floor_tiles.is_empty():
 		_dress_archive(parent, nodes, floor_tiles, fog_edges)
 
@@ -316,36 +323,20 @@ func _dress_archive(parent: Node3D, nodes: Array, floor_tiles: Dictionary, fog_e
 		var variant := posmod(String(room.id).hash(), 6)
 		if not north_wall.is_empty():
 			var tile := north_wall[0]
-			var web := _archive_sprite(dressing, 0, Vector3(tile.x, 0.55, tile.y - 0.245), 1.10)
-			web.flip_h = tile.x > center.x
-			web.modulate = Color(0.88, 0.86, 0.79, 0.88)
+			_prop(dressing, ARCHIVE_WEB, Vector3(tile.x, 0.55, tile.y - 0.245),
+				PI if tile.x > center.x else 0.0)
 		var first := Vector2.INF
 		for tile in corners:
 			var point := Vector2(tile).move_toward(Vector2(center), 0.30)
 			if first.distance_to(point) < 2.7:
 				continue
 			var second := first != Vector2.INF
-			var prop := _archive_sprite(dressing, 1 + (variant + int(second)) % 3,
-				Vector3(point.x, 0.032, point.y), 1.18 if not second else 0.96)
-			prop.rotation = Vector3(-PI / 2.0, (variant - 2.5) * 0.26 + float(second) * 0.36, 0)
+			var prop := _prop(dressing, ARCHIVE_DEBRIS[(variant + int(second)) % ARCHIVE_DEBRIS.size()],
+				Vector3(point.x, 0.006, point.y), (variant - 2.5) * 0.26 + float(second) * 0.36)
+			prop.scale *= 0.96 if second else 1.18
 			if second:
 				break
 			first = point
-
-
-func _archive_sprite(parent: Node3D, index: int, at: Vector3, width: float) -> Sprite3D:
-	var sprite := Sprite3D.new()
-	var cell := ARCHIVE_CLUTTER.get_size() * 0.5
-	sprite.texture = ARCHIVE_CLUTTER
-	sprite.region_enabled = true
-	sprite.region_rect = Rect2(Vector2(index % 2, floori(index * 0.5)) * cell, cell)
-	sprite.pixel_size = width / cell.x
-	sprite.shaded = true
-	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(sprite)
-	sprite.position = at
-	return sprite
 
 
 func _build_cellar_floor(parent: Node3D, tiles: Dictionary, openings: Dictionary) -> void:

@@ -1,13 +1,43 @@
 import json
 import unittest
+from dataclasses import replace
 
 from hero_remote.campaign import Campaign, Quest
+from hero_remote.campaign_map import ARRIVALS, POSITIONS, tavern_stair_route
 from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.store import dump_campaign, load_campaign
+from hero_remote.terrain import TAVERN_LAYOUT
 from hero_remote.world import DAY_CYCLE_TICKS, DAYLIGHT_TICKS, HEALING_COOLDOWN_TICKS, TICK_SECONDS
 
 
 class TavernTest(unittest.TestCase):
+    def test_aventurers_go_to_the_tavern_and_pay_for_a_bed_at_night(self):
+        campaign = Campaign()
+        campaign.world.tick = DAYLIGHT_TICKS
+        for tick in range(1, 450):
+            campaign.advance(tick * TICK_SECONDS)
+        booked = [event.details for solo in campaign.solo_worlds.values() for event in solo.world.events
+                  if event.kind == "rest_started"]
+        self.assertTrue(booked)
+        self.assertTrue(all(entry["cost"] == 5 and entry["bed"] in range(5) for entry in booked))
+
+    def test_private_stairs_follow_the_landing_and_bedroom_door_in_both_directions(self):
+        path, heights = tavern_stair_route("tavern")
+        tx, tz = POSITIONS["tavern"]
+        landmarks = tuple((round(x - tx, 4), height, round(z - tz, 4)) for (x, z), height in zip(path, heights))
+        for key in ("stair_foot", "stair_top", "bed_door", "bed_approach"):
+            self.assertIn(TAVERN_LAYOUT[key], landmarks)
+        self.assertEqual(path[0], ARRIVALS["tavern"])
+        self.assertEqual(path[-1], ARRIVALS["tavern_upper"])
+        self.assertEqual(tavern_stair_route("tavern_upper"), (path[::-1], heights[::-1]))
+
+        campaign = Campaign()
+        campaign.location = "tavern"
+        campaign._move("tavern_upper")
+        campaign.travel = replace(campaign.travel, approach=((0, 0), (1, 1)))
+        travel = campaign.snapshot()["travel"]
+        self.assertEqual((travel["path"], travel["heights"]), (path, heights))
+
     def test_paid_rest_starts_upstairs_and_recovers_health(self):
         campaign = Campaign()
         campaign.location = "tavern"

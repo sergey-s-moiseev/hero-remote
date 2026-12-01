@@ -4,11 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from hero_remote.campaign import ADVENTURERS
+from hero_remote.campaign import ADVENTURERS, SURFACE_RESPAWN_TICKS
 from hero_remote.local_quests import BEACON_STAGES, BEACON_STORY
 from hero_remote.session import SessionStore, _owner_key
 from hero_remote.shared_world import public_actor
-from hero_remote.world import TICK_SECONDS
+from hero_remote.solo_adventures import independent_campaign
+from hero_remote.world import DAYLIGHT_TICKS, TICK_SECONDS
 
 
 class Clock:
@@ -108,6 +109,78 @@ class SharedWorldTests(unittest.TestCase):
         self.assertEqual(second._surface_claim("creek")["actor"], self.actor_ids[0])
         first._release_surface(defeated=True)
         self.assertIn("respawn", second._surface_claim("creek"))
+
+    def test_surface_victory_rotates_species_and_post_for_both_owners_after_restart(self):
+        first, second = self.campaign(0), self.campaign(1)
+        first.location = second.location = "creek"
+        kind, post = first._enemy_kind("creek"), first._surface_post("creek")
+        first._start_combat(kind, self.clock.now)
+        enemy_id = first.world.combat.enemy_id
+        first.world.actors[enemy_id].hp = 1
+        first.world.combat.choices.update({"hero": "attack", enemy_id: "defend"})
+        self.step(6)
+        self.assertTrue(any(event.kind == "victory" and event.details["enemy"] == enemy_id
+                            for event in first.world.events))
+        self.assertEqual(tuple(first.corpses[enemy_id]["position"]), post)
+        self.assertEqual(second._surface_generation("creek"), 1)
+        self.assertNotIn("creek", {entry["location"] for entry in second._surface_encounters()})
+        self.store._save(self.keys[0], self.store._get(self.keys[0]))
+        self.restart()
+        self.step(SURFACE_RESPAWN_TICKS)
+        first, second = self.campaign(0), self.campaign(1)
+        for campaign in (first, second):
+            self.assertEqual(campaign._enemy_kind("creek"), "reed_viper")
+            self.assertNotEqual(campaign._surface_post("creek"), post)
+            self.assertIsNone(campaign._surface_claim("creek"))
+        self.assertEqual(first._surface_post("creek"), second._surface_post("creek"))
+
+    def test_five_tavern_beds_are_shared_and_a_refused_guest_can_book_after_release(self):
+        first, second = self.campaign(0), self.campaign(1)
+        self.store._realm.phase.tick = DAYLIGHT_TICKS
+        first.npc_jobs["innkeeper"] = "work"
+        sleepers = [first, *(independent_campaign(first, member, ADVENTURERS[member])
+                             for member in tuple(ADVENTURERS)[:4])]
+        for guest in sleepers:
+            guest.location = "tavern_upper"
+            guest.world.hero.gold = 20
+            guest.world.hero.hp = 45
+            self.assertTrue(guest._book_tavern_room())
+            self.assertEqual(guest.world.hero.gold, 15)
+        self.assertCountEqual([guest._sleeping_bed() for guest in sleepers], range(5))
+        second.location = "tavern"
+        before = second.world.hero.gold
+        self.assertTrue(second._book_tavern_room())
+        self.assertEqual(second.world.events[-1].kind, "tavern_full")
+        self.assertIn("Свободных мест нет", second._conversation()["line"])
+        self.assertIsNone(second.travel)
+        self.assertEqual(second.world.hero.gold, before)
+        released = sleepers[-1]
+        bed = released.rest_bed
+        released.world.tick = released.rest_until
+        released._check_rest()
+        self.assertEqual(released.world.events[-1].details["healed"], 15)
+        self.assertTrue(second._book_tavern_room())
+        self.assertTrue(second._book_tavern_room())
+        self.assertEqual(second.travel.tavern_bed, bed)
+        self.assertEqual(second._tavern_reservations()[second], bed)
+
+    def test_hospital_selects_an_unoccupied_bed_and_releases_it_when_recovered(self):
+        first, second = self.campaign(0), self.campaign(1)
+        patients = [first, *(independent_campaign(first, member, ADVENTURERS[member])
+                             for member in tuple(ADVENTURERS)[:4])]
+        for guest in (*patients, second):
+            guest.location = "hospital"
+            guest.world.recovery_end_tick = guest.world.tick + 20
+            guest._assign_hospital_bed()
+        self.assertCountEqual([guest.hospital_bed for guest in patients], range(5))
+        self.assertIsNone(second.hospital_bed)
+        bed = patients[-1].hospital_bed
+        patients[-1].world.recovery_end_tick = 0
+        second._assign_hospital_bed()
+        self.assertEqual(second.hospital_bed, bed)
+        rows = self.store.read(self.owners[0])["shared_actors"]
+        outing = next(row["outing"] for row in rows if row["id"] == self.actor_ids[1])
+        self.assertEqual(outing["hospital_bed"], bed)
 
     def test_joint_expedition_actual_combat_rewards_and_bilateral_memory(self):
         first, second = self.campaign(0), self.campaign(1)

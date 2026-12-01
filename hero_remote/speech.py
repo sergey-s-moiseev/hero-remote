@@ -1,8 +1,10 @@
 """Локальный синтез русской речи для игровых диалогов.
 
 Русский порт Kokoro-82M (zaakirio/kokoro-ru, OpenRAIL): ONNX-инференс на CPU
-без torch. Голос собирается из базовых голосовых пакетов (sveta, masha, dima)
-и их смесей; темп задаётся одним скаляром на всю реплику.
+без torch. Каждый NPC говорит одним из базовых голосов (sveta, masha — женские,
+dima — мужской) с индивидуальным темпом; смешивание пакетов разных полов даёт
+металлический тембр, поэтому женские профили — чистые sveta/masha без смесей, Готовая реплика
+кодируется в Opus: клиент декодирует его браузерным AudioContext.
 """
 from array import array
 from functools import lru_cache
@@ -30,42 +32,44 @@ def _mix(*pairs):
     return tuple((name, weight) for name, weight in pairs if weight)
 
 
-# Базовые голоса: sveta и masha — женские (общий чекпоинт), dima — мужской.
-# Тёмные персонажи строим на dima, звонкие женские на sveta, мягкие на masha;
-# промежуточные тембры — смеси пакетов, а не сдвиг высоты готового звука.
+# Базовые голоса: sveta и masha — женские, dima — мужской (второго мужского
+# пакета нет). Пол строго по пакетам: женские профили — чистые sveta/masha
+# (смеси sveta+masha звучат неестественно), мужские — на dima с мягкими
+# подмесями. Различия персонажей дают темп и доля подмеси: лёгкая подмесь
+# молодит тембр, чистый пакет с медленным темпом — возраст и вес.
 VOICES = {
     "hero_male": Voice(_mix(("dima", 1.0)), 0.99),
     "hero_female": Voice(_mix(("sveta", 1.0)), 0.98),
-    "clerk": Voice(_mix(("dima", 0.75), ("masha", 0.25)), 1.02),
-    "innkeeper": Voice(_mix(("masha", 0.6), ("sveta", 0.4)), 0.93),
-    "caretaker": Voice(_mix(("dima", 0.8), ("sveta", 0.2)), 0.88),
-    "physician": Voice(_mix(("masha", 0.8), ("sveta", 0.2)), 0.92),
-    "guard": Voice(_mix(("sveta", 0.7), ("dima", 0.3)), 1.07),
-    "guild_registrar": Voice(_mix(("dima", 0.85), ("masha", 0.15)), 0.97),
-    "guild_instructor": Voice(_mix(("masha", 0.7), ("dima", 0.3)), 1.05),
-    "guild_ranker": Voice(_mix(("dima", 0.9), ("sveta", 0.1)), 0.94),
-    "guild_pet_trainer": Voice(_mix(("dima", 0.65), ("masha", 0.35)), 1.08),
-    "blacksmith": Voice(_mix(("dima", 1.0)), 0.95),
-    "tavern_server": Voice(_mix(("masha", 0.85), ("sveta", 0.15)), 1.09),
-    "guild_server": Voice(_mix(("dima", 0.7), ("sveta", 0.3)), 1.05),
-    "ferryman": Voice(_mix(("dima", 0.9), ("masha", 0.1)), 0.9),
-    "quarry_master": Voice(_mix(("dima", 0.75), ("sveta", 0.25)), 0.98),
-    "harbor_master": Voice(_mix(("masha", 0.9), ("dima", 0.1)), 0.95),
-    "dockworker": Voice(_mix(("dima", 0.95), ("masha", 0.05)), 1.02),
-    "west_ranger": Voice(_mix(("dima", 0.7), ("masha", 0.3)), 1.03),
-    "charcoal_burner": Voice(_mix(("masha", 0.75), ("sveta", 0.25)), 0.96),
-    "forest_keeper": Voice(_mix(("dima", 0.85), ("masha", 0.15)), 0.92),
-    "east_lookout": Voice(_mix(("sveta", 0.8), ("dima", 0.2)), 1.02),
-    "auctioneer": Voice(_mix(("dima", 0.8), ("sveta", 0.2)), 1.1),
-    "arrow_merchant": Voice(_mix(("dima", 0.6), ("masha", 0.4)), 0.99),
-    "herbalist": Voice(_mix(("masha", 0.95), ("sveta", 0.05)), 0.94),
-    "fishmonger": Voice(_mix(("sveta", 0.75), ("masha", 0.25)), 1.07),
-    "potter": Voice(_mix(("dima", 0.7), ("sveta", 0.3)), 0.96),
-    "party_taya": Voice(_mix(("sveta", 0.9), ("masha", 0.1)), 1.05),
-    "party_klim": Voice(_mix(("dima", 0.9), ("masha", 0.1)), 0.88),
-    "party_vara": Voice(_mix(("masha", 0.8), ("sveta", 0.2)), 1.07),
-    "party_miron": Voice(_mix(("dima", 0.95), ("sveta", 0.05)), 0.88),
-    "party_lada": Voice(_mix(("sveta", 0.85), ("dima", 0.15)), 1.05),
+    "clerk": Voice(_mix(("dima", 0.9), ("masha", 0.1)), 1.02),
+    "innkeeper": Voice(_mix(("masha", 1.0)), 0.93),
+    "caretaker": Voice(_mix(("dima", 1.0)), 0.85),
+    "physician": Voice(_mix(("sveta", 1.0)), 0.92),
+    "guard": Voice(_mix(("sveta", 1.0)), 1.07),
+    "guild_registrar": Voice(_mix(("dima", 0.9), ("masha", 0.1)), 0.97),
+    "guild_instructor": Voice(_mix(("masha", 1.0)), 1.05),
+    "guild_ranker": Voice(_mix(("dima", 1.0)), 0.9),
+    "guild_pet_trainer": Voice(_mix(("dima", 0.9), ("masha", 0.1)), 1.08),
+    "blacksmith": Voice(_mix(("dima", 1.0)), 0.93),
+    "tavern_server": Voice(_mix(("masha", 1.0)), 1.09),
+    "guild_server": Voice(_mix(("dima", 0.9), ("masha", 0.1)), 1.05),
+    "ferryman": Voice(_mix(("dima", 1.0)), 0.87),
+    "quarry_master": Voice(_mix(("dima", 1.0)), 0.98),
+    "harbor_master": Voice(_mix(("masha", 1.0)), 0.95),
+    "dockworker": Voice(_mix(("dima", 0.85), ("masha", 0.15)), 1.02),
+    "west_ranger": Voice(_mix(("dima", 0.9), ("masha", 0.1)), 1.03),
+    "charcoal_burner": Voice(_mix(("masha", 1.0)), 0.96),
+    "forest_keeper": Voice(_mix(("dima", 0.9), ("masha", 0.1)), 0.92),
+    "east_lookout": Voice(_mix(("sveta", 1.0)), 1.02),
+    "auctioneer": Voice(_mix(("dima", 0.85), ("masha", 0.15)), 1.1),
+    "arrow_merchant": Voice(_mix(("dima", 0.9), ("masha", 0.1)), 0.99),
+    "herbalist": Voice(_mix(("sveta", 1.0)), 0.94),
+    "fishmonger": Voice(_mix(("masha", 1.0)), 1.07),
+    "potter": Voice(_mix(("dima", 0.9), ("masha", 0.1)), 0.96),
+    "party_taya": Voice(_mix(("sveta", 1.0)), 1.06),
+    "party_klim": Voice(_mix(("dima", 0.85), ("masha", 0.15)), 0.95),
+    "party_vara": Voice(_mix(("masha", 1.0)), 1.08),
+    "party_miron": Voice(_mix(("dima", 1.0)), 0.82),
+    "party_lada": Voice(_mix(("sveta", 1.0)), 1.05),
 }
 
 # Темп реплики по типу события: множитель к голосовому tempo.
@@ -84,10 +88,20 @@ def clean_line(line):
     return " ".join(line.replace("*", "").replace("[", "").replace("]", "").replace("+", " ").split())
 
 
-def _chunks(text):
-    # Длинные реплики делим на предложения: пакет стиля ограничен 510 фонемами.
-    parts = [part.strip() for part in _SENTENCE.findall(text) if part.strip()]
-    return parts or [text]
+def _segments(g2p, line):
+    # Целиком реплика звучит естественнее: делим её только когда фонемная
+    # строка не влезает в пакет стиля (510 фонем).
+    ipa, oov = g2p(line)
+    if len(ipa) <= MAX_PHONEMES:
+        return [(ipa, oov)]
+    parts = [part.strip() for part in _SENTENCE.findall(line) if part.strip()] or [line]
+    segments = []
+    for part in parts:
+        part_ipa, part_oov = g2p(part)
+        if len(part_ipa) > MAX_PHONEMES:
+            raise ValueError("Слишком длинное предложение для синтеза")
+        segments.append((part_ipa, part_oov))
+    return segments
 
 
 class KokoroSpeech:
@@ -138,8 +152,7 @@ class KokoroSpeech:
         try:
             np = self._np
             pieces = []
-            for chunk in _chunks(line):
-                ipa, oov = self._g2p(chunk)
+            for ipa, oov in _segments(self._g2p, line):
                 unknown = oov - {",", ".", "!", "?", ":", ";", "-", "—", "…", "(", ")", "«", "»", "\""}
                 if unknown:
                     raise ValueError(f"Символы вне словаря модели: {sorted(unknown)}")
@@ -176,4 +189,19 @@ class KokoroSpeech:
             wav.setparams((1, 2, SAMPLE_RATE, 0, "NONE", "not compressed"))
             wav.writeframes(b"\0" * (SAMPLE_RATE * 2 * 60 // 1000) + pcm.tobytes()
                             + b"\0" * (SAMPLE_RATE * 2 * 160 // 1000))
-        return output.getvalue()
+        return self._opus(output.getvalue()) or output.getvalue()
+
+    @staticmethod
+    def _opus(wav_bytes):
+        # Opus в ogg: в 10–15 раз меньше WAV на проводе, браузер декодирует сам.
+        # Без кодировщика в образе отдаём WAV, клиенту всё равно.
+        try:
+            import subprocess
+            from imageio_ffmpeg import get_ffmpeg_exe
+            result = subprocess.run(
+                [get_ffmpeg_exe(), "-v", "error", "-i", "pipe:0", "-f", "ogg",
+                 "-c:a", "libopus", "-b:a", "48k", "pipe:1"],
+                input=wav_bytes, capture_output=True, check=True)
+            return result.stdout or None
+        except Exception:
+            return None

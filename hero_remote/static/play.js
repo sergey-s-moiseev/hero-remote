@@ -116,7 +116,6 @@ function stopDialogue() {
   applyVolume();
   clearTimeout(playback.timeout);
   playback.cancel?.();
-  if (playback.digest) updateDigestVoice();
 }
 
 function finishDialogue(playback, completed) {
@@ -160,14 +159,7 @@ function playBrowserDialogue(playback, voices) {
   utterance.onstart = () => {
     if (activeDialogue === playback) beginDialogue(playback);
   };
-  utterance.onend = () => {
-    if (activeDialogue === playback && playback.digestLines?.length) {
-      playback.conversation.line = playback.digestLines.shift();
-      playBrowserDialogue(playback, voices);
-    } else {
-      finishDialogue(playback, true);
-    }
-  };
+  utterance.onend = () => finishDialogue(playback, true);
   utterance.onerror = () => finishDialogue(playback, false);
   speech.speak(utterance);
 }
@@ -210,7 +202,7 @@ async function playNeuralDialogue(playback) {
 
 function syncDialogue() {
   if (digestDialog.open) {
-    if (activeDialogue && (!activeDialogue.digest || document.hidden)) stopDialogue();
+    stopDialogue();
     return;
   }
   const scene = state?.conversation;
@@ -385,7 +377,7 @@ function playEventAudio(before, after) {
   if (!soundEnabled || document.hidden || !before) return;
   let action, important, divine;
   for (const event of after.events || []) {
-    if (event.seq <= before.event_seq) continue;
+    if (event.seq <= before.event_seq || event.details.quiet_gear) continue;
     if (event.kind === "sign") {
       divine = divineCues[event.details.effect] ??
         (event.details.kind_of_sign === "positive" ? "bless" : "curse");
@@ -533,10 +525,19 @@ function sheetIcon(name) {
   return svg;
 }
 
+function assetUrl(path) {
+  return `${path}?v=${version}`;
+}
+
 function itemPicture(icon, art, directory = "items") {
   if (!art) return sheetIcon(icon);
   const image = document.createElement("img");
-  image.src = `/art/${directory}/${art}.webp`;
+  image.addEventListener("error", () => {
+    const fallback = sheetIcon(icon);
+    fallback.classList.add(...image.classList);
+    image.replaceWith(fallback);
+  }, {once: true});
+  image.src = assetUrl(`/art/${directory}/${art}.webp`);
   image.alt = "";
   image.width = image.height = 104;
   return image;
@@ -594,7 +595,11 @@ const shapeArt = {
 const wearableArt = new Set(["vessel_helm", "bowl_helm", "soft_hood", "tall_hood", "brim_hat", "crown_helm",
   "cloth_cloak", "banner_cloak", "pack_cloak", "wing_cloak"]);
 function itemArt(item, details, icon) {
+  const recipe = typeof item === "string" && item.match(/^([a-z0-9_]+)\.([a-z0-9_]+)\.[a-z0-9_]+\.[1-5]$/);
+  if (recipe) return `recipes/${recipe[1]}-${recipe[2]}`;
   if (item === "pot_lid") return "pot-lid";
+  if (item === "fine_rolling_pin") return "fine-rolling-pin";
+  if (item === "ironbound_rolling_pin") return "ironbound-rolling-pin";
   if (["starter_outfit", "fine_outfit"].includes(item)) return "tunic";
   const model = details.model || details.visual?.model;
   if (wearableArt.has(model)) return model.replaceAll("_", "-");
@@ -934,8 +939,8 @@ function renderEquipment(snapshot) {
       return {...position, key: slot, icon: glyph, name: description.name || itemNames[item] || item,
         shortName: itemNames[item], art: itemArt(item, description, glyph), stats, rarity, status, recipe: description};
     };
-    renderItemSlots(el("worn-left"), ["main_hand", "outfit", "head"].map(entry));
-    renderItemSlots(el("worn-right"), ["off_hand", "accessory", "back"].map(entry));
+    renderItemSlots(el("worn-left"), ["head", "main_hand", "outfit"].map(entry));
+    renderItemSlots(el("worn-right"), ["accessory", "off_hand", "back"].map(entry));
   }
   syncEquipmentPreview();
 }
@@ -950,7 +955,7 @@ function syncEquipmentPreview() {
   if (equipmentModel.hasAttribute("src")) return;
   equipmentModel.hidden = false;
   equipmentLoading.hidden = false;
-  equipmentModel.src = `${creatorViewUrl}?equipment`;
+  equipmentModel.src = `${creatorViewUrl}profile.html`;
   equipmentTimer = setTimeout(() => {
     equipmentLoading.textContent = "Не удалось загрузить модель.";
   }, 20000);
@@ -970,6 +975,32 @@ const questStatuses = {
 };
 let questListKey;
 let selectedQuestId;
+let questMapTarget;
+
+function questArt(quest) {
+  if (quest.template?.startsWith("fortress_")) return "keep";
+  if (quest.source || quest.template === "forest" || quest.template === "quarry") return "road";
+  if (quest.destination_id && quest.destination_id !== "field") return "archive";
+  return "guild";
+}
+
+function showQuestMap(point) {
+  questMapTarget = point.id;
+  const label = el("quest-map-mark");
+  label.textContent = point.label;
+  label.hidden = false;
+  questBook.close();
+  el("minimap").closest("details").open = true;
+  drawMinimap();
+  el("minimap").focus();
+}
+
+el("minimap").closest("details").addEventListener("toggle", event => {
+  if (event.target.open || !questMapTarget) return;
+  questMapTarget = null;
+  el("quest-map-mark").hidden = true;
+  if (state) drawMinimap();
+});
 
 function questTitle(quest) {
   return quest.level ? `[${quest.level}] ${quest.title}` : quest.title;
@@ -981,6 +1012,8 @@ function selectQuest(quest) {
     button.setAttribute("aria-pressed", String(button.dataset.questId === String(selectedQuestId)));
   }
   el("quest-page-title").textContent = questTitle(quest);
+  const art = assetUrl(`/art/quests/${questArt(quest)}.webp`);
+  if (el("quest-page-art").getAttribute("src") !== art) el("quest-page-art").src = art;
   el("quest-page-status").textContent = [questStatuses[quest.status], rarities[quest.rarity]?.label]
     .filter(Boolean).join(" · ");
   questPage.dataset.status = quest.status;
@@ -997,16 +1030,38 @@ function selectQuest(quest) {
   const locations = [
     ["Источник", source[quest.source]],
     ["Квестодатель", quest.giver],
-    ["Куда идти", quest.status !== "objective_complete" && quest.destination],
-    ["Куда сдавать", quest.turn_in],
+    ["Куда идти", quest.status !== "objective_complete" && quest.destination, quest.destination_id],
+    ["Куда сдавать", quest.turn_in, quest.turn_in_id],
     ["Что выяснилось", quest.evidence?.join(" ")],
   ];
-  el("quest-page-locations").replaceChildren(...locations.flatMap(([label, value]) => {
+  el("quest-page-locations").replaceChildren(...locations.flatMap(([label, value, pointId]) => {
     if (!value) return [];
     const term = document.createElement("dt");
     const detail = document.createElement("dd");
     term.textContent = label;
-    detail.textContent = value;
+    const nodes = state?.known_map?.nodes || [];
+    const point = nodes.find(node => node.id === pointId);
+    if (point) {
+      const link = document.createElement("a");
+      link.href = "#minimap";
+      link.textContent = value;
+      link.title = "Показать на карте";
+      link.addEventListener("click", event => { event.preventDefault(); showQuestMap(point); });
+      detail.append(link);
+    } else {
+      detail.textContent = value;
+      if (pointId && questArt(quest) === "archive") {
+        const entrance = nodes.find(node => node.id === "dungeon_entry");
+        if (entrance) {
+          const link = document.createElement("a");
+          link.href = "#minimap";
+          link.className = "quest-map-entrance";
+          link.textContent = "Вход на карте";
+          link.addEventListener("click", event => { event.preventDefault(); showQuestMap(entrance); });
+          detail.append(link);
+        }
+      }
+    }
     return [term, detail];
   }));
 
@@ -1046,9 +1101,18 @@ function renderQuests(quests) {
         button.type = "button";
         button.dataset.questId = quest.quest_id;
         button.dataset.status = quest.status;
-        button.append(questTitle(quest));
+        const illustration = document.createElement("img");
+        illustration.src = assetUrl(`/art/quests/${questArt(quest)}.webp`);
+        illustration.alt = "";
+        illustration.width = illustration.height = 36;
+        illustration.loading = "lazy";
+        const name = document.createElement("span");
+        name.className = "quest-index-label";
+        name.textContent = questTitle(quest);
+        button.append(illustration, name);
         if (quest.status === "objective_complete") {
           const mark = document.createElement("span");
+          mark.className = "quest-index-complete";
           mark.textContent = "✓";
           mark.setAttribute("aria-label", questStatuses[quest.status]);
           button.append(mark);
@@ -1559,7 +1623,8 @@ function journalItems(events) {
       li.append(icon, " ", label, " · ");
     } else if (event.kind === "gear_choice") {
       const details = event.details;
-      const icon = sheetIcon(itemIcon(details.item, details));
+      const glyph = itemIcon(details.item, details);
+      const icon = itemPicture(glyph, itemArt(details.item, details, glyph));
       icon.classList.add("event-gear-icon");
       li.append(icon, " ");
     }
@@ -2486,10 +2551,10 @@ function renderMapClock({tick, dawn_hour, day_cycle_ticks, is_night}) {
 
 const dialoguePortrait = el("dialogue-portrait");
 let dialogueTradeKey;
-dialoguePortrait.addEventListener("load", () => { dialoguePortrait.hidden = false; });
+let dialoguePortraitAlternates = [];
 dialoguePortrait.addEventListener("error", () => {
-  const fallback = dialoguePortrait.dataset.fallback;
-  if (fallback && fallback !== dialoguePortrait.getAttribute("src")) dialoguePortrait.src = fallback;
+  const alternate = dialoguePortraitAlternates.shift();
+  if (alternate) dialoguePortrait.src = alternate;
   else dialoguePortrait.hidden = true;
 });
 
@@ -2505,19 +2570,20 @@ function renderSceneDialogue(snapshot) {
   const ownHero = id === "hero";
   const adventurer = [...(snapshot.party || []), ...(snapshot.guild_adventurers || []),
     ...(snapshot.shared_actors || [])].find(actor => actor.id === id);
-  const npc = snapshot.npcs?.find(actor => actor.id === id);
-  const look = ownHero ? snapshot : adventurer ?? npc?.look;
+  const npc = [...(snapshot.npcs || []), ...(snapshot.extras || [])].find(actor => actor.id === id);
+  const look = ownHero ? snapshot : adventurer ?? npc?.look ?? snapshot.street_looks?.[id] ??
+    {gender: conversation.speaker_gender || npc?.gender || "male"};
   const level = ownHero ? snapshot.hero.level : adventurer?.level;
   const icon = ownHero ? snapshot.hero_class_icon : adventurer?.class_icon;
   const className = ownHero ? snapshot.hero_class : adventurer?.class;
 
   const portraitUrl = speakerPortrait(look);
-  if (dialoguePortrait.dataset.source !== (portraitUrl || "")) {
-    dialoguePortrait.dataset.source = portraitUrl || "";
-    dialoguePortrait.dataset.fallback = look ? fallbackSpeakerPortrait(look) : "";
-    dialoguePortrait.hidden = true;
-    if (portraitUrl) dialoguePortrait.src = portraitUrl;
-    else dialoguePortrait.removeAttribute("src");
+  if (dialoguePortrait.dataset.source !== portraitUrl) {
+    dialoguePortrait.dataset.source = portraitUrl;
+    const generic = genericPortrait(look.gender);
+    dialoguePortraitAlternates = [...new Set([fallbackSpeakerPortrait(look), generic])].filter(url => url !== portraitUrl);
+    dialoguePortrait.hidden = false;
+    dialoguePortrait.src = portraitUrl;
   }
   el("dialogue-speaker").textContent = ownHero ? snapshot.name : adventurer?.name ?? speakerName ?? speaker;
   const role = el("dialogue-role");
@@ -2550,71 +2616,353 @@ function renderSceneDialogue(snapshot) {
   }
 }
 
+const festivalPreview = new URLSearchParams(location.search).get("season");
+const festivalNames = {harvest: "Праздник урожая", fair: "Ярмарка чужих грузов",
+  ship: "Прибытие корабля", cards: "Ночной турнир по картам"};
+const honorDialog = el("honor-dialog");
+const honorProfile = el("honor-profile");
+const honorModel = el("honor-profile-model");
+const honorDrag = el("honor-profile-drag");
+const honorPortrait = el("honor-profile-portrait");
+const honorMedals = ["gold", "silver", "bronze"];
+const honorDay = new Intl.PluralRules("ru");
+let honorSeason = "current";
+let honorRowsKey = "";
+let honorSelection;
+let honorLook;
+let honorAngle = -.3;
+let honorModelTimer;
+let honorRevision = 0;
+
+function shownFestival(snapshot) {
+  return Object.hasOwn(festivalNames, festivalPreview)
+    ? {id: festivalPreview, title: festivalNames[festivalPreview], description: "Предпросмотр оформления."}
+    : snapshot.festival;
+}
+
+function renderHonor(snapshot) {
+  const festival = shownFestival(snapshot);
+  const banner = el("festival-banner");
+  banner.hidden = !festival;
+  if (festival) {
+    banner.textContent = festival.title;
+    el("honor-festival-title").textContent = festival.title;
+    el("honor-festival-note").textContent = festival.description;
+  }
+  if (!honorDialog.open) return;
+  el("honor-festival").hidden = !festival;
+  const board = snapshot.honor;
+  const panel = honorSeason === "previous" ? board?.previous : board;
+  el("honor-season-title").textContent = panel ? `Сезон ${panel.number}` : "Прошлый сезон";
+  const note = el("honor-season-note");
+  const days = panel?.days_left;
+  const dayLabel = {one: "день", few: "дня", many: "дней", other: "дня"};
+  note.textContent = panel?.prize ? `Награда победителю · ${panel.prize} зол.`
+    : days ? `До конца ${days} ${dayLabel[honorDay.select(days)]}` : "";
+  note.hidden = !note.textContent;
+
+  const rows = panel?.rows || [];
+  const key = JSON.stringify([honorSeason, board?.self, rows]);
+  if (honorRowsKey === key) return;
+  honorRowsKey = key;
+  const list = el("honor-rows");
+  const focused = list.contains(document.activeElement) && document.activeElement.dataset.honorActor;
+  list.replaceChildren(...rows.map((participant, index) => {
+    const {id, name, points} = participant;
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.honorActor = id;
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-controls", "honor-profile");
+    button.setAttribute("aria-label", `${index + 1}-е место. ${name}. Очки: ${points}`);
+    const rank = document.createElement("span");
+    rank.className = "honor-rank";
+    rank.setAttribute("aria-hidden", "true");
+    if (honorMedals[index]) {
+      const medal = document.createElement("img");
+      medal.src = assetUrl(`/art/honor/${honorMedals[index]}.webp`);
+      medal.alt = "";
+      medal.width = medal.height = 36;
+      rank.append(medal);
+    } else {
+      rank.textContent = index + 1;
+    }
+    const label = document.createElement("span");
+    label.className = "honor-name";
+    label.textContent = name;
+    if (id === board?.self) {
+      button.setAttribute("aria-current", "true");
+      const you = document.createElement("small");
+      you.textContent = "Вы";
+      label.append(you);
+    }
+    const score = document.createElement("span");
+    score.className = "honor-score";
+    score.textContent = points;
+    const arrow = document.createElement("span");
+    arrow.className = "honor-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    button.append(rank, label, score, arrow);
+    button.addEventListener("click", () => openHonorProfile(participant, index + 1));
+    row.append(button);
+    return row;
+  }));
+  el("honor-columns").hidden = rows.length === 0;
+  el("honor-empty").hidden = rows.length > 0;
+  if (focused) [...list.querySelectorAll("button")].find(button => button.dataset.honorActor === focused)?.focus();
+}
+
+function openHonor() {
+  if (!state || honorDialog.open) return;
+  honorDialog.showModal();
+  renderHonor(state);
+}
+
+el("honor-open").addEventListener("click", openHonor);
+el("festival-banner").addEventListener("click", openHonor);
+for (const button of honorDialog.querySelectorAll("[data-honor-season]")) {
+  button.addEventListener("click", () => {
+    honorSeason = button.dataset.honorSeason;
+    for (const item of honorDialog.querySelectorAll("[data-honor-season]")) {
+      item.setAttribute("aria-pressed", String(item === button));
+    }
+    if (state) renderHonor(state);
+  });
+}
+
+function syncHonorModel() {
+  window.heroRemoteHonor = honorProfile.open && honorLook && !document.hidden
+    ? JSON.stringify({...honorLook, revision: honorRevision, angle: honorAngle, still: reducedMotion.matches || lessMotion.checked,
+      less_motion: lessMotion.checked}) : "";
+}
+
+function setHonorProfileStatus(message) {
+  const status = el("honor-profile-status");
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+async function openHonorProfile({id, name, points}, place) {
+  const selection = {id, season: honorSeason};
+  honorSelection = selection;
+  honorRevision += 1;
+  el("honor-profile-title").textContent = name;
+  el("honor-profile-rank").textContent = `${place}-е место · ${points} очк.`;
+  const preview = id === state?.honor?.self ? state : state?.guild_adventurers?.find(member => member.id === id);
+  honorPortrait.src = speakerPortrait(preview) || genericPortrait();
+  honorPortrait.hidden = false;
+  el("honor-profile-view").hidden = false;
+  for (const element of ["honor-profile-class", "honor-profile-stats", "honor-profile-archived"]) {
+    el(element).hidden = true;
+  }
+  setHonorProfileStatus("Загружаем карточку…");
+  honorProfile.showModal();
+  try {
+    const entry = await api(`/api/honor/${encodeURIComponent(id)}?previous=${selection.season === "previous"}`);
+    if (honorSelection !== selection || !honorProfile.open) return;
+    el("honor-profile-rank").textContent = `${entry.place}-е место · ${entry.points} очк.`;
+    const {profile} = entry;
+    if (!profile) {
+      setHonorProfileStatus("В сезонной записи сохранились имя, место и очки.");
+      return;
+    }
+    const summary = el("honor-profile-class");
+    summary.textContent = [profile.class || profile.kind, `${profile.level} ур.`].join(" · ");
+    summary.hidden = false;
+    el("honor-profile-archived").hidden = !entry.archived;
+    const stats = el("honor-profile-stats");
+    const facts = [
+      {label: "Здоровье", points: `${profile.hp} / ${profile.max_hp}`}, ...profile.aptitudes,
+    ];
+    stats.replaceChildren(...facts.map(({label, points}, index) => {
+      const row = document.createElement("div");
+      const term = document.createElement("dt");
+      const value = document.createElement("dd");
+      const [icon, art] = index ? aptitudeEffects[index - 1] : ["heal", ""];
+      term.append(itemPicture(icon, art, "skills"), label);
+      value.textContent = points;
+      row.append(term, value);
+      return row;
+    }));
+    stats.hidden = false;
+    honorLook = profile.look;
+    honorAngle = -.3;
+    honorPortrait.src = speakerPortrait(honorLook) || fallbackSpeakerPortrait(honorLook);
+    honorPortrait.hidden = false;
+    el("honor-profile-view").hidden = false;
+    setHonorProfileStatus("");
+    if (creatorViewUrl) {
+      syncHonorModel();
+      honorModel.hidden = false;
+      if (!honorModel.hasAttribute("src")) honorModel.src = `${creatorViewUrl}profile.html?honor`;
+      honorModelTimer = setTimeout(() => setHonorProfileStatus("Модель не загрузилась."), 20000);
+    }
+  } catch {
+    if (honorSelection === selection && honorProfile.open) setHonorProfileStatus("Не удалось открыть карточку.");
+  }
+}
+
+honorProfile.addEventListener("close", () => {
+  clearTimeout(honorModelTimer);
+  const actor = honorSelection?.id;
+  honorSelection = honorLook = null;
+  syncHonorModel();
+  honorDrag.hidden = honorModel.hidden = true;
+  el("honor-profile-view").removeAttribute("data-ready");
+  [...el("honor-rows").querySelectorAll("button")].find(button => button.dataset.honorActor === actor)?.focus();
+});
+honorDialog.addEventListener("close", () => { honorModel.removeAttribute("src"); });
+enablePreviewRotation(honorDrag, amount => { honorAngle += amount; syncHonorModel(); });
+document.addEventListener("visibilitychange", syncHonorModel);
+lessMotion.addEventListener("change", syncHonorModel);
+honorPortrait.addEventListener("error", () => {
+  const fallback = genericPortrait(honorLook?.gender);
+  if (!honorPortrait.src.endsWith(fallback)) honorPortrait.src = fallback;
+});
+window.addEventListener("message", event => {
+  if (event.origin !== location.origin || event.source !== honorModel.contentWindow ||
+      event.data?.type !== "hero-remote-honor-ready" || event.data.revision !== honorRevision || !honorProfile.open) return;
+  clearTimeout(honorModelTimer);
+  honorPortrait.hidden = true;
+  honorDrag.hidden = false;
+  el("honor-profile-view").setAttribute("data-ready", "");
+  setHonorProfileStatus("");
+});
+
 function updateSceneSnapshot(snapshot) {
   window.heroRemoteSnapshot = JSON.stringify({
-    ...snapshot, less_motion: lessMotion.checked, combat_blood: combatBlood.checked,
+    ...snapshot, festival: shownFestival(snapshot), less_motion: lessMotion.checked, combat_blood: combatBlood.checked,
   });
 }
 
 const digestDialog = el("absence-digest");
-const digestVoice = el("read-absence-digest");
+const digestList = el("absence-digest-rows");
+const digestDetail = el("absence-digest-detail");
+const digestBack = el("absence-digest-back");
+const digestBody = digestList.parentElement;
+let digestOpener;
+let digestScroll = 0;
+let digestRequest = 0;
+const digestIcons = {harvest: "sun", fair: "coin", ship: "lantern", cards: "book", honor: "spark"};
 let shownDigest;
 
-function updateDigestVoice() {
-  const reading = Boolean(activeDialogue?.digest);
-  digestVoice.hidden = russianVoices().length === 0;
-  digestVoice.setAttribute("aria-pressed", String(reading));
-  digestVoice.textContent = reading ? "Остановить чтение" : "Прочитать вслух";
+function closeDigestStory() {
+  digestRequest++;
+  digestDetail.hidden = true;
+  digestList.hidden = false;
+  digestBody.scrollTop = digestScroll;
+  digestOpener?.focus({preventScroll: true});
+  digestOpener = undefined;
+}
+
+async function openDigestStory(row, opener) {
+  const request = ++digestRequest;
+  digestOpener = opener;
+  digestScroll = digestBody.scrollTop;
+  digestList.hidden = true;
+  digestDetail.hidden = false;
+  const title = el("absence-digest-story-title");
+  const note = el("absence-digest-story-note");
+  const card = el("absence-digest-item");
+  const story = el("absence-digest-story");
+  const feedback = el("absence-digest-status");
+  title.textContent = row.title;
+  title.hidden = Boolean(row.item);
+  note.textContent = row.note;
+  card.hidden = !row.item;
+  story.replaceChildren();
+  feedback.textContent = "";
+  digestBody.scrollTop = 0;
+  digestBack.focus({preventScroll: true});
+  if (row.item) {
+    renderItemCard(card, foundItemDetails(row.item, "Находка"));
+    return;
+  }
+
+  feedback.textContent = "Открываем дневник…";
+  try {
+    const page = await api(`/api/journal?before=${row.seq + 1}`);
+    if (request !== digestRequest) return;
+    const target = page.events.find(event => event.seq === row.seq);
+    if (!target) {
+      feedback.textContent = "Эта запись уже ушла в архив.";
+      return;
+    }
+    const match = target.kind === "arena_finished" && target.details?.match_id;
+    const events = page.events.filter(event => event.seq === row.seq ||
+      (match ? event.details?.match_id === match : target.episode?.id && event.episode?.id === target.episode.id));
+    const entries = journalItems(events.reverse());
+    story.replaceChildren(...entries);
+    feedback.textContent = entries.length ? "" : "Подробности этого события не сохранились.";
+  } catch {
+    if (request === digestRequest) feedback.textContent = "Дневник сейчас недоступен. Можно вернуться к вестям и попробовать ещё раз.";
+  }
 }
 
 function renderDigest(digest) {
   if (!digest || digest.id === shownDigest?.id || document.hidden) return;
   shownDigest = digest;
   el("absence-digest-title").textContent = digest.title;
-  el("absence-digest-lead").textContent = digest.lead;
-  el("absence-digest-rows").replaceChildren(...digest.rows.map(row => {
+  closeDigestStory();
+  digestBody.scrollTop = 0;
+  digestList.replaceChildren(...digest.rows.map(row => {
     const item = document.createElement("li");
+    if (row.item?.rarity) item.dataset.rarity = row.item.rarity;
     const caption = document.createElement("div");
-    const title = document.createElement("strong");
-    const note = document.createElement("span");
+    const title = document.createElement("h3");
+    const note = document.createElement("p");
     title.className = "digest-row-title";
-    title.textContent = row.title;
     note.className = "digest-row-note";
     note.textContent = row.note;
+    if (row.action) {
+      const action = document.createElement("button");
+      action.type = "button";
+      action.className = "digest-action";
+      action.textContent = row.title;
+      action.setAttribute("aria-label", `${row.title}. ${row.action}`);
+      action.addEventListener("click", () => openDigestStory(row, action));
+      title.append(action);
+    } else {
+      title.textContent = row.title;
+    }
     caption.append(title, note);
     if (row.image) {
       const image = document.createElement("img");
       image.className = "digest-postcard";
-      image.alt = `Открытка · ${row.title}`;
+      image.alt = row.title;
       image.loading = "lazy";
       image.addEventListener("error", () => image.remove(), {once: true});
       image.src = row.image;
       caption.append(image);
     }
-    item.append(sheetIcon(row.icon), caption);
+    const icon = row.item ? itemIcon(row.item.item, row.item) : digestIcons[row.icon] || row.icon;
+    const art = row.item && itemArt(row.item.item, row.item, icon);
+    const visual = art ? itemPicture(icon, art) : sheetIcon(icon);
+    if (art) visual.classList.add("digest-item-art");
+    if (row.thumbnail) {
+      const thumbnail = document.createElement("img");
+      thumbnail.className = "digest-item-art";
+      thumbnail.alt = "";
+      thumbnail.addEventListener("error", () => thumbnail.replaceWith(visual), {once: true});
+      thumbnail.src = row.thumbnail;
+      item.append(thumbnail, caption);
+      return item;
+    }
+    item.append(visual, caption);
     return item;
   }));
-  updateDigestVoice();
   if (!digestDialog.open) digestDialog.showModal();
 }
 
-digestVoice.addEventListener("click", () => {
-  const reading = activeDialogue?.digest;
-  stopDialogue();
-  if (reading || !shownDigest) return;
-  const voices = russianVoices();
-  if (!voices.length) return;
-  const digestLines = shownDigest.rows.flatMap(row => [`${row.title}.`, row.note]);
-  const conversation = {npc: "guild_registrar", transient: true, line: shownDigest.lead};
-  const playback = {conversation, digest: true, digestLines};
-  activeDialogue = playback;
-  playback.timeout = setTimeout(() => finishDialogue(playback, false), 8000);
-  updateDigestVoice();
-  playBrowserDialogue(playback, voices);
+digestBack.addEventListener("click", closeDigestStory);
+digestDialog.addEventListener("cancel", event => {
+  if (digestDetail.hidden) return;
+  event.preventDefault();
+  closeDigestStory();
 });
-speech?.addEventListener("voiceschanged", updateDigestVoice);
 digestDialog.addEventListener("close", () => {
-  if (activeDialogue?.digest) stopDialogue();
+  digestRequest++;
   if (document.activeElement === document.body) el("hero-heading").focus();
   syncDialogue();
 });
@@ -2634,6 +2982,7 @@ function render(snapshot) {
   renderTradeOffer(state);
   renderConversationThread(state);
   renderMarketAuction(state);
+  renderHonor(state);
   renderArena(state);
   updateEventFeed(state.feed || [], state.events || []);
   status(state.paused ? "Пауза" : "Мир активен", state.paused ? "idle" : "live");
@@ -3097,19 +3446,25 @@ function drawMinimap() {
   const full = state.known_map;
   if (!full) return;
   const underground = state.delve_level != null;
-  const nodes = full.nodes.filter(node => (node.zone === "dungeon" && node.id !== "dungeon_entry") === underground)
-    .map(node => state.beacon_lit && node.id === "mountain_pass"
-      ? {...node, label: `${node.label} · маяк горит`} : node);
+  const isDungeon = node => node.zone === "dungeon" && node.id !== "dungeon_entry";
+  const nodesFor = inside => full.nodes.filter(node => isDungeon(node) === inside)
+    .map(node => state.beacon_lit && node.id === "mountain_pass" ? {...node, label: `${node.label} · маяк горит`} : node);
+  const nodes = nodesFor(underground);
   const routes = full.opened_routes || [];
   const graph = underground ? {nodes, dungeon: full.dungeon} : {nodes, terrain: full.terrain, routes};
   const rooms = nodes.map(node => node.id).join(",");
   const mapKey = underground ? `${state.delve_id}:${rooms}:${full.dungeon.tiles.length}`
     : `${rooms}:${routes.map(route => route.id).join(",")}:${nodes.find(node => node.entrance)?.locked}:${state.beacon_lit}`;
   const showLabels = !state.possession?.yours;
-  const displayKey = `${mapKey}:${showLabels}`;
+  const displayKey = `${mapKey}:${showLabels}:${questMapTarget || ""}`;
   if (displayKey === mappedPlaces) return;
   mappedPlaces = displayKey;
-  minimapView = atlas(mapLayer, graph, "overview", showLabels);
+  const focus = full.nodes.find(node => node.id === questMapTarget);
+  const overview = focus && isDungeon(focus) !== underground
+    ? (isDungeon(focus) ? {nodes: nodesFor(true), dungeon: full.dungeon}
+      : {nodes: nodesFor(false), terrain: full.terrain, routes})
+    : graph;
+  minimapView = atlas(mapLayer, overview, "overview", showLabels);
   radarView = atlas(radarLayer, graph, "radar", false);
   fallbackView = atlas(fallbackLayer, graph, "fallback", showLabels);
   lastMiniMarker = undefined;
@@ -3255,9 +3610,9 @@ function draw(now) {
     pranaMeter.value = Math.max(0, state.prana - elapsed * state.possession.rate);
   }
   if (!minimapView) return;
-  const position = heroPosition(minimapView, now);
+  const position = heroPosition(radarView, now);
   if (!position) return;
-  const [x, y] = minimapView.project(position);
+  const [x, y] = radarView.project(position);
   const color = state.combat ? "#ad493b" : "#325a47";
   const leg = state.travel?.start_tick;
   const partyKey = (state.party || []).map(member => member.id).join(",") + "|" +
@@ -3269,7 +3624,9 @@ function draw(now) {
       partyKey !== lastMiniMarker.partyKey || rareKey !== lastMiniMarker.rareKey) {
     lastMiniMarker = {x, y, color, leg, partyKey, rareKey};
     mini.drawImage(mapLayer, 0, 0);
-    paintMarkers(mini, minimapView, [x, y], color, 4.5);
+    const overviewPosition = heroPosition(minimapView, now);
+    if (overviewPosition) paintMarkers(mini, minimapView, minimapView.project(overviewPosition), color, 4.5);
+    if (questMapTarget) paintQuestMapPin();
     const size = radar.canvas.width;
     const [radarX, radarY] = radarView.project(position);
     const left = radarX - radarWindow / 2, top = radarY - radarWindow / 2;
@@ -3286,6 +3643,25 @@ function draw(now) {
     ctx.drawImage(fallbackLayer, 0, 0);
     paintMarkers(ctx, fallbackView, fallbackView.project(position), color, 7);
   }
+}
+
+function paintQuestMapPin() {
+  const place = minimapView.places.get(questMapTarget);
+  if (!place) return;
+  const [x, y] = minimapView.project([place.x, place.y]);
+  mini.save();
+  mini.lineWidth = 2;
+  mini.strokeStyle = "#fff0ca";
+  mini.fillStyle = "#94381e";
+  mini.beginPath();
+  mini.moveTo(x, y - 12);
+  mini.lineTo(x + 6, y - 6);
+  mini.lineTo(x, y);
+  mini.lineTo(x - 6, y - 6);
+  mini.closePath();
+  mini.fill();
+  mini.stroke();
+  mini.restore();
 }
 
 async function heartbeat(visible = !document.hidden) {
@@ -3373,7 +3749,7 @@ function creatorArt(gender) {
 function portraitUrl(gender, {face, hair, skin = 0, hair_color = 1}) {
   const color = hair === 1 ? 1 : hair_color;
   const palette = skin === 0 && color === 1 ? "" : `-skin-${skin}-color-${color}`;
-  return `${creatorArt(gender)}/portrait-face-${face}-hair-${hair}${palette}.webp`;
+  return assetUrl(`${creatorArt(gender)}/portrait-face-${face}-hair-${hair}${palette}.webp`);
 }
 
 function hasPilotPortrait(appearance) {
@@ -3390,24 +3766,44 @@ function speakerPortrait(look) {
 
 function fallbackSpeakerPortrait({gender, appearance}) {
   return appearance?.model === "catalog" ? catalogCard(gender, "face", appearance.face ?? 0)
-    : `/art/hero-${gender === "female" ? "female" : "male"}.webp`;
+    : genericPortrait(gender);
+}
+
+function genericPortrait(gender) {
+  return assetUrl(`/art/hero-${gender === "female" ? "female" : "male"}.webp`);
 }
 
 function renderHeroPortrait(element, {gender, appearance}) {
-  element.dataset.gender = gender;
   const fromCatalog = paintedPortraits || appearance?.model === "catalog";
+  const key = JSON.stringify([gender, appearance, fromCatalog, version]);
+  if (element.dataset.portraitKey === key) return;
+  element.dataset.portraitKey = key;
+  element.dataset.gender = gender;
   const illustrated = fromCatalog || hasPilotPortrait(appearance);
-  element.classList.toggle("has-custom-portrait", illustrated);
-  if (illustrated) {
-    const image = fromCatalog ? cataloguePortrait(gender, appearance ?? {}) : portraitUrl(gender, appearance);
-    element.style.setProperty("--hero-portrait", `url("${image}")`);
-  } else {
-    element.style.removeProperty("--hero-portrait");
+  const previous = element.querySelector(".portrait-picture");
+  if (!illustrated) {
+    previous?.remove();
+    return;
   }
+  const image = document.createElement("img");
+  image.className = "portrait-picture";
+  image.alt = "";
+  image.hidden = true;
+  const source = fromCatalog ? cataloguePortrait(gender, appearance ?? {}) : portraitUrl(gender, appearance);
+  const fallback = fallbackSpeakerPortrait({gender, appearance});
+  image.addEventListener("load", () => { image.hidden = false; });
+  image.addEventListener("error", () => {
+    if (fallback !== source && fallback !== genericPortrait(gender) && image.getAttribute("src") !== fallback) {
+      image.src = fallback;
+    }
+  });
+  image.src = source;
+  if (previous) previous.replaceWith(image);
+  else element.append(image);
 }
 
 function catalogCard(gender, part, value) {
-  return `/art/creator/catalog/${gender}/${part}-${value}.webp`;
+  return assetUrl(`/art/creator/catalog/${gender}/${part}-${value}.webp`);
 }
 
 function cataloguePortrait(gender, appearance = {}, fallbackPart = "face") {
@@ -3418,7 +3814,7 @@ function cataloguePortrait(gender, appearance = {}, fallbackPart = "face") {
 
 function paintedCataloguePortrait(gender, {face = 0, hair = 2, skin = 0, hair_color = 1}) {
   const color = hair === 1 ? 1 : hair_color;
-  return `/art/creator/catalog/painted/${gender}/face-${face}-hair-${hair}-skin-${skin}-color-${color}.webp`;
+  return assetUrl(`/art/creator/catalog/painted/${gender}/face-${face}-hair-${hair}-skin-${skin}-color-${color}.webp`);
 }
 
 async function loadCreatorCatalog(sceneUrl) {

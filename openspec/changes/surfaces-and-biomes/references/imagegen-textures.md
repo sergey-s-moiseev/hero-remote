@@ -54,6 +54,19 @@ strong contrast. The texture must look good when tiled 4x4.
 Use case: stylized-concept. Asset type: seamless albedo tile for a flooded cellar wall in a chunky, stylized cartoon medieval RPG. Square orthographic flat elevation, tileable on all four edges. Dark warm slate and umber bricks in four regular staggered courses, worn rounded hand-painted contours, deep near-black gray-brown recessed mortar, sparse muted olive moss in joints, restrained pale gray salt residue and short vertical water streaks. Broad painterly brushwork, clean materials at 256px, no highlights or lighting baked into texture. Consistent detail and brightness, no centered design, no perspective, no prop, no figures, no text, no vignette. Designed to repeat in a 4x4 grid. Even flat light, make the stones read from a game camera.
 ~~~
 
+### Игровые текстуры биомов v84
+
+Встроенный ImageGen. Материалы WebP 512×512 лежат в `godot/assets/environment/painted-*.webp`. В игре они смешиваются с грунтом дорог и сохраняют переходы к лесу, осыпям и берегу.
+
+~~~text
+Use case: stylized-concept. Seamless square albedo tile for an isometric cartoon medieval RPG terrain material. Flat overhead orthographic 2D painted top view, even flat neutral light, bold broad brushwork, deliberate hand-painted texture and clean silhouettes that read when viewed from several meters. Perfectly repeat all four edges. No perspective, text, objects above ground, cast shadows, highlights, gradients or vignette.
+~~~
+
+- Луг. Weathered alpine meadow with broad irregular moss-green and olive grasses, a few tiny clusters of cream daisies and yellow buttercups, earth peeking between blades. The whole image is uniformly detailed, with small flowers and grass blades scattered naturally. Saturated natural greens and olive undertones. No dirt paths or flower meadow focal point.
+- Лес. Rust and bronze oak leaves, short pine needles and olive moss over cool dark loam. Broad recognizable clusters of autumn leaf litter, warm sienna contrasted with dried yellow leaves, occasional twigs, no green grass blades, no mushrooms or tree trunks. Fairly high color separation among leaves and soil.
+- Каменоломня. Light angular blocks of broken sandstone and chalk lay embedded within dusty grey-beige ground. Different sizes of broad pale angular facets make rubble immediately identifiable from an isometric camera. Some warm ochre sediment between stones, medium-contrast outlines, no wall, no stacked pile, no perspective.
+- Берег. Pale warm buff sea sand with broad, shallow irregular stylized ripple contours washed by tides, scattered tiny chalk shell flecks, fine sienna flecks and a few restrained rust specks. No water, rocks, lines of foam, footprints, vignette or horizon.
+
 ## 3. Виды переделки — десять картинок «как должно стать»
 
 Это не текстуры, а ориентиры результата: по ним сверяем «после» на стенде. Стиль — как у утверждённых иллюстраций гильдии и таверны (`openspec/changes/hero-remote-mvp/references/visual/`). Положить в `openspec/changes/surfaces-and-biomes/references/visual/`.

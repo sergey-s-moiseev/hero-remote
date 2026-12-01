@@ -18,6 +18,7 @@ from .flavor import (DIALOGUE_TONES, ENEMY_NAMES, NPC_VOICES, WEATHER_FACTS, WEA
 from .gear_attachment import item_voice_line
 from .progression import ABILITY_NAMES, APTITUDES, CLASS_NAMES
 from .inventory import GEAR, ITEM_NAMES, SPOKEN_ITEM_NAMES, describe_item, item_rarity
+from .journal import quiet_gear_event
 from .ledger import LedgerError
 from .life_effects import LIFE_REVIEWS
 from .local_quests import BEACON_STORY, FORTRESS_QUESTS, SURFACE_QUESTS
@@ -178,6 +179,8 @@ def _item_voice_line(details, line):
 def scene_for(event, *, item_dialogue=False) -> Scene | None:
     kind = event["kind"] if isinstance(event, dict) else event.kind
     details = event["details"] if isinstance(event, dict) else event.details
+    if quiet_gear_event(kind, details):
+        return None
     item_names = SPOKEN_ITEM_NAMES if item_dialogue else ITEM_NAMES
     if kind == "possession_impulse":
         fact = details.get("fact") or details.get("label")
@@ -239,6 +242,18 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         return Scene(details["thread"]["summary"])
     if kind == "conversation_promise":
         return Scene(details["line"])
+    if kind == "festival_started":
+        return Scene(f'Оракулово отмечает «{details["title"]}».')
+    if kind == "festival_ended":
+        return Scene(f'«{details["title"]}» завершён. На празднике побывали {details["visitors"]}.')
+    if kind == "festival_visit":
+        return Scene(f'Герой заглянул на «{details["title"]}».')
+    if kind == "festival_cards_won":
+        return Scene(f'Турнирный стол принёс победителю {details["gold"]} золотых сверх ставки.')
+    if kind == "honor_season":
+        return Scene(f'Сезон {details["season"]}. На доске почёта первым значится {details["leader"]}. '
+                     f'Очки: {details["points"]}. Отставание героя: {details["gap"]}. '
+                     f'Награда лидера: {details["prize"]} золотых.')
     if kind == "shared_expedition_started":
         return Scene(f'Герои отправились в совместный поход. Спутник — {details["companion"]}.')
     if kind == "shared_expedition_outcome":
@@ -1209,9 +1224,11 @@ class NarrativeJournal:
 
     def entry(self, event, world_id, *, hero_name="Герой"):
         kind = event["kind"] if isinstance(event, dict) else event.kind
-        fact = None if kind == "npc_routine" else template(event)
         seq = event["seq"] if isinstance(event, dict) else event.seq
         details = event["details"] if isinstance(event, dict) else event.details
+        if quiet_gear_event(kind, details):
+            return {"text": None, "speech": None, "items": [], "names": []}
+        fact = None if kind == "npc_routine" else template(event)
         with self._lock:
             line = details.get("_selected_narration") or self._published.get(world_id, {}).get(seq)
             generated = self._dialogue.get(world_id, {}).get(seq)

@@ -6,7 +6,8 @@ from math import ceil, cos, dist, hypot, sin
 from random import Random
 
 from .local_quests import LOCAL_QUESTS
-from .terrain import (BuildingInterior, GUILD, GUILD_FURNISHINGS, HUNTING_GROUNDS, TOWN_BUILDINGS, TOWN_POSITIONS,
+from .terrain import (BuildingInterior, GUILD, GUILD_FURNISHINGS, HUNTING_GROUNDS, TAVERN_BED_X, TAVERN_LAYOUT,
+                      TOWN_BUILDINGS, TOWN_POSITIONS,
                       RIVER, RIVER_RADIUS, Surface, _near_line, _segment_distance, building_visits)
 from .world import TICK_SECONDS
 
@@ -177,17 +178,26 @@ NEIGHBORS = {node: tuple(b if a == node else a for a, b in EDGES if node in (a, 
 PUBLIC_MAP = PLACES.keys() - UNDERGROUND
 POSITIONS = {name: (place.x, place.y) for name, place in PLACES.items()}
 VISITS = building_visits(POSITIONS)
-TAVERN_STAIRS = (
-    (0.0, -1.15, 0.0), (-4.62, -1.15, 0.0), (-4.62, -3.35, 1.175),
-    (-3.42, -3.35, 1.175), (-3.42, -5.55, 2.35),
-    (-2.0, -5.55, 2.35), (0.22, -5.55, 2.35), (0.22, -2.80, 2.35),
-)
 TAVERN_FLOORS = frozenset(("tavern", "tavern_upper"))
 tx, tz = POSITIONS["tavern"]
 yaw = TOWN_BUILDINGS["tavern"][2]
-TAVERN_ROUTE = tuple((round(tx + x * cos(yaw) + z * sin(yaw), 4),
-                      round(tz - x * sin(yaw) + z * cos(yaw), 4), height)
-                     for x, z, height in TAVERN_STAIRS)
+
+
+def _tavern_waypoints():
+    foot, top = TAVERN_LAYOUT["stair_foot"], TAVERN_LAYOUT["stair_top"]
+    corridor = TAVERN_LAYOUT["corridor_z"]
+    door, approach = TAVERN_LAYOUT["bed_door"], TAVERN_LAYOUT["bed_approach"]
+    return ((0.0, 0.0, -1.02), (foot[0], 0.0, -1.02), foot, top, (top[0], top[1], corridor),
+            (door[0], door[1], corridor), door, approach)
+
+
+def _tavern_world_route(waypoints):
+    return tuple((round(tx + x * cos(yaw) + z * sin(yaw), 4),
+                  round(tz - x * sin(yaw) + z * cos(yaw), 4), height)
+                 for x, height, z in waypoints)
+
+
+TAVERN_ROUTE = _tavern_world_route(_tavern_waypoints())
 ARRIVALS = {**POSITIONS, **{name: path[-1] for name, path in VISITS.items()},
             "tavern_upper": TAVERN_ROUTE[-1][:2]}
 SURFACE = Surface({name: POSITIONS[name] for name in PUBLIC_MAP if name != "tavern_upper"})
@@ -426,8 +436,17 @@ def open_route(origin, destination, *, follow_roads=True):
 
 
 
-def tavern_stair_route(origin):
-    route = ((ARRIVALS["tavern"][0], ARRIVALS["tavern"][1], 0.0), *TAVERN_ROUTE)
+@cache
+def tavern_stair_route(origin, bed=None):
+    waypoints = TAVERN_ROUTE
+    if bed is not None:
+        x = TAVERN_BED_X[bed]
+        door, height, z = TAVERN_LAYOUT["bed_door"]
+        door = -3.89 if bed < 3 else door
+        waypoints = _tavern_world_route((*_tavern_waypoints()[:5],
+                                        (door, height, TAVERN_LAYOUT["corridor_z"]),
+                                        (door, height, z), (door, height, -6.32), (x, height, -6.32)))
+    route = ((ARRIVALS["tavern"][0], ARRIVALS["tavern"][1], 0.0), *waypoints)
     if origin == "tavern_upper":
         route = route[::-1]
     return tuple((x, z) for x, z, _ in route), tuple(height for _, _, height in route)

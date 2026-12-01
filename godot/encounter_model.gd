@@ -1,6 +1,7 @@
 extends Node3D
 
-const MODELS := {
+const RegionalRoster := preload("res://assets/monster_roster.gd")
+const BASE_MODELS := {
 	"training": preload("res://assets/encounters/training.glb"),
 	"forest": preload("res://assets/encounters/forest.glb"),
 	"dungeon": preload("res://assets/encounters/dungeon.glb"),
@@ -36,9 +37,11 @@ const ENEMY_EXITS := {
 }
 const EXIT_FADE := 0.6
 
+static var MODELS := BASE_MODELS.merged(RegionalRoster.MODELS)
 static var mixamo_walk: Dictionary
 
 var kind: String
+var pose_kind: String
 var rarity_scale := 1.0
 var lid: Node3D
 var opened := false
@@ -64,21 +67,22 @@ var _prepared_cue := ""
 
 func _init(model_kind: String) -> void:
 	kind = model_kind
+	pose_kind = RegionalRoster.POSES.get(kind, kind)
 	var visual: Node3D = MODELS[kind].instantiate()
 	_visual = visual
 	add_child(visual)
 	lid = visual.find_child("Lid", true, false) as Node3D
 	body = visual.find_child("Body", true, false) as Node3D
 	tail = visual.find_child("Tail", true, false) as Node3D
-	if kind == "forest":
+	if pose_kind == "forest":
 		slime = visual.find_child("Torso", true, false) as Node3D
-	if kind == "bat":
+	if pose_kind == "bat":
 		for joint in ["WingR", "WingL"]:
 			wings.append(visual.find_child(joint, true, false) as Node3D)
-	elif kind in ["boar", "rat"]:
+	elif pose_kind in ["boar", "rat"]:
 		for joint in ["FrontR", "FrontL", "RearL", "RearR"]:
 			legs.append(visual.find_child(joint, true, false) as Node3D)
-	elif kind == "crawler":
+	elif pose_kind == "crawler":
 		for index in range(4):
 			legs.append(visual.find_child("SpiderR%d" % index, true, false) as Node3D)
 			legs.append(visual.find_child("SpiderL%d" % (3 - index), true, false) as Node3D)
@@ -96,12 +100,12 @@ func _init(model_kind: String) -> void:
 		_rest_pose[part] = part.transform
 	if body != null:
 		_rest_pose[body] = body.transform
-	if kind == "dungeon":
+	if pose_kind == "dungeon":
 		prepare_telegraph("", 0.0)
 
 
 func set_enemy_size(stats: Dictionary) -> void:
-	if kind == "training" or not stats.has("level"):
+	if pose_kind == "training" or not stats.has("level"):
 		return
 	var level := maxf(1.0, float(stats.level))
 	var attack := maxf(0.0, float(stats.get("attack", 0)))
@@ -161,12 +165,13 @@ func animate_pet(delta: float, distance: float, speed: float, lunge: float) -> v
 		var angle := sin(time * 12.0) * (0.63 + lunge * 0.16)
 		wings[0].rotation.z = -angle
 		wings[1].rotation.z = angle
-		body.position.y = 0.93 + sin(time * 8.0) * 0.09 + 0.11 * stride + lunge * 0.13
+		var rest: Transform3D = _rest_pose[body]
+		body.position.y = rest.origin.y + sin(time * 8.0) * 0.09 + 0.11 * stride + lunge * 0.13
 		body.rotation.x = -0.25 * lunge
 		return
 	phase = fposmod(phase + distance * 10.0, TAU)
 	for index in range(legs.size()):
-		if kind == "crawler":
+		if pose_kind == "crawler":
 			var swing := sin(phase + (index % 2) * PI + (index >> 1) * PI)
 			var side := -1.0 if index % 2 == 0 else 1.0
 			legs[index].rotation.z = side * maxf(0.0, swing) * stride * 0.29
@@ -174,6 +179,12 @@ func animate_pet(delta: float, distance: float, speed: float, lunge: float) -> v
 		else:
 			var side := -1.0 if index % 2 == 0 else 1.0
 			legs[index].rotation.x = sin(phase) * side * stride * 0.59
+	if pose_kind in ["toad", "worm"]:
+		body.rotation.y = sin(time * 5.0 + phase) * (0.12 if pose_kind == "worm" else 0.035)
+		if pose_kind == "toad":
+			body.position.y = maxf(0.0, sin(phase)) * stride * .24 + lunge * .14
+			body.rotation.x = -.19 * lunge
+			return
 	body.position.y = absf(sin(phase)) * stride * 0.07 + sin(time * 4.0) * 0.014 + lunge * 0.10
 	body.rotation.x = 0.04 * sin(time * 2.0) * (1.0 - stride) - lunge * 0.19
 	if tail != null:
@@ -191,7 +202,7 @@ func _set_part(name: String, angles: Vector3, offset := Vector3.ZERO, exiting :=
 
 func prepare_telegraph(cue: String, progress: float) -> void:
 	var p := clampf(progress, 0.0, 1.0)
-	match kind:
+	match pose_kind:
 		"dungeon":
 			var adjust := sin(PI * clampf(p / 0.62, 0.0, 1.0)) if cue == "guard" else 0.0
 			var guard := smoothstep(0.34, 0.88, p) if cue == "guard" else 0.0
@@ -226,7 +237,7 @@ func prepare_telegraph(cue: String, progress: float) -> void:
 
 
 func present_combat_motion(windup: float, strike: float, guard: float, recoil: float, skid: float) -> void:
-	match kind:
+	match pose_kind:
 		"dungeon":
 			_set_part("Torso", Vector3(0.11 + 0.12 * guard - 0.16 * recoil, 0, 0))
 			_set_part("Helmet", Vector3(-0.08 * recoil, 0, -0.20 + 0.14 * recoil))
@@ -247,13 +258,13 @@ func present_combat_motion(windup: float, strike: float, guard: float, recoil: f
 
 
 func _exit_group() -> String:
-	match kind:
-		"rat", "bat", "boar":
+	match pose_kind:
+		"rat", "bat", "boar", "toad", "worm":
 			return "beast"
 		"forest", "fungus", "sporeling":
 			return "spore"
 		"crawler", "mimic", "training":
-			return kind
+			return pose_kind
 		_:
 			return "humanoid"
 
@@ -262,7 +273,7 @@ func exit_duration(outcome: String) -> float:
 	var motion: Vector3 = ENEMY_EXITS[_exit_group()]
 	match outcome:
 		"defeated":
-			return motion.x + (0.0 if kind == "training" else EXIT_FADE)
+			return motion.x + (0.0 if pose_kind == "training" else EXIT_FADE)
 		"hero_fled":
 			return motion.y
 		"interrupted":
@@ -304,7 +315,7 @@ func animate_exit(outcome: String, age: float, away := Vector3.ZERO) -> bool:
 		"defeated":
 			var motion: Vector3 = ENEMY_EXITS[group]
 			_pose_defeat(group, clampf(age / motion.x, 0.0, 1.0))
-			if kind != "training":
+			if pose_kind != "training":
 				_visual.scale *= 1.0 - 0.98 * smoothstep(motion.x, duration, age)
 		"hero_fled":
 			_pose_warning(group, clampf(age / duration, 0.0, 1.0))
@@ -323,7 +334,7 @@ func animate_exit(outcome: String, age: float, away := Vector3.ZERO) -> bool:
 				_set_footwork(fposmod(progress * 2.0, 1.0), 0.62)
 			else:
 				animate_pet(delta, travel * delta / duration, travel / duration, 0.0)
-	if age >= duration and (outcome == "interrupted" or (outcome == "defeated" and kind != "training")):
+	if age >= duration and (outcome == "interrupted" or (outcome == "defeated" and pose_kind != "training")):
 		hide()
 	return age >= duration
 
@@ -335,7 +346,7 @@ func _pose_defeat(group: String, progress: float) -> void:
 		"beast":
 			_visual.rotation.z += 1.52 * fall
 			_visual.position.y += bounce - 0.10 * fall
-			if body != null and kind == "bat":
+			if body != null and pose_kind == "bat":
 				var rest: Transform3D = _exit_pose[body]
 				body.position.y = lerpf(rest.origin.y, 0.25, fall)
 		"spore":
@@ -367,7 +378,7 @@ func _pose_warning(group: String, progress: float) -> void:
 	var accent := sin(PI * progress)
 	match group:
 		"beast":
-			if kind == "boar":
+			if pose_kind == "boar":
 				_set_part("Head", Vector3(0.24 * accent * sin(progress * TAU * 2.0), 0, 0),
 					Vector3.ZERO, true)
 				var hoof := legs[0]

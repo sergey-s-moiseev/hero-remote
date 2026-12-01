@@ -1,5 +1,7 @@
 extends Node3D
 
+const COIN := preload("res://assets/work/coin.glb")
+const STONE := preload("res://assets/work/tossed-stone.glb")
 const SHOW_TICKS := 32
 const ACTION_CLIPS := {"look": &"look_around", "inspect": &"inspect", "skip_stone": &"show",
 	"wish": &"show", "missed_wish": &"startle", "tavern_song": &"drink", "pet": &"pet",
@@ -80,17 +82,11 @@ func update_effects(hero: Node3D, tick: float, time: float, duration: float, les
 
 
 func _throw(hero: Node3D, coin: bool, hops: int) -> void:
-	var tint := StandardMaterial3D.new()
-	tint.albedo_color = Color("#d8aa53") if coin else Color("#848981")
-	tint.metallic = 0.66 if coin else 0.0
-	var disk := CylinderMesh.new()
-	disk.height = 0.024 if coin else 0.075
-	disk.top_radius = 0.073
-	disk.bottom_radius = 0.065
-	disk.radial_segments = 10
 	var forward := hero.basis.z
 	var origin := hero.position + 0.58 * forward + Vector3.UP * 1.09
-	var item := _display(self, disk, tint, origin)
+	var item := (COIN if coin else STONE).instantiate() as Node3D
+	add_child(item)
+	item.position = origin
 	var flight := item.create_tween()
 	for index in range(hops):
 		var distance := (index + 1) * (1.16 if coin else 0.75)

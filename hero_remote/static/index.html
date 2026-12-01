@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=83">
-<script src="/play.js?v=83" defer></script>
+<link rel="stylesheet" href="/play.css?v=90">
+<script src="/play.js?v=90" defer></script>
 </head>
 <body>
 <main>
@@ -189,7 +189,9 @@
             <svg class="radar-expand" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#expand"/></svg>
           </summary>
           <div class="map-detail hud-paper">
-            <canvas id="minimap" width="420" height="226" role="img" aria-label="Известные места и положение героя"></canvas>
+            <canvas id="minimap" width="420" height="226" role="img" tabindex="-1"
+                    aria-label="Известные места и положение героя"></canvas>
+            <p id="quest-map-mark" hidden></p>
             <p id="map-adventurers" class="map-adventurers" hidden></p>
             <p id="map-rares" class="map-adventurers" hidden></p>
           </div>
@@ -205,6 +207,14 @@
           </svg>
           <span id="map-clock-tooltip" class="map-clock-tooltip hud-ink" role="tooltip"></span>
         </div>
+        <button id="honor-open" class="map-action" type="button" aria-label="Доска почёта" title="Доска почёта"
+                aria-haspopup="dialog" aria-controls="honor-dialog">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55"
+               stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="9" r="5.2"/>
+            <path d="m8.8 13.1-2.1 7.2 4.3-2.2 1 .6 1-.6 4.3 2.2-2.1-7.2M12 6.7v4.5m-2.2-2.3h4.4"/>
+          </svg>
+        </button>
         <button id="quest-heading" class="map-action" type="button" aria-label="Журнал поручений"
                 aria-haspopup="dialog" aria-controls="quest-book" title="Журнал поручений">
           <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#scroll"/></svg>
@@ -214,6 +224,8 @@
           <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#settings"/></svg>
         </button>
       </div>
+      <button id="festival-banner" class="festival-banner hud-ink" type="button" aria-haspopup="dialog"
+              aria-controls="honor-dialog" hidden></button>
       <section id="quest-tracker" class="quest-tracker" aria-labelledby="quest-tracker-title" hidden>
         <h2 id="quest-tracker-title">Поручения</h2>
         <p id="quest-tracker-empty" class="quest-tracker-empty" hidden>Нет активных поручений</p>
@@ -334,6 +346,61 @@
       </div>
     </div>
   </div>
+  <dialog id="honor-dialog" aria-labelledby="honor-title">
+    <header class="settings-header">
+      <img class="honor-emblem" src="/art/honor/emblem.webp" width="52" height="52" alt="">
+      <h2 id="honor-title">Доска почёта</h2>
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Закрыть доску почёта" autofocus>
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+      </form>
+    </header>
+    <section id="honor-festival" class="honor-festival" aria-labelledby="honor-festival-title" hidden>
+      <h3 id="honor-festival-title"></h3>
+      <p id="honor-festival-note"></p>
+    </section>
+    <nav class="journal-tabs honor-season-select" aria-label="Сезон доски">
+      <button type="button" data-honor-season="current" aria-pressed="true">Текущий сезон</button>
+      <button type="button" data-honor-season="previous" aria-pressed="false">Прошлый сезон</button>
+    </nav>
+    <div class="honor-content">
+      <div class="honor-season-summary">
+        <h3 id="honor-season-title"></h3>
+        <p id="honor-season-note" hidden></p>
+      </div>
+      <div id="honor-columns" class="honor-columns" aria-hidden="true">
+        <span>Место</span><span>Участник</span><span>Очки</span>
+      </div>
+      <ol id="honor-rows" aria-label="Места участников"></ol>
+      <p id="honor-empty" hidden>Итоги пока не подведены.</p>
+    </div>
+  </dialog>
+  <dialog id="honor-profile" aria-labelledby="honor-profile-title">
+    <header class="settings-header">
+      <h2 id="honor-profile-title"></h2>
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Вернуться к доске почёта" autofocus>
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+      </form>
+    </header>
+    <p id="honor-profile-rank" class="honor-profile-rank"></p>
+    <div class="honor-profile-content">
+      <div id="honor-profile-view" class="honor-profile-view" hidden>
+        <img id="honor-profile-portrait" width="144" height="144" alt="">
+        <iframe id="honor-profile-model" title="Трёхмерная модель участника" tabindex="-1" hidden></iframe>
+        <div id="honor-profile-drag" class="equipment-drag" tabindex="0"
+             role="group" aria-label="Повернуть модель стрелками влево и вправо или перетаскиванием" hidden></div>
+      </div>
+      <div class="honor-profile-facts">
+        <h3 id="honor-profile-class" hidden></h3>
+        <dl id="honor-profile-stats" class="honor-profile-stats" hidden></dl>
+        <p id="honor-profile-status" role="status" hidden></p>
+        <p id="honor-profile-archived" hidden>Характеристики на конец сезона</p>
+      </div>
+    </div>
+  </dialog>
   <dialog id="settings-dialog" class="hud-ink" aria-labelledby="settings-title">
     <header class="settings-header">
       <h2 id="settings-title">Настройки</h2>
@@ -381,7 +448,7 @@
       </details>
     </div>
   </dialog>
-  <dialog id="absence-digest" aria-labelledby="absence-digest-title" aria-describedby="absence-digest-lead">
+  <dialog id="absence-digest" aria-labelledby="absence-digest-title">
     <header class="digest-header">
       <h2 id="absence-digest-title"></h2>
       <form method="dialog">
@@ -391,11 +458,21 @@
       </form>
     </header>
     <div class="digest-body">
-      <p id="absence-digest-lead"></p>
       <ol id="absence-digest-rows"></ol>
+      <section id="absence-digest-detail" hidden>
+        <button type="button" id="absence-digest-back">← К вестям</button>
+        <h3 id="absence-digest-story-title"></h3>
+        <p id="absence-digest-story-note"></p>
+        <article class="item-card" id="absence-digest-item" hidden>
+          <header class="item-card-header"><div class="item-card-identity"></div></header>
+          <div class="item-card-body"></div>
+        </article>
+        <ol id="absence-digest-story"></ol>
+        <p id="absence-digest-status" role="status"></p>
+      </section>
     </div>
     <footer class="digest-footer">
-      <button id="read-absence-digest" type="button" aria-pressed="false" hidden>Прочитать вслух</button>
+      <form method="dialog"><button type="submit">Продолжить игру</button></form>
     </footer>
   </dialog>
   <dialog id="quest-book" aria-labelledby="quest-book-title">
@@ -414,6 +491,7 @@
         <div id="quest-groups"></div>
       </nav>
       <article id="quest-page" aria-labelledby="quest-page-title">
+        <img id="quest-page-art" class="quest-chapter-art" alt="" width="640" height="235">
         <p id="quest-page-status"></p>
         <h3 id="quest-page-title"></h3>
         <section id="quest-page-brief" hidden>
@@ -467,7 +545,7 @@
     <div class="sheet-body">
       <section id="sheet-gear" role="tabpanel" aria-labelledby="sheet-gear-tab" tabindex="0">
         <div id="worn-items" class="equipment-layout">
-          <ul id="worn-left" class="item-grid worn-items" aria-label="Оружие, броня и головной убор"></ul>
+          <ul id="worn-left" class="item-grid worn-items" aria-label="Голова, оружие, одежда и броня"></ul>
           <figure id="equipment-preview" class="equipment-preview">
             <div id="equipment-portrait" class="portrait" role="img" aria-label="Портрет героя"></div>
             <iframe id="equipment-model" tabindex="-1" title="Герой в надетых вещах" hidden></iframe>
@@ -475,7 +553,7 @@
                  aria-label="Повернуть героя клавишами влево и вправо или перетаскиванием" hidden></div>
             <figcaption id="equipment-loading" role="status" hidden>Загружаем модель…</figcaption>
           </figure>
-          <ul id="worn-right" class="item-grid worn-items" aria-label="Вторая рука, аксессуар и накидка"></ul>
+          <ul id="worn-right" class="item-grid worn-items" aria-label="Аксессуар, вторая рука, спина"></ul>
         </div>
         <section class="equipment-bag" aria-labelledby="equipment-bag-title">
           <div class="bag-capacity">

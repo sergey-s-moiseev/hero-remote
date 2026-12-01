@@ -270,13 +270,16 @@ def outing_snapshot(solo, standing_roster=()):
             break
         if "start_tick" in event.details:
             completed.append(standing_leg(solo._travel_snapshot(
-                Travel(origin, destination, event.details["start_tick"], event.tick, event.details.get("approach", ()))
+                Travel(origin, destination, event.details["start_tick"], event.tick, event.details.get("approach", ()),
+                       tavern_bed=event.details.get("tavern_bed"))
             )))
 
     fight = solo.world.combat
     opponent = solo.world.actors[fight.enemy_id].kind if fight else None
     standing = standing_at(location) if standing_roster and not travel and not fight else None
     return {"location": location, "position": ARRIVALS[location], "standing_position": standing,
+            "rest_bed": solo._sleeping_bed(),
+            "hospital_bed": solo.hospital_bed if solo._recovering_at_hospital() else None,
             "travel": standing_leg(travel) if travel else None,
             "pursuit": solo._pursuit(), "opponent": opponent,
             "completed": list(reversed(completed)), "tick": solo.world.tick,
