@@ -59,9 +59,42 @@ EFFECTS = {
     "godot/assets/lightning.wav": "kenney/sci-fi-sounds/Audio/laserRetro_002.ogg",
 }
 
+# Фоновые лупы окружения: цель -> (источник, длина кроссфейда на стыке в секундах).
+# Кроссфейд замешивает хвост файла в начало, чтобы луп не щёлкал на повторе.
+AMBIENCE = {
+    "hero_remote/static/effects/amb_sea.wav": ("oga/ambience/wave_01.flac", 0.8),
+    "hero_remote/static/effects/amb_dungeon.wav": ("oga/ambience/atmosbasement.flac", 0),
+    "hero_remote/static/effects/amb_fire.wav": ("oga/ambience/fire.wav", 0),
+    "hero_remote/static/effects/amb_forest.wav": ("oga/ambience/birds_wind_ambient.ogg", 0),
+    "hero_remote/static/effects/amb_wind.wav": ("oga/ambience/wind.ogg", 1.0),
+}
+
 
 def main():
     libs = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / ".bench" / "effects-libs"
+    for target, (source, fade) in AMBIENCE.items():
+        src = libs / source
+        dst = ROOT / target
+        if not src.is_file():
+            raise SystemExit(f"Нет исходника {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if fade:
+            # Стык лупа: начало файла замешивается на хвост длиной fade.
+            chain = ("[0:a]asplit=3[tail][head][mid];"
+                     f"[tail]atrim=end={fade}[tailx];"
+                     f"[head]atrim=start=0:end={fade}[headx];"
+                     f"[mid]atrim=start={fade}[midx];"
+                     f"[tailx][headx]acrossfade=d={fade}[join];"
+                     "[join][midx]concat=n=2:v=0:a=1[aout]")
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(src),
+                            "-filter_complex", chain, "-map", "[aout]",
+                            "-ac", "1", "-ar", "24000", "-sample_fmt", "s16", str(dst)],
+                           check=True)
+        else:
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(src),
+                            "-ac", "1", "-ar", "24000", "-sample_fmt", "s16", str(dst)],
+                           check=True)
+        print(f"{target} <- {source}" + (f" (loop fade {fade}s)" if fade else ""))
     for target, source in EFFECTS.items():
         src = libs / source
         dst = ROOT / target

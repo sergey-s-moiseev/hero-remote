@@ -56,13 +56,35 @@ const music = {
   night: new Audio("/music/night.mp3"),
   dungeon: new Audio("/music/dungeon.mp3"),
 };
+// Локация -> фоновый луп окружения; подземелья покрываются флагом underground.
+const ambienceSpots = {
+  sea: ["sea_pier", "trade_port", "ferry", "ford", "coast_road"],
+  fire: ["tavern", "tavern_upper", "smithy"],
+  wind: ["quarry", "quarry_office", "quarry_upper", "mountain_pass", "fortress_gate", "arena"],
+  forest: ["forest", "creek", "charcoal_camp", "cold_kiln", "forest_camp", "forest_cairn",
+           "watch_oak", "west_post", "east_post", "signal_tower", "crossroads", "field",
+           "guild_gate", "meadow_burrows", "fallow_orchard", "birch_edge", "river_stones"],
+  dungeon: ["old_cellar"],
+};
+const ambience = {
+  sea: new Audio("/effects/amb_sea.wav"),
+  dungeon: new Audio("/effects/amb_dungeon.wav"),
+  fire: new Audio("/effects/amb_fire.wav"),
+  forest: new Audio("/effects/amb_forest.wav"),
+  wind: new Audio("/effects/amb_wind.wav"),
+};
 const musicTracks = Object.values(music);
-const audioTracks = [...Object.values(sounds), ...musicTracks];
+const ambienceTracks = Object.values(ambience);
+const audioTracks = [...Object.values(sounds), ...musicTracks, ...ambienceTracks];
 for (const track of audioTracks) track.preload = "none";
-for (const track of musicTracks) track.loop = true;
+for (const track of [...musicTracks, ...ambienceTracks]) track.loop = true;
 let soundEnabled = false;
 let musicZone = "town";
 let musicMix = zoneMix(musicZone);
+let ambienceZone = null;
+let ambienceMix = Object.fromEntries(Object.keys(ambience).map(name => [name, 0]));
+let ambienceFadeFrame = 0;
+let nightAmbienceDamp = 1;
 let fadeFrame = 0;
 let gameEffects = false;
 const speech = window.speechSynthesis;
@@ -243,6 +265,9 @@ function applyVolume() {
   for (const [name, track] of Object.entries(music)) {
     track.volume = Math.sqrt(musicMix[name]) * level * (talking ? .48 : 1);
   }
+  for (const [name, track] of Object.entries(ambience)) {
+    track.volume = Math.sqrt(ambienceMix[name] || 0) * level * .55 * (talking ? .5 : 1) * nightAmbienceDamp;
+  }
 }
 function renderVolume(input) {
   const percent = `${Math.round(Number(input.value) * 100)}%`;
@@ -274,6 +299,9 @@ function syncAudio() {
   if (soundEnabled && !document.hidden) {
     // Start the elements on the sound gesture so later fades can overlap them.
     for (const track of musicTracks) track.play().catch(() => {});
+    for (const [name, track] of Object.entries(ambience)) {
+      if ((ambienceMix[name] || 0) > 0) track.play().catch(() => {});
+    }
   } else {
     cancelAnimationFrame(fadeFrame);
     fadeFrame = 0;
@@ -282,6 +310,37 @@ function syncAudio() {
     audioTracks.forEach(track => track.pause());
   }
   syncDialogue();
+}
+
+function updateAmbience(location, underground, isNight) {
+  const next = underground ? "dungeon"
+    : Object.keys(ambienceSpots).find(name => ambienceSpots[name].includes(location)) || null;
+  nightAmbienceDamp = next === "forest" && isNight ? .2 : 1;
+  if (ambienceZone === next) {
+    applyVolume();
+    return;
+  }
+  ambienceZone = next;
+  const target = Object.fromEntries(Object.keys(ambience).map(name => [name, name === next ? 1 : 0]));
+  cancelAnimationFrame(ambienceFadeFrame);
+  ambienceFadeFrame = 0;
+  if (next && soundEnabled && !document.hidden) ambience[next].play().catch(() => {});
+  if (!soundEnabled || document.hidden) {
+    ambienceMix = target;
+    applyVolume();
+    return;
+  }
+  const start = ambienceMix;
+  const started = performance.now();
+  function fade(now) {
+    const progress = Math.min(1, Math.max(0, (now - started) / 2200));
+    const eased = progress * progress * (3 - 2 * progress);
+    ambienceMix = Object.fromEntries(Object.keys(ambience).map(name =>
+      [name, start[name] + (target[name] - start[name]) * eased]));
+    applyVolume();
+    ambienceFadeFrame = progress < 1 ? requestAnimationFrame(fade) : 0;
+  }
+  ambienceFadeFrame = requestAnimationFrame(fade);
 }
 
 function updateMusic(zone, underground, isNight) {
@@ -3066,6 +3125,7 @@ function render(snapshot) {
   const nodes = new Map((state.known_map?.nodes || []).map(n => [n.id, n]));
   const place = nodes.get(state.location);
   updateMusic(place?.zone ?? "town", underground, state.is_night);
+  updateAmbience(state.location, underground, state.is_night);
   const location = place?.label || state.location;
   const destination = nodes.get(state.goal_destination || state.travel?.destination)?.label ||
     (state.travel?.portal_direction === "stairs" ? "Лестница" : state.travel?.portal ? "Подземный спуск"
