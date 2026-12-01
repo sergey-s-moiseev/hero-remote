@@ -406,7 +406,8 @@ document.addEventListener("visibilitychange", syncAudio);
 
 const actionCues = {
   travel_started: "steps", chest_examined: "scroll", chest_opened: "chest", equipped: "equip",
-  gear_repaired: "forge", gear_replaced: "equip", potion_used: "potion", first_aid: "potion", prayer: "prayer",
+  gear_repaired: "forge", gear_replaced: "equip", potion_used: "potion", tonic_used: "potion",
+  first_aid: "potion", prayer: "prayer",
   trade: "coins", smith_trade: "coins", adventurer_trade: "coins", tavern_drink: "potion",
 };
 const eventCues = {
@@ -641,6 +642,7 @@ function sheetRow(icon, name, {label, detail, rarity, art, artDirectory, quantit
 }
 
 function itemIcon(item, details) {
+  if (tonicArt.has(item)) return "potion";
   return gearIcons[details.shape || details.visual?.shape] || itemIcons[item] || equipmentSlots[details.slot]?.[1] || "junk";
 }
 
@@ -653,9 +655,11 @@ const shapeArt = {
 };
 const wearableArt = new Set(["vessel_helm", "bowl_helm", "soft_hood", "tall_hood", "brim_hat", "crown_helm",
   "cloth_cloak", "banner_cloak", "pack_cloak", "wing_cloak"]);
+const tonicArt = new Set(["yarrow_extract", "bark_skin", "ember_tonic", "trail_draught", "clear_head"]);
 function itemArt(item, details, icon) {
   const recipe = typeof item === "string" && item.match(/^([a-z0-9_]+)\.([a-z0-9_]+)\.[a-z0-9_]+\.[1-5]$/);
   if (recipe) return `recipes/${recipe[1]}-${recipe[2]}`;
+  if (tonicArt.has(item)) return item.replaceAll("_", "-");
   if (item === "pot_lid") return "pot-lid";
   if (item === "fine_rolling_pin") return "fine-rolling-pin";
   if (item === "ironbound_rolling_pin") return "ironbound-rolling-pin";
@@ -1017,7 +1021,7 @@ function syncEquipmentPreview() {
   equipmentModel.src = `${creatorViewUrl}profile/`;
   equipmentTimer = setTimeout(() => {
     equipmentLoading.textContent = "Не удалось загрузить модель.";
-  }, 20000);
+  }, 90000);
 }
 
 const rarities = {
@@ -1242,14 +1246,14 @@ function renderBackpack(items, capacity) {
     const stackType = JSON.stringify([item.item, item.rarity]);
     const stackIndex = stacks.get(stackType) ?? 0;
     stacks.set(stackType, stackIndex + 1);
-    const label = equipmentSlots[item.slot]?.[0] || (item.item === "potion" ? "Расходуемое" : "На продажу");
+    const label = equipmentSlots[item.slot]?.[0] || (item.cooldown ? "Расходуемое" : "На продажу");
     const stats = itemStats(item);
     if (item.durability != null) stats.push(["Прочность", item.durability]);
-    const notes = item.item === "potion" ? ["Восстанавливает здоровье"] : [];
+    const notes = item.description ? [item.description] : [];
     const icon = itemIcon(item.item, item);
     return {key: item.uid == null ? `${stackType}:${stackIndex}` : `gear:${item.uid}`,
       icon, art: itemArt(item.item, item, icon), name: item.name || itemNames[item.item] || item.item, label, stats, notes,
-      shortName: itemNames[item.item], cooldown: item.item === "potion" ? "healing" : null,
+      shortName: itemNames[item.item], cooldown: item.cooldown,
       rarity: item.rarity, quantity: item.quantity, status: item.wearable === false ? "Недоступно для класса" : "",
       recipe: item};
   });
@@ -1419,7 +1423,7 @@ function syncPartyPreview() {
     }),
   }) : "";
   partyModels.hidden = !visible;
-  if (visible && !partyModels.hasAttribute("src")) partyModels.src = `${creatorViewUrl}?party`;
+  if (visible && !partyModels.hasAttribute("src")) partyModels.src = `${creatorViewUrl}profile/?party`;
 }
 
 function fillPartySlot(slot, member, enemyNames) {
@@ -1510,15 +1514,17 @@ const sceneShops = {
   smithy: {npc: "blacksmith", name: "Семён", role: "кузнец", icon: "hammer", stock: "smith_stock"},
   market: {name: "Рыночная лавка", role: "торговец боеприпасами", icon: "bow", stock: "ammunition_stock"},
   tavern: {npc: "innkeeper", name: "Агата", role: "трактирщица", icon: "potion", stock: "tavern_stock"},
+  ferry: {npc: "ferryman", name: "Рада", role: "смотрительница переправы", icon: "potion"},
 };
 const tradeOperations = {buy: "Покупка", sell: "Продажа", repair: "Починка"};
 function tradeItemRow(item) {
   const ammo = ammoPictures[item.item];
-  const icon = ammo?.[0] || itemIcon(item.item, item);
+  const icon = ammo?.[0] || (item.cooldown ? "potion" : itemIcon(item.item, item));
   const stats = itemStats(item);
   if (item.restored != null) stats.push(["Прочность", `+${item.restored}`]);
   const row = sheetRow(icon, item.name, {
-    detail: stats.map(([label, value]) => `${label} ${value}`).join(" · "),
+    label: item.seller_name,
+    detail: item.description || stats.map(([label, value]) => `${label} ${value}`).join(" · "),
     rarity: item.rarity,
     quantity: item.pack_size ?? item.quantity,
     art: ammo ? ammo[1] : itemArt(item.item, item, icon),
@@ -1537,15 +1543,17 @@ function renderTradeOffer(snapshot) {
   const location = snapshot.travel ? "" : snapshot.location;
   const shop = sceneShops[location];
   const panel = el("trade-offer");
-  const items = shop && snapshot[shop.stock];
+  const items = snapshot[shop?.stock] ?? [];
+  const tonics = snapshot.tonic_stock ?? [];
   const seller = shop?.npc && snapshot.npcs?.find(actor => actor.id === shop.npc);
-  if (!items || (seller && seller.location !== location)) {
+  if (!shop || snapshot.smith_repair_only && location === "smithy" || (!shop.stock && !tonics.length)
+      || (seller && seller.location !== location)) {
     tradeLocation = "";
     panel.open = false;
     panel.hidden = true;
     return;
   }
-  const offered = location === "smithy" && snapshot.is_night ? [] : items;
+  const offered = [...(location === "smithy" && snapshot.is_night ? [] : items), ...tonics];
   const name = seller?.speaker_name ?? shop.name;
   const role = seller?.speaker_role ?? shop.role;
   const portraitUrl = speakerPortrait(seller?.look);
@@ -1655,6 +1663,7 @@ const itemEventGlyphs = {
   gear_choice: "armor", equipped: "armor", gear_replaced: "armor",
   gear_repaired: "hammer", gear_broken: "hammer", loot: "bag", item_discovered: "gem",
   trade: "coin", auction_sold: "coin", auction_bought: "coin",
+  tonic_bought: "coin", tonic_used: "potion",
 };
 
 function journalItems(events, {compact = false} = {}) {
@@ -1781,8 +1790,9 @@ let journalLoad = 0;
 const journalEpisodes = new Map();
 const terminalEvents = new Set([
   "victory", "defeat", "arena_finished", "arena_cancelled",
-  "quest_reward", "local_quest_reward", "adventurer_solo_reward",
-  "auction_sold", "trip_finished", "beacon_progress",
+  "quest_reward", "quest_expired", "local_quest_reward", "adventurer_solo_reward",
+  "auction_sold", "auction_bought", "auction_returned", "trip_finished", "shared_expedition_outcome",
+  "shared_expedition_ended", "beacon_progress", "chest_opened", "conversation_ended",
 ]);
 const journalIcons = {
   battle: "sword", quest: "scroll", smith: "hammer", chest: "key", auction: "coin",
@@ -1840,30 +1850,64 @@ function filterJournal() {
 }
 
 function summaryPriority(event) {
-  if (terminalEvents.has(event.kind) || event.details?.escaped?.length) return 3;
+  if (event.episode?.detail) return 0;
+  if (terminalEvents.has(event.kind)) return 3;
   if (event.episode?.feed) return 2;
-  return event.episode?.detail ? 0 : 1;
+  return 1;
+}
+
+function episodeOverview(events, category) {
+  const latest = events.at(-1);
+  const ranked = events.filter(event => event.text || messages[event.kind]).reverse();
+  const fact = ranked.reduce((best, event) =>
+    !best || summaryPriority(event) > summaryPriority(best) ? event : best, null);
+  let text = fact && summaryPriority(fact) > 0 ? fact.text || messages[fact.kind] : "";
+  const arena = category === "battle" && events.some(event => event.kind.startsWith("arena_"));
+  if (category === "battle" && !arena) {
+    const opponent = events.find(event => event.opponent_name)?.opponent_name;
+    const subject = opponent ? `Бой. Противник — ${opponent}.` : "Бой.";
+    const escaped = events.find(event => event.kind === "round_resolved" && event.details?.escaped?.length);
+    if (fact?.kind === "defeat") text = `${subject} Поражение. ${text}`;
+    else if (fact?.kind !== "victory") {
+      const outcome = escaped ? escaped.details.escaped.includes("hero")
+        ? "Герой отступил." : "Противник сбежал." : "Бой идёт.";
+      text = `${subject} ${outcome}`;
+    }
+  }
+  if (!text) {
+    text = arena ? "Поединок на арене" : ({
+      battle: "Бой", quest: "Поручение", smith: "Визит к кузнецу", chest: "Сундук",
+      auction: "Торги", trip: "Поход", conversation: "Разговор",
+    })[category] || "Подробности события";
+  }
+  const loot = new Map();
+  for (const event of events.filter(event => event.kind === "loot")) {
+    for (const item of event.items ?? []) {
+      const key = `${item.item}:${item.rarity ?? ""}`;
+      loot.set(key, {...item, quantity: (loot.get(key)?.quantity ?? 0) + (item.quantity ?? 1)});
+    }
+  }
+  const items = [...loot.values()];
+  if (items.length) text += ` Добыча · ${items.map(item => item.quantity > 1
+    ? `${item.name} ×${item.quantity}` : item.name).join(", ")}.`;
+  return {...(fact || latest), text, speech: null, items: items.length ? items : fact?.items ?? []};
 }
 
 function updateEpisode(group) {
   const events = [...group.events.values()].sort((a, b) => a.seq - b.seq);
   const rows = journalItems(events);
-  const expandable = rows.length > 1;
+  const expandable = rows.length > 1 || (rows.length > 0 && events.some(event => event.episode?.detail)
+    && group.category !== "event");
   let overview = events[0];
   let [entry] = rows;
   if (expandable) {
-    const ranked = events.filter(event => event.text || messages[event.kind]).reverse();
-    const fact = ranked.reduce((best, event) => !best || summaryPriority(event) > summaryPriority(best) ? event : best, null);
-    const battleTitle = events[0].kind.startsWith("arena_") ? "Поединок на арене" : "Подробности боя";
-    overview = fact && summaryPriority(fact) > 0
-      ? {...fact, speech: null}
-      : {...events.at(-1), speech: null, text: ({battle: battleTitle, quest: "Путь по поручению",
-          smith: "Визит к кузнецу"})[group.category] || "Подробности события"};
+    overview = episodeOverview(events, group.category);
     [entry] = journalItems([overview]);
     entry.querySelector(".journal-postcard")?.remove();
     entry.querySelector(".divine-mark")?.remove();
   }
   const category = overview.kind === "sign" ? "sign" : group.category;
+  if (category !== "event") entry.querySelector(".event-gear-icon")?.remove();
   group.node.dataset.category = category;
   if (entry.dataset.divine) group.node.dataset.divine = entry.dataset.divine;
   else delete group.node.dataset.divine;
@@ -2868,7 +2912,7 @@ async function openHonorProfile({id, name, points}, place) {
       syncHonorModel();
       honorModel.hidden = false;
       if (!honorModel.hasAttribute("src")) honorModel.src = `${creatorViewUrl}profile/?honor`;
-      honorModelTimer = setTimeout(() => setHonorProfileStatus("Модель не загрузилась."), 20000);
+      honorModelTimer = setTimeout(() => setHonorProfileStatus("Модель не загрузилась."), 90000);
     }
   } catch {
     if (honorSelection === selection && honorProfile.open) setHonorProfileStatus("Не удалось открыть карточку.");

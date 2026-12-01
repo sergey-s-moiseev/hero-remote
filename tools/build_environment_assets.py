@@ -26,6 +26,7 @@ PALETTE.update({
     "petal": ((.83, .70, .36), (1, 1, 1)),
     "berry": ((.52, .18, .12), (1, 1, 1)),
     "brass": ((.52, .34, .16), (1, 1, 1)),
+    "iron": ((.20, .21, .21), (1, 1, 1)),
     "plaster": ((.66, .53, .34), (1, 1, 1)),
     "wine": ((.37, .11, .07), (1, 1, 1)),
     "canvas_plain": ((.57, .43, .31), (1.4, .67, 1)),
@@ -249,7 +250,7 @@ def archive_lodge():
             box("Lodge rear wall", ((index-3.5)*.65, 5.42, .23+row*.39),
                 (.66, .41, .39), "shale", bevel=.047)
     arch(1.28, base=.15, radius=.92, spring=1.25)
-    box("Archive doorway shadow", (0, 1.67, 1.17), (2.08, .25, 2.40), "soot", bevel=.10)
+    box("Dark vestibule backing", (0, 3.78, 1.17), (2.08, .24, 2.40), "soot", bevel=.10)
     for i in range(3):
         height = .10 + .086 * i
         box("Dressed entry step", (0, .52+.30*i, height*.50), (2.22, .34, height), "ashlar", bevel=.034)
@@ -266,6 +267,24 @@ def archive_lodge():
     for index in range(4):
         box("Chimney masonry", (-1.71, 4.52, 3.50+index*.23), (.51, .58, .24), "stone", bevel=.047)
     box("Chimney cap", (-1.71, 4.52, 4.37), (.66, .71, .16), "shale", bevel=.052)
+
+
+def timber_door():
+    for index in range(5):
+        x = .10 + index * .20
+        box("Oak door plank", (x, 0, 1.06), (.196, .115, 2.08),
+            ("oak", "oak", "dark_wood", "oak", "oak")[index], bevel=.013)
+    for face in (-1, 1):
+        for z in (.32, 1.74):
+            box("Iron hinge strap", (.35, face * .069, z), (.65, .032, .095), "iron", bevel=.012)
+            for x in (.11, .35, .61):
+                cylinder("Forged rivet", (x, face * .085, z), (x, face * .105, z), .025, .019, "brass")
+        box("Handle plate", (.86, face * .072, 1.05), (.115, .035, .205), "iron", bevel=.020)
+        for index in range(12):
+            a = index * tau / 12
+            b = (index + 1) * tau / 12
+            cylinder("Hammered ring pull", (.86 + .060 * cos(a), face * .118, 1.056 + .062 * sin(a)),
+                     (.86 + .060 * cos(b), face * .118, 1.056 + .062 * sin(b)), .012, .012, "iron")
 
 
 def fortress():
@@ -534,7 +553,7 @@ if __name__ == "__main__":
         "rock": rock, "cliff": cliff, "oak": lambda: tree(2), "pine": pine, "hawthorn": hawthorn, "branch": branch, "idol": idol,
         "grass": grass, "wildflowers": lambda: grass(True), "bridge": bridge,
         "cellar-entrance": cellar_entrance, "cellar-wall": cellar_wall, "cellar-tile": cellar_tile,
-        "archive-lodge": archive_lodge, "fortress": fortress, "portcullis": portcullis,
+        "archive-lodge": archive_lodge, "timber-door": timber_door, "fortress": fortress, "portcullis": portcullis,
         "cellar-steps": cellar_steps, "lantern": lantern, "mushrooms": mushrooms,
         "watch-post": watch_post, "camp-tent": tent, "charcoal-kiln": lambda: kiln(lit=True),
         "cold-kiln": kiln, "signal-tower": signal_tower, "cairn": cairn, "burrow": burrow,

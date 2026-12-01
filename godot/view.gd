@@ -127,6 +127,7 @@ var place_labels := {}
 var selection: MeshInstance3D
 var guild_radius := 0.0
 var dungeon_details: Node3D
+var guild_partition_top: Node3D
 var dungeon_rooms := {}
 var chest_posts := {}
 var adventurer_walkers := {}
@@ -534,15 +535,16 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}, placement_
 		festivals = FestivalScene.new()
 		add_child(festivals)
 		if map_data.terrain.has("guild") and points.has("guild_gate"):
-			_build_guild(map_data.terrain.guild)
+			_build_guild(map_data.terrain.guild, map_data.terrain.get("guild_partitions", []))
 		surface_built = true
 
 
-func _build_guild(spec: Array) -> void:
+func _build_guild(spec: Array, partitions: Array) -> void:
 	guild = GUILD_SHELL.instantiate()
 	add_child(guild)
 	guild.position = Vector3(spec[0], 0.0, spec[1])
 	SurfaceMaterials.apply(guild, "guild")
+	guild_partition_top = places.build_guild_partitions(guild, partitions)
 	InteriorLighting.include(guild)
 	guild_radius = spec[2]
 	guild_roof = GUILD_ROOF.instantiate()
@@ -2120,6 +2122,7 @@ func _update_camera(delta: float, snap: bool) -> void:
 		guild_distance = ground_position.distance_to(guild.position)
 		guild_open = guild_distance < guild_radius - 0.43
 		guild_roof.visible = first_person or not guild_open
+		guild_partition_top.visible = first_person and guild_open
 		guild_lights.visible = guild_open
 		guild_details.visible = guild_open
 		guild_weight = 1.0 - smoothstep(guild_radius + 1.8, guild_radius + 8.5, guild_distance)
@@ -2519,6 +2522,17 @@ func _process(delta: float) -> void:
 			_pose_at_table()
 	avatar.animate_find(delta, performance.round_active() or sleeping_on_bed or less_motion)
 	_update_adventurers(delta)
+	var door_visitors: Array[Vector3] = [ground_position]
+	for id in npc_walks:
+		var visitor: Node3D = npcs.get(id)
+		if is_instance_valid(visitor) and visitor.visible:
+			door_visitors.append(visitor.global_position)
+	for id in adventurers:
+		var visitor: Node3D = adventurers[id]
+		var outing: Dictionary = solo_outings.get(id, {})
+		if visitor.visible and (party_members.has(id) or outing.get("travel") != null):
+			door_visitors.append(visitor.global_position)
+	places.advance_doors(door_visitors, delta)
 	for id in civilian_attacks:
 		var injury: Dictionary = civilian_attacks[id]
 		var actor: Node3D = npcs[id]

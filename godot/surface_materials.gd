@@ -20,7 +20,14 @@ static func apply(root: Node3D, kind: String, seed: int = 0) -> void:
 				continue
 			if not materials.has(source):
 				var wet := kind == "wet_brick" or kind == "cellar_floor"
-				var material := make(tile, source.albedo_color, wet, kind == "wet_brick", source.albedo_texture)
+				var calm_stone := kind in ["guild", "archive"] and tile in [6, 9]
+				var material := make(tile, source.albedo_color, wet, kind == "wet_brick",
+					null if calm_stone else source.albedo_texture)
+				if calm_stone:
+					var unified := Color("#969085") if kind == "guild" else Color("#81827d")
+					material.set_shader_parameter("tint", unified.lerp(source.albedo_color, .14))
+					material.set_shader_parameter("grain_scale", .23)
+					material.set_shader_parameter("grain_strength", .26)
 				if kind in ["terracotta_facade", "slate_facade"]:
 					material.set_shader_parameter("baked_facade", true)
 					material.set_shader_parameter("plaster_tint", PLASTER[posmod(seed, PLASTER.size())])
@@ -53,13 +60,15 @@ static func _tile(material: String, kind: String, seed: int) -> int:
 		return 0
 	if kind == "cellar_floor":
 		return 1
+	if material == "guild_floor":
+		return 9
 	if material.begins_with("floor"):
 		return 8
 	if material in ["limewash", "plaster", "cream_wall"]:
 		return 9
 	if material.begins_with("roof"):
 		return 5
-	if material in ["mortar", "stone", "sandstone", "flagstone", "cut_stone"]:
+	if material in ["mortar", "stone", "sandstone", "flagstone", "cut_stone", "ashlar", "limestone", "shale"]:
 		return 6
 	if material in ["dark_wood", "oak", "oak_shadow", "oak_edge", "maple"]:
 		return 7 if kind == "guild" else 3

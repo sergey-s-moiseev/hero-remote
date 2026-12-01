@@ -671,6 +671,13 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         return Scene(f'Куделя продала зелье. Золото −{details["price"]}.')
     if kind == "potion_used":
         return Scene(f'Герой выпил «Ещё поживём». Здоровье {details["hp"]}.')
+    if kind == "tonic_bought":
+        seller = npc_identity(details["seller"])["speaker_name"]
+        return Scene(f'У торговца {seller} куплено зелье «{item_names[details["item"]]}». Золото −{details["price"]}.')
+    if kind == "tonic_used":
+        name = item_names[details["item"]]
+        effect = f'Здоровье +{details["healed"]}.' if details["healed"] else describe_item(details["item"])["description"]
+        return Scene(f'Выпито зелье «{name}». {effect}')
     if kind == "chest_examined":
         return Scene("Герой подошёл к сундуку и проверил, где у того замок, а где зубы.")
     if kind == "chest_opened":
@@ -847,7 +854,8 @@ def journal_items(event):
                       "rarity": item_rarity(row["item"], row["rarity"])} for row in details.get("gear", ()))
     for key, quality_key in (("item", "rarity"), ("replacement", "replacement_rarity")):
         item = details.get(key)
-        if kind in ("loot", "loot_roll") and key == "item" and item in ITEM_NAMES and item not in GEAR:
+        if (kind in ("loot", "loot_roll", "tonic_bought", "tonic_used") and key == "item"
+                and item in ITEM_NAMES and item not in GEAR):
             items.append({"item": item, "name": ITEM_NAMES[item], "quantity": details.get("quantity", 1)})
             continue
         if item not in GEAR:

@@ -2,6 +2,7 @@
 from dataclasses import asdict
 
 from .campaign_map import PLACES
+from .flavor import ENEMY_NAMES
 from .world import TICK_SECONDS
 
 
@@ -24,7 +25,7 @@ FEED_EVENTS = frozenset((
     "hire_hunt_started", "delve_started", "smith_trade",
     "possession_ended", "possession_impulse", "learning_rule", "shared_meeting",
     "shared_expedition_started", "shared_expedition_outcome", "shared_expedition_ended",
-    "weather_remark", "demo_world", "life_response", "tavern_meal", "beacon_progress",
+    "weather_remark", "demo_world", "life_response", "tavern_meal", "beacon_progress", "tonic_used",
 ))
 BATTLE_BOUNDARIES = (BATTLE_EVENTS - {"combat_lesson", "combat_practice", "adventurer_solo_practice", "loot_roll"}
                     | {"travel_started", "arrived", "chest_opened"})
@@ -49,7 +50,7 @@ def episode_ref(events, index):
         key = f"solo:{event.actor_id}:{quest_id}" if scope == "world" else f"quest:{quest_id}"
     elif kind in ARENA_EVENTS and details.get("match_id") is not None:
         category, key = "battle", f"arena:{details['match_id']}"
-    elif kind in BATTLE_EVENTS or kind in ("loot", "potion_used"):
+    elif kind in BATTLE_EVENTS or kind in ("loot", "potion_used", "tonic_used"):
         encounter = details.get("encounter_id")
         if encounter is None:
             boundary = _previous(events, index, BATTLE_BOUNDARIES)
@@ -96,10 +97,9 @@ def episode_ref(events, index):
     elif kind in ("sign_interpreted", "sign_lesson", "rest_interrupted") and details.get("sign_seq") is not None:
         key = f"event:{details['sign_seq']}"
 
-    escape = kind == "round_resolved" and bool(details.get("escaped"))
     feed = _in_feed(event)
     detail = kind in ("round_resolved", "arena_round", "travel_started", "arrived", "loot", "loot_roll", "auction_bid")
-    return {"id": key, "category": category, "scope": scope, "feed": feed, "detail": detail and not escape}
+    return {"id": key, "category": category, "scope": scope, "feed": feed, "detail": detail}
 
 
 def _in_feed(event):
@@ -138,6 +138,10 @@ def journal_event(events, index, episode=None):
     if row["details"].pop("_postcard_image", None):
         row["details"]["postcard"]["asset"] = f"/api/world/postcard/{event.seq}"
     row["episode"] = episode
+    if event.kind in ("encounter_started", "round_resolved", "victory"):
+        enemy = (event.actor_id if event.kind == "encounter_started" else event.details.get("enemy")
+                 or next((actor for actor in event.details.get("choices", {}) if actor != "hero"), ""))
+        row["opponent_name"] = ENEMY_NAMES.get(enemy.split("-", 1)[0])
     if event.kind == "demo_world":
         row["text"] = event.details["text"]
     if event.kind == "travel_started" and episode["category"] in ("quest", "smith"):

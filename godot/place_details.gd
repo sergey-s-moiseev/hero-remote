@@ -3,6 +3,9 @@ extends Node3D
 const InteriorLighting := preload("res://interior_lighting.gd")
 const Terrain := preload("res://terrain_view.gd")
 const SurfaceMaterials := preload("res://surface_materials.gd")
+const ApproachDoor := preload("res://approach_door.gd")
+const PARTITION_PLASTER := preload("res://assets/interiors/room_plaster_panel.glb")
+const PARTITION_TIMBER := preload("res://assets/interiors/room_timber_beam.glb")
 const CELLAR_ENTRY := preload("res://assets/environment/cellar-entrance.glb")
 const CELLAR_WALL := preload("res://assets/environment/cellar-wall.glb")
 const CELLAR_TILE := preload("res://assets/environment/cellar-tile.glb")
@@ -52,13 +55,14 @@ const BIOME_PALETTES := {
 	"foundry": [Color("#594347"), Color("#866155"), Color("#a56348"), Color("#645055")],
 	"depths": [Color("#3d465e"), Color("#677c9e"), Color("#627b8a"), Color("#535273")],
 }
-const ARCHIVE_PAVING := [Color("#8f7e67"), Color("#9b896e"), Color("#877660"), Color("#a18f74")]
+const ARCHIVE_PAVING := [Color("#918671"), Color("#938773"), Color("#8e826f"), Color("#958975")]
 const TABLES := [Vector3(58.65, 0, 19.03), Vector3(62.15, 0, 20.28), Vector3(59.35, 0, 22.70)]
 const GUILD_SEATS := [Vector3(0.60, 0, 0.86), Vector3(0.60, 0, -0.86),
 	Vector3(-0.60, 0, 0.86), Vector3(-0.60, 0, -0.86)]
 
 var quest_text: Label3D
 var group_text: Label3D
+var doors: Array[ApproachDoor] = []
 
 
 func build_guild(parent: Node3D, board_position: Vector3, furnishings: Array) -> void:
@@ -100,6 +104,59 @@ func build_guild_lighting(parent: Node3D) -> void:
 		_lantern(parent, at + Vector3(0.30, 0, 0.33), 8.6, 2.1, true)
 	_lantern(parent, Vector3(-3.06, 2.95, 2.38), 9.7, 1.84, true)
 	_lantern(parent, Vector3(3.91, 2.95, 2.80), 9.7, 1.84, true)
+
+
+func build_guild_partitions(parent: Node3D, walls: Array) -> Node3D:
+	var high := Node3D.new()
+	parent.add_child(high)
+	_add_door(parent, Vector3(-10.23, 0, 0), PI * .5, 2.13, 2.12, true)
+	for wall: Array in walls:
+		var start := Vector3(wall[0], 0, wall[1]) - parent.global_position
+		var end := Vector3(wall[2], 0, wall[3]) - parent.global_position
+		var axis := start.direction_to(end)
+		var length := start.distance_to(end)
+		var yaw := atan2(-axis.z, axis.x)
+		var door := float(wall[4])
+		var width := float(wall[5])
+		var sections := [Vector2(0, length)]
+		if width > 0.0:
+			sections = [Vector2(0, door - width * .5), Vector2(door + width * .5, length)]
+			var center := start + axis * door
+			_add_door(parent, center, yaw, width, 2.10)
+			for side in [-1.0, 1.0]:
+				_module(parent, PARTITION_TIMBER, center + axis * (width * .5 + .035) * side + Vector3.UP * 1.10,
+					Vector3(.13, 2.20, .31), yaw)
+			_module(high, PARTITION_TIMBER, center + Vector3.UP * 2.22, Vector3(width + .16, .19, .31), yaw)
+		for section: Vector2 in sections:
+			var span := section.y - section.x
+			var center := start + axis * ((section.x + section.y) * .5)
+			_module(parent, PARTITION_PLASTER, center + Vector3.UP * .54, Vector3(span, 1.08, .26), yaw)
+			_module(parent, PARTITION_TIMBER, center + Vector3.UP * 1.10, Vector3(span, .11, .30), yaw)
+			_module(high, PARTITION_PLASTER, center + Vector3.UP * 1.76, Vector3(span, 1.23, .25), yaw)
+	InteriorLighting.include(parent)
+	high.hide()
+	return high
+
+
+func _module(parent: Node3D, asset: PackedScene, position: Vector3, size: Vector3, yaw: float) -> void:
+	_prop(parent, asset, position, yaw).scale = size
+
+
+func _add_door(parent: Node3D, at: Vector3, yaw: float, width: float, height: float, double_leaf := false) -> void:
+	var door := ApproachDoor.new()
+	parent.add_child(door)
+	door.position = at
+	door.rotation.y = yaw
+	door.build(width, height, double_leaf)
+	doors.append(door)
+
+
+func advance_doors(positions: Array[Vector3], delta: float) -> void:
+	for index in range(doors.size() - 1, -1, -1):
+		if is_instance_valid(doors[index]):
+			doors[index].advance(positions, delta)
+		else:
+			doors.remove_at(index)
 
 
 func build_kennel(parent: Node3D, center: Vector3) -> void:
@@ -160,7 +217,9 @@ func _dungeon_torch(parent: Node3D, at: Vector3, cold: bool) -> void:
 
 
 func build_dungeon_entrance(parent: Node3D, center: Vector3) -> void:
-	_prop(parent, ARCHIVE_LODGE, center)
+	var lodge := _prop(parent, ARCHIVE_LODGE, center)
+	SurfaceMaterials.apply(lodge, "archive")
+	_add_door(lodge, Vector3(0, .08, -1.34), 0.0, 2.04, 1.97, true)
 	for side in [-1, 1]:
 		_lantern(parent, center + Vector3(side * 1.47, 0, -0.75))
 
@@ -229,12 +288,15 @@ func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: S
 		var variation := posmod(tile.x * 73 + tile.y * 149, 17)
 		var index := posmod(hash(tile), paving.size()) if archive else variation % paving.size()
 		var second := 1 + posmod(hash(Vector2i(tile.y, tile.x)), paving.size() - 1) if archive else 1
-		var split := 0.40 + variation % 5 * 0.045
-		var rotation := Basis(Vector3.UP, PI * 0.5 if variation % 2 == 0 else 0.0)
-		paving[index].append(Transform3D(rotation.scaled_local(Vector3(split - 0.025, 1, 1)),
-			base + rotation * Vector3((split - 1) * 0.5, -0.058, 0)))
-		paving[(index + second) % paving.size()].append(Transform3D(rotation.scaled_local(Vector3(0.97 - split, 1, 1)),
-			base + rotation * Vector3(split * 0.5, -0.065, 0)))
+		if archive:
+			paving[index].append(Transform3D(Basis.IDENTITY, base + Vector3.DOWN * .057))
+		else:
+			var split := 0.40 + variation % 5 * 0.045
+			var rotation := Basis(Vector3.UP, PI * 0.5 if variation % 2 == 0 else 0.0)
+			paving[index].append(Transform3D(rotation.scaled_local(Vector3(split - 0.025, 1, 1)),
+				base + rotation * Vector3((split - 1) * 0.5, -0.058, 0)))
+			paving[(index + second) % paving.size()].append(Transform3D(rotation.scaled_local(Vector3(0.97 - split, 1, 1)),
+				base + rotation * Vector3(split * 0.5, -0.065, 0)))
 		for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			if floor_tiles.has(tile + direction):
 				continue
@@ -257,11 +319,13 @@ func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: S
 	_stone_batch(parent, "fog_module", fog, Vector3(1.01, 0.04, 0.58), Color("#202830"))
 	var palette: Array = BIOME_PALETTES.get(biome, [Color("#475054"), Color("#67736d"), Color("#586848"), Color("#64716d")])
 	if archive:
-		palette = [Color("#414b56"), Color("#586472"), palette[2], palette[3]]
+		palette = [Color("#545b61"), Color("#5b6268"), palette[2], palette[3]]
 	_stone_batch(parent, "moss_module", moss, Vector3(0.15, 0.07, 0.36), palette[2])
 	_stone_batch(parent, "rubble_module", rubble, Vector3(0.28, 0.08, 0.37), palette[2].darkened(0.08))
-	_stone_batch(parent, "crypt_ashlar", walls, Vector3(1.01, 0.27, 0.39), palette[0])
-	_stone_batch(parent, "crypt_coping", caps, Vector3(1.02, 0.20, 0.48), palette[1])
+	_stone_batch(parent, "crypt_ashlar", walls, Vector3(1.01, 0.27, 0.39), palette[0],
+		_archive_paving_material(palette[0]) if archive else null)
+	_stone_batch(parent, "crypt_coping", caps, Vector3(1.02, 0.20, 0.48), palette[1],
+		_archive_paving_material(palette[1]) if archive else null)
 	var colors := [Color("#64716d"), Color("#535e60"), Color("#4d5a58"), Color("#68665c")]
 	if archive:
 		colors = ARCHIVE_PAVING
@@ -270,7 +334,7 @@ func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: S
 		colors = [stone, stone.darkened(0.12), stone.darkened(0.20), stone.lightened(0.08)]
 	for index in range(paving.size()):
 		var material := _archive_paving_material(colors[index]) if archive else null
-		_stone_batch(parent, "crypt_paving", paving[index], Vector3(1.0, 0.11, 0.968), colors[index], material)
+		_stone_batch(parent, "crypt_paving", paving[index], Vector3(.989, .11, .989 if archive else .968), colors[index], material)
 	if archive and not floor_tiles.is_empty():
 		_dress_archive(parent, nodes, floor_tiles, fog_edges)
 
@@ -278,7 +342,8 @@ func build_dungeon_floor(parent: Node3D, tiles: Array, openings: Array, biome: S
 func _archive_paving_material(color: Color) -> ShaderMaterial:
 	# The unjointed mineral grain spans slab edges. The meshes provide the actual joints.
 	var material := SurfaceMaterials.make(9, color)
-	material.set_shader_parameter("grain_scale", 0.36)
+	material.set_shader_parameter("grain_scale", 0.24)
+	material.set_shader_parameter("grain_strength", 0.25)
 	return material
 
 

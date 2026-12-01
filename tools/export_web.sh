@@ -17,20 +17,14 @@ cp -p "$catalog"/models/*.glb godot/hero_catalog/
 godot --headless --path godot --log-file "$PWD/.bench/godot-catalog-import.log" --editor --import --quit
 godot --headless --path godot --script res://view.gd --check-only
 godot --headless --path godot --log-file "$PWD/.bench/godot-export.log" --export-release Web ../.bench/godot/index.html
-godot --headless --path godot --log-file "$PWD/.bench/godot-profile-export.log" --export-release "Web Profile" ../.bench/godot/profile/index.html
-python3 - <<'PY'
-from pathlib import Path
-
-page = Path(".bench/godot/profile/index.html")
-source = page.read_text()
-start = "engine.startGame({"
-if source.count(start) != 1:
-    raise SystemExit("Godot Web bootstrap changed. Check the equipment preview entry point.")
-source = source.replace(start, start + """
-			args: ['res://equipment_preview.tscn'],
-			focusCanvas: false,""")
-page.write_text(source)
-PY
+profile_project=".bench/godot-profile-project"
+mkdir -p "$profile_project"
+rsync -a --delete godot/ "$profile_project/"
+# Release templates require the startup scene to be stored in project.binary.
+sed 's@^run/main_scene=.*@run/main_scene="res://profile_web.tscn"@' godot/project.godot > "$profile_project/project.godot"
+godot --headless --path "$profile_project" --log-file "$PWD/.bench/godot-profile-export.log" --export-release "Web Profile" "$PWD/.bench/godot/profile/index.html"
+sed 's/"focusCanvas":true/"focusCanvas":false/' .bench/godot/profile/index.html > .bench/godot/profile/index.tmp
+mv .bench/godot/profile/index.tmp .bench/godot/profile/index.html
 gzip -kf .bench/godot/index.wasm
 gzip -kf .bench/godot/profile/index.wasm
 cp "$catalog/appearance_catalog.json" .bench/godot/creator-catalog.json

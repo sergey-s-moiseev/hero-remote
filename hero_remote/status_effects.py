@@ -68,6 +68,12 @@ PARTY_BLESSINGS = {
 PARTY_ABILITIES = {"class_healer": "assist_bless", "class_mage": "assist_focus"}
 FORTRESS_KEY_EFFECT = "fortress_key"
 
+TONIC_EFFECTS = {
+    "bark_skin": Effect("Дубовая кора", "На 2 меньше входящего урона.", "armor", "incoming", -2, 60, "buff", "tonic"),
+    "ember_tonic": Effect("Угольная искра", "+2 к урону атак.", "sword", "damage", 2, 45, "buff", "tonic"),
+    "trail_draught": Effect("Дорожный ветер", "Переходы на 18% короче.", "wind", "travel_time", -18, 100, "buff", "tonic"),
+}
+
 
 def _life(name, description, icon, slot, tone, seconds, *, level=None, **modifiers):
     primary, *extra = modifiers.items()
@@ -132,7 +138,7 @@ LIFE_EFFECTS = {
 LIFE_ICON_INDEX = {effect_id: index for index, effect_id in enumerate(LIFE_EFFECTS)}
 PURPOSE_COOLDOWN_SECONDS = 300
 EFFECTS = {
-    **TEMPLE_BLESSINGS, **BOSS_CURSES, **PARTY_BLESSINGS, **LIFE_EFFECTS,
+    **TEMPLE_BLESSINGS, **BOSS_CURSES, **PARTY_BLESSINGS, **LIFE_EFFECTS, **TONIC_EFFECTS,
     FORTRESS_KEY_EFFECT: Effect("Ключ в Дворфийскую крепость", "Открывает ворота Горного Затвора.",
                                 "key", "fortress_access", 0, None),
 }

@@ -351,10 +351,8 @@ def create_app(path=None, *, postgres_dsn=None):
     godot = Path(__file__).resolve().parents[1] / ".bench" / "godot"
     scene_path = f"/scene/v{CLIENT_VERSION}"
 
-    @app.get(f"{scene_path}/index.wasm")
-    @app.get(f"{scene_path}/profile/index.wasm")
-    async def webassembly(request: Request):
-        raw = (godot / "profile" if request.url.path.endswith("/profile/index.wasm") else godot) / "index.wasm"
+    def webassembly_file(request, directory):
+        raw = directory / "index.wasm"
         zipped = raw.with_suffix(".wasm.gz")
         if not raw.is_file():
             raise HTTPException(404)
@@ -363,6 +361,14 @@ def create_app(path=None, *, postgres_dsn=None):
             return FileResponse(zipped, media_type="application/wasm",
                                 headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
         return FileResponse(raw, media_type="application/wasm", headers={"Vary": "Accept-Encoding"})
+
+    @app.get(f"{scene_path}/index.wasm")
+    async def webassembly(request: Request):
+        return webassembly_file(request, godot)
+
+    @app.get(f"{scene_path}/profile/index.wasm")
+    async def profile_webassembly(request: Request):
+        return webassembly_file(request, godot / "profile")
 
     if (godot / "index.html").is_file():
         app.mount(scene_path, StaticFiles(directory=godot, html=True), name="scene")

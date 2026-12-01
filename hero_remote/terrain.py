@@ -171,6 +171,13 @@ GROVES = ((11, -14, 9, 7), (22, -21, 8, 8), (43, -19, 13, 10),
           (52, -8, 10, 12), (58, 3, 9, 10), (43, 20, 8, 8),
           (20, 18, 10, 9), (9, 14, 9, 8), (-9, 13, 10, 11))
 GUILD = (62, 16, 10.6)
+# Partition endpoints, then the distance from the start to the doorway and its width.
+GUILD_PARTITIONS = (
+    (56.60, 7.45, 56.60, 24.55, 8.55, 1.90),
+    (56.60, 12.55, 66.75, 12.55, 4.55, 2.05),
+    (66.75, 7.35, 66.75, 18.55, 8.70, 1.80),
+    (66.75, 18.55, 72.15, 18.55, 0.0, 0.0),
+)
 # Type, world X/Z and half extents of the furniture visible in the guild.
 GUILD_FURNISHINGS = (
     ("trophies", 55.75, 20.50, 1.0, .42),
@@ -462,6 +469,7 @@ class Surface:
         self.layout = {"bounds": BOUNDS, "roads": (*ROADS, *COAST_ROADS), "river": RIVER, "river_radius": RIVER_RADIUS,
                        "coast": {"label": "Великое море", "line": COAST, "deck": COAST_DECK, "models": COAST_MODELS},
                        "bridges": BRIDGES, "guild": GUILD, "guild_furnishings": GUILD_FURNISHINGS,
+                       "guild_partitions": GUILD_PARTITIONS,
                        "lake": LAKE, "mountains": MOUNTAINS, "bridge_width": BRIDGE_WIDTH, "groves": GROVES,
                        "scenery": visible_scenery,
                        "town_buildings": TOWN_BUILDINGS, "town_building_footprints": tuple(map(astuple, footprints)),
@@ -719,6 +727,16 @@ class BuildingInterior(Surface):
         furniture.extend(Circle(gx + dx, gy + dy, .39)
                          for dx, dy in ((-5, -4.7), (0, -7), (5, -4.7), (0, 5.8)))
         furniture.extend(Box(x, y, half_width, -depth, depth, 0) for x, y, half_width, depth in extra_boxes)
+        for x1, y1, x2, y2, door, width in GUILD_PARTITIONS:
+            length = dist((x1, y1), (x2, y2))
+            sections = ((0, door - width / 2), (door + width / 2, length)) if width else ((0, length),)
+            for start, end in sections:
+                fraction = (start + end) / (2 * length)
+                thickness = .19
+                half_span = (end - start) / 2
+                half_x, half_y = (thickness, half_span) if x1 == x2 else (half_span, thickness)
+                furniture.append(Box(x1 + (x2 - x1) * fraction, y1 + (y2 - y1) * fraction,
+                                     half_x, -half_y, half_y, 0))
         self.obstacles = tuple(furniture)
         self._door_segments = {}
 

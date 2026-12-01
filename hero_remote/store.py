@@ -557,7 +557,8 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
             previous = next((key for key in CIVIC_QUESTS if campaign.local_quests.get(key) == "rewarded"), None)
         if previous:
             campaign._remember_commission(previous)
-    campaign.backpack = [Stack(**stack) for stack in data["backpack"] if stack.get("durability") != 0]
+    campaign.backpack = [Stack(**stack) for stack in data["backpack"]
+                         if stack.get("durability") != 0 and stack.get("quantity", 1) > 0]
     campaign._restore_item_uids(data.get("next_item_uid"), data.get("equipment_uid", {}))
     saved_properties = data.get("equipment_properties", {})
     for slot, rarity in campaign.equipment_rarity.items():

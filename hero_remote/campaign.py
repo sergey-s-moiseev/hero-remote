@@ -56,13 +56,14 @@ from .npc_brain import (HOUR_TICKS as NPC_HOUR_TICKS, ON_CALL, TAVERN_STAFF, VIL
                         routine_snapshot, villager_look)
 from .policy import Context, DecisionPolicy
 from .possession import HeroInfluence
+from .potions import TONICS
 from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, HUNTER_AFFINITY, MASTERY_THRESHOLDS, PREFERRED_SKILLS,
                           RESPEC_COST, RESPEC_SECONDS, allocate_aptitudes, animal_affinity, class_candidates,
                           next_level_xp, skill_rank)
 from .solo_adventures import advance_outings, end_hire, independent_campaign, next_outing_tick, outing_snapshot
 from .sign_impact import ACTIVITY, LESSONS as SIGN_LESSONS, authored_lesson, authored_text, decision_bias
 from .status_effects import (ActiveEffect, EFFECTS, FORTRESS_KEY_EFFECT, LIFE_EFFECTS, LIFE_ICON_INDEX,
-                             PARTY_ABILITIES, PURPOSE_COOLDOWN_SECONDS, TEMPLE_BLESSINGS)
+                             PARTY_ABILITIES, PURPOSE_COOLDOWN_SECONDS, TEMPLE_BLESSINGS, TONIC_EFFECTS)
 from .terrain import ENCOUNTERS, HOSPITAL_BEDS, HUNTING_GROUNDS, ROOM_CAPACITY, TAVERN_BED_X, TAVERN_LEGACY_BED
 from .settlement import KIND as SETTLEMENT_KIND, NAME as SETTLEMENT_NAME
 from .seasons import (FESTIVAL_GREETINGS, SEASON_TICKS, HonorBoard, fair_stock, festival_at, festival_snapshot,
@@ -141,7 +142,7 @@ class Adventurer:
 
 
 ADVENTURERS = {
-    "party_taya": Adventurer("Тая", "class_mage", "female", (56.7, 14.36), 0, "mage_staff", "mage_robe"),
+    "party_taya": Adventurer("Тая", "class_mage", "female", (57.34, 14.36), 0, "mage_staff", "mage_robe"),
     "party_klim": Adventurer("Клим", "class_healer", "male", (59.02, 17.54), -1, "healer_staff", "healer_robe"),
     "party_vara": Adventurer("Варя", "class_knight", "female", (62.2, 18.7), 1, "war_axe", "plate_armor", "steel_shield"),
     "party_miron": Adventurer("Мирон", "class_knight", "male", (63.9, 18.9), 0, "longsword", "paladin_plate", "steel_shield"),
@@ -644,7 +645,7 @@ class Campaign:
                                   "hour": (DAWN_HOUR + self._surface_tick() / NPC_HOUR_TICKS) % 24,
                                   "weather": self._surface_weather()[0]},
                 "street_looks": street_looks(self.shared_world.roster_seed if self.shared_world else self.seed),
-                "inventory": [self._inventory_entry(stack) for stack in self.backpack],
+                "inventory": [self._inventory_entry(stack) for stack in self.backpack if stack.quantity > 0],
                 "inventory_capacity": SLOTS,
                 "item_journal": self._item_journal_rows(),
                 "item_journal_total": len(journal_catalog()),
@@ -657,6 +658,8 @@ class Campaign:
                 "ammunition_stock": [self._ammunition_entry(kind) for kind in AMMUNITION]
                                     if self.location == "market" else [],
                 "smith_stock": self._smith_stock_snapshot() if self.location == "smithy" else [],
+                "smith_repair_only": self.location == "smithy" and self._smith_repair_visit(),
+                "tonic_stock": self._tonic_stock(),
                 "sign_pending": world.pending_sign is not None,
                 "sign_effects": {name: effect["hits"] for name, effect in signs.items()},
                 "sign_modifiers": {name: effect["modifier"] for name, effect in signs.items()},
@@ -684,6 +687,8 @@ class Campaign:
             source = ENEMY_NAMES[active.source.split("-", 1)[0]]
         elif slot == FORTRESS_KEY_EFFECT:
             source = "Поручения Горного Затвора"
+        elif slot == "tonic":
+            source = "Зелье"
         else:
             source = "Храм"
         if active.effect_id not in LIFE_EFFECTS:
@@ -3167,6 +3172,8 @@ class Campaign:
         previous = len(world.events)
         fight = world.combat
         if fight:
+            if world.tick == fight.start_tick and world.hero.hp * 3 <= world.hero.max_hp and not world.rage_active:
+                self._use_tonic("yarrow_extract")
             self._combat_choices(now)
             fight.movesets = self._round_movesets(fight)
         world.advance(now)
@@ -3224,6 +3231,8 @@ class Campaign:
         if conversation or world.combat or world.recovery_end_tick:
             if world.recovery_end_tick:
                 self.possession.stop("unavailable")
+            return
+        if not self.travel and not self.rest_until and self._use_tonic("clear_head"):
             return
         if self.location == "temple" and not self.travel and not self.rest_until:
             if world.tick < self.prayer_until:
@@ -3308,6 +3317,8 @@ class Campaign:
                 return
         hero = world.hero
         if safe and not too_wounded and self._restock_ammunition():
+            return
+        if not too_wounded and self._buy_tonic():
             return
         if (safe and not too_wounded and hero.hp * 2 < hero.max_hp
                 and not (self.pastime or self.local_goal or self.auction or count(self.backpack, "junk"))
@@ -4272,7 +4283,7 @@ class Campaign:
                 world.record("ability_practiced", "hero", action=self.practice_ability)
                 self.practiced_abilities.add(self.practice_ability)
                 self.practice_ability = None
-            if choices["hero"] == "potion":
+            if event.details.get("potion_used"):
                 remove(self.backpack, "potion")
                 world.record("potion_used", "hero", hp=world.hero.hp)
                 self.minds["hero"].remember(event.seq, "ability", tags, direction="medicine", success=True)
@@ -4598,6 +4609,8 @@ class Campaign:
             speed = (2.25 if {origin, hop} == TAVERN_FLOORS else
                      FORTRESS_TRACKING_SPEED if tracking else 3.5 if origin in VISITS or hop in VISITS else 4.6)
             duration = max(duration, ceil(length / (speed * TICK_SECONDS)))
+        if duration * TICK_SECONDS >= 12 and self._exposed_leg(origin, hop) and not self.retreating:
+            self._use_tonic("trail_draught")
         weather_speed = self._weather_speed(origin, hop)
         duration = ceil(duration * self.world.travel_multiplier(weather_speed) / self._impulse_hunt_speed())
         departure = self._departure_details(destination)
@@ -4692,6 +4705,8 @@ class Campaign:
             return False
         leg = journey.legs[0]
         world = self.world
+        if leg.ticks * TICK_SECONDS >= 12 and self._exposed_leg(leg.origin, leg.destination) and not self.retreating:
+            self._use_tonic("trail_draught")
         weather_speed = self._weather_speed(leg.origin, leg.destination)
         duration = ceil(leg.ticks * world.travel_multiplier(weather_speed) / self._impulse_hunt_speed())
         tick = world.tick
@@ -6638,11 +6653,63 @@ class Campaign:
 
     def _use_potion_when_wounded(self):
         hero = self.world.hero
+        if 0 < hero.hp * 5 <= hero.max_hp * 2 and self._use_tonic("yarrow_extract"):
+            return True
         if not 0 < hero.hp * 5 <= hero.max_hp * 3 or not self.world.drink_potion(hero):
             return False
         remove(self.backpack, "potion")
         self.world.record("potion_used", "hero", hp=hero.hp)
         return True
+
+    def _use_tonic(self, item):
+        world, hero = self.world, self.world.hero
+        if not (hero.hp > 0 and not world.recovery_end_tick and world.can_restore_health(hero)
+                and count(self.backpack, item)):
+            return False
+        healed = 0
+        if item == "clear_head":
+            if not world.remove_status("drink", reason=item, effects={"hangover"}):
+                return False
+        elif item == "yarrow_extract":
+            healed = world.restore_health(hero, percent=15, potion=True)
+            if not healed:
+                return False
+        elif item in TONIC_EFFECTS and "tonic" not in world.status_effects:
+            world.apply_status("tonic", item, "hero")
+        else:
+            return False
+        remove(self.backpack, item)
+        if not healed:
+            world.start_healing_cooldown()
+        world.record("tonic_used", "hero", item=item, healed=healed, location=self.location)
+        return True
+
+    def _tonic_stock(self):
+        if self.travel:
+            return []
+        return [{"item": item, "seller": tonic.vendor, "seller_name": npc_identity(tonic.vendor)["speaker_name"],
+                 "price": self._shop_price(item), **describe_item(item)}
+                for item, tonic in TONICS.items()
+                if NPCS[tonic.vendor][1] == self.location
+                and self._surface_host._npc_at_office(tonic.vendor, self.location)]
+
+    def _buy_tonic(self):
+        hero = self.world.hero
+        if hero.level < 3 or hero.gold < 22 or sum(count(self.backpack, item) for item in TONICS) >= 2:
+            return False
+        drink = self.world.status_effects.get("drink")
+        for offer in self._tonic_stock():
+            item = offer["item"]
+            if item == "clear_head" and (not drink or drink.effect_id not in {"drunk", "legless", "hangover"}):
+                continue
+            if (hero.gold < offer["price"] + max(15, hero.level)
+                    or count(self.backpack, item) or not add(self.backpack, item)):
+                continue
+            hero.gold -= offer["price"]
+            self.world.record("tonic_bought", "hero", item=item, seller=offer["seller"],
+                              price=offer["price"], location=self.location)
+            return True
+        return False
 
     def _unload_pack(self):
         if len(self.backpack) < SLOTS - 2:
@@ -6871,6 +6938,16 @@ class Campaign:
         context = self._gear_display_context()
         return [dict(item=item, price=self._shop_price(item), rarity=item_rarity(item), **describe_item(item, context=context))
                 for item in self._smith_stock().values()]
+
+    def _smith_repair_visit(self):
+        repaired = False
+        for event in reversed(self.world.events):
+            if event.kind in ("travel_started", "arrived"):
+                break
+            if event.kind in ("smith_trade", "gear_replaced", "tonic_bought"):
+                return False
+            repaired |= event.kind == "gear_repaired"
+        return repaired
 
     def _smith(self):
         night = bool(self.world.night_ticks_left)
@@ -8164,6 +8241,13 @@ class Campaign:
             claim = self._surface_claim(self.location)
             if claim and claim.get("actor") != self._surface_claimant():
                 return
+        hero = self.world.hero
+        if kind != "training" and (hunt or kind in ELITE_SKILLS or ENEMIES[kind][0] >= 4 * hero.damage):
+            if hero.hp * 4 < hero.max_hp * 3 or kind in ELITE_SKILLS:
+                if not self._use_tonic("bark_skin"):
+                    self._use_tonic("ember_tonic")
+            else:
+                self._use_tonic("ember_tonic")
         if hunt:
             level, hp, damage = self._patrol_stats(kind)
             enemy_id = self.world.start_combat(kind, now, level=level, stats=(hp, damage),

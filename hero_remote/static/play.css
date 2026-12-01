@@ -2136,6 +2136,18 @@ button.item-tile:hover { background: #3d3024; }
 .item-tile-picture img { padding: 2px; }
 .item-tile-picture .sheet-quantity { inset: auto -2px -2px auto; }
 .bag-items .item-tile-picture[data-cooldown="healing"] { --item-cooldown: var(--healing-cooldown, 0%); }
+.bag-items .item-tile-picture[data-cooldown]::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset-block-end: -1px;
+  inset-inline-start: 0;
+  inline-size: var(--item-cooldown, 0%);
+  block-size: 3px;
+  border-radius: 2px;
+  background: #ffdb89;
+  pointer-events: none;
+}
 .bag-items .item-tile-picture[data-cooldown]::after {
   --cooldown-edge: calc(100% - 1.12 * var(--item-cooldown, 0%));
   content: "";

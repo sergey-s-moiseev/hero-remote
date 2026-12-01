@@ -13,6 +13,7 @@ uniform bool drip_line = false;
 uniform float tile = 0.0;
 uniform float roof_tile = 4.0;
 uniform float grain_scale = 0.52;
+uniform float grain_strength = 1.0;
 uniform float roughness = 0.88;
 
 varying vec3 world_at;
@@ -55,6 +56,7 @@ void fragment() {
 		weathering = mix(0.56, 1.0, smoothstep(edge - 0.16, edge + 0.11, world_at.y));
 	}
 	float modulation = repeat_grain ? 1.0 + 0.82 * (texture_grain - 0.71) : mix(0.68, 1.16, texture_grain);
+	modulation = mix(1.0, modulation, grain_strength);
 	ALBEDO = base * modulation * weathering;
 	if (drip_line) {
 		vec3 wall = texture(painted_brick, p.zy).rgb * w.x

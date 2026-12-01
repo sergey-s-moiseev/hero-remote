@@ -5,6 +5,7 @@ from random import Random
 from .equipment import (CATALOG, FAMILIES, GEAR_SCARS, GEAR_SCAR_INDEX, RECIPE_CATALOG, RECIPE_ORIGINS, RECIPE_PAIRS,
                         STARTER_EQUIPMENT, TWO_HANDED_SHAPES, item_full_name, set_details)
 from .gear_rules import RULE_VALUES, RuleContext, rule_bonus
+from .potions import TONICS
 from .progression import CLASSES
 
 
@@ -15,6 +16,8 @@ SELL_PRICE = {"junk": 2, "potion": 3, "fine_rolling_pin": 7, "fine_outfit": 7,
               "ironbound_rolling_pin": 9, "guard_outfit": 9,
               "rolling_pin": 2, "starter_outfit": 2, "pot_lid": 2}
 BUY_PRICE = {"potion": 10, "fine_rolling_pin": 30, "fine_outfit": 30}
+BUY_PRICE.update({item: tonic.price for item, tonic in TONICS.items()})
+SELL_PRICE.update({item: tonic.price // 3 for item, tonic in TONICS.items()})
 GEAR = {"rolling_pin": "main_hand", "fine_rolling_pin": "main_hand",
         "ironbound_rolling_pin": "main_hand", "pot_lid": "off_hand",
         "starter_outfit": "outfit", "fine_outfit": "outfit", "guard_outfit": "outfit"}
@@ -29,10 +32,12 @@ _EQUIPMENT = CATALOG | RECIPE_CATALOG
 GEAR.update({item: entry.slot for item, entry in _EQUIPMENT.items()})
 SELL_PRICE.update({item: entry.sell_price for item, entry in _EQUIPMENT.items()})
 ITEM_NAMES.update({item: entry.name for item, entry in _EQUIPMENT.items()})
+ITEM_NAMES.update({item: tonic.name for item, tonic in TONICS.items()})
 SPOKEN_ITEM_NAMES = {
     "junk": "добыча", "potion": "зелье", "rolling_pin": "скалка",
     "starter_outfit": "одежда", "pot_lid": "крышка", "fine_rolling_pin": "скалка",
     "ironbound_rolling_pin": "скалка", "fine_outfit": "одежда", "guard_outfit": "доспех",
+    **{item: tonic.name.lower() for item, tonic in TONICS.items()},
     **{item: FAMILIES[item.split(".", 1)[0]].name.lower() for item in CATALOG},
     **{item: "дверь" if recipe.base == "door" else RECIPE_PAIRS[f"{recipe.base}.{recipe.conversion}"]["noun"]["nom"]
        for item, recipe in RECIPE_CATALOG.items()},
@@ -191,6 +196,9 @@ def describe_item(item, rarity=None, *, visual=False, context: RuleContext | Non
     rarity = item_rarity(item, rarity)
     row = {"name": ITEM_NAMES[item], "slot": slot,
            "bonuses": item_bonuses(item, rarity)}
+    if item == "potion" or item in TONICS:
+        row["cooldown"] = "healing"
+        row["description"] = TONICS[item].description if item in TONICS else "Восстанавливает здоровье."
     if slot:
         damage, armor = equipment_stats(item, rarity)
         row.update(level=entry.level if entry else 1, damage=damage, armor=armor,

@@ -178,6 +178,8 @@ NEIGHBORS = {node: tuple(b if a == node else a for a, b in EDGES if node in (a, 
 PUBLIC_MAP = PLACES.keys() - UNDERGROUND
 POSITIONS = {name: (place.x, place.y) for name, place in PLACES.items()}
 VISITS = building_visits(POSITIONS)
+archive_x, archive_z = POSITIONS["dungeon_entry"]
+VISITS["dungeon_entry"] = ((archive_x, archive_z - 0.60), (archive_x, archive_z - 1.90))
 TAVERN_FLOORS = frozenset(("tavern", "tavern_upper"))
 tx, tz = POSITIONS["tavern"]
 yaw = TOWN_BUILDINGS["tavern"][2]

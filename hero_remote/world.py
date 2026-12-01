@@ -505,13 +505,15 @@ class World:
                 self.record("decision_timeout", actor.actor_id)
         escaped = []
         first_aid = 0
+        hero_drank_potion = False
         hero_opening = bool(self.hero.distraction)
         for actor in participants:
             action = choices[actor.actor_id]
             bonus = actor.distraction
             actor.distraction = 0.0
             if action == "potion":
-                self.drink_potion(actor)
+                if self.drink_potion(actor) and actor is self.hero:
+                    hero_drank_potion = True
             if action == "first_aid":
                 first_aid = self._apply_healing(actor, self.first_aid_health())
             if action in (*DIRECTIONS, "first_aid"):
@@ -621,6 +623,7 @@ class World:
                     assistance=dict(fight.assistance), elite_skill=skill, room_slot=fight.room_slot,
                     enemy_defeated=enemy.hp == 0, hero_defeated=self.hero.hp == 0, hero_hp_before=hero_hp_before,
                     **self._round_presentation(fight, enemy, escaped),
+                    **({"potion_used": True} if hero_drank_potion else {}),
                     **({"opening_exploited": True} if opening_exploited else {}),
                     **({"companion_damage": companion_damage} if companion_damage else {}),
                     **({"party_healing": party_healing} if party_healing else {}),
@@ -775,8 +778,8 @@ class World:
         medicine = actor.max_hp * 4 // 100 + int(actor.guild_training >= 3) + actor.skill_bonuses.get("healing", 0)
         return self._healing_gain(actor, 5, medicine, potion=True)
 
-    def restore_health(self, actor, *, percent=5, amount=None):
-        return self._apply_healing(actor, self._healing_gain(actor, percent, amount))
+    def restore_health(self, actor, *, percent=5, amount=None, potion=False):
+        return self._apply_healing(actor, self._healing_gain(actor, percent, amount, potion=potion))
 
     def _healing_gain(self, actor, percent, amount, *, potion=False):
         if not self.can_restore_health(actor):

@@ -20,7 +20,7 @@ WAIT_RANGE = (260, 520)
 GUILD_WAIT_CYCLE = int(26 / TICK_SECONDS)
 GUILD_WAIT_STOPS = ("guild_reception", "guild_training", "guild_office")
 # Keep the notice board's front edge open. The tavern's offsets are in its front aisle.
-BOARD_STANDING = ((-1.45, .65), (-.80, 1.87), (.62, 1.72), (1.46, .46), (2.65, 1.32))
+BOARD_STANDING = ((-1.13, .55), (-.80, 1.87), (.62, 1.72), (1.46, .46), (2.65, 1.32))
 TAVERN_STANDING = ((-1.0, -2.65), (-.70, -3.90), (-.85, -1.35), (1.9, -3.45), (.48, -1.13))
 # The market has fixed vendor posts and a narrow approach from the square.
 MARKET_STANDING = ((2.15, 0), (-2.728, -1.575), (0, -3.15), (-4.1, 0), (-2.05, -3.551))
