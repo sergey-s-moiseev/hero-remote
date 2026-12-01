@@ -34,6 +34,18 @@ def _campaign_with_sign():
 
 
 class JournalTrimTest(unittest.TestCase):
+    def test_arena_match_rounds_share_an_episode_and_feed_indicates_result(self):
+        world = Campaign(42).world
+        for kind in ("arena_called", "arena_transferred", "arena_round", "arena_round", "arena_finished"):
+            world.record(kind, "hero", match_id="first")
+        world.record("arena_called", "hero", match_id="second")
+        world.record("arena_cancelled", "hero", match_id="second")
+        episodes = [episode_ref(world.events, index) for index in range(len(world.events))]
+        self.assertEqual([entry["id"] for entry in episodes], ["arena:first"] * 5 + ["arena:second"] * 2)
+        self.assertEqual({entry["category"] for entry in episodes}, {"battle"})
+        self.assertTrue(episodes[2]["detail"])
+        self.assertEqual([row["kind"] for row in recent_feed(world.events)], ["arena_cancelled", "arena_finished"])
+
     def test_service_reply_takes_precedence_over_the_same_speakers_arrival_remark(self):
         world = Campaign(42).world
         arrival = world.record("arrived", "hero", origin="square", destination="tavern",

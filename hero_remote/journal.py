@@ -13,10 +13,12 @@ QUEST_EVENTS = frozenset((
 SMITH_EVENTS = frozenset(("smith_trade", "gear_repaired", "gear_replaced", "ammunition_bought"))
 BATTLE_EVENTS = frozenset(("encounter_started", "round_resolved", "victory", "defeat", "combat_lesson",
                            "combat_practice", "loot_roll", "adventurer_solo_practice"))
+ARENA_EVENTS = frozenset(("arena_called", "arena_round", "arena_finished", "arena_cancelled", "arena_transferred"))
 FEED_EVENTS = frozenset((
     "quest_accepted", "quest_objective", "quest_reward", "quest_expired", "local_goal_chosen", "local_quest_accepted", "local_quest_evidence",
     "local_quest_objective", "local_quest_reward", "journey_stop", "surface_ambush", "surface_escape",
     "victory", "defeat", "combat_lesson", "combat_practice", "adventurer_solo_practice",
+    "arena_finished", "arena_cancelled",
     "gear_choice", "gear_broken", "gear_repaired", "gear_replaced",
     "sign", "hospital_treatment", "auction_sold", "auction_bought", "auction_returned", "market_trade",
     "hire_hunt_started", "delve_started", "smith_trade",
@@ -45,6 +47,8 @@ def episode_ref(events, index):
             kind in QUEST_EVENTS or kind in ("travel_started", "adventurer_solo_accepted", "adventurer_solo_reward")):
         category = "quest"
         key = f"solo:{event.actor_id}:{quest_id}" if scope == "world" else f"quest:{quest_id}"
+    elif kind in ARENA_EVENTS and details.get("match_id") is not None:
+        category, key = "battle", f"arena:{details['match_id']}"
     elif kind in BATTLE_EVENTS or kind in ("loot", "potion_used"):
         encounter = details.get("encounter_id")
         if encounter is None:
@@ -94,7 +98,7 @@ def episode_ref(events, index):
 
     escape = kind == "round_resolved" and bool(details.get("escaped"))
     feed = _in_feed(event)
-    detail = kind in ("round_resolved", "travel_started", "arrived", "loot", "loot_roll", "auction_bid")
+    detail = kind in ("round_resolved", "arena_round", "travel_started", "arrived", "loot", "loot_roll", "auction_bid")
     return {"id": key, "category": category, "scope": scope, "feed": feed, "detail": detail and not escape}
 
 

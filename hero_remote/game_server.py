@@ -352,8 +352,9 @@ def create_app(path=None, *, postgres_dsn=None):
     scene_path = f"/scene/v{CLIENT_VERSION}"
 
     @app.get(f"{scene_path}/index.wasm")
+    @app.get(f"{scene_path}/profile/index.wasm")
     async def webassembly(request: Request):
-        raw = godot / "index.wasm"
+        raw = (godot / "profile" if request.url.path.endswith("/profile/index.wasm") else godot) / "index.wasm"
         zipped = raw.with_suffix(".wasm.gz")
         if not raw.is_file():
             raise HTTPException(404)

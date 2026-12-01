@@ -955,7 +955,7 @@ function syncEquipmentPreview() {
   if (equipmentModel.hasAttribute("src")) return;
   equipmentModel.hidden = false;
   equipmentLoading.hidden = false;
-  equipmentModel.src = `${creatorViewUrl}profile.html`;
+  equipmentModel.src = `${creatorViewUrl}profile/`;
   equipmentTimer = setTimeout(() => {
     equipmentLoading.textContent = "Не удалось загрузить модель.";
   }, 20000);
@@ -1592,7 +1592,13 @@ function updateJournalText(entry, event) {
   }
 }
 
-function journalItems(events) {
+const itemEventGlyphs = {
+  gear_choice: "armor", equipped: "armor", gear_replaced: "armor",
+  gear_repaired: "hammer", gear_broken: "hammer", loot: "bag", item_discovered: "gem",
+  trade: "coin", auction_sold: "coin", auction_bought: "coin",
+};
+
+function journalItems(events, {compact = false} = {}) {
   return events.flatMap(event => {
     if (!event.text && !messages[event.kind] && !event.speech) return [];
     const li = document.createElement("li");
@@ -1621,10 +1627,15 @@ function journalItems(events) {
       label.className = "event-name";
       label.textContent = negative ? "Плохой знак" : kind === "positive" ? "Хороший знак" : "Божественный знак";
       li.append(icon, " ", label, " · ");
-    } else if (event.kind === "gear_choice") {
-      const details = event.details;
-      const glyph = itemIcon(details.item, details);
-      const icon = itemPicture(glyph, itemArt(details.item, details, glyph));
+    } else if (itemEventGlyphs[event.kind] || event.items?.length) {
+      const item = event.items?.[0] || event.details;
+      let icon;
+      if (!compact && item?.item) {
+        const glyph = itemIcon(item.item, item);
+        icon = itemPicture(glyph, itemArt(item.item, item, glyph));
+      } else {
+        icon = sheetIcon(itemEventGlyphs[event.kind] || "bag");
+      }
       icon.classList.add("event-gear-icon");
       li.append(icon, " ");
     }
@@ -1710,7 +1721,8 @@ let journalBefore;
 let journalLoad = 0;
 const journalEpisodes = new Map();
 const terminalEvents = new Set([
-  "victory", "defeat", "quest_reward", "local_quest_reward", "adventurer_solo_reward",
+  "victory", "defeat", "arena_finished", "arena_cancelled",
+  "quest_reward", "local_quest_reward", "adventurer_solo_reward",
   "auction_sold", "trip_finished", "beacon_progress",
 ]);
 const journalIcons = {
@@ -1783,9 +1795,10 @@ function updateEpisode(group) {
   if (expandable) {
     const ranked = events.filter(event => event.text || messages[event.kind]).reverse();
     const fact = ranked.reduce((best, event) => !best || summaryPriority(event) > summaryPriority(best) ? event : best, null);
+    const battleTitle = events[0].kind.startsWith("arena_") ? "Поединок на арене" : "Подробности боя";
     overview = fact && summaryPriority(fact) > 0
       ? {...fact, speech: null}
-      : {...events.at(-1), speech: null, text: ({battle: "Подробности боя", quest: "Путь по поручению",
+      : {...events.at(-1), speech: null, text: ({battle: battleTitle, quest: "Путь по поручению",
           smith: "Визит к кузнецу"})[group.category] || "Подробности события"};
     [entry] = journalItems([overview]);
     entry.querySelector(".journal-postcard")?.remove();
@@ -1872,7 +1885,7 @@ function mergeJournal(events, refresh = false) {
 
 function updateEventFeed(feed, events) {
   const rows = journalItems(feed.map(event =>
-    ["sign", "possession_impulse", "gear_choice"].includes(event.kind) ? event : {...event, speech: null}));
+    ["sign", "possession_impulse", "gear_choice"].includes(event.kind) ? event : {...event, speech: null}), {compact: true});
   const existing = [...eventList.children];
   const unchanged = rows.length === existing.length && rows.every((row, index) => row.isEqualNode(existing[index]));
   if (!unchanged) eventList.replaceChildren(...rows);
@@ -2795,7 +2808,7 @@ async function openHonorProfile({id, name, points}, place) {
     if (creatorViewUrl) {
       syncHonorModel();
       honorModel.hidden = false;
-      if (!honorModel.hasAttribute("src")) honorModel.src = `${creatorViewUrl}profile.html?honor`;
+      if (!honorModel.hasAttribute("src")) honorModel.src = `${creatorViewUrl}profile/?honor`;
       honorModelTimer = setTimeout(() => setHonorProfileStatus("Модель не загрузилась."), 20000);
     }
   } catch {
