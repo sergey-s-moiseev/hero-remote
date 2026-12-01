@@ -1675,28 +1675,51 @@ function summaryPriority(event) {
 
 function updateEpisode(group) {
   const events = [...group.events.values()].sort((a, b) => a.seq - b.seq);
-  const ranked = events.filter(event => event.text || messages[event.kind]).reverse();
-  const fact = ranked.reduce((best, event) => !best || summaryPriority(event) > summaryPriority(best) ? event : best, null);
-  const overview = fact && summaryPriority(fact) > 0
-    ? {...fact, speech: null}
-    : {...events.at(-1), speech: null, text: ({battle: "Подробности боя", quest: "Путь по поручению",
-        smith: "Визит к кузнецу"})[group.category] || "Подробности события"};
-  const [summary] = journalItems([overview]);
+  const rows = journalItems(events);
+  const expandable = rows.length > 1;
+  let overview = events[0];
+  let [entry] = rows;
+  if (expandable) {
+    const ranked = events.filter(event => event.text || messages[event.kind]).reverse();
+    const fact = ranked.reduce((best, event) => !best || summaryPriority(event) > summaryPriority(best) ? event : best, null);
+    overview = fact && summaryPriority(fact) > 0
+      ? {...fact, speech: null}
+      : {...events.at(-1), speech: null, text: ({battle: "Подробности боя", quest: "Путь по поручению",
+          smith: "Визит к кузнецу"})[group.category] || "Подробности события"};
+    [entry] = journalItems([overview]);
+    entry.querySelector(".journal-postcard")?.remove();
+    entry.querySelector(".divine-mark")?.remove();
+  }
   const category = overview.kind === "sign" ? "sign" : group.category;
   group.node.dataset.category = category;
-  if (summary.dataset.divine) group.node.dataset.divine = summary.dataset.divine;
+  if (entry.dataset.divine) group.node.dataset.divine = entry.dataset.divine;
   else delete group.node.dataset.divine;
   const marker = sheetIcon(journalIcons[category] || (events.some(event => event.speech) ? "party" : "book"));
   marker.classList.add("journal-mark");
   const content = document.createElement("span");
-  content.className = "journal-summary-text";
-  summary.querySelector(".journal-postcard")?.remove();
-  summary.querySelector(".divine-mark")?.remove();
-  content.append(...summary.childNodes);
-  const image = journalIllustration([overview, ...events.slice().reverse()]);
+  content.className = "journal-row-text";
+  const image = entry.querySelector(".journal-postcard")
+    ? null : journalIllustration([overview, ...events.slice().reverse()]);
   if (image) image.className = "journal-illustration";
-  group.summary.replaceChildren(marker, content, ...(image ? [image] : []));
-  group.body.replaceChildren(...journalItems(events));
+  content.append(...entry.childNodes);
+
+  let row = group.node.firstElementChild;
+  if (expandable) {
+    if (row?.tagName !== "DETAILS") {
+      const details = document.createElement("details");
+      details.className = "journal-episode";
+      details.append(document.createElement("summary"), document.createElement("ol"));
+      group.node.replaceChildren(details);
+      row = details;
+    }
+    row.lastElementChild.replaceChildren(...rows);
+    row = row.firstElementChild;
+  } else if (row?.tagName !== "DIV") {
+    row = document.createElement("div");
+    group.node.replaceChildren(row);
+  }
+  row.className = "journal-row";
+  row.replaceChildren(marker, content, ...(image ? [image] : []));
   group.latest = events.at(-1).seq;
 }
 
@@ -1722,13 +1745,7 @@ function mergeJournal(events, refresh = false) {
     }
     if (!group) {
       const node = document.createElement("li");
-      const details = document.createElement("details");
-      details.className = "journal-episode";
-      const summary = document.createElement("summary");
-      const body = document.createElement("ol");
-      details.append(summary, body);
-      node.append(details);
-      group = {node, summary, body, scope: episode.scope, category: episode.category, events: new Map()};
+      group = {node, scope: episode.scope, category: episode.category, events: new Map()};
       journalEpisodes.set(episode.id, group);
     }
     const previous = group.events.get(event.seq);

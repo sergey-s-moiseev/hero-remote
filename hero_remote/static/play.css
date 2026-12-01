@@ -1326,11 +1326,13 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 .journal-log > [data-category="chest"], .journal-log > [data-category="auction"],
 .journal-log > [data-divine="positive"] { --journal-accent: #815719; }
 .journal-log > [data-divine="negative"] { --journal-accent: #744788; }
-.journal-episode > summary {
+.journal-row {
   display: flex;
   gap: 7px;
   align-items: center;
   padding: 6px;
+}
+.journal-episode > summary {
   cursor: pointer;
   list-style: none;
 }
@@ -1346,13 +1348,13 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
 }
 .journal-episode[open] > summary::after { transform: rotate(45deg); }
 .journal-episode > summary:hover { background: #f9e6be; }
-.journal-summary-text {
+.journal-row-text {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
   font: 700 .86rem/1.3 "PT Serif", Georgia, serif;
 }
-.journal-summary-text .event-time { font: 400 .71rem/1 system-ui, sans-serif; }
+.journal-row-text .event-time { font: 400 .71rem/1 system-ui, sans-serif; }
 .journal-mark, .journal-illustration { flex: none; width: 32px; height: 32px; border-radius: 4px; }
 .journal-mark {
   padding: 6px;
