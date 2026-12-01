@@ -2,6 +2,7 @@
 !Dockerfile
 !requirements.txt
 !requirements-postgres.txt
+!requirements-tts.txt
 !hero_remote/
 !hero_remote/**
 hero_remote/**/__pycache__

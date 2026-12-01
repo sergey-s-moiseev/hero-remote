@@ -22,7 +22,7 @@ FROM runtime AS speech
 USER root
 ENV HF_HOME=/app/.bench/hf
 COPY requirements-tts.txt ./
-RUN pip install --no-cache-dir -r requirements-tts.txt \
+RUN pip install --no-cache-dir --ignore-requires-python -r requirements-tts.txt \
     && python -c "from ruaccent import RUAccent; RUAccent().load(omograph_model_size='turbo3.1', use_dictionary=True, tiny_mode=False)" \
     && chown -R hero:hero /app/.bench
 USER hero
