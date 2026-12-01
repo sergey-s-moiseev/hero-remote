@@ -513,6 +513,9 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
                             for member, roll in details["rolls"].items())
         return Scene(f'Бросок за «{item_names[details["item"]]}». {results}. '
                      f'Предмет получает {_actor_label(winner)}.')
+    if kind == "hidden_stash":
+        place = "в сундуке" if details["source"] == "chest" else "после боя"
+        return Scene(f'«Тайник» · Герой нашёл запас монет {place}. Золото +{details["gold"]}.')
     if kind == "round_resolved":
         facts = [f'Раунд {details["round_id"]}.'] if "round_id" in details else []
         spells = {cast["actor"]: cast["object"] for cast in details.get("spell", ())}
@@ -540,6 +543,8 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
             facts.append(f"{_actor_label(actor)} теряет {damage} здоровья.")
         if healed := details.get("first_aid"):
             facts.append(f"Здоровье героя +{healed}.")
+        if prevented := details.get("ability_guard"):
+            facts.append(f"Классовый приём поглотил {prevented} урона.")
         if details.get("opening_exploited"):
             facts.append("Отвлечение помогло пробить защиту.")
         skill = details.get("elite_skill")

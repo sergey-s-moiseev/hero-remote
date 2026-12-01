@@ -12,7 +12,7 @@ from .balance import DEFAULT_BALANCE
 from .equipment import PROJECTILE_BASES
 from .gear_rules import GearModifiers
 from .local_quests import scale_reward
-from .progression import class_candidates, class_combat_abilities, next_level_xp, skill_rank
+from .progression import ability_wait, class_candidates, class_combat_abilities, next_level_xp, skill_rank
 from .status_effects import (ActiveEffect, BOSS_CURSES, EFFECTS, LIFE_EFFECTS, MAX_INCOMING_REDUCTION,
                              PARTY_BLESSINGS, STATUS_BONUS_LIMITS)
 
@@ -122,6 +122,7 @@ class Combat:
     room_slot: int | None = None
     sign_effects: dict = field(default_factory=dict)
     pet_support: dict = field(default_factory=dict)
+    healer_support: dict = field(default_factory=dict)
     reward_level_cap: int | None = None
     reward_scale: tuple[int, int] | None = None
     companions: tuple[str, ...] = ()
@@ -277,6 +278,7 @@ class World:
         self.combat.choices.clear()
         self.combat.assistance.clear()
         self.combat.pet_support.clear()
+        self.combat.healer_support.clear()
 
     @property
     def rage_active(self):
@@ -416,27 +418,38 @@ class World:
         skill, interval = special
         return skill if fight.round_id % interval == 0 else None
 
-    def attack_damage(self, actor, target, action, defending=False, *, guarding=False):
+    def attack_damage(self, actor, target, action, defending=False, *, guarding=False, opening=None):
         if actor.kind == "training":
             return 0
+        mastery = skill_rank(actor.skill_experience.get(action, 0))
+        opening = bool(actor.distraction) if opening is None else opening
         strength = actor.damage + actor.guild_training + actor.aptitudes.get("brawn", 0) // 2
         if action == "strike":
-            strength = (12 if actor.specialization else 8) + actor.aptitudes.get("brawn", 0)
+            strike = (12 if actor.specialization else 8) + actor.aptitudes.get("brawn", 0)
+            strength = max(strike, strength + 3) if actor.specialization == "class_knight" else strike
         elif action == "magic":
             strength = (10 if actor.specialization else 6) + actor.aptitudes.get("magic", 0)
             if actor.specialization == "class_knight":
                 strength = 6 + actor.aptitudes.get("magic", 0) // 2
-        strength += actor.skill_bonuses.get(action, 0) + skill_rank(actor.skill_experience.get(action, 0))
+        strength += actor.skill_bonuses.get(action, 0) + mastery
+        if actor.specialization == "class_hunter" and opening:
+            strength += 2 + 2 * skill_rank(actor.skill_experience.get("distract", 0))
+            defending = False
         if actor is self.hero:
             strength += self.gear.vs_kind.get(target.kind, 0)
             strength += self.effect_modifier("damage", "magic" if action == "magic" else "physical")
         else:
             strength = self._night_scale(strength, NIGHT_MOB_ATTACK_PERCENT)
         if defending:
-            strength = strength // 2 - int(target.guild_training >= 2) - target.skill_bonuses.get("defend", 0)
-            if target is self.hero:
-                strength += self.effect_modifier("guard")
+            if action != "magic" or actor.specialization != "class_mage" or mastery < 3:
+                strength = (strength * (4 + mastery) // 7 if action == "magic" and actor.specialization == "class_mage"
+                            else strength // 2)
+                strength -= int(target.guild_training >= 2) + target.skill_bonuses.get("defend", 0)
+                if target is self.hero:
+                    strength += self.effect_modifier("guard")
         armor = target.armor + (self.gear.guard if target is self.hero and guarding else 0)
+        if action == "strike" and actor.specialization == "class_knight":
+            armor -= min(max(0, armor), 2 + mastery)
         damage = max(1, strength - armor)
         if actor is self.hero:
             damage = self._night_scale(damage, FATIGUE_ATTACK_PERCENT)
@@ -447,6 +460,14 @@ class World:
     def hero_damage_taken(self, damage):
         bonus = self.rage["incoming_bonus"] if self.rage_active else 0
         return max(1, damage + self.effect_modifier("incoming") + bonus - self.gear.incoming) if damage else 0
+
+    @staticmethod
+    def ability_guard(actor, action, damage):
+        if action == "first_aid" and actor.specialization == "class_healer":
+            return damage - damage // 2
+        if action == "distract" and actor.specialization == "class_hunter":
+            return damage - damage // 4
+        return damage
 
     def fatigue_damage_taken(self, damage):
         return self._night_scale(damage, FATIGUE_INCOMING_PERCENT)
@@ -528,8 +549,7 @@ class World:
             if action == "first_aid":
                 first_aid = self._apply_healing(actor, self.first_aid_health())
             if action in (*DIRECTIONS, "first_aid"):
-                practiced = action == "distract" and skill_rank(actor.skill_experience.get(action, 0)) >= 2
-                actor.next_ability_round = fight.round_id + 4 - practiced + self.effect_modifier("ability_wait")
+                actor.next_ability_round = fight.round_id + ability_wait(actor, action) + self.effect_modifier("ability_wait")
                 if action == "distract":
                     actor.distraction = 1.0 if actor.specialization else 0.8
             if action == "flee":
@@ -555,11 +575,13 @@ class World:
                     opening_exploited = True
                     defending = False
                 damage[target.actor_id] = self.attack_damage(
-                    actor, target, action, defending, guarding=target_action in ("defend", "flee"))
+                    actor, target, action, defending, guarding=target_action in ("defend", "flee"),
+                    opening=actor is self.hero and hero_opening)
             attack_power = {"assist_attack": 2, "assist_spell": 3, "assist_shoot": 3, "assist_hunt": 4}
             attacks = sum(attack_power.get(action, 0) for action in fight.assistance.values())
             guards = sum(action == "assist_guard" for action in fight.assistance.values())
-            healing = sum(action == "assist_heal" for action in fight.assistance.values())
+            healing = sum(fight.healer_support.get(member, 3) for member, action in fight.assistance.items()
+                          if action == "assist_heal")
             if attacks:
                 attacks = max(1, attacks + self.effect_modifier("party_damage"))
                 attacks = self._night_scale(attacks, FATIGUE_ATTACK_PERCENT)
@@ -577,7 +599,7 @@ class World:
                 pet_guard = fight.pet_support.get("boar", 0)
                 uncovered_damage = max(1, damage["hero"] - pet_guard)
                 damage["hero"] = max(1, damage["hero"] - guards - pet_guard)
-            party_healing = self.restore_health(self.hero, amount=3 * healing)
+            party_healing = self.restore_health(self.hero, percent=28 if fight.healer_support else 5, amount=healing)
             enemy = participants[1]
             # Elite wards need a companion's intervention to break each round.
             if fight.group_required and not fight.assistance:
@@ -614,6 +636,11 @@ class World:
             damage["hero"] = self.fatigue_damage_taken(damage["hero"])
         party_guard = max(0, min(self.hero.hp, self.fatigue_damage_taken(uncovered_damage))
                           - min(self.hero.hp, damage.get("hero", 0)))
+        ability_guard = 0
+        if "hero" in damage and (choices["hero"] != "first_aid" or first_aid):
+            guarded = self.ability_guard(self.hero, choices["hero"], damage["hero"])
+            ability_guard = damage["hero"] - guarded
+            damage["hero"] = guarded
         for actor_id, amount in damage.items():
             target = self.actors[actor_id]
             target.hp = max(0, target.hp - amount)
@@ -639,6 +666,7 @@ class World:
                     **({"companion_damage": companion_damage} if companion_damage else {}),
                     **({"party_healing": party_healing} if party_healing else {}),
                     **({"party_guard": party_guard} if party_guard else {}),
+                    **({"ability_guard": ability_guard} if ability_guard else {}),
                     **({"first_aid": first_aid} if first_aid else {}))
         if escaped or self.hero.hp == 0 or enemy.hp == 0:
             self.combat = None
@@ -661,6 +689,7 @@ class World:
             fight.choices.clear()
             fight.assistance.clear()
             fight.pet_support.clear()
+            fight.healer_support.clear()
 
     @staticmethod
     def sign_modifier(signs, name):
@@ -767,12 +796,15 @@ class World:
 
     def first_aid_health(self):
         hero = self.hero
+        mastery = skill_rank(hero.skill_experience.get("first_aid", 0))
         if hero.specialization == "class_knight":
             magic = hero.aptitudes.get("magic", 0)
-            mastery = skill_rank(hero.skill_experience.get("first_aid", 0))
             return self._healing_gain(hero, 8, 3 + magic // 2 + mastery)
-        medicine = (5 + hero.aptitudes.get("care", 0) + hero.skill_bonuses.get("healing", 0)
-                    + skill_rank(hero.skill_experience.get("first_aid", 0)))
+        care = hero.aptitudes.get("care", 0)
+        bonus = hero.skill_bonuses.get("healing", 0)
+        if hero.specialization == "class_healer":
+            return self._healing_gain(hero, 28, hero.max_hp * (14 + 3 * mastery) // 100 + care + bonus)
+        medicine = 5 + care + bonus + mastery
         return self._healing_gain(hero, 10, medicine)
 
     def care_visual(self):

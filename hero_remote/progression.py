@@ -16,6 +16,7 @@ ABILITY_NAMES = {
     "magic": "Бытовое заклинание",
     "distract": "Отвлекающий манёвр",
     "first_aid": "Срочная перевязка",
+    "hidden_stash": "Тайник",
 }
 
 
@@ -92,7 +93,7 @@ CLASSES = {
         "Посохи, жезлы, фокусы, гримуары и ткань",
         frozenset(("staff", "wand", "focus", "tome", "robe", "vest", "quilt")), 1, "#d9b8ff"),
     "class_trickster": HeroClass(
-        "Специалист по лазейкам", "agility", "damage", "distract",
+        "Специалист по лазейкам", "agility", "damage", "hidden_stash",
         "Лёгкие клинки, стрелковое оружие, круглые щиты и лёгкая броня",
         LIGHT_ARMOR | {"rapier", "sabre", "dagger", "bow", "crossbow", "sling", "round_shield"}, 2, "#9be5fa"),
     "class_healer": HeroClass(
@@ -111,7 +112,7 @@ def class_combat_abilities(actor):
     profile = CLASSES.get(actor.specialization)
     if profile is None:
         return ()
-    abilities = () if actor.specialization == "class_mage" else (profile.ability,)
+    abilities = () if profile.ability in ("magic", "hidden_stash") else (profile.ability,)
     learned = (lesson.action for lesson in SPELL_LESSONS.get(actor.specialization, ())
                if lesson.id in actor.learned_spells)
     return (*abilities, *learned)
@@ -166,6 +167,17 @@ def preferred_adventurer_class(personality, background):
 
 def skill_rank(experience):
     return sum(experience >= threshold for threshold in MASTERY_THRESHOLDS)
+
+
+def mastery_progress(actor, action):
+    experience = actor.skill_experience.get(action, 0)
+    rank = skill_rank(experience)
+    return {"rank": rank, "experience": experience,
+            "next": MASTERY_THRESHOLDS[rank] if rank < len(MASTERY_THRESHOLDS) else None}
+
+
+def ability_wait(actor, action):
+    return 3 if action == "distract" and skill_rank(actor.skill_experience.get(action, 0)) >= 2 else 4
 
 
 def allocate_aptitudes(mind, level, current=None, *, focus=None, vocation=None):

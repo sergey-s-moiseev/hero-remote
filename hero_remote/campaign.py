@@ -58,8 +58,8 @@ from .policy import Context, DecisionPolicy
 from .possession import HeroInfluence
 from .potions import TONICS
 from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, HUNTER_AFFINITY, MASTERY_THRESHOLDS, PREFERRED_SKILLS,
-                          RESPEC_COST, RESPEC_SECONDS, SPELL_LESSONS, allocate_aptitudes, animal_affinity, class_candidates,
-                          class_combat_abilities,
+                          RESPEC_COST, RESPEC_SECONDS, SPELL_LESSONS, ability_wait, allocate_aptitudes, animal_affinity,
+                          class_candidates, class_combat_abilities, mastery_progress,
                           next_level_xp, skill_rank, starting_vocation)
 from .solo_adventures import advance_outings, end_hire, independent_campaign, next_outing_tick, outing_snapshot
 from .sign_impact import ACTIVITY, LESSONS as SIGN_LESSONS, authored_lesson, authored_text, decision_bias
@@ -780,9 +780,13 @@ class Campaign:
         if profile is None:
             return None
         spells = [{"id": lesson.action, "name": lesson.name, "ready": lesson.id in hero.learned_spells,
-                   "price": lesson.cost, "magic_required": lesson.magic_required}
+                   "price": lesson.cost, "magic_required": lesson.magic_required,
+                   "mastery": mastery_progress(hero, lesson.action)}
                   for lesson in SPELL_LESSONS.get(hero.specialization, ())]
-        return {"ability": ABILITY_NAMES[profile.ability], "equipment": profile.equipment_description, "spells": spells}
+        passive = profile.ability == "hidden_stash"
+        return {"ability": ABILITY_NAMES[profile.ability], "equipment": profile.equipment_description, "spells": spells,
+                "mastery": mastery_progress(hero, profile.ability),
+                "rounds": None if passive else ability_wait(hero, profile.ability)}
 
     def _arena_candidates(self):
         hero = self.world.hero
@@ -1013,6 +1017,11 @@ class Campaign:
         attacks = facts["attack_damage"]
         if (facts["hp"] > facts["incoming_damage"] and max(attacks.values()) >= facts["enemy_hp"]):
             return max(attacks, key=attacks.get)
+        if ("first_aid" in actions and facts["hp"] * 5 <= facts["max_hp"] * 3
+                and facts["first_aid_health"] > facts["first_aid_incoming"]):
+            return "first_aid"
+        if "distract" in actions and facts["opponent_previous_action"] == "defend" and not facts["opening"]:
+            return "distract"
         observation = mind.observe("combat", "win_arena", facts, actions, ("arena",))
         decision = choose(observation)
         return decision.action_id
@@ -3973,6 +3982,15 @@ class Campaign:
         fight.pet_support = {stock["pet"]: stock["pet_rank"] for member, action in fight.assistance.items()
                              if action == "assist_hunt" and (stock := self.adventurer_stock[member]).get("pet")
                              and stock.get("pet_rank")}
+        for member, action in fight.assistance.items():
+            if action != "assist_heal":
+                continue
+            solo = self.solo_worlds.get(member)
+            if solo is None and self.shared_world and (session := self.shared_world.players.get(member)):
+                solo = session.campaign
+            if solo and (healer := solo.world.hero).specialization == "class_healer":
+                rank = skill_rank(healer.skill_experience.get("first_aid", 0))
+                fight.healer_support[member] = 3 + healer.aptitudes.get("care", 0) // 3 + 2 * rank
         own_pet, rank = self._own_pet()
         if own_pet and rank and world.actors[fight.enemy_id].kind != "training":
             fight.pet_support[own_pet] = max(rank, fight.pet_support.get(own_pet, 0))
@@ -4009,7 +4027,7 @@ class Campaign:
                 if finishing:
                     original = finishing
                 elif ("first_aid" in original and actor.hp * 5 <= actor.max_hp * 3
-                      and world.first_aid_health() > incoming):
+                      and world.first_aid_health() > world.ability_guard(actor, "first_aid", incoming)):
                     original = ("first_aid",)
                 elif "potion" in original and actor.hp * 5 <= actor.max_hp * 3:
                     if world.potion_health(actor) > incoming:
@@ -4051,6 +4069,9 @@ class Campaign:
                 lessons = self.minds["hero"].combat_lessons.get(enemy_kind, ())
                 facts["combat_lessons"] = sorted(lessons)
                 facts["exit_available"] = "flee" in options
+                if actor.specialization == "class_mage" and fight.previous_actions.get(fight.enemy_id) == "defend":
+                    facts["guarded_damage"] = {action: world.attack_damage(actor, enemy, action, True, guarding=True)
+                                               for action in options if action in ATTACKS}
                 facts["preferred_tactic"] = hero_preferred_action(facts, options, lessons)
             else:
                 mind = self.minds[actor_id]
@@ -4412,6 +4433,8 @@ class Campaign:
                 elif spawn:
                     self.corpses[enemy_id]["position"] = list(spawn)
             if rewarded:
+                if not tamed and kind != "training":
+                    self._reward_hidden_stash(event, base_gold=2)
                 level = event.details["level"]
                 supplies = ("junk",) * (1 + int(self.location in UNDERGROUND and level >= 5))
                 if ((self.location in UNDERGROUND and kind != "mimic" and not self._room_remaining(self.location)
@@ -4511,17 +4534,31 @@ class Campaign:
                 return True
         return False
 
+    def _reward_hidden_stash(self, event, *, base_gold):
+        hero = self.world.hero
+        if hero.specialization != "class_trickster" or hero.hp <= 0:
+            return
+        gold = base_gold + skill_rank(hero.skill_experience.get("hidden_stash", 0))
+        if not self._learn_skill(event, "hidden_stash", (self.location,), success=True):
+            return
+        hero.gold += gold
+        self.world.record("hidden_stash", "hero", gold=gold, location=self.location,
+                          source="chest" if event.kind == "chest_opened" else "victory")
+
     def _learn_skill(self, event, action, tags, *, success, actor_id="hero"):
         mind = self._mind(actor_id)
         event_id = f"skill:{self._shared_event_id(event)}:{action}"
         if event_id in mind._seen:
             return
         actor = self.world.hero if actor_id == "hero" else self.solo_worlds[actor_id].world.hero
-        direction = "magic" if action == "first_aid" and actor.specialization == "class_knight" else PREFERRED_SKILLS[action]
+        direction = PREFERRED_SKILLS.get(action)
+        if action == "first_aid" and actor.specialization == "class_knight":
+            direction = "magic"
         mind.remember(event_id, "ability", tags, direction=direction, success=success)
         if success:
             experience = actor.skill_experience.get(action, 0)
             actor.skill_experience[action] = min(MASTERY_THRESHOLDS[-1], experience + 1)
+        return True
 
     def _learn_assistance(self, event, enemy_id, tags):
         for member, action in event.details.get("assistance", {}).items():
@@ -8442,7 +8479,8 @@ class Campaign:
             return
         chest["state"] = "open"
         self._leave_chest(chest)
-        self.world.record("chest_opened", "hero", location=self.location)
+        event = self.world.record("chest_opened", "hero", location=self.location)
+        self._reward_hidden_stash(event, base_gold=3)
         supplies = CHEST_LOOT[self.location]
         find = self.world.effect_modifier("find") + self.world.gear.find
         roll = Random(f"chest-search:{self.seed}:{self.delve_id}:{self.location}").randrange(100)

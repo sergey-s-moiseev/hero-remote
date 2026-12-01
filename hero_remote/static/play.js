@@ -405,7 +405,7 @@ window.addEventListener("pagehide", stopDialogue);
 document.addEventListener("visibilitychange", syncAudio);
 
 const actionCues = {
-  travel_started: "steps", chest_examined: "scroll", chest_opened: "chest", equipped: "equip",
+  travel_started: "steps", chest_examined: "scroll", chest_opened: "chest", hidden_stash: "coins", equipped: "equip",
   gear_repaired: "forge", gear_replaced: "equip", potion_used: "potion", tonic_used: "potion",
   first_aid: "potion", prayer: "prayer",
   trade: "coins", smith_trade: "coins", adventurer_trade: "coins", tavern_drink: "potion",
@@ -1329,14 +1329,19 @@ function renderAmmunition(items) {
 }
 
 const classAbilities = {
-  class_knight: ["sword", "knight", "Урон зависит от силы."],
-  class_mage: ["spark", "mage", "Урон зависит от магии."],
-  class_trickster: ["dash", "trickster", "Гарантирует побег в следующем раунде."],
-  class_healer: ["heal", "healer", "Забота усиливает лечение. Максимум — 10% здоровья."],
-  class_hunter: ["bow", "hunter", "Отвлекает противника. Охотник может приручать зверей."],
+  class_knight: ["sword", "knight", rank =>
+    `Усиленный удар игнорирует ${2 + rank} ед. брони. Каждый ранг даёт +1 к урону и пробитию.`],
+  class_trickster: ["coins", "", rank =>
+    `+ ${2 + rank} зол. за победу и + ${3 + rank} за сундук. Каждая находка даёт опыт, каждый ранг — ещё 1 зол.`],
+  class_healer: ["heal", "healer", rank =>
+    `Восстанавливает ${14 + 3 * rank}% здоровья. В раунд перевязки урон снижается вдвое. Забота усиливает лечение. Каждый ранг даёт ещё 3 п. п. к своему лечению и +2 здоровья при помощи союзнику.`],
+  class_hunter: ["bow", "hunter", rank =>
+    `Снижает урон по герою на четверть в раунд манёвра. Следующий удар в ближайшем раунде обходит стойку защиты и наносит +${2 + 2 * rank} урона. Каждый ранг добавляет 2 урона, со второго ранга приём восстанавливается на раунд раньше.`],
 };
 const spellDetails = {
-  class_mage: {magic: ["mage", "Магия усиливает урон."]},
+  class_mage: {magic: ["mage", rank => rank === 3
+    ? "Заклинание полностью обходит стойку защиты. Магия усиливает урон."
+    : `Заклинание сохраняет ${4 + rank}/7 урона по врагу в стойке защиты. Каждый ранг усиливает урон, а на третьем заклинание полностью обходит стойку.`]},
   class_knight: {
     magic: ["magic", "Наносит небольшой урон. Магия усиливает искру."],
     first_aid: ["", "Восстанавливает немного своего здоровья. Магия усиливает эффект. Максимум — 8% здоровья."],
@@ -1351,8 +1356,12 @@ const aptitudeEffects = [
   ["sword", "strength", "Сила", "Урон обычной атаки и веского удара."],
   ["spark", "magic", "Магия", "Сила боевых заклинаний."],
   ["dash", "agility", "Ловкость", "Шанс сбежать из боя."],
-  ["heal", "care", "Забота", "Эффект срочной перевязки."],
+  ["heal", "care", "Забота", "Усиливает срочную перевязку лекаря."],
 ];
+
+function masteryCaption({rank, experience, next}, unit = "применений") {
+  return [`Мастерство ${rank}/3`, next && `${experience}/${next} ${unit}`].filter(Boolean).join(" · ");
+}
 
 function renderSkillCards(list, entries) {
   list.replaceChildren(...entries.map(({id, icon, art, name, caption, score, detail, equipment, hint, learned}) => {
@@ -1403,19 +1412,20 @@ function renderSkillCards(list, entries) {
 
 let skillsKey;
 function renderHeroSkills(snapshot) {
-  const {class_rules: rules, guild_rank: rank, guild_skills: lessons = [], skill_mastery: mastery = [], aptitudes = []} = snapshot;
+  const {class_rules: rules, guild_rank: rank, guild_skills: lessons = [], aptitudes = []} = snapshot;
   const {specialization, pet, pet_rank: petRank} = snapshot.hero;
-  const key = JSON.stringify([specialization, rules, rank, lessons, mastery, aptitudes, pet, petRank]);
+  const key = JSON.stringify([specialization, rules, rank, lessons, aptitudes, pet, petRank]);
   if (skillsKey === key) return;
   skillsKey = key;
   el("no-class-ability").hidden = Boolean(rules);
-  const [icon, art, effect] = classAbilities[specialization] || ["spark", "", ""];
-  const expertise = mastery.find(({name}) => name === rules?.ability)?.rank || 0;
-  const delay = mastery.some(({id, rank}) => id === "distract" && rank >= 2) &&
-    ["class_trickster", "class_hunter"].includes(specialization) ? 3 : 4;
-  const abilities = rules && specialization !== "class_mage" ? [{id: specialization, icon, art, name: rules.ability, detail: effect,
-    caption: ["Классовый навык", `Раз в ${delay} раунда`, expertise && `Мастерство ${expertise}/3`].filter(Boolean).join(" · "),
-    equipment: rules.equipment}] : [];
+  const abilities = [];
+  if (rules && classAbilities[specialization]) {
+    const [icon, art, effect] = classAbilities[specialization];
+    const timing = rules.rounds ? `Раз в ${rules.rounds} раунда` : "Пассивный навык";
+    abilities.push({id: specialization, icon, art, name: rules.ability, detail: effect(rules.mastery.rank),
+      caption: `${timing} · ${masteryCaption(rules.mastery, rules.rounds ? "применений" : "находок")}`,
+      equipment: rules.equipment});
+  }
   const petSkill = pet && {id: `pet-${pet}`, icon: "paw", name: snapshot.enemy_names?.[pet] || pet,
     caption: `Подготовка ${petRank || 0}/3`,
     detail: petEffects[pet] || "Питомец героя."};
@@ -1424,13 +1434,13 @@ function renderHeroSkills(snapshot) {
   renderSkillCards(el("class-ability"), abilities);
   const spells = rules?.spells || [];
   el("skill-spells").hidden = !spells.length;
-  renderSkillCards(el("spell-cards"), spells.map(({id, name, ready}) => {
+  renderSkillCards(el("spell-cards"), spells.map(({id, name, ready, mastery}) => {
     const [picture, detail] = spellDetails[specialization][id];
-    const masteryRank = mastery.find(entry => entry.id === id)?.rank || 0;
     const timing = specialization === "class_knight" ? "Общее восстановление · 4 раунда" : "Раз в 4 раунда";
-    const caption = ready ? ["Изучено", timing, masteryRank && `Мастерство ${masteryRank}/3`].filter(Boolean).join(" · ")
+    const caption = ready ? ["Изучено", timing, masteryCaption(mastery)].join(" · ")
       : "Не изучено";
-    return {id, icon: id === "magic" ? "spark" : "heal", art: picture, name, caption, detail, learned: ready};
+    return {id, icon: id === "magic" ? "spark" : "heal", art: picture, name, caption,
+      detail: typeof detail === "function" ? detail(mastery.rank) : detail, learned: ready};
   }));
   el("guild-rank").textContent = rank || "";
   el("guild-rank").hidden = !rank;

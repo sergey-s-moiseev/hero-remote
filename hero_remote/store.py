@@ -61,6 +61,7 @@ def dump_world(world):
         combat["choices"] = {}
         combat["assistance"] = {}
         combat["pet_support"] = {}
+        combat["healer_support"] = {}
     return {
         **{name: getattr(world, name) for name in _WORLD_FIELDS},
         "rng": world.rng.getstate(),
@@ -94,6 +95,10 @@ def load_world(data):
     world.regeneration_ready_tick = data.get("regeneration_ready_tick")
     world.actors = {key: Actor(**actor) for key, actor in data["actors"].items()}
     world.hero = world.actors["hero"]
+    if world.hero.specialization == "class_trickster" and "distract" in world.hero.skill_experience:
+        world.hero.skill_experience = world.hero.skill_experience.copy()
+        world.hero.skill_experience.setdefault("hidden_stash", world.hero.skill_experience["distract"])
+        world.hero.distraction = 0
     if world.hero.level > MAX_HERO_LEVEL:
         hero = world.hero
         hero.level = MAX_HERO_LEVEL

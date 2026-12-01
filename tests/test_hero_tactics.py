@@ -21,7 +21,7 @@ class HeroTacticsTest(unittest.TestCase):
     def test_guard_lesson_leads_to_a_feint_and_a_follow_up_hit_after_reload(self):
         campaign = Campaign(42)
         campaign.location = "forest"
-        campaign.world.hero.specialization = "class_trickster"
+        campaign.world.hero.specialization = "class_hunter"
         campaign._start_combat("forest", 0)
         first = guarded_round(campaign)
         self.assertEqual(first["choices"]["hero"], "attack")

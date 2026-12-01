@@ -48,6 +48,10 @@ def preferred_action(facts, actions, lessons):
     if ("distract" in actions and "guard" in lessons and facts["opponent_previous_action"] == "defend"
             and own_health > incoming + facts["reserve_hp"]):
         return "distract"
+    if "magic" in actions and facts.get("specialization") == "class_mage" and own_health > incoming:
+        guarded = facts.get("guarded_damage", {})
+        if guarded and guarded["magic"] > guarded.get("attack", 0):
+            return "magic"
     if (best_attack != "attack" and "attack" in attacks and own_health > incoming
             and attacks[best_attack] >= attacks["attack"] + 2):
         return best_attack

@@ -6,7 +6,7 @@ from random import Random
 
 from .equipment import RECIPE_CATALOG, RECIPE_ORIGINS, random_recipe, random_set_item, recipe_id, recipe_pool
 from .inventory import GEAR, contextual_rating, gear_allowed, item_rarity
-from .progression import class_combat_abilities
+from .progression import ability_wait, class_combat_abilities
 from .world import ATTACKS, DIRECTIONS, Actor, World, TICK_SECONDS
 
 
@@ -106,11 +106,16 @@ class ArenaMatch:
                 actions += tuple(ability for ability in class_combat_abilities(actor)
                                  if ability != "first_aid" or actor.hp < self.fighters[index]["entry_hp"])
             attacks = {action: model.attack_damage(actor, opponent, action) for action in actions if action in ATTACKS}
+            previous = self.rounds[-1]["choices"] if self.rounds else {}
+            incoming = max(1, opponent.damage - actor.armor)
             facts = {"hp": actor.hp, "max_hp": actor.max_hp, "enemy_hp": opponent.hp,
                      "enemy_max_hp": opponent.max_hp, "enemy_kind": "arena", "enemy_damage": opponent.damage,
                      "potions": 0, "level": actor.level, "enemy_level": opponent.level,
-                     "attack_damage": attacks, "incoming_damage": max(1, opponent.damage - actor.armor),
-                     "previous_action": self.rounds[-1]["choices"].get(actor.actor_id) if self.rounds else None,
+                     "attack_damage": attacks, "incoming_damage": incoming,
+                     "first_aid_health": min(self.fighters[index]["entry_hp"] - actor.hp, model.first_aid_health()),
+                     "first_aid_incoming": model.ability_guard(actor, "first_aid", incoming),
+                     "previous_action": previous.get(actor.actor_id),
+                     "opponent_previous_action": previous.get(opponent.actor_id),
                      "opening": bool(actor.distraction), "reserve_hp": 0}
             choice = decide(actor.actor_id, facts, actions)
             choices[actor.actor_id] = choice if choice in actions else "attack"
@@ -121,7 +126,7 @@ class ArenaMatch:
             action = choices[actor.actor_id]
             actor.distraction = 0
             if action in (*DIRECTIONS, "first_aid"):
-                actor.next_ability_round = round_id + 4
+                actor.next_ability_round = round_id + ability_wait(actor, action)
             if action == "distract":
                 actor.distraction = 1
             if action == "first_aid":
@@ -133,7 +138,8 @@ class ArenaMatch:
             if action in ATTACKS:
                 opponent = fighters[1 - index]
                 defending = choices[opponent.actor_id] == "defend" and not opening[actor.actor_id]
-                damage[opponent.actor_id] = model.attack_damage(actor, opponent, action, defending)
+                hit = model.attack_damage(actor, opponent, action, defending, opening=opening[actor.actor_id])
+                damage[opponent.actor_id] = model.ability_guard(opponent, choices[opponent.actor_id], hit)
         defeated = []
         for index, actor in enumerate(fighters):
             actor.hp -= damage.get(actor.actor_id, 0)

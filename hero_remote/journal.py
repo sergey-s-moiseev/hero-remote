@@ -78,7 +78,7 @@ def episode_ref(events, index):
         key = f"solo:{event.actor_id}:{quest_id}" if scope == "world" else f"quest:{quest_id}"
     elif kind in ARENA_EVENTS and details.get("match_id") is not None:
         category, key = "battle", f"arena:{details['match_id']}"
-    elif kind in BATTLE_EVENTS or kind in ("loot", "potion_used", "tonic_used"):
+    elif kind in BATTLE_EVENTS or kind in ("loot", "hidden_stash", "potion_used", "tonic_used"):
         encounter = details.get("encounter_id")
         if encounter is None:
             boundary = _previous(events, index, BATTLE_BOUNDARIES)
@@ -96,7 +96,7 @@ def episode_ref(events, index):
             key = f"battle:{encounter if encounter is not None else seq}"
             if scope == "world":
                 key = f"solo:{event.actor_id}:{key}"
-        elif kind == "loot" and boundary and boundary.kind == "chest_opened":
+        elif kind in ("loot", "hidden_stash") and boundary and boundary.kind == "chest_opened":
             category, key = "chest", f"chest:{boundary.seq}"
     elif kind == "chest_opened":
         category, key = "chest", f"chest:{seq}"
@@ -129,7 +129,7 @@ def episode_ref(events, index):
         key = f"event:{details['sign_seq']}"
 
     feed = _in_feed(event)
-    detail = kind in ("round_resolved", "arena_round", "travel_started", "arrived", "loot", "loot_roll",
+    detail = kind in ("round_resolved", "arena_round", "travel_started", "arrived", "loot", "loot_roll", "hidden_stash",
                       "auction_bid", "party_disbanded")
     return {"id": key, "category": category, "scope": scope, "feed": feed, "detail": detail}
 

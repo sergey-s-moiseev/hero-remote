@@ -3,13 +3,14 @@ import unittest
 from collections import Counter
 
 from hero_remote.campaign import ADVENTURERS, Campaign
+from hero_remote.campaign_map import FORTRESS_SUPPLY_ROOMS
 from hero_remote.decisions import Traits, decision_options
 from hero_remote.flavor import PEER_TRADE_LINES
 from hero_remote.inventory import Stack, gear_allowed
 from hero_remote.progression import MASTERY_THRESHOLDS, RESPEC_COST, RESPEC_SECONDS, allocate_aptitudes, starting_vocation
 from hero_remote.solo_adventures import advance_outings, independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
-from hero_remote.world import ROUND_TICKS, TICK_SECONDS
+from hero_remote.world import ROUND_TICKS, TICK_SECONDS, World
 
 
 def copy_save(campaign):
@@ -17,6 +18,68 @@ def copy_save(campaign):
 
 
 class ProgressionTest(unittest.TestCase):
+    def test_hidden_stash_grows_from_real_wins_and_chests(self):
+        campaign = Campaign(42)
+        world = campaign.world
+        hero = world.hero
+        hero.specialization = "class_trickster"
+        hero.skill_experience["hidden_stash"] = MASTERY_THRESHOLDS[0] - 1
+        initial_gold = hero.gold
+        for kind, cap in (("training", None), ("forest", 0), ("forest", None)):
+            campaign.location = "field" if kind == "training" else "forest"
+            campaign.surface_claims.clear()
+            campaign._start_combat(kind, 0)
+            fight = world.combat
+            self.assertNotIn("distract", world.combat_options("hero"))
+            fight.reward_level_cap = cap
+            world.actors[fight.enemy_id].hp = 1
+            fight.choices.update(hero="attack", **{fight.enemy_id: "defend"})
+            start = len(world.events)
+            world._resolve_round(0)
+            for event in world.events[start:]:
+                campaign._apply_combat_event(event, fight.enemy_id)
+        self.assertEqual(hero.gold - initial_gold, 2)
+        self.assertEqual(campaign._class_rules()["mastery"]["rank"], 1)
+        restored = load_campaign(copy_save(campaign))
+        restored.location = next(iter(FORTRESS_SUPPLY_ROOMS))
+        restored.delve_level = 5
+        restored.chests[restored.location] = {"state": "approaching", "approach_until": 0}
+        self.assertTrue(restored._check_chest(0))
+        self.assertTrue(restored._check_chest(0))
+        self.assertEqual(restored.world.hero.gold - initial_gold, 6)
+        self.assertEqual(restored._class_rules()["mastery"]["experience"], MASTERY_THRESHOLDS[0] + 1)
+        finds = [event.details["source"] for event in restored.world.events if event.kind == "hidden_stash"]
+        self.assertEqual(finds, ["victory", "chest"])
+
+    def test_active_mastery_improves_the_effect_in_combat(self):
+        world = World()
+        hero = world.hero
+        enemy = world.actors[world.start_combat("forest", 0)]
+        enemy.armor = 5
+        hero.specialization, hero.damage = "class_knight", 25
+        strike = world.attack_damage(hero, enemy, "strike")
+        self.assertGreater(strike, world.attack_damage(hero, enemy, "attack"))
+        hero.skill_experience["strike"] = MASTERY_THRESHOLDS[-1]
+        self.assertEqual(world.attack_damage(hero, enemy, "strike") - strike, 6)
+
+        hero.specialization = "class_mage"
+        guarded = world.attack_damage(hero, enemy, "magic", True)
+        self.assertLess(guarded, world.attack_damage(hero, enemy, "magic"))
+        hero.skill_experience["magic"] = MASTERY_THRESHOLDS[-1]
+        self.assertGreater(world.attack_damage(hero, enemy, "magic", True), guarded)
+        self.assertEqual(world.attack_damage(hero, enemy, "magic", True), world.attack_damage(hero, enemy, "magic"))
+
+        hero.specialization, hero.hp = "class_healer", 40
+        initial_healing = world.first_aid_health()
+        hero.skill_experience["first_aid"] = MASTERY_THRESHOLDS[-1]
+        self.assertEqual(world.first_aid_health() - initial_healing, 9)
+        world.combat.choices.update(hero="first_aid", **{enemy.actor_id: "attack"})
+        incoming = world.attack_damage(enemy, hero, "attack")
+        world._resolve_round(0)
+        details = world.events[-1].details
+        self.assertEqual(details["ability_guard"], incoming // 2)
+        self.assertEqual(hero.hp, 40 + initial_healing + 9 - (incoming - incoming // 2))
+
     def test_initial_class_varies_across_seeds_after_melee_practice(self):
         classes = Counter()
         for seed in range(80):
@@ -211,7 +274,7 @@ class ProgressionTest(unittest.TestCase):
         self.assertTrue(world.submit("hero", world.combat_token("hero"), "first_aid", 1))
         for tick in range(1, ROUND_TICKS + 1):
             world.advance(1 + tick * TICK_SECONDS)
-        self.assertEqual(hero.hp, 73)
+        self.assertEqual(hero.hp, 83)
         self.assertEqual(hero.potions, 1)
         self.assertNotIn("first_aid", world.combat_options("hero"))
 

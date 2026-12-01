@@ -440,9 +440,10 @@ class SharedWorld:
             follower._learning_discard(pending[0])
         facts = leader.world.combat_facts("hero")
         facts.update(own_health=actor.hp, own_max_health=actor.max_hp, visitor=expedition.leader,
-                     role="healer" if actor.specialization == "healer" else "damage")
+                     role="healer" if actor.specialization == "class_healer" else "damage")
         options = ("assist_guard", "assist_attack")
-        if actor.specialization == "healer" and leader.world.hero.hp < leader.world.hero.max_hp:
+        if (actor.specialization == "class_healer" and leader.world.hero.hp < leader.world.hero.max_hp
+                and leader.world.can_restore_health(leader.world.hero)):
             options += ("assist_heal",)
         observation = follower._observation("hero", "party_combat", "protect_party", facts, options,
                                             (expedition.leader, leader.location, facts["enemy_kind"]))
@@ -493,8 +494,11 @@ class SharedWorld:
             contribution = details.get(field, 0) / sum(assist == action for assist in details["assistance"].values())
             extra[target] = contribution
         follower._learning_settle(row_id, defeat=follower.world.hero.hp == 0, extra=extra)
-        follower.world.record("shared_expedition_round", "hero", interaction=expedition.id,
-                              partner=expedition.leader, action=action, damage=damage, contribution=contribution)
+        support_event = follower.world.record("shared_expedition_round", "hero", interaction=expedition.id,
+                                              partner=expedition.leader, action=action, damage=damage,
+                                              contribution=contribution)
+        if action == "assist_heal" and contribution:
+            follower._learn_skill(support_event, "first_aid", (leader.location,), success=True)
 
     def outcome(self, leader, event, outcome):
         expedition = self.expeditions.get(leader.shared_actor_id)
