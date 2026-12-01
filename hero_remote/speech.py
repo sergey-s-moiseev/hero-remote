@@ -137,11 +137,18 @@ def speech_markup(voice, line, event_kind=None):
             lead, suffix, focus = line[:start].rstrip(), line[start:], word
             break
     if focus:
-        suffix = re.sub(rf"\b{re.escape(focus)}\b", lambda m: f"*{m[0]}*", suffix,
+        # Эмфаза в v5 — двойные звёздочки: Silero замедляет слово и делает
+        # паузу перед ним (громкость почти не влияет на выделение).
+        suffix = re.sub(rf"\b{re.escape(focus)}\b", lambda m: f"**{m[0]}**", suffix,
                         count=1, flags=re.IGNORECASE)
     parts = (lead, suffix) if lead else re.split(r"(?:(?<=[;:])|(?<= [—–])) (?=\S)", suffix)
     pause = f'<break time="{voice.pause_ms}ms"/> '
-    text = pause.join(escape(_mark_stress(part)) for part in parts)
+    # Явные границы предложений: <s> даёт сильную паузу и сброс интонации,
+    # подача перестаёт «слипаться» в одну протяжную фразу.
+    text = pause.join(
+        "".join(f"<s>{sentence}</s>" for sentence in re.split(r"(?<=[.!?…])\s+", escape(_mark_stress(part)))
+                if sentence)
+        for part in parts)
     rate_offset, pitch_offset = SCENE_PROSODY.get(event_kind, (0, 0))
     return (f'<speak><prosody rate="{voice.rate + rate_offset}%" pitch="{voice.pitch + pitch_offset:+d}%">'
             f'{text}</prosody></speak>')
