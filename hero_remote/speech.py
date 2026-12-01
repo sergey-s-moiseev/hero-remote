@@ -104,22 +104,76 @@ def _segments(g2p, line):
     return segments
 
 
+class _TorchKokoro:
+    """Референсный стек автора: kokoro.KModel + PyTorch-чекпоинты.
+
+    ONNX-экспорты этой модели звучат заметно бледнее pth — держим torch
+    основным путём, ONNX остаётся запасным вариантом без torch в окружении.
+    """
+
+    def __init__(self, model_dir, *, dima):
+        import torch
+        from kokoro import KModel
+
+        self._torch = torch
+        name = "kokoro-ru-v2-dima.pth" if dima else "kokoro-ru-v2-base.pth"
+        path = model_dir / name
+        if not path.is_file():
+            from huggingface_hub import hf_hub_download
+            path = hf_hub_download("zaakirio/kokoro-ru", name)
+        self._model = KModel(repo_id="zaakirio/kokoro-ru", model=str(path)).eval()
+
+    def render(self, ipa, style_row, tempo):
+        style = self._torch.from_numpy(style_row.reshape(1, 256))
+        with self._torch.no_grad():
+            output = self._model(ipa, style, tempo, return_output=True)
+        return output.audio.cpu().numpy().reshape(-1)
+
+
+class _OnnxKokoro:
+    def __init__(self, model_dir, *, dima):
+        import numpy as np
+        import onnxruntime as ort
+
+        # int8-квантованные экспорты портят просодию; float32 предпочтительнее.
+        names = ("model_dima.onnx", "model_dima_quantized.onnx") if dima \
+            else ("model.onnx", "model_quantized.onnx")
+        for name in names:
+            path = model_dir / "onnx" / name
+            if path.is_file():
+                self._session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+                break
+        else:
+            raise FileNotFoundError(names[0])
+        self._np = np
+        self._dima = dima
+        self._vocab_ids = None
+
+    def prepare_vocab(self, vocab):
+        self._vocab_ids = {symbol: index for symbol, index in vocab.items()}
+
+    def render(self, ipa, style_row, tempo):
+        ids = [self._vocab_ids[c] for c in ipa if c in self._vocab_ids]
+        np = self._np
+        outputs = self._session.run(["waveform"], {
+            "input_ids": np.array([[0, *ids, 0]], np.int64),
+            "style": style_row[np.newaxis].astype(np.float32),
+            "speed": np.array([tempo], np.float32),
+        })
+        return np.asarray(outputs[0], dtype=np.float32).reshape(-1)
+
+
 class KokoroSpeech:
     def __init__(self, model_dir):
         import json
         from pathlib import Path
 
         import numpy as np
-        import onnxruntime as ort
 
         from .ru_g2p import RuG2P
 
         model_dir = Path(model_dir)
         self._np = np
-        self._base = ort.InferenceSession(str(model_dir / "onnx" / "model_quantized.onnx"),
-                                          providers=["CPUExecutionProvider"])
-        self._dima = ort.InferenceSession(str(model_dir / "onnx" / "model_dima_quantized.onnx"),
-                                          providers=["CPUExecutionProvider"])
         packs = {}
         for name in ("sveta", "masha", "dima"):
             packs[name] = np.fromfile(model_dir / "voices" / f"{name}.bin",
@@ -128,7 +182,14 @@ class KokoroSpeech:
         self._g2p = RuG2P(espeak_data=model_dir / "espeak-data",
                           vocab_path=model_dir / "kokoro-config.json")
         vocab = json.loads((model_dir / "config.json").read_text())["vocab"]
-        self._vocab_ids = {symbol: index for symbol, index in vocab.items()}
+        try:
+            self._base = _TorchKokoro(model_dir, dima=False)
+            self._dima = _TorchKokoro(model_dir, dima=True)
+        except ImportError:
+            self._base = _OnnxKokoro(model_dir, dima=False)
+            self._base.prepare_vocab(vocab)
+            self._dima = _OnnxKokoro(model_dir, dima=True)
+            self._dima.prepare_vocab(vocab)
         self._styles = {npc: self._style(voice) for npc, voice in VOICES.items()}
         # dima обучен отдельным чекпоинтом: смеси с его участием идут в его сессию.
         self._dima_voices = {npc for npc, voice in VOICES.items()
@@ -158,26 +219,16 @@ class KokoroSpeech:
                     raise ValueError(f"Символы вне словаря модели: {sorted(unknown)}")
                 if not ipa.strip():
                     continue
-                ids = [self._vocab_ids[c] for c in ipa if c in self._vocab_ids]
-                session = self._dima if npc in self._dima_voices else self._base
+                engine = self._dima if npc in self._dima_voices else self._base
                 style_row = self._styles[npc][min(len(ipa), MAX_PHONEMES) - 1]
-                outputs = session.run(["waveform"], {
-                    "input_ids": np.array([[0, *ids, 0]], np.int64),
-                    "style": style_row[np.newaxis].astype(np.float32),
-                    "speed": np.array([tempo], np.float32),
-                })
-                audio = outputs[0]
-                pieces.append(np.asarray(audio, dtype=np.float32).reshape(-1))
+                pieces.append(engine.render(ipa, style_row, tempo))
             if not pieces:
                 raise ValueError("Пустая реплика")
             audio = np.concatenate(pieces)
-            # Оставляем исходные окончания слов и выравниваем громкость активной речи.
-            active = np.abs(audio[np.abs(audio) >= 0.01])
-            if active.size:
-                rms = np.sqrt(np.mean(np.square(active)))
-                peak = np.max(np.abs(audio)) or 1.0
-                gain = min(1.6, max(0.63, 0.12 / rms), 0.82 / peak)
-                audio = audio * gain
+            # Только пиковая нормализация: RMS-сжатие выравнивает динамику
+            # и делает подачу «роботизированной».
+            peak = float(np.max(np.abs(audio))) or 1.0
+            audio = audio * min(2.0, 0.63 / peak)
             samples = np.clip(np.rint(audio * 32767), -32768, 32767).astype("<i2")
         finally:
             self._lock.release()
@@ -200,7 +251,7 @@ class KokoroSpeech:
             from imageio_ffmpeg import get_ffmpeg_exe
             result = subprocess.run(
                 [get_ffmpeg_exe(), "-v", "error", "-i", "pipe:0", "-f", "ogg",
-                 "-c:a", "libopus", "-b:a", "48k", "pipe:1"],
+                 "-c:a", "libopus", "-b:a", "96k", "pipe:1"],
                 input=wav_bytes, capture_output=True, check=True)
             return result.stdout or None
         except Exception:
