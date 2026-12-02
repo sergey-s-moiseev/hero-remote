@@ -8,4 +8,4 @@ This repository starts with the project introduction and license. The game sourc
 
 ## License
 
-[The Wayward Noncommercial License](LICENSE) permits noncommercial use, modification, and forks. Commercial use requires the author's written permission. The license also explains the grant for published improvements.
+[The Wayward Noncommercial License 1.1 (English and Russian)](LICENSE) permits noncommercial use, modification, and forks. Sergey S. Moiseev reserves commercial rights to the project and its adaptations. Sharing a fork or submitting changes for inclusion grants him permission to reuse and commercially exploit the changes, as set out in the license.
