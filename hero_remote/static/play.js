@@ -1459,6 +1459,7 @@ let spellLibrary;
 let spellBookKey;
 const spellBookClasses = new Set(["class_mage", "class_healer"]);
 const spellBookSize = 18;
+const spellBookEntries = new Map();
 const spellBook = el("spellbook");
 const spellTip = el("spellbook-tooltip");
 let spellSpread = 0;
@@ -1470,6 +1471,11 @@ const spellEffects = {
   heal: "Восстанавливает здоровье", renew: "Быстрое восстановление здоровья",
   aegis: "Усиленная защита", radiance: "Урон светом",
 };
+const combatPoolNames = {mana: "Мана", might: "Мощь"};
+
+function resourceCaption(kind, cost) {
+  return cost ? `${t(combatPoolNames[kind])} ${cost}` : "";
+}
 
 function hideSpellTip() {
   spellTipAnchor?.removeAttribute("aria-describedby");
@@ -1486,10 +1492,24 @@ function showSpellTip(anchor, spell, name, known) {
   title.textContent = name;
   const detail = document.createElement("p");
   detail.textContent = t(spellEffects[spell.effect]);
-  const meta = document.createElement("p");
-  meta.textContent = [t`Уровень ${spell.level}`, t("Базовая сила") + " " + spell.power,
-    t`Раз в ${spell.rounds} раунда`, known ? t("Изучено") : t("Не изучено"),
-    !known && `${spell.cost} ${t("зол.")}`].filter(Boolean).join(" · ");
+  const stats = [
+    ["rank-elite", t("Уровень"), spell.level],
+    ["spark", t("Базовая сила"), spell.power],
+    ["gem", t("Мана"), spell.mana_cost],
+    ["hourglass", t("Перезарядка"), t`Раундов: ${spell.rounds}`],
+  ];
+  if (!known) stats.push(["coin", t("Цена урока"), `${spell.cost} ${t("зол.")}`]);
+  const meta = document.createElement("dl");
+  meta.className = "spellbook-stats";
+  for (const [icon, label, value] of stats) {
+    const stat = document.createElement("div");
+    const term = document.createElement("dt");
+    const number = document.createElement("dd");
+    term.append(sheetIcon(icon), label);
+    number.textContent = value;
+    stat.append(term, number);
+    meta.append(stat);
+  }
   spellTip.replaceChildren(title, detail, meta);
   spellTip.hidden = false;
   const bounds = spellBook.getBoundingClientRect();
@@ -1502,14 +1522,12 @@ function showSpellTip(anchor, spell, name, known) {
   spellTip.style.top = `${tipTop + spellBook.scrollTop}px`;
 }
 
-function spellBookEntry(spell, known) {
+function spellBookEntry(spell) {
   const card = document.createElement("li");
   const button = document.createElement("button");
   const name = gameLanguage === "en" ? spell.name_en : spell.name;
   button.type = "button";
   button.className = "spellbook-entry";
-  button.toggleAttribute("data-unlearned", !known);
-  button.setAttribute("aria-label", `${name} · ${t(known ? "Изучено" : "Не изучено")}`);
   const icon = document.createElement("img");
   icon.src = assetUrl(`/art/spells/${spell.school}-${spell.icon}.webp`);
   icon.alt = "";
@@ -1518,7 +1536,7 @@ function spellBookEntry(spell, known) {
   const caption = document.createElement("span");
   caption.textContent = name;
   button.append(icon, caption);
-  const preview = () => showSpellTip(button, spell, name, known);
+  const preview = () => showSpellTip(button, spell, name, !button.hasAttribute("data-unlearned"));
   button.addEventListener("pointerenter", event => { if (event.pointerType === "mouse") preview(); });
   button.addEventListener("pointerleave", () => {
     if (spellTipAnchor === button && !spellTipPinned && document.activeElement !== button) hideSpellTip();
@@ -1533,7 +1551,7 @@ function spellBookEntry(spell, known) {
     }
   });
   card.append(button);
-  return card;
+  return {card, button, name};
 }
 
 function renderSpellbook(hero) {
@@ -1551,9 +1569,18 @@ function renderSpellbook(hero) {
   if (key === spellBookKey) return;
   spellBookKey = key;
   hideSpellTip();
+  if (!spellBookEntries.has(spells[0].id)) {
+    for (const spell of spells) spellBookEntries.set(spell.id, spellBookEntry(spell));
+  }
   const entries = spells.slice(spellSpread * spellBookSize, (spellSpread + 1) * spellBookSize);
   for (const [page, list] of [["left", entries.slice(0, 9)], ["right", entries.slice(9)]]) {
-    el(`spellbook-${page}`).replaceChildren(...list.map(spell => spellBookEntry(spell, known.has(spell.id))));
+    el(`spellbook-${page}`).replaceChildren(...list.map(spell => {
+      const entry = spellBookEntries.get(spell.id);
+      const learned = known.has(spell.id);
+      entry.button.toggleAttribute("data-unlearned", !learned);
+      entry.button.setAttribute("aria-label", `${entry.name} · ${t(learned ? "Изучено" : "Не изучено")}`);
+      return entry.card;
+    }));
   }
   const spreads = Math.ceil(spells.length / spellBookSize);
   el("spellbook-pagination").value = `${spellSpread + 1} / ${spreads}`;
@@ -1618,7 +1645,8 @@ function renderHeroSkills(snapshot) {
     const [icon, art, effect] = classAbilities[specialization];
     const timing = rules.rounds ? t`Раз в ${rules.rounds} раунда` : t("Пассивный навык");
     classAbility = {id: specialization, icon, art, name: rules.ability, detail: effect(rules.mastery.rank),
-      caption: `${timing} · ${masteryCaption(rules.mastery, rules.rounds ? t("применений") : t("находок"))}`,
+      caption: [timing, resourceCaption(rules.resource, rules.resource_cost),
+        masteryCaption(rules.mastery, rules.rounds ? t("применений") : t("находок"))].filter(Boolean).join(" · "),
       equipment: rules.equipment};
   }
   const petSkill = pet && {id: `pet-${pet}`, icon: "paw", name: snapshot.enemy_names?.[pet] || pet,
@@ -1631,10 +1659,10 @@ function renderHeroSkills(snapshot) {
   renderSkillCards(el("class-ability"), abilities);
   const spells = rules?.spells || [];
   el("skill-spells").hidden = !spells.length && !spellBookClasses.has(specialization);
-  const spellCards = spells.map(({id, name, ready, mastery}) => {
+  const spellCards = spells.map(({id, name, ready, mastery, resource_cost}) => {
     const [picture, detail] = spellDetails[specialization][id];
     const timing = specialization === "class_knight" ? t("Общее восстановление · 4 раунда") : t("Раз в 4 раунда");
-    const caption = ready ? [t("Изучено"), timing, masteryCaption(mastery)].join(" · ")
+    const caption = ready ? [timing, resourceCaption(rules.resource, resource_cost), masteryCaption(mastery)].filter(Boolean).join(" · ")
       : t("Не изучено");
     return {id, icon: id === "magic" ? "spark" : "heal", art: picture, name, caption,
       detail: typeof detail === "function" ? detail(mastery.rank) : detail, learned: ready};
@@ -2933,6 +2961,25 @@ const godMarks = {
   mixed: ["moon", "Переменчивый"], unknown: ["spark", "Характер ещё неясен"],
 };
 
+function renderCombatPool(resource) {
+  const pool = el("combat-pool");
+  pool.hidden = !resource;
+  if (!resource) return;
+  if (pool.dataset.kind !== resource.kind) {
+    pool.dataset.kind = resource.kind;
+    el("combat-pool-icon").replaceChildren(sheetIcon(resource.kind === "mana" ? "gem" : "sword"));
+  }
+  const label = t(combatPoolNames[resource.kind]);
+  const value = `${resource.current} / ${resource.max}`;
+  const meter = el("combat-pool-meter");
+  meter.max = resource.max;
+  meter.value = resource.current;
+  meter.setAttribute("aria-label", label);
+  meter.setAttribute("aria-valuetext", value);
+  pool.title = `${label} ${value}`;
+  el("combat-pool-value").textContent = value;
+}
+
 function renderCharacterFrame(frame, character) {
   const part = selector => frame.querySelector(selector);
   renderHeroPortrait(part(".portrait"), character);
@@ -3559,6 +3606,7 @@ function render(snapshot) {
     god_name: state.god_name, god_disposition: state.god_disposition,
     class: state.hero_class, class_icon: state.hero_class_icon,
   });
+  renderCombatPool(state.arena?.phase === "fight" ? state.arena.hero_resource : state.combat_resource);
   el("hero-heading").setAttribute("aria-label", t`Открыть карточку героя · ${el("condition").title}`);
   el("sheet-experience").textContent = el("experience").title;
   el("gold").textContent = hero.gold;

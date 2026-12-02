@@ -11,6 +11,7 @@ class Spell:
     name_en: str
     level: int
     cost: int
+    mana_cost: int
     effect: str
     power: int
     rounds: int
@@ -53,8 +54,9 @@ def _catalogue(school, branches):
             index = tier * len(branches) + branch
             level = 1 + round(index * 59 / 49)
             name, name_en = label.split("|")
+            mana = 7 + tier * 2 + (2 if effect in {"damage", "aegis"} else 0)
             yield Spell(f"{school}_{effect}_{tier + 1}", school, branch * 10 + tier, name, name_en,
-                        level, 10 + level * 2 + tier * tier, effect, base + tier * per_tier, cooldown)
+                        level, 10 + level * 2 + tier * tier, mana, effect, base + tier * per_tier, cooldown)
 
 
 BOOKS = {f"class_{school}": tuple(sorted(_catalogue(school, branches), key=lambda spell: spell.level))
@@ -102,8 +104,9 @@ def study_choice(actor, mind, budget, *, in_party=False):
     ))
 
 
-def best_spell(actor, effects, *, guarded=False, interrupt=False, deficit=0, incoming=0):
-    ready = [spell for spell in known_spells(actor) if spell.effect in effects]
+def best_spell(actor, effects, *, guarded=False, interrupt=False, deficit=0, incoming=0, mana=None):
+    ready = [spell for spell in known_spells(actor)
+             if spell.effect in effects and (mana is None or spell.mana_cost <= mana)]
     if not ready:
         return None
 

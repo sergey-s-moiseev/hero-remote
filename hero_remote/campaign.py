@@ -35,7 +35,9 @@ from .gear_rules import RULE_VALUES, GearModifiers, RuleContext, rule_bonus, set
 from .gear_attachment import IMPORTANT_ITEM_EVENTS, ITEM_LINES, initial_taste, item_scene, taste_keys, taste_score
 from .guild_cards import ACTION as CARDS_ACTION, plan_card_visit, start_game as start_card_game
 from .gear_scars import add_scars
-from .hero_tactics import PendingCombatDecision, combat_prior, observed_lessons, preferred_action as hero_preferred_action
+from .hero_tactics import (PendingCombatDecision, combat_prior, conserve_resource, observed_lessons,
+                           preferred_action as hero_preferred_action, remember_resource, resource_benefit)
+from .combat_resources import CLASS_COSTS
 from .inventory import (BUY_PRICE, GEAR, ITEM_NAMES, MAX_DURABILITY, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
                         SELL_PRICE, SLOTS, SPOKEN_ITEM_NAMES, STACK_LIMIT, UNARMED_DAMAGE,
                         Stack, acceptable, add, can_add, contextual_rating, count, describe_item, equipment_rating,
@@ -564,6 +566,11 @@ class Campaign:
         hero = world.hero
         profile = CLASSES.get(hero.specialization)
         fight = world.combat
+        combat_resource = world.combat_resource()
+        if not fight and self.shared_world and (expedition := self.shared_world.following(self)):
+            leader = self.shared_world.players.get(expedition.leader)
+            if leader and leader.campaign.world.combat:
+                combat_resource = leader.campaign.world.combat_resource(hero, member=expedition.follower)
         signs = {**world.sign_effects, **(fight.sign_effects if fight else {})}
         effects = self._status_snapshots()
         if fatigue := self._night_fatigue():
@@ -654,6 +661,7 @@ class Campaign:
                                  position=corpse.get("position", ENCOUNTERS.get(corpse["location"])))
                             for enemy_id, corpse in self.corpses.items()],
                 "hero": dict(asdict(hero), next_level_xp=hero.next_level_xp),
+                "combat_resource": combat_resource,
                 "appearance": self.appearance.copy(),
                 "god_name": self.god_name, "god_disposition": world.sign_disposition(), "backstory": self.backstory,
                 "hero_class": profile.name if profile else None, "hero_class_icon": profile.icon if profile else None,
@@ -811,13 +819,16 @@ class Campaign:
         profile = CLASSES.get(hero.specialization)
         if profile is None:
             return None
+        costs = CLASS_COSTS.get(hero.specialization, {})
         spells = [{"id": lesson.action, "name": lesson.name, "ready": lesson.id in hero.learned_spells,
                    "price": lesson.cost, "magic_required": lesson.magic_required,
+                   "resource_cost": costs.get(lesson.action),
                    "mastery": mastery_progress(hero, lesson.action)}
                   for lesson in SPELL_LESSONS.get(hero.specialization, ())]
         passive = profile.ability == "hidden_stash"
         return {"ability": ABILITY_NAMES[profile.ability], "equipment": profile.equipment_description, "spells": spells,
                 "mastery": mastery_progress(hero, profile.ability),
+                "resource": self.world.combat_resource()["kind"], "resource_cost": costs.get(profile.ability),
                 "rounds": None if passive else ability_wait(hero, profile.ability)}
 
     def _arena_candidates(self):
@@ -1055,6 +1066,8 @@ class Campaign:
             return "first_aid"
         if "distract" in actions and facts["opponent_previous_action"] == "defend" and not facts["opening"]:
             return "distract"
+        if action := conserve_resource(facts, mind.combat_lessons.get("arena", ())):
+            return action
         observation = mind.observe("combat", "win_arena", facts, actions, ("arena",))
         decision = choose(observation)
         return decision.action_id
@@ -1089,14 +1102,24 @@ class Campaign:
                 other = match.opponent(actor)
                 keys = {actor: "hero", other["id"]: "arena-opponent"}
                 presentation = {key: {keys[who]: value for who, value in facts[key].items()}
-                                for key in ("choices", "damage", "care", "hp", "spellbook_casts")}
+                                for key in ("choices", "damage", "care", "hp", "spellbook_casts", "resources_spent")}
                 movesets = {keys[fighter["id"]]: fighter["equipment_details"].get("main_hand", {}).get(
                     "visual", {}).get("moveset", "blunt") for fighter in match.fighters}
-                campaign.world.record("arena_round", "hero", match_id=match.id, round_id=facts["round_id"],
+                event = campaign.world.record("arena_round", "hero", match_id=match.id, round_id=facts["round_id"],
                                       opponent=other["name"], opponent_id=other["id"], movesets=movesets,
                                       spell=[{**cast, "actor": keys[cast["actor"]]} for cast in facts["spell"]],
                                       enemy_defeated=other["id"] in facts["defeated"],
                                       hero_defeated=actor in facts["defeated"], **presentation)
+                action = facts["choices"][actor]
+                remember_resource(campaign.minds["hero"], f"resource:{event.seq}", "arena", action,
+                                  facts["resources_spent"].get(actor), resource_benefit(facts, actor, other["id"]))
+            for fighter in match.fighters:
+                member = fighter["id"]
+                if not fighter["player"] and member != "arena-sparring":
+                    action = facts["choices"][member]
+                    rival = match.opponent(member)["id"]
+                    remember_resource(self._mind(member), f"resource:{match.id}:{facts['round_id']}", "arena", action,
+                                      facts["resources_spent"].get(member), resource_benefit(facts, member, rival))
             if match.outcome:
                 for campaign in players.values():
                     campaign._finish_arena(match)
@@ -3995,6 +4018,7 @@ class Campaign:
             facts["potions"] = stock["potions"]
             facts["enemy_level"] = enemy.level
             facts["elite_skill"] = world.elite_skill()
+            facts["resource"] = world.combat_resource(companion, member=member)
             visitor = self._social_actor_id()
             team = tuple(peer for peer in self.party if peer != member)
             facts.update(interlocutor=visitor, visitor=visitor, party_members=team)
@@ -4011,6 +4035,10 @@ class Campaign:
                   and not any(action in ("assist_attack", "assist_spell", "assist_shoot", "assist_hunt")
                               for action in fight.assistance.values())):
                 actions = ("assist_attack",)
+            costs = world.support_costs(member, companion, actions)
+            facts["resource_costs"] = costs
+            if resource := facts["resource"]:
+                actions = tuple(action for action in actions if costs.get(action, 0) <= resource["current"])
             observation = self._observation(member, "party_combat", "protect_party", facts,
                                             actions, (self.location, visitor, facts["enemy_kind"], *team))
             prior = self.decide(observation)
@@ -4028,7 +4056,7 @@ class Campaign:
                         action = "assist_hunt" if pet else "assist_shoot"
                     elif shape in ("staff", "wand", "mage_staff") and "magic" in class_combat_abilities(companion):
                         action = "assist_spell"
-                action = world.set_support_spell(member, companion, action)
+                action = world.set_support_spell(member, companion, action, lessons=lessons)
                 fight.assistance[member] = action
                 if row_id is not None:
                     self._combat_learning[member] = PendingCombatDecision(row_id, round_token, action, False)
@@ -4127,6 +4155,7 @@ class Campaign:
                 lessons = self.minds["hero"].combat_lessons.get(enemy_kind, ())
                 facts["combat_lessons"] = sorted(lessons)
                 facts["exit_available"] = "flee" in options
+                facts["resource_costs"] = world.resource_costs(options, incoming=incoming)
                 if (ward := world.hero_spell("defend", incoming=incoming)) and "defend" in options:
                     facts["spell_ward"] = ward.power
                 if actor.specialization == "class_mage" and fight.previous_actions.get(fight.enemy_id) == "defend":
@@ -4222,6 +4251,8 @@ class Campaign:
             actor = self.world.hero if actor_id == "hero" else self.solo_worlds[actor_id].world.hero
             extra = {"damage_dealt": damage if action in COMBAT_ATTACKS else 0,
                      "escaped": actor_id in details["escaped"]}
+            if spent := details.get("resources_spent", {}).get(actor_id):
+                extra["resource_spent"] = spent
             if action in support:
                 field, outcome = support[action]
                 if amount := details.get(field):
@@ -4358,6 +4389,10 @@ class Campaign:
                                                     if member in self.solo_worlds}}
                 damage = {**event.details["damage"], **event.details.get("companion_damage", {})}
                 for actor_id, learner in learners.items():
+                    action = choices.get(actor_id) or event.details["assistance"].get(actor_id)
+                    remember_resource(self._mind(actor_id), f"resource:{self._shared_event_id(event)}", kind, action,
+                                      event.details.get("resources_spent", {}).get(actor_id),
+                                      resource_benefit(event.details, actor_id, enemy_id))
                     for lesson in observed_lessons(event.details, enemy_id, learner.max_hp, damage.get(actor_id, 0)):
                         learned = self._mind(actor_id).combat_lessons.setdefault(kind, set())
                         if lesson not in learned:

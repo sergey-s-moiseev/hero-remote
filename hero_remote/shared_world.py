@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from .activities import hero_activity
 from .campaign_map import ARRIVALS, SURFACE_PLACES, TAVERN_FLOORS, UNDERGROUND, visible_path
 from .decisions import decision_options, prior_scores
+from .hero_tactics import remember_resource, resource_benefit
 from .progression import CLASSES
 from .solo_adventures import _standing_slots, standing_position
 from .terrain import ENCOUNTERS
@@ -479,12 +480,17 @@ class SharedWorld:
         if pending := self.support.pop(expedition.leader, None):
             follower._learning_discard(pending[0])
         facts = leader.world.combat_facts("hero")
+        resource = leader.world.combat_resource(actor, member=expedition.follower)
         facts.update(own_health=actor.hp, own_max_health=actor.max_hp, visitor=expedition.leader,
-                     role="healer" if actor.specialization == "class_healer" else "damage")
+                     role="healer" if actor.specialization == "class_healer" else "damage", resource=resource)
         options = ("assist_guard", "assist_attack")
         if (actor.specialization == "class_healer" and leader.world.hero.hp < leader.world.hero.max_hp
                 and leader.world.can_restore_health(leader.world.hero)):
             options += ("assist_heal",)
+        costs = leader.world.support_costs(expedition.follower, actor, options)
+        facts["resource_costs"] = costs
+        if resource:
+            options = tuple(action for action in options if costs.get(action, 0) <= resource["current"])
         observation = follower._observation("hero", "party_combat", "protect_party", facts, options,
                                             (expedition.leader, leader.location, facts["enemy_kind"]))
         prior = follower.decide(observation)
@@ -495,7 +501,8 @@ class SharedWorld:
             fight.companions = (*fight.companions, expedition.follower)
         if actor.specialization in ("class_mage", "class_healer") and expedition.follower not in fight.rear_line:
             fight.rear_line.append(expedition.follower)
-        action = leader.world.set_support_spell(expedition.follower, actor, choice.action_id)
+        lessons = follower.minds["hero"].combat_lessons.get(facts["enemy_kind"], ())
+        action = leader.world.set_support_spell(expedition.follower, actor, choice.action_id, lessons=lessons)
         fight.assistance[expedition.follower] = action
         self.support[expedition.leader] = (row_id, action)
 
@@ -524,8 +531,9 @@ class SharedWorld:
                 follower.location = RECOVERY_DESTINATION
                 follower.world.recovery_end_tick = follower.world.tick + RECOVERY_TICKS
         contribution = 0
-        extra = {}
-        if action == "assist_attack" and not details["escaped"]:
+        spent = details.get("resources_spent", {}).get(expedition.follower, 0)
+        extra = {"resource_spent": spent} if spent else {}
+        if action in {"assist_attack", "assist_spell"} and not details["escaped"]:
             attack = {"attack", "strike", "magic", "assist_attack", "assist_spell", "assist_shoot", "assist_hunt"}
             hits = (details["choices"]["hero"], *details["assistance"].values())
             enemy = next(actor for actor in details["choices"] if actor != "hero")
@@ -539,7 +547,11 @@ class SharedWorld:
         follower._learning_settle(row_id, defeat=follower.world.hero.hp == 0, extra=extra)
         support_event = follower.world.record("shared_expedition_round", "hero", interaction=expedition.id,
                                               partner=expedition.leader, action=action, damage=damage,
-                                              contribution=contribution)
+                                              contribution=contribution, resource_spent=spent)
+        foe = details["enemy_id"]
+        kind = foe.split("-", 1)[0]
+        remember_resource(follower.minds["hero"], f"resource:{support_event.seq}", kind, action, spent,
+                          resource_benefit(details, expedition.follower, foe))
         if action == "assist_heal" and contribution:
             follower._learn_skill(support_event, "first_aid", (leader.location,), success=True)
 

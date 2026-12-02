@@ -1002,6 +1002,12 @@ meter::-moz-meter-bar { background: var(--fill); border-radius: 100px; }
   background: #341f1c;
 }
 .hero-stats .health span { font-size: .66rem; line-height: 1; }
+.combat-pool { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .3rem; }
+.combat-pool[data-kind="mana"] { color: #a9dafa; --pool-fill: linear-gradient(#619bd8, #425d9b); }
+.combat-pool[data-kind="might"] { color: #f0c08b; --pool-fill: linear-gradient(#d59a51, #9d552e); }
+.combat-pool meter { --fill: var(--pool-fill); height: 6px; border: 1px solid #655644; background: #28221f; }
+.combat-pool > span { font-size: .64rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.combat-pool svg { width: .8rem; height: .8rem; display: block; fill: none; stroke: currentColor; stroke-width: 1.6; }
 .hero-experience meter {
   --fill: linear-gradient(#90c6bf, #568c89);
   height: 6px;
@@ -2480,41 +2486,45 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
 .sheet-list + .sheet-note { margin-top: 8px; }
 #sheet-skills { display: grid; gap: 12px; }
 #sheet-skills h3 { margin: 0 0 5px; }
-/* The spellbook uses an inset leather cover and two independent paper leaves. */
-.spell-overview { display: grid; grid-template-columns: 1fr; align-items: start; gap: .75rem; }
 .spell-overview:has(#spellbook-toggle:not([hidden])) {
-  grid-template-columns: minmax(0, 1fr) minmax(12rem, 19rem);
+  display: grid;
+  padding: 0 .65rem;
+  border: 1px solid #695741;
+  border-radius: 5px;
+  background: #252019;
+}
+.spell-overview:has(#spellbook-toggle:not([hidden])) #spell-cards .skill-card {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
 }
 #spellbook-toggle {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-content: center;
   align-items: center;
-  gap: .65rem;
-  padding: .65rem .75rem;
-  min-height: 3.75rem;
+  gap: .55rem;
+  padding: .4rem .25rem;
+  min-height: 44px;
   text-align: start;
-  border: 1px solid #8a6a48;
-  border-radius: 5px;
+  border: 0;
+  border-top: 1px solid #584735;
+  border-radius: 0;
   color: #f0d3a0;
-  background: linear-gradient(140deg, #644433 0%, #3c2920 52%, #30241d);
-  box-shadow: inset 0 0 0 3px #251a1599, inset 0 0 0 4px #9f775151;
+  background: transparent;
 }
-#spellbook-toggle:hover { border-color: #d2a974; background: linear-gradient(140deg, #75513b, #3e2c22); }
+#spellbook-toggle:hover { color: #ffe4ac; background: #f4ca8412; }
 .spellbook-seal {
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border: 1px solid #b28956;
-  border-radius: 50%;
-  color: #f1ce88;
-  background: #3b241c;
-  box-shadow: inset 0 0 0 3px #745236;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: #e9bc75;
 }
 .spellbook-seal svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .spellbook-enter { align-self: center; color: #dab47a; }
-#spellbook-toggle strong { font: 700 1.05rem/1.13 "PT Serif", Georgia, serif; }
+#spellbook-toggle .skill-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .65rem; }
+#spellbook-toggle strong { font: 700 .98rem/1.2 var(--display); }
+/* The spellbook uses an inset leather cover and two independent paper leaves. */
 #spellbook {
   color-scheme: dark;
   position: fixed;
@@ -2588,7 +2598,8 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.spellbook-entry:hover, .spellbook-entry:focus-visible { background: #a36a3826; border-color: #9b663c; }
+#spellbook .spellbook-entry:is(:hover, :focus-visible) { background: #945f2520; border-color: #a1713e; }
+#spellbook .spellbook-entry:focus-visible { outline: 2px solid #794d2b; outline-offset: -2px; }
 .spellbook-entry img {
   display: block;
   width: min(100%, var(--spell-icon-size));
@@ -2615,21 +2626,42 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
 #spellbook-tooltip {
   position: absolute;
   z-index: 4;
-  width: min(250px, calc(100% - 20px));
-  padding: .65rem .75rem;
+  width: min(274px, calc(100% - 24px));
+  padding: .75rem .85rem;
   border: 1px solid #a38354;
   border-radius: 4px;
   color: #fff0d4;
-  background: #30231b;
+  background: linear-gradient(155deg, #38291e, #251b15 72%);
   box-shadow: 0 6px 20px #23150db0;
   pointer-events: none;
   font-size: .88rem;
 }
-#spellbook-tooltip p { margin-top: .22rem; }
-#spellbook-tooltip p:last-child { color: #d9bd92; }
+#spellbook-tooltip > strong { font: 700 1.05rem/1.18 var(--display); color: #f7dda7; }
+#spellbook-tooltip > p { margin-top: .25rem; color: #e8d7ba; }
+.spellbook-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem .7rem;
+  margin: .55rem 0 0;
+  padding: .52rem 0 0;
+  border-top: 1px solid #71563a;
+}
+.spellbook-stats dt { display: flex; align-items: center; gap: .3rem; font-size: .74rem; color: #d9bd92; }
+.spellbook-stats dd { margin: .13rem 0 0 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.spellbook-stats > div:last-child:nth-child(odd) { display: flex; grid-column: 1 / -1; align-items: baseline; gap: .45rem; }
+.spellbook-stats > div:last-child:nth-child(odd) dd { margin: 0; }
+.spellbook-stats svg {
+  width: .8rem;
+  height: .8rem;
+  flex: none;
+  fill: none;
+  stroke: #ebc07d;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 #spellbook-status { padding: .45rem; }
 @media (max-width: 535px) {
-  .spell-overview:has(#spellbook-toggle:not([hidden])) { grid-template-columns: 1fr; }
   .spellbook-tools { grid-template-columns: 1fr auto; gap: .25rem; }
   #spellbook-title { grid-row: 2; grid-column: 1 / -1; padding-block: .3rem; }
   .spellbook-spread { grid-template-columns: 1fr; gap: 7px; }

@@ -2,8 +2,10 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from hero_remote.campaign import Campaign
+from hero_remote.combat_resources import CLASS_COSTS, resource_status
+from hero_remote.hero_tactics import conserve_resource, remember_resource
 from hero_remote.spellbook import ATTACK_EFFECTS, BOOKS, best_spell, study_choice
-from hero_remote.store import dump_campaign, load_campaign
+from hero_remote.store import dump_campaign, dump_world, load_campaign, load_world
 from hero_remote.world import World
 
 
@@ -14,6 +16,7 @@ class SpellbookTest(TestCase):
             self.assertEqual(len({spell.id for spell in book}), 50)
             self.assertEqual({spell.icon for spell in book}, set(range(50)))
             self.assertEqual((book[0].level, book[-1].level), (1, 60))
+            self.assertTrue(all(0 < spell.mana_cost <= 24 + spell.level // 2 for spell in book))
 
     def test_training_checks_level_then_charges_once_with_instructor(self):
         campaign = Campaign(14)
@@ -69,6 +72,7 @@ class SpellbookTest(TestCase):
         world._resolve_round(1)
         event = next(event for event in world.events if event.kind == "round_resolved")
         self.assertEqual(event.details["spellbook_casts"], {"hero": "healer_radiance_10"})
+        self.assertEqual(event.details["resources_spent"], {"hero": BOOKS["class_healer"][-1].mana_cost})
         self.assertEqual(event.details["damage"][enemy], damage)
         self.assertNotIn("magic", world.combat_options("hero"))
 
@@ -88,3 +92,48 @@ class SpellbookTest(TestCase):
         self.assertEqual(set(event.details["companion_damage"]), {"tank"})
         self.assertEqual(event.details["spellbook_casts"], {"caster": "healer_radiance_10"})
         self.assertGreater(fight.support_spell_ready["caster"], fight.round_id)
+        self.assertEqual(world.combat_resource(support, member="caster")["current"],
+                         resource_status(support)["max"] - event.details["resources_spent"]["caster"] + 2)
+
+    def test_combat_resource_depletes_regenerates_and_survives_reload(self):
+        world = World()
+        hero = world.hero
+        hero.specialization, hero.level = "class_mage", 60
+        hero.learned_spells = ["mage_damage_10", "mage_damage_1"]
+        enemy = world.start_combat("rat", stats=(1_000, 1))
+        fight = world.combat
+        fight.resources["hero"] = (12, fight.round_id)
+        self.assertEqual(world.hero_spell("magic").id, "mage_damage_1")
+        fight.choices.update(hero="magic", **{enemy: "defend"})
+        world._resolve_round(1)
+        restored = load_world(dump_world(world))
+        self.assertEqual(restored.combat_resource()["current"], 5)
+        restored.hero.next_ability_round = 0
+        self.assertNotIn("magic", restored.combat_options("hero"))
+        self.assertIn("attack", restored.combat_options("hero"))
+        restored.combat.round_id += 2
+        self.assertIn("magic", restored.combat_options("hero"))
+
+    def test_knight_uses_might_and_spends_only_on_resolution(self):
+        world = World()
+        world.hero.specialization = "class_knight"
+        world.hero.learned_spells = ["flint_spark"]
+        enemy = world.start_combat("rat", stats=(300, 1))
+        pool = world.combat_resource()
+        self.assertEqual(pool["kind"], "might")
+        self.assertTrue(world.submit("hero", world.combat_token("hero"), "magic", 0))
+        self.assertEqual(world.combat_resource(), pool)
+        world.combat.choices[enemy] = "defend"
+        world._resolve_round(1)
+        cost = CLASS_COSTS["class_knight"]["magic"]
+        self.assertEqual(world.events[-1].details["resources_spent"], {"hero": cost})
+        self.assertEqual(world.combat_resource()["current"], pool["max"] - cost + 1)
+
+    def test_wasted_resource_teaches_conservation_against_same_enemy(self):
+        mind = Campaign(14).minds["hero"]
+        facts = {"hp": 30, "incoming_damage": 5, "attack_damage": {"attack": 8, "magic": 11},
+                 "resource": {"kind": "mana", "current": 12, "max": 24}, "resource_costs": {"magic": 8}}
+        self.assertIsNone(conserve_resource(facts, ()))
+        remember_resource(mind, "round:1", "warden", "magic", 8, 1)
+        self.assertEqual(conserve_resource(facts, mind.combat_lessons["warden"]), "attack")
+        self.assertEqual(mind.recollections(("warden",), related_only=True)[0].outcome, "resource_wasted")

@@ -63,6 +63,7 @@ def dump_world(world):
         combat["pet_support"] = {}
         combat["healer_support"] = {}
         combat["caster_support"] = {}
+        combat["support_resource_costs"] = {}
     return {
         **{name: getattr(world, name) for name in _WORLD_FIELDS},
         "rng": world.rng.getstate(),

@@ -9,6 +9,7 @@ from random import Random
 
 from .monster_roster import MONSTERS
 from .balance import DEFAULT_BALANCE
+from .combat_resources import CLASS_COSTS, SUPPORT_COSTS, resource_status, spend_resource
 from .equipment import PROJECTILE_BASES
 from .gear_rules import GearModifiers
 from .local_quests import scale_reward
@@ -134,6 +135,8 @@ class Combat:
     movesets: dict[str, str] = field(default_factory=dict)
     caster_support: dict[str, str] = field(default_factory=dict)
     support_spell_ready: dict[str, int] = field(default_factory=dict)
+    resources: dict = field(default_factory=dict)
+    support_resource_costs: dict = field(default_factory=dict)
     rear_line: list[str] = field(default_factory=list)
 
 
@@ -226,7 +229,7 @@ class World:
     def combat_facts(self, actor_id):
         enemy = self._opponent(actor_id)
         actor = self.actors[actor_id]
-        return dict(hp=actor.hp, max_hp=actor.max_hp, enemy_hp=enemy.hp,
+        return dict(hp=actor.hp, max_hp=actor.max_hp, enemy_hp=enemy.hp, resource=self.combat_resource(actor),
                     enemy_max_hp=enemy.max_hp, enemy_kind=enemy.kind,
                     potions=actor.potions, exit_available="flee" in self.combat_options(actor_id))
 
@@ -259,8 +262,7 @@ class World:
             actions.append("potion")
         if actor is self.hero and self.combat.round_id >= actor.next_ability_round:
             if actor.specialization:
-                actions.extend(ability for ability in class_combat_abilities(actor)
-                               if ability != "first_aid" or self.first_aid_health())
+                actions.extend(self.ready_class_abilities())
             elif self.location == "training":
                 actions.extend(action for action in DIRECTIONS if action != "magic")
         return tuple(actions)
@@ -297,36 +299,82 @@ class World:
         self.combat.pet_support.clear()
         self.combat.healer_support.clear()
         self.combat.caster_support.clear()
+        self.combat.support_resource_costs.clear()
         self.combat.rear_line.clear()
+
+    def combat_resource(self, actor=None, *, member=None):
+        actor = actor or self.hero
+        fight = self.combat
+        return resource_status(actor, fight.round_id, fight.resources, member=member) if fight else resource_status(actor)
+
+    def hero_ability_cost(self, action, spell=None):
+        if spell:
+            return spell.mana_cost
+        if self.hero.specialization == "class_mage" and action == "magic" and "household_spell" not in self.hero.learned_spells:
+            return None
+        return CLASS_COSTS.get(self.hero.specialization, {}).get(action)
+
+    def ready_class_abilities(self):
+        resource = self.combat_resource()
+        if not resource:
+            return ()
+        return tuple(action for action in class_combat_abilities(self.hero)
+                     if (cost := self.hero_ability_cost(action, self.hero_spell(action))) is not None
+                     and cost <= resource["current"] and (action != "first_aid" or self.first_aid_health()))
+
+    def resource_costs(self, actions, *, incoming=0):
+        return {action: cost for action in actions
+                if (cost := self.hero_ability_cost(action, self.hero_spell(action, incoming=incoming)))}
 
     def hero_spell(self, action, *, guarded=None, incoming=0):
         fight = self.combat
-        if not fight:
+        resource = self.combat_resource() if fight else None
+        if not resource or resource["kind"] != "mana":
             return None
+        mana = resource["current"]
         if action == "magic":
             guarded = fight.previous_actions.get(fight.enemy_id) == "defend" if guarded is None else guarded
-            return best_spell(self.hero, ATTACK_EFFECTS, guarded=guarded, interrupt=self.elite_skill() == "mend")
+            return best_spell(self.hero, ATTACK_EFFECTS, guarded=guarded, interrupt=self.elite_skill() == "mend", mana=mana)
         if action == "first_aid":
-            return best_spell(self.hero, HEAL_EFFECTS, deficit=self.hero.max_hp - self.hero.hp)
-        if action == "defend" and incoming and fight.round_id >= self.hero.next_ability_round:
-            return best_spell(self.hero, WARD_EFFECTS, incoming=incoming)
+            return best_spell(self.hero, HEAL_EFFECTS, deficit=self.hero.max_hp - self.hero.hp, mana=mana)
+        if action == "defend" and incoming > 1 and fight.round_id >= self.hero.next_ability_round:
+            return best_spell(self.hero, WARD_EFFECTS, incoming=incoming, mana=mana)
         return None
 
     def support_spell(self, member, caster, action):
         fight = self.combat
-        if fight.round_id < fight.support_spell_ready.get(member, 0):
+        resource = self.combat_resource(caster, member=member)
+        if not resource or resource["kind"] != "mana" or fight.round_id < fight.support_spell_ready.get(member, 0):
             return None
+        mana = resource["current"]
         if action == "assist_heal":
-            return best_spell(caster, HEAL_EFFECTS, deficit=self.hero.max_hp - self.hero.hp)
+            return best_spell(caster, HEAL_EFFECTS, deficit=self.hero.max_hp - self.hero.hp, mana=mana)
         if action == "assist_guard":
-            return best_spell(caster, WARD_EFFECTS, incoming=self.actors[fight.enemy_id].damage)
+            return best_spell(caster, WARD_EFFECTS, incoming=self.actors[fight.enemy_id].damage, mana=mana)
         if action in ("assist_attack", "assist_spell"):
             return best_spell(caster, ATTACK_EFFECTS, guarded=fight.previous_actions.get(fight.enemy_id) == "defend",
-                              interrupt=self.elite_skill() == "mend")
+                              interrupt=self.elite_skill() == "mend", mana=mana)
         return None
 
-    def set_support_spell(self, member, caster, action):
-        if spell := self.support_spell(member, caster, action):
+    def support_offer(self, member, caster, action):
+        spell = self.support_spell(member, caster, action)
+        return spell, spell.mana_cost if spell else SUPPORT_COSTS.get(action, 0)
+
+    def support_costs(self, member, caster, actions):
+        return {action: cost for action in actions if (cost := self.support_offer(member, caster, action)[1])}
+
+    def set_support_spell(self, member, caster, action, *, lessons=()):
+        spell, cost = self.support_offer(member, caster, action)
+        if cost:
+            resource = self.combat_resource(caster, member=member)
+            if not resource or resource["current"] < cost:
+                return "assist_attack" if action in {"assist_attack", "assist_spell", "assist_focus"} else "assist_guard"
+            if ("conserve_resource" in lessons and action in {"assist_attack", "assist_spell"}
+                    and resource["current"] - cost < resource["max"] / 3
+                    and self.elite_skill() != "mend" and self.actors[self.combat.enemy_id].hp > cost):
+                return "assist_attack"
+            self.combat.support_resource_costs[member] = (resource, cost)
+        if spell:
             self.combat.caster_support[member] = spell.id
             return "assist_spell" if spell.effect in ATTACK_EFFECTS else action
         return action
@@ -594,7 +642,9 @@ class World:
         hero_drank_potion = False
         hero_opening = bool(self.hero.distraction)
         hero_spell = self.hero_spell(choices["hero"])
+        enemy_hp_before = self.actors[fight.enemy_id].hp
         spells_cast = {}
+        resources_spent = {}
         for actor in participants:
             action = choices[actor.actor_id]
             bonus = actor.distraction
@@ -636,10 +686,15 @@ class World:
                     actor, target, action, defending, guarding=target_action in ("defend", "flee"),
                     opening=actor is self.hero and hero_opening, spell=hero_spell if actor is self.hero else None)
             attack_power = {"assist_attack": 2, "assist_spell": 3, "assist_shoot": 3, "assist_hunt": 4}
-            support = {member: SPELLS[spell] for member, spell in fight.caster_support.items()}
+            support = {member: SPELLS[spell] for member, spell in fight.caster_support.items()
+                       if member in fight.assistance}
             for member, spell in support.items():
                 fight.support_spell_ready[member] = fight.round_id + spell.rounds
                 spells_cast[member] = spell.id
+            for member, (resource, cost) in fight.support_resource_costs.items():
+                if member in fight.assistance:
+                    if spent := spend_resource(fight.resources, member, fight.round_id, resource, cost):
+                        resources_spent[member] = spent
             attacks = sum(attack_power.get(action, 0) for action in fight.assistance.values())
             attacks += sum(max(1, spell.power // 4) for spell in support.values() if spell.effect in ATTACK_EFFECTS)
             guards = sum(action == "assist_guard" for action in fight.assistance.values())
@@ -719,6 +774,10 @@ class World:
                 self.hero.next_ability_round = fight.round_id + ward.rounds
             if hero_spell:
                 spells_cast["hero"] = hero_spell.id
+        if (not escaped or choices["hero"] in {"first_aid", "distract"}) and (
+                cost := self.hero_ability_cost(choices["hero"], hero_spell)):
+            if spent := spend_resource(fight.resources, "hero", fight.round_id, self.combat_resource(), cost):
+                resources_spent["hero"] = spent
         for actor_id, amount in damage.items():
             target = self.actors[actor_id]
             target.hp = max(0, target.hp - amount)
@@ -743,6 +802,7 @@ class World:
                     round_id=fight.round_id, choices=dict(choices), damage=damage, escaped=escaped,
                     assistance=dict(fight.assistance), elite_skill=skill, room_slot=fight.room_slot,
                     enemy_defeated=enemy.hp == 0, hero_defeated=self.hero.hp == 0, hero_hp_before=hero_hp_before,
+                    **({"enemy_hp_before": enemy_hp_before} if resources_spent else {}),
                     **presentation,
                     **({"potion_used": True} if hero_drank_potion else {}),
                     **({"opening_exploited": True} if opening_exploited else {}),
@@ -751,6 +811,7 @@ class World:
                     **({"party_guard": party_guard} if party_guard else {}),
                     **({"ability_guard": ability_guard} if ability_guard else {}),
                     **({"spellbook_casts": spells_cast} if spells_cast else {}),
+                    **({"resources_spent": resources_spent} if resources_spent else {}),
                     **({"first_aid": first_aid} if first_aid else {}))
         if escaped or self.hero.hp == 0 or enemy.hp == 0:
             self.combat = None
@@ -775,6 +836,7 @@ class World:
             fight.pet_support.clear()
             fight.healer_support.clear()
             fight.caster_support.clear()
+            fight.support_resource_costs.clear()
 
     @staticmethod
     def sign_modifier(signs, name):

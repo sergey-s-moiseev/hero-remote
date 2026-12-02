@@ -2,13 +2,13 @@
 
 ### Requirement: Spellbook catalogue
 
-The Skills panel SHALL open a separate Spellbook dialog beside the caster's original ability. The book SHALL present a paged spread of spell icons. Learned icons SHALL appear in full colour and unlearned icons SHALL be muted. The spell information SHALL be available on hover, keyboard focus and tap. It SHALL include the spell's effect, base power, recovery in rounds, recommended level, and learned status or lesson price. Closing the book SHALL return to the hero sheet.
+The Skills panel SHALL open a separate Spellbook dialog from the caster's original ability card. The book SHALL present a paged spread of spell icons. Learned icons SHALL appear in full colour and unlearned icons SHALL be muted. The first visit to a class catalogue SHALL prepare and retain its thumbnails for reuse across pages and dialog visits. A tooltip available on hover, keyboard focus and tap SHALL show the effect followed by labelled pictograms for level, base power, mana cost and recovery in rounds. It SHALL also show the lesson price for unlearned spells. Closing the book SHALL return to the hero sheet.
 
 The mage and healer catalogues SHALL each contain fifty spells spanning levels 1–60.
 
-The healer's original Emergency Bandage ability SHALL appear once, in the Spells section next to the book.
+The healer's original Emergency Bandage ability SHALL appear once in the Spells section.
 
-The book control SHALL keep a compact height beside the ability description. Its spread SHALL align square icon frames and reserve two lines for each spell name.
+The ability description and the book control SHALL share a card. The control SHALL sit in a compact footer below the description and show the learned spell count. The book spread SHALL align square icon frames and reserve two lines for each spell name.
 
 ### Requirement: Paid guild lessons
 
@@ -28,6 +28,14 @@ Combat SHALL consider spells known by the caster and their recovery time. Mage s
 - **WHEN** a mage or healer fights as part of a group with an active frontline ally
 - **THEN** the caster takes a rear position and ordinary retaliation favors the frontline
 - **AND** attacks that affect the whole group can still reach a caster
+
+### Requirement: Combat resources and learning
+
+Mages and healers SHALL spend mana to cast spells. Knights and hunters SHALL spend might on their active class abilities, including knight spells. The trickster's passive ability SHALL cost zero might. The hero HUD SHALL display the applicable pool and the ability card SHALL display active ability costs.
+
+Each encounter and arena duel SHALL begin with full pools. Maximum mana SHALL be 24 plus half the character level rounded down. Maximum might SHALL be 16 plus one third of the character level rounded down. Each new round SHALL restore up to two mana or one might. Remaining amounts SHALL survive reloading an active encounter or arena match. Ordinary attacks and basic defence SHALL remain available with empty pools.
+
+The combat policy SHALL receive the current resources and action costs. It SHALL exclude unaffordable abilities and compare affordable spells. Resolved actions SHALL record resource expenditure. Decision rewards SHALL account for the resources spent alongside combat outcomes. Characters SHALL remember effective spending and waste, and a lesson about waste SHALL increase the priority of a free alternative when preserving a low reserve against the same opponent type. The rules SHALL apply to the hero, group support and arena participants.
 
 ### Requirement: Full-screen game controls
 

@@ -43,6 +43,7 @@ TEACHER_FACTS = (
     "enemy_kind", "elite_skill", "incoming_damage", "opponent_previous_action", "exit_available", "attack_damage",
     "routes", "candidates", "night", "quest_pressure", "interlocutor", "party_members", "impulse", "activity",
     "life_effects", "learning_modifier", "sign_lessons", "social_mood", "social_fatigue",
+    "resource", "resource_costs",
 )
 OBSERVED_NOTES = {
     ("surface_route", "familiar_route"): "На знакомой дороге мои вылазки обходились легче.",
@@ -133,6 +134,7 @@ def reward(outcome):
         + outcome.get("quests", 0) * .75 - outcome.get("seconds", 0) / (120 + outcome.get("seconds", 0))
         + outcome.get("damage_dealt", 0) / 60 - .18 * outcome.get("escaped", 0)
         + outcome.get("ally_healing", 0) / 35 + outcome.get("ally_damage_prevented", 0) / 35
+        - outcome.get("resource_spent", 0) / 100
         + .35 * outcome.get("social", 0) + outcome.get("relationship_delta", 0) / 35
         - outcome.get("defeat", 0) + .5 * outcome.get("gear_outcome", 0) + .2 * outcome.get("impulse_outcome", 0)
     )
@@ -149,6 +151,10 @@ def refine_scores(observation, scores, prior, context):
         adjustments = {"defend": min(3, 8 * incoming), "potion": min(3, (1 - hp) * potions),
                        "assist_guard": 3 if facts.get("elite_skill") == "quake" else 0,
                        "assist_attack": 3 if facts.get("elite_skill") == "mend" else 0}
+        if (resource := facts.get("resource")) and hp > .5:
+            for action, cost in facts.get("resource_costs", {}).items():
+                if resource["current"] - cost < resource["max"] / 3:
+                    adjustments[action] = adjustments.get(action, 0) - 3 * cost / resource["max"]
     elif observation.situation in ("trade", "smith"):
         adjustments = {"buy_potion": 3 if not potions else 0,
                        "repair_gear": 3 * (1 - facts["durability_ratio"])}

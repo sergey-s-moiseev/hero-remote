@@ -1,11 +1,12 @@
 import json
 import unittest
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from hero_remote.arena import ARENA_SEARCH_TICKS, arena_prize, comparable
+from hero_remote.arena import ARENA_SEARCH_TICKS, ArenaMatch, arena_prize, comparable, freeze_fighter
 from hero_remote.campaign import ADVENTURERS, Campaign, Quest, Travel
 from hero_remote.equipment import RECIPE_CATALOG
 from hero_remote.session import SessionStore, _owner_key
@@ -25,6 +26,22 @@ def advance(campaign):
 
 
 class ArenaTests(unittest.TestCase):
+    def test_duel_uses_independent_pools_and_preserves_them_on_reload(self):
+        mage, knight = guild(), guild(21)
+        mage.world.hero.specialization = "class_mage"
+        mage.world.hero.learned_spells = ["mage_damage_1"]
+        knight.world.hero.specialization = "class_knight"
+        match = ArenaMatch("resource-test", [freeze_fighter(mage, "mage", "Mage", player=True),
+                                               freeze_fighter(knight, "knight", "Knight", player=True)], 0,
+                           phase="fight")
+        facts = match.resolve(lambda actor, _, options: "magic" if "magic" in options else "strike")
+        self.assertEqual(facts["resources_spent"], {"mage": 9, "knight": 6})
+        restored = ArenaMatch(**json.loads(json.dumps(asdict(match))))
+        self.assertEqual(restored.snapshot("mage", position=None)["hero_resource"],
+                         {"kind": "mana", "current": 17, "max": 24})
+        self.assertEqual(restored.snapshot("knight", position=None)["hero_resource"],
+                         {"kind": "might", "current": 11, "max": 16})
+
     def test_refusals_and_idempotent_charge(self):
         campaign = guild()
         campaign.world.prana = 74
