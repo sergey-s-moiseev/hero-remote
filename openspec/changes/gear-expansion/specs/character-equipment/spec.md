@@ -72,7 +72,8 @@ Equipment properties SHALL change the simulation and contribute to equipment com
 
 #### Scenario: A property applies in its context
 - **WHEN** a hero equips an item that grants basic attack damage by day
-- **THEN** basic attacks gain the bonus during daylight and return to their usual damage at night.
+- **THEN** basic attacks gain the bonus during daylight and return to their usual damage at night
+- **AND** the card shows the active property in light, bold text during daylight and in muted, readable text at night.
 
 ### Requirement: Persistence of property rolls
 The server SHALL persist the rolled property IDs with the item through equipping, trading, and saving. Existing items retain their previous rolls.

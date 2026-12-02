@@ -2739,7 +2739,8 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
 }
 .item-tooltip strong { display: block; color: #ffe1a8; }
 .item-tooltip p { margin: 4px 0 0; font-size: .82rem; line-height: 1.35; }
-.item-card .item-property-inactive { color: #aa9e8c; text-decoration: line-through; }
+.item-card .item-property-active { color: #fff2d9; font-weight: 700; }
+.item-card .item-property-inactive { color: #978e80; }
 .item-property-rare { color: #e3c4f3; }
 .item-property-inactive .item-property-rare { color: inherit; }
 

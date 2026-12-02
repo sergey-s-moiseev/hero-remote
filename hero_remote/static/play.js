@@ -781,6 +781,7 @@ function renderItemCard(card, entry, titleId) {
       label.textContent = t("Редкое свойство");
       paragraph.prepend(label, " · ");
     }
+    if (property.active === true) paragraph.classList.add("item-property-active");
     if (property.active === false) {
       paragraph.classList.add("item-property-inactive");
       const status = document.createElement("span");
