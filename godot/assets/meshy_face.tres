@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/meshy_face.png" id="1"]
+
+[sub_resource type="Shader" id="Shader_face"]
+code = "shader_type spatial;
+render_mode cull_disabled;
+uniform vec4 skin_tint : source_color = vec4(0.81, 0.59, 0.45, 1.0);
+uniform sampler2D face_colors : source_color, filter_linear_mipmap, repeat_disable;
+
+void fragment() {
+	vec4 face = texture(face_colors, UV);
+	ALBEDO = mix(skin_tint.rgb, face.rgb, face.a * UV2.x);
+	ROUGHNESS = 0.88;
+}"
+
+[resource]
+shader = SubResource("Shader_face")
+shader_parameter/face_colors = ExtResource("1")

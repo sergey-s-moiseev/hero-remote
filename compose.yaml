@@ -1,0 +1,50 @@
+services:
+  app:
+    build:
+      context: .
+      target: runtime
+    environment:
+      HERO_REMOTE_POSTGRES_HOST: db
+      HERO_REMOTE_POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      HERO_REMOTE_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      HERO_REMOTE_DEMO_WORLDS: "${HERO_REMOTE_DEMO_WORLDS:-0}"
+    secrets:
+      - postgres_password
+      - admin_password
+    ports:
+      - "127.0.0.1:${HERO_REMOTE_PORT:-8876}:8876"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8876/health', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    init: true
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: hero_remote
+      POSTGRES_USER: hero_remote
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hero_remote -d hero_remote"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+secrets:
+  postgres_password:
+    file: ${HERO_REMOTE_POSTGRES_SECRET:-.keys/compose/postgres}
+  admin_password:
+    file: ${HERO_REMOTE_ADMIN_SECRET:-.keys/compose/admin}
+
+volumes:
+  postgres_data:

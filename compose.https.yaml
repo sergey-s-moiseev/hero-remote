@@ -1,0 +1,37 @@
+services:
+  app:
+    environment:
+      FORWARDED_ALLOW_IPS: 172.30.87.6
+    networks:
+      - default
+      - https_backend
+
+  caddy:
+    image: caddy:2.11-alpine
+    environment:
+      HERO_REMOTE_DOMAIN: ${HERO_REMOTE_DOMAIN:-hero-remote.test}
+      HERO_REMOTE_TLS_ISSUER: ${HERO_REMOTE_TLS_ISSUER:-local}
+    ports:
+      - "${HERO_REMOTE_HTTPS_BIND:-127.0.0.1}:80:80"
+      - "${HERO_REMOTE_HTTPS_BIND:-127.0.0.1}:443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      https_backend:
+        ipv4_address: 172.30.87.6
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  https_backend:
+    ipam:
+      config:
+        - subnet: 172.30.87.0/29
+
+volumes:
+  caddy_data:
+  caddy_config:

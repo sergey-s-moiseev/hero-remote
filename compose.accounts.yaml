@@ -1,0 +1,16 @@
+services:
+  app:
+    environment:
+      HERO_REMOTE_ACCOUNT_SECRET_FILE: /run/secrets/account_secret
+      HERO_REMOTE_OTP_SPOOL: ${HERO_REMOTE_OTP_SPOOL:-}
+      HERO_REMOTE_SMTP_HOST: ${HERO_REMOTE_SMTP_HOST:-}
+      HERO_REMOTE_SMTP_PORT: ${HERO_REMOTE_SMTP_PORT:-587}
+      HERO_REMOTE_SMTP_FROM: ${HERO_REMOTE_SMTP_FROM:-}
+      HERO_REMOTE_SMTP_USERNAME: ${HERO_REMOTE_SMTP_USERNAME:-}
+      HERO_REMOTE_SMTP_PASSWORD: ${HERO_REMOTE_SMTP_PASSWORD:-}
+    secrets:
+      - account_secret
+
+secrets:
+  account_secret:
+    file: ${HERO_REMOTE_ACCOUNT_SECRET:-.keys/compose/account}

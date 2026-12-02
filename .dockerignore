@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!requirements.txt
+!requirements-postgres.txt
+!requirements-tts.txt
+!hero_remote/
+!hero_remote/**
+hero_remote/**/__pycache__
+!godot/
+!godot/assets/
+!godot/assets/*.wav
+!tools/
+!tools/migrate_worlds.py
+!tools/wipe_worlds.py
+!.bench/
+!.bench/godot/
+!.bench/godot/**

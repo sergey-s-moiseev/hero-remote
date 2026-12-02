@@ -1,0 +1,11 @@
+services:
+  app:
+    build:
+      target: speech
+    volumes:
+      - type: bind
+        source: .bench/voices/v5_6_ru.pt
+        target: /app/.bench/voices/v5_6_ru.pt
+        read_only: true
+        bind:
+          create_host_path: false
