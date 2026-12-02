@@ -2740,6 +2740,8 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
 .item-tooltip strong { display: block; color: #ffe1a8; }
 .item-tooltip p { margin: 4px 0 0; font-size: .82rem; line-height: 1.35; }
 .item-card .item-property-inactive { color: #aa9e8c; text-decoration: line-through; }
+.item-property-rare { color: #e3c4f3; }
+.item-property-inactive .item-property-rare { color: inherit; }
 
 .party-roster {
   --party-model-height: clamp(205px, 39dvh, 318px);
@@ -2958,7 +2960,6 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
   scrollbar-color: #936f4b #1a1917;
 }
 .discovery-preview { border-inline-start: 1px solid var(--sheet-edge); background: #211c17; }
-#discovery-location { margin-top: 8px; }
 #discovery-item { border: 1px solid var(--sheet-edge); border-radius: 5px; overflow: hidden; }
 #discovery-item .item-card-header { padding: 8px; }
 #discovery-item .item-card-identity { grid-template-columns: 46px minmax(0, 1fr); }
@@ -3545,7 +3546,7 @@ body.auth-active {
   justify-content: center;
   gap: .5rem;
   min-height: 44px;
-  margin: 0;
+  margin: 0 0 0 auto;
   border: 1px solid #785737;
   border-radius: 3px;
   background: #382a1e;

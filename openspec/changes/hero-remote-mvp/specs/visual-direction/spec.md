@@ -277,6 +277,10 @@ The mini-map SHALL show the hero and known landmarks. Destination is indicated n
 ### Requirement: Details upon request
 The HUD sections SHALL update the contents of the image. In the hero section, experience, gold, class and its limitations, abilities, rank, guild skills, companions and pets, equipment and backpack are available. The settings include sound inclusion, separate volume of music with effects and dialogue, AI consumption.
 
+#### Scenario: Signing out from settings
+- **WHEN** a signed-in player opens the settings dialog
+- **THEN** the Sign out button appears at the right edge of the account section.
+
 #### Scenario: Inspection of equipment
 - **WHEN** player reveals "Equipment" in the hero section
 - **THEN** you can see the full-figure model, the names, the quality, the strength and the bonuses of the current items.

@@ -2234,6 +2234,7 @@ const englishMessages = Object.freeze({
   "Ревизор": "The Auditor",
   "Ревизор прервал проверку и занял зал. Гильдия собирает группу, чтобы освободить помещение.": "The inspector interrupted the inspection and occupied the hall. The Guild assembles a group to vacate the room.",
   "Редкое": "Rare",
+  "Редкое свойство": "Rare property",
   "Резерв {0} · {1} зап.": "Reserve {0} · {1} dp.",
   "Реликварий": "reliquary",
   "Ремонтный лаз": "Repair manhole",

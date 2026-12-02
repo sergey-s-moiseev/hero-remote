@@ -715,6 +715,10 @@ function itemCardSection(label, content) {
   return section;
 }
 
+function propertyText({text, text_en}) {
+  return gameLanguage === "en" && text_en ? text_en : t(text);
+}
+
 function renderItemCard(card, entry, titleId) {
   const {icon, art, name, label, rarity, quantity, stats = [], notes = [], recipe, status} = entry;
   if (rarity) card.dataset.itemRarity = rarity;
@@ -748,10 +752,16 @@ function renderItemCard(card, entry, titleId) {
     sections.push(itemCardSection(t("Характеристики"), [metrics]));
   }
   const lines = [...notes.map(text => ({text})), ...(recipe?.special_properties || [])];
-  const properties = lines.map(({text, active}) => {
+  const properties = lines.map(property => {
     const paragraph = document.createElement("p");
-    paragraph.textContent = t(text);
-    if (active === false) {
+    paragraph.textContent = propertyText(property);
+    if (property.rare) {
+      const label = document.createElement("strong");
+      label.className = "item-property-rare";
+      label.textContent = t("Редкое свойство");
+      paragraph.prepend(label, " · ");
+    }
+    if (property.active === false) {
       paragraph.classList.add("item-property-inactive");
       const status = document.createElement("span");
       status.className = "visually-hidden";
@@ -813,7 +823,7 @@ const discoveryDomains = {kitchen: t("Кухня"), household: t("Дом"), port
 let discoverySignature;
 let selectedDiscovery;
 
-function selectDiscovery(item, snapshot) {
+function selectDiscovery(item) {
   selectedDiscovery = item.silhouette;
   for (const button of el("discovery-domains").querySelectorAll("button[data-discovery]")) {
     button.setAttribute("aria-pressed", String(button.dataset.discovery === selectedDiscovery));
@@ -821,13 +831,6 @@ function selectDiscovery(item, snapshot) {
   el("discovery-detail").hidden = false;
   el("discovery-empty").hidden = true;
   renderItemCard(el("discovery-item"), foundItemDetails(item));
-  const map = snapshot.known_map;
-  const place = [...(map?.surface?.nodes || []), ...(map?.dungeon?.nodes || [])]
-    .find(node => node.id === item.first_place)?.label ?? item.first_place_name;
-  const origin = item.origins?.[0];
-  el("discovery-location").textContent = [place, gameTime(item.first_tick, snapshot),
-    origin?.name || origin?.label].filter(Boolean).join(" · ");
-  el("discovery-location").hidden = !el("discovery-location").textContent;
   el("discovery-detail").parentElement.scrollTop = 0;
 }
 
@@ -869,7 +872,7 @@ function renderDiscoveries(snapshot) {
       slot.setAttribute("aria-label", [item.name, qualityNames[item.rarity]].filter(Boolean).join(" · "));
       slot.setAttribute("aria-pressed", "false");
       slot.setAttribute("aria-controls", "discovery-detail");
-      slot.addEventListener("click", () => selectDiscovery({...entry, ...item}, snapshot));
+      slot.addEventListener("click", () => selectDiscovery({...entry, ...item}));
     } else {
       slot.dataset.unknown = "";
       slot.setAttribute("aria-label", t("Силуэт ещё не найден"));
@@ -880,7 +883,7 @@ function renderDiscoveries(snapshot) {
   domains.replaceChildren(...sections.values());
   domains.parentElement.scrollTop = scroll;
   const next = known.get(selectedDiscovery) || records.at(-1);
-  if (next) selectDiscovery({...catalog.find(entry => entry.silhouette === next.silhouette), ...next}, snapshot);
+  if (next) selectDiscovery({...catalog.find(entry => entry.silhouette === next.silhouette), ...next});
   else {
     el("discovery-detail").hidden = true;
     el("discovery-empty").hidden = false;
@@ -2361,7 +2364,8 @@ function renderMarketAuction(snapshot) {
     : auction.open ? t`Торги открыты · в очереди ${auction.queued || 0}` : t("Торги закрыты до утра");
 }
 
-async function loadJournal(targetSequence) {
+let journalTarget = null;
+async function loadJournal(targetSequence = journalTarget) {
   const load = ++journalLoad;
   olderJournal.disabled = true;
   olderJournalLabel.textContent = t("Раньше");
@@ -2371,27 +2375,37 @@ async function loadJournal(targetSequence) {
   feedback.textContent = t("Загружаем дневник…");
   try {
     let found;
-    do {
-      const path = targetSequence ? `/api/journal?party=${targetSequence}`
-        : journalBefore ? `/api/journal?before=${journalBefore}` : "/api/journal";
-      const page = await api(path);
+    if (targetSequence) {
+      const [episode, page] = await Promise.all([
+        api(`/api/journal?party=${targetSequence}`), api("/api/journal"),
+      ]);
       if (journal.hidden || load !== journalLoad) return;
       journalBefore = page.before;
-      found = mergeJournal(page.events);
-    } while (!found && journalBefore);
-    feedback.textContent = found ? "" : t("Записей этого типа пока нет.");
-    olderJournal.hidden = !journalBefore;
-    if (targetSequence) {
+      mergeJournal([...episode.events, ...page.events]);
       const group = [...journalEpisodes.values()].find(entry => entry.events.has(targetSequence));
-      if (group) {
+      found = Boolean(group);
+      if (group && journalFilter === "hero") {
         const details = group.node.querySelector("details");
         if (details) details.open = true;
-        const target = details?.querySelector("summary") || group.node;
-        if (!details) target.tabIndex = -1;
+        const target = details?.querySelector(`ol > [data-seq="${targetSequence}"]`) || group.node;
+        const header = journal.querySelector(".journal-heading");
+        target.tabIndex = -1;
         target.focus({preventScroll: true});
-        target.scrollIntoView({block: "nearest"});
+        journal.scrollTop += target.getBoundingClientRect().top - journal.getBoundingClientRect().top
+          - header.offsetHeight - 8;
       }
+      journalTarget = null;
+    } else {
+      do {
+        const path = journalBefore ? `/api/journal?before=${journalBefore}` : "/api/journal";
+        const page = await api(path);
+        if (journal.hidden || load !== journalLoad) return;
+        journalBefore = page.before;
+        found = mergeJournal(page.events);
+      } while (!found && journalBefore);
     }
+    feedback.textContent = found ? "" : t("Записей этого типа пока нет.");
+    olderJournal.hidden = !journalBefore;
   } catch (err) {
     if (journal.hidden || load !== journalLoad) return;
     feedback.textContent = err.message;
@@ -2412,9 +2426,10 @@ function closeJournal(restoreFocus) {
   if (restoreFocus) openJournal.focus();
 }
 
-function showJournal(targetSequence) {
+function showJournal(targetSequence = null) {
   for (const panel of hudPanels) panel.open = false;
   journalBefore = null;
+  journalTarget = targetSequence;
   journalEpisodes.clear();
   journalLog.replaceChildren();
   olderJournal.hidden = true;
@@ -3435,7 +3450,8 @@ function digestFacts(part, snapshot) {
     if (item.slot && qualityNames[item.rarity]) stats.push(qualityNames[item.rarity]);
     stats.push(...itemStats(item).filter(pair => !String(pair[1]).startsWith("undefined"))
       .slice(0, 4).map(pair => pair.join(" ")));
-    note = item.description || item.special_properties?.[0]?.text;
+    const property = item.special_properties?.[0];
+    note = item.description || (property && propertyText(property));
   } else if (part.kind === "enemy") {
     art = targetPortraits.get(part.id);
     if (part.level) stats.push(t`Ур. ${part.level}`);
