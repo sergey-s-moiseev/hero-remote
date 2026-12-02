@@ -3,6 +3,7 @@ services:
     image: hero-remote:${HERO_REMOTE_RELEASE:?set HERO_REMOTE_RELEASE}
     environment:
       FORWARDED_ALLOW_IPS: 172.30.88.1
+      HERO_REMOTE_DAILY_CAMPAIGN_BUDGETS: '1'
       HERO_REMOTE_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
     secrets:
       - smtp_password

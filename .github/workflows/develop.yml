@@ -30,11 +30,25 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           godot=Godot_v4.6.3-stable
-          godot_release=https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable
+          godot_release=https://godot-releases.nbg1.your-objectstorage.com/4.6.3-stable
+          godot_fallback=https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable
           blender=blender-5.1.2-linux-x64
-          curl --fail --silent --show-error --location --retry 3 -O "$godot_release/$godot"_linux.x86_64.zip
-          curl --fail --silent --show-error --location --retry 3 -O "$godot_release/$godot"_export_templates.tpz
-          curl --fail --silent --show-error --location --retry 3 -O "https://download.blender.org/release/Blender5.1/$blender.tar.xz"
+          download() {
+            local file=$1
+            shift
+            for base in "$@"; do
+              printf 'Downloading %s from %s\n' "$file" "$base"
+              if curl --fail --silent --show-error --location --retry 2 \
+                --connect-timeout 15 --max-time 300 --output "$file" "$base/$file"; then
+                return 0
+              fi
+            done
+            return 1
+          }
+          download "${godot}_linux.x86_64.zip" "$godot_release" "$godot_fallback"
+          download "${godot}_export_templates.tpz" "$godot_release" "$godot_fallback"
+          download "$blender.tar.xz" https://mirrors.ocf.berkeley.edu/blender/release/Blender5.1 \
+            https://mirror.clarkson.edu/blender/release/Blender5.1 https://download.blender.org/release/Blender5.1
           sha256sum --check <<'CHECKSUMS'
           d0bc2113065e481c9c2c2b2c37daa4e8be3fe9e27f0ab9ab0b6096e9a37907f3  Godot_v4.6.3-stable_linux.x86_64.zip
           3fbe2c0e2dec9d537ab9ec97bcf8da91dcf23357fc51f67092dd068d839290a8  Godot_v4.6.3-stable_export_templates.tpz

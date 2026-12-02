@@ -16,6 +16,27 @@ from hero_remote.routing import Rate
 
 
 class LedgerTest(unittest.TestCase):
+    def test_configured_provider_caps_are_independent_and_reset_at_midnight(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "usage.db"
+            midnight = datetime(2026, 11, 28, tzinfo=timezone.utc).timestamp()
+            budgets = (
+                ("jev", "campaign-teacher", "decision", Decimal("2.50")),
+                ("deepseek", "campaign-narrative", "narrative", Decimal("5.00")),
+            )
+            for provider, run, role, limit in budgets:
+                with self.subTest(provider=provider):
+                    budget = SQLiteBudget(limit, path, run_id=run, daily_provider_cap=True)
+                    with closing(sqlite3.connect(path)) as db, db:
+                        db.executemany(
+                            "INSERT INTO charges (run,provider,world,amount,at,role) VALUES (?,?,?,?,?,?)",
+                            [(run, provider, "prior-world", "10", midnight - 86401, role),
+                             ("another-run", provider, "same-day-world", str(limit - Decimal(".01")), midnight - 1, role)],
+                        )
+                    self.assertIsNotNone(budget.offer(provider, "first", Decimal(".01"), midnight - 1, role=role))
+                    self.assertIsNone(budget.offer(provider, "second", Decimal(".01"), midnight - 1, role=role))
+                    self.assertIsNotNone(budget.offer(provider, "second", Decimal(".01"), midnight, role=role))
+
     def test_daily_teacher_limit_survives_reopening_and_recovers_at_midnight(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "usage.db"

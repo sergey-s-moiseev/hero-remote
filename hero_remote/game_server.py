@@ -302,6 +302,7 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
         submit_gazette = None
         impulse_router = None
         narrator = None
+        daily_campaign_budgets = os.environ.get("HERO_REMOTE_DAILY_CAMPAIGN_BUDGETS") == "1"
         narrative_limit = os.environ.get("HERO_REMOTE_NARRATIVE_BUDGET_USD")
         if narrative_limit is not None:
             from .narrative import DeepSeekNarrator
@@ -313,7 +314,8 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
                 LOG.warning("%s", error)
                 deepseek_key = None
             if deepseek_key:
-                narrative_budget = make_budget(narrative_limit, run_id="campaign-narrative")
+                narrative_budget = make_budget(narrative_limit, run_id="campaign-narrative",
+                                               daily_provider_cap=daily_campaign_budgets)
                 narrator = DeepSeekNarrator(deepseek_key, rate=RATES["deepseek"], budget=narrative_budget)
             else:
                 LOG.warning("DeepSeek недоступен, используются авторские реплики")
@@ -333,8 +335,9 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
                 if jev_key and teacher_limit is not None:
                     from .learning_teacher import JevTeacher, LessonResult
 
-                    teacher = JevTeacher(jev_key, budget=make_budget(teacher_limit, run_id="campaign-teacher", daily=True),
-                                         rate=RATES["jev"])
+                    teacher_budget = make_budget(teacher_limit, run_id="campaign-teacher", daily=True,
+                                                 daily_provider_cap=daily_campaign_budgets)
+                    teacher = JevTeacher(jev_key, budget=teacher_budget, rate=RATES["jev"])
                 if jev_key and impulse_limit is not None:
                     from .providers import JevProvider
                     from .routing import DecisionRouter
