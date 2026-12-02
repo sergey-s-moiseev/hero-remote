@@ -1,128 +1,128 @@
-# Модели конструктора, v1
+# Designer models, v1
 
-Контент — [content-v1.md](content-v1.md) (источник `content-v1.json`). Здесь: из чего собираются модели, как рецепт превращается в файл и как модели дружат с файлом посадки и ключами примерочной. Принцип плана: меши основ + общие детали переделок + 9 штампов, один набор общих материалов, та же библиотека даёт одежду, реквизит NPC и снаряды. Клиент ничего не считает: сервер прислал визуальный словарь — клиент загрузил файл и подставил материалы.
+Content is [content-v1.md](content-v1.md) (source `content-v1.json`). Here: what models are made of, how the recipe is turned into a file, and how models are friends with the landing file and the fitting keys. Plan principle: basics mix + general alterations + 9 stamps, one set of common materials, the same library gives clothes, NPC props and projectiles. The client doesn't count: the server sent a visual dictionary - the client downloaded the file and framed the materials.
 
-## 1. Условия
+## 1. Conditions
 
-- Сцена Godot строит предмет в `EquipmentVisual.build()` (`godot/equipment_visuals.gd:16`) и ставит его в руку, за спину или на грудь в `HeroAvatar._update_generated()` (`godot/assets/hero_avatar.gd:288`, номера по HEAD `ec8dcc5`). Одежда надевается через `CatalogHero.wear()` и `_take_garments()` (`godot/assets/catalog_hero.gd:123`, `:144`): скиненый меш забирается из файла гардероба и привязывается к скелету персонажа.
-- Хват: origin модели — точка хвата, длинная ось — +Y, лицо — +Z (комментарий в `tools/hero_pair_preview/fit_gear_props.py:15`). Длины нынешних моделей — таблицы `LONG_ITEMS`, `SHIELDS`, `CARRIED` там же; для новых основ длину задаёт `length` в контенте.
-- Тело: скелет 15 костей (`tools/prepare_avatar_rig.py:61`), три телосложения на профиль. Скиненая одежда строится по `PROFILES`, `body_shape()` (`tools/hero_pair_preview/build.py:24`, `:99`) и `section()` (`fit_wardrobe.py:30`). Персонаж смотрит по +Z, вертикаль +Y (`godot/assets/README.md`).
+- The Godot scene builds an object in `EquipmentVisual.build()` (`godot/equipment_visuals.gd:16`) and puts it in the hand, behind the back or on the chest in `HeroAvatar._update_generated()` (`godot/assets/hero_avatar.gd:288`, HEAD `ec8dcc5` numbers). Clothing is worn through `CatalogHero.wear()` and `_take_garments()` (`godot/assets/catalog_hero.gd:123`, `:144`): a skinny mesh is taken from the wardrobe file and attached to the character's skeleton.
+- Grap: origin of the model — grip point, long axis — +Y, face — +Z (commented in `tools/hero_pair_preview/fit_gear_props.py:15`). The lengths of the current models — tables `LONG_ITEMS`, `SHIELDS`, `CARRIED` in the same; for new basics, length is given by `length` in content.
+- Body: skeleton 15 bones`tools/prepare_avatar_rig.py:61` ), three physiques per profile. Clothing is built according to the `PROFILES`, `body_shape()` (`tools/hero_pair_preview/build.py:24`, `:99` and `section()` (`fit_wardrobe.py:30`). The character looks at +Z, +Y vertical`godot/assets/README.md`).
 
-## 2. Библиотека деталей
+## 2. Library of details
 
-Один скрипт `tools/build_gear_assets.py` (Blender, фон) держит генераторы на примитивах `box`, `cylinder`, `ellipsoid`, `pivot` (`tools/build_avatar_assets.py:58-80`, `tools/build_world_characters.py:22`), как остальные ассеты проекта. Meshy не нужен; сложную форму можно довести вручную и положить в `.bench/gear-sources/<base>.glb` — скрипт берёт её, если файл есть, иначе строит из примитивов.
+One `tools/build_gear_assets.py` script (Blender, background) holds generators on the primitives `box`, `cylinder`, `ellipsoid`, `pivot` (`tools/build_avatar_assets.py:58-80`, `tools/build_world_characters.py:22`) like the rest of the project's assets. Meshy is not needed; the complex shape can be manually brought and put into `.bench/gear-sources/<base>.glb` - the script takes it, if the file is there, otherwise builds from primitives.
 
-### 2.1 Меши основ (61 в рецептах, 3 без рецепта, 5 реквизита)
+### 2.1 Basic Mesh (61 in recipes, 3 over-the-counter, 5 props)
 
-Каждая основа — один меш в реальном масштабе, origin в точке хвата, лицом к +Z. С игровой камеры читаются крупная форма и одна характерная деталь. Материал и цвет — из контента.
+Each base is a real-scale mesh, origin at the grip point, facing +Z. The game camera reads the large shape and one characteristic detail. The material and color are from the content.
 
-| Группа основ | Крупная форма | Характерная деталь | Хват (доля длины от нижнего конца) |
+| Group of foundations | Large form | Characteristic detail | Grap (share of length from the lower end) |
 |---|---|---|---|
-| `rolling_pin`, `pot_lid` | стартовые вещи: прежние `godot/assets/gear/rolling_pin.glb`, `gear/pot_lid.glb` | — | не меняются |
-| `ladle`, `spoon`, `frying_pan`, `baking_tray`, `grater`, `colander`, `kettle`, `mug` | посуда | черпак, борт, отверстия, носик, свисток | 0,66 у длинных, центр у коротких |
-| `door`, `shutter`, `signboard` | доски в раме | ручка и щеколда, петли, кронштейны | 0,5 (центр пластины) |
-| `oar`, `scythe`, `rake`, `shovel`, `pitchfork`, `broom`, `mop`, `crutch` | древко с рабочей частью | лопасть, зубцы, щетина, перекладина, опора | 0,34 |
-| `anchor`, `wheel`, `millstone`, `bell`, `barrel_lid`, `trough`, `crate` | массивный предмет | веретено и лапы, спицы, обод, ушко, пломба | 0,5 |
-| `net`, `rope`, `fish`, `herring`, `cabbage`, `wet_towel`, `chamber_pot`, `boot` | мягкое и мелкое | узлы, чешуя, листья, шнурок, ручка | 0,2 |
-| `key`, `ledger`, `seal`, `scroll`, `candle`, `horseshoe` | конторское и мелкое | бородка ключа, корешок, сургуч, фитиль | 0,3 |
-| `pick`, `crowbar` | инструмент | клюв, лапка | 0,5 |
-| `sword`, `dagger`, `axe`, `spear`, `great_axe`, `war_hammer`, `bow`, `crossbow`, `sling`, `staff`, `wand`, `shield`, `tome`, `medallion` | обычное оружие | по таблице `LONG_ITEMS` | по таблице |
-| `lantern` | фонарь | заслонка, окошко | 0,92 |
-| `hammer`, `basket`, `herbs`, `kite_shield`, `tray` | реквизит | как в нынешних `gear/*.glb` | по таблицам `CARRIED`, `SHIELDS` |
+| `rolling_pin`, `pot_lid` | Starting things: former `godot/assets/gear/rolling_pin.glb`, `gear/pot_lid.glb` | — | unchanged |
+| `ladle`, `spoon`, `frying_pan`, `baking_tray`, `grater`, `colander`, `kettle`, `mug` | dishware | scoop, board, holes, nose, whistle | 0,66 long, center short |
+| `door`, `shutter`, `signboard` | frame-board | pen and latch, loops, brackets | 0,5 (center of plate) |
+| `oar`, `scythe`, `rake`, `shovel`, `pitchfork`, `broom`, `mop`, `crutch` | pole | blade, teeth, bristles, crossbar, support | 0,34 |
+| `anchor`, `wheel`, `millstone`, `bell`, `barrel_lid`, `trough`, `crate` | massive | spindle and paws, spokes, rim, ear, filling | 0,5 |
+| `net`, `rope`, `fish`, `herring`, `cabbage`, `wet_towel`, `chamber_pot`, `boot` | soft-and-small | knots, scales, leaves, lace, pen | 0,2 |
+| `key`, `ledger`, `seal`, `scroll`, `candle`, `horseshoe` | office-house | keybeard, root, surgut, wick | 0,3 |
+| `pick`, `crowbar` | tool | peck, paw | 0,5 |
+| `sword`, `dagger`, `axe`, `spear`, `great_axe`, `war_hammer`, `bow`, `crossbow`, `sling`, `staff`, `wand`, `shield`, `tome`, `medallion` | prairie | `LONG_ITEMS` table | tablewise |
+| `lantern` | lamp | damper, window | 0,92 |
+| `hammer`, `basket`, `herbs`, `kite_shield`, `tray` | prop | As in the current `gear/*.glb` | according to the tables `CARRIED`, `SHIELDS` |
 
-`leather`, `mail`, `robe` — не меши: одежда строится из деталей раздела 4.
+`leather`, `mail`, `robe` – do not interfere: clothes are built from parts of the 4 section.
 
-### 2.2 Детали переделок (крепёж)
+### 2.2 Details of alterations (mounting)
 
-Деталь — общий меш с материалом `fastener`. Позиция считается от габаритов основы (скрипт измеряет bounding box и ставит деталь в долю длины), поэтому одна деталь подходит всем основам переделки. Точка хвата после сборки остаётся точкой хвата основы.
+The part is a common mesh with the `fastener` material. The position is counted from the dimensions of the base (the script measures the bounding box and puts the part in a fraction of the length), so one detail fits all the basics of reworking. The grip point after assembly remains the grip point of the base.
 
-| Переделка | Детали | Размещение |
+| Remaking. | Details. | Accommodation |
 |---|---|---|
-| `slash` | `grip_wrap` (обмотка), `cross_guard` (гарда), `pommel` | обмотка на хвате, гарда на границе хвата и лезвия |
-| `thrust` | `grip_wrap`, `pommel` | как `slash`, без гарды |
-| `blunt` | `handle` (рукоять, если у основы её нет), `band` (обруч), `head_cap` (навершие) | обруч у конца рукояти, навершие на дальнем конце |
-| `polearm`, `two_handed` | `shaft` (древко 1,3–1,5 м), `binding` (две обмотки) | древко вдоль длинной оси, основа на дальнем конце; хват на 0,34 длины древка |
-| `ranged` | `string` (тетива), `grip_wrap`; для `crossbow` — `stock`, `prods` | тетива между концами лука, обмотка в середине |
-| `cast` | `ferrule` (оковка конца), `grip_wrap`, `charm` (подвеска) | оковка на дальнем конце, подвеска у хвата |
-| `focus` | `frame` (обод-держатель), `loop` (петля хвата) | обод вокруг основы, петля сзади |
-| `guard` | `grip_strap` (ремень хвата), `rim` (оковка края), `bracket` (скоба) | ремень на обороте, оковка по краю, скоба между ремнём и пластиной |
-| `trinket` | `cord` (шнурок) или `pin` (булавка) | шнурок у плоских, булавка у объёмных |
+| `slash` | `grip_wrap` (winding), `cross_guard` (guard), `pommel` | strap-coil, guard on the edge of grip and blade |
+| `thrust` | `grip_wrap`, `pommel` | Like `slash`, no guard. |
+| `blunt` | `handle` (handle if the base does not have it), `band` (hoop), `head_cap` (top) | hoop at the end of the handle, finished at the far end |
+| `polearm`, `two_handed` | `shaft` (tree 1,3–1, 5 m), `binding` (two windings) | pole along long axis, base at far end; grip on 0,34 length of pole |
+| `ranged` | `string` (tetete), `grip_wrap`; for `crossbow` - `stock`, `prods` | bowstring between the ends of the bow, winding in the middle |
+| `cast` | `ferrule` (end cladding), `grip_wrap`, `charm` (suspension) | slingshot at the far end, suspension at the grip |
+| `focus` | `frame` (rest-holder), `loop` (grab loop) | rim around the base, loop behind |
+| `guard` | `grip_strap` (seat belt), `rim` (edge clap), `bracket` (spin) | belt on the back, edge slat, brace between belt and plate |
+| `trinket` | `cord` (lace) or `pin` (pin) | slats on flats, pins on bulky |
 
-### 2.3 Штампы происхождений и наклейки следов
+### 2.3 Origin stamps and trace stickers
 
-Штамп — круглый медальон Ø 2,5 см, толщина 4 мм, из материала крепежа, с эмблемой происхождения на лицевой стороне. На модели он стоит в узле `StampAnchor`. Эмблема — quad 2×2 см с общим атласом; клиент строит медальон и quad сам, отдельных glb нет.
+The stamp is a round medallion Ø 2,5 cm, thickness 4 mm, of fastener material, with the emblem of origin on the front. On the model it stands in the node `StampAnchor`. The emblem is quad 2×2 cm with a common atlas; the client builds the medallion and quad himself, there are no separate glb.
 
-| Происхождение | Эмблема |
+| Origins | emblem |
 |---|---|
-| `guild` | гербовая печать гильдии |
-| `port` | якорь под пломбой |
-| `smith` | молот над наковальней |
-| `hospital` | костыль под крестом |
-| `archive` | свиток со сургучом |
-| `tavern` | кружка с погасшим фитилём |
-| `temple` | свеча в круге |
-| `quarry` | кирка и камень |
-| `forest` | ель и след |
+| `guild` | coat-mark |
+| `port` | anchor |
+| `smith` | hard-hammer |
+| `hospital` | cross-crut |
+| `archive` | scroll |
+| `tavern` | wick-cup |
+| `temple` | candle-cup |
+| `quarry` | pickaxe |
+| `forest` | spruce |
 
-Наклейка следа — quad 4×4 см с прозрачной картинкой из атласа, до трёх штук на вещь, со сдвигом 4 см вдоль длинной оси от `ScarAnchor`. Руна ранга 5 — quad 1,5×1,5 см в `FastenerAnchor`.
+The trace sticker is quad 4×4 cm with a transparent picture of the satin, up to three pieces per thing, with a shift of 4 cm along the long axis from `ScarAnchor`. Rune of the rank 5 - quad 1,5×1,5 cm in `FastenerAnchor`.
 
-| Атлас | Ячейки | Размер |
+| atlas | Cells. | Size |
 |---|---|---|
-| `godot/assets/gear/stamps.png` | 3×3 по 128 px, эмблемы в порядке `origins` контента | 384×384 |
-| `godot/assets/gear/scars.png` | 5×4 по 64 px, следы в порядке `scars` контента | 320×256 |
-| `godot/assets/gear/runes.png` | 4×1 по 32 px, руны ранга 5 | 128×32 |
+| `godot/assets/gear/stamps.png` | 3×3 by 128 px, emblems in order of `origins` content | 384×384 |
+| `godot/assets/gear/scars.png` | 5×4 by 64 px, traces in order of `scars` content | 320×256 |
+| `godot/assets/gear/runes.png` | 4×1 by 32 px, runes of rank 5 | 128×32 |
 
-Атласы рисует тот же скрипт (`numpy`, как `paint_game_assets.py`): плоские силуэты цвета `#3b2a1c` на прозрачном фоне, без текста.
+The atlases draw the same script (`numpy`, as `paint_game_assets.py`): flat silhouettes of `#3b2a1c` color on a transparent background, without text.
 
-### 2.4 Файлы
+### 2.4 Files
 
-| Что | Путь | Содержимое |
+| What? | Way | Contents |
 |---|---|---|
-| модель рецепта, жёсткая | `godot/assets/gear/<base>_<conversion>.glb` | основа, детали переделки, узлы `StampAnchor`, `ScarAnchor`, `FastenerAnchor` |
-| база без переделки | `godot/assets/gear/<base>.glb` | `staff`, `axe`, `sword`, `bow`, `tome`, `mug`, `lantern` и реквизит `hammer`, `basket`, `herbs`, `kite_shield`, `tray` |
-| снаряд | `godot/assets/gear/projectile_<base>.glb` | база без деталей, origin в центре, 10 баз с флагом `projectile` |
-| гардероб одежды | `godot/assets/wardrobe/gear_<profile><suffix>.glb` | 13 силуэтов одежды, по одному скиненому мешу на силуэт |
-| материалы | `godot/assets/gear/materials/<material>.tres`, `textures/<material>.png` | 8 материалов, текстуры 96×96 |
-| атласы | `godot/assets/gear/stamps.png`, `scars.png`, `runes.png` | раздел 2.3 |
-| боеприпасы | `godot/assets/gear/arrow.glb`, `bolt.glb`, `sling_stone.glb` | прежние, не меняются |
+| prescription model, hard. | `godot/assets/gear/<base>_<conversion>.glb` | base, parts of the rework, nodes `StampAnchor`, `ScarAnchor`, `FastenerAnchor` |
+| baseless | `godot/assets/gear/<base>.glb` | `staff`, `axe`, `sword`, `bow`, `tome`, `mug`, `lantern` and props `hammer`, `basket`, `herbs`, `kite_shield`, `tray` |
+| shell | `godot/assets/gear/projectile_<base>.glb` | base without parts, origin in the center, 10 bases with the flag `projectile` |
+| dress-room | `godot/assets/wardrobe/gear_<profile><suffix>.glb` | 13 silhouettes of clothing, one skinned bag per silhouette |
+| material | `godot/assets/gear/materials/<material>.tres`, `textures/<material>.png` | 8 materials, textures 96×96 |
+| satin | `godot/assets/gear/stamps.png`, `scars.png`, `runes.png` | section of 2.3 |
+| ammunition | `godot/assets/gear/arrow.glb`, `bolt.glb`, `sling_stone.glb` | old, not changing. |
 
-Суффиксы телосложений — как в `BODY_SUFFIX` (`catalog_hero.gd:5`): `""`, `-slim`, `-fuller`. Имена файлов и силуэтов — только `[a-z_]`, как требует регулярное выражение ключей `ITEM_KEY` (`hero_remote/equipment_fit.py:23`).
+Body suffixes - as in `BODY_SUFFIX` (`catalog_hero.gd:5`): `""`, `-slim`, `-fuller`. File and silhouette names - only `[a-z_]`, as required by the regular expression of the keys `ITEM_KEY` (`hero_remote/equipment_fit.py:23`).
 
-## 3. Общие материалы (8)
+## 3. General materials (8)
 
-Текстура фактуры одна на материал, нейтральная (оттенки серого), в клиенте умножается на цвет основы. В glb материалы только цветные, без карт: текстуры клиент подставляет из `.tres` по имени поверхности.
+Texture is one texture per material, neutral (shades of gray), in the client is multiplied by the color of the base. In glb, the materials are only colored, without maps: the client substitutes textures from `.tres` by the surface name.
 
-| id | Фактура | Шероховатость / металличность | Где |
+| id | Texture | Roughness/metallicity | Where |
 |---|---|---|---|
-| `wood` | годовые кольца, широкие мазки | 0,88 / 0 | древки, доски, посуда |
-| `iron` | царапины, пятна | 0,69 / 0,23 | металл основ и крепёж |
-| `brass` | полира, лёгкий блеск | 0,69 / 0,23 | ключи, печати, колокола, крепёж 3–4 рангов |
-| `cloth` | плетение | 0,88 / 0 | сети, полотенца, фартуки |
-| `leather` | зернистая кожа | 0,88 / 0 | сапоги, куртки, канаты |
-| `bone` | тёплый воск | 0,88 / 0 | свечи |
-| `stone` | керамическое зерно | 0,90 / 0 | жернов, ночной горшок |
-| `paper` | лист с волокном | 0,90 / 0 | книги, свитки |
+| `wood` | year-rings, broad strokes | 0,88 / 0 | poles, boards, dishes |
+| `iron` | scratches, stains | 0,69 / 0,23 | base-and-stick |
+| `brass` | polish, light shine | 0,69 / 0,23 | keys, seals, bells, fasteners 3–4 ranks |
+| `cloth` | weaving | 0,88 / 0 | nets, towels, aprons |
+| `leather` | grainy-skin | 0,88 / 0 | boots, jackets, ropes |
+| `bone` | warm-wax | 0,88 / 0 | candle |
+| `stone` | ceramic | 0,90 / 0 | millstones, nightpot |
+| `paper` | fiber-sheet | 0,90 / 0 | books, scrolls |
 
-Крепёж (`fastener`) — тот же `iron` (ранги 1–2) или `brass` (ранги 3–4); ранг 2 и ранг 4 светлее на 8 %, ранг 5 — `iron` с руной. Отдельных материалов «сталь», «серебро» и «руны» нет.
+The fortification (`fastener`) is the same `iron` (1–2) or `brass` (3–4 ranks); the rank of 2 and the rank of 4 is lighter on 8 %, the rank of 5 - `iron` with rune. There are no separate materials "steel", "silver" and "Runs".
 
-## 4. Одежда: 8 съёмных деталей
+## 4. Clothing: 8 removable parts
 
-Одежда — скиненые меши, привязанные к костям тела. В библиотеке 8 крупных деталей поверх туники; каждая строится по `section()` от телосложения, поэтому на всех трёх телосложениях сидит без ручной подгонки.
+Clothing is skinned mesh tied to the bones of the body. In the 8 library, large parts are on top of a tunic; each is built on a `section()` from the build, so it sits on all three physiques without manual fitting.
 
-| Деталь | Что это | Кости |
+| Detail | What is it? | Bones. |
 |---|---|---|
-| `bib` | нагрудник | `spine` |
-| `mantle` | накидка на спину | `spine` |
-| `pauldrons` | пара наплечников | `upper_arm.L`, `upper_arm.R` |
-| `skirt` | подол | `hips`, `spine` |
-| `belt` | пояс | `hips` |
-| `sleeves` | рукава на обе руки | `upper_arm`, `forearm` |
-| `collar` | ворот | `spine` |
-| `greaves` | голенища на обе ноги | `thigh`, `shin` |
+| `bib` | breastplate | `spine` |
+| `mantle` | back-cover | `spine` |
+| `pauldrons` | shoulder-pad | `upper_arm.L`, `upper_arm.R` |
+| `skirt` | hem | `hips`, `spine` |
+| `belt` | belt | `hips` |
+| `sleeves` | sleeve | `upper_arm`, `forearm` |
+| `collar` | gateway | `spine` |
+| `greaves` | leg-tibia | `thigh`, `shin` |
 
-Силуэт одежды (`style` в визуальном словаре, имя меша в гардеробе) — набор деталей и палитра основы. Скрипт запекает каждый силуэт в один скиненый меш на телосложение.
+The silhouette of clothing (`style` in visual dictionary, the name of a mesh in the wardrobe) is a set of parts and a palette of the base. The script bakes each silhouette into one skinned mesh per physique.
 
-| Силуэт | Детали |
+| silhouette | Details. |
 |---|---|
 | `wet_towel_cloth` | `collar`, `mantle` |
 | `robe_cloth` | `bib`, `skirt`, `sleeves`, `collar` |
@@ -138,54 +138,54 @@
 | `shutter_heavy` | `bib`, `mantle`, `pauldrons` |
 | `bell_heavy` | `bib`, `pauldrons`, `collar` |
 
-Форма детали берётся от основы: `bib` ящика — доски с торчащими планками, `bib` гроссбуха — корешок и страницы, `mantle` ставня — две створки. Стартовая одежда (`starter_outfit`) остаётся прежней туникой.
+The shape of the part comes from the base: the `bib` box is a board with sticking slats, the `bib` ledger is a root and pages, the `mantle` shutter is two flaps, and the starting garment (`starter_outfit`) is the same as the tunic.
 
-## 5. Рецепт → файл
+## 5. Recipe → file
 
-1. Идентификатор `base.conversion.origin.tier` разбирается на части; модель определяет пара `base.conversion` → файл `<base>_<conversion>`; одежда → меш `<base>_<conversion>` в гардеробе текущего профиля и телосложения.
-2. Основной материал и цвет — у основы; ранг задаёт материал крепежа, оттенок и руну; происхождение — эмблему штампа.
-3. Хват: `guard` и `focus` держатся вертикально (`grip: upright`), лук — `grip: bow`, арбалет — `upright`, остальное — `grip: shaft` (наклон по умолчанию, как нынешние посохи и копья). Двуручность (`two_handed`) и стрельба (`ranged`) приходят флагами: двуручные получают выравнивание по второй руке, щиты — по торсу.
-4. Аксессуар носится в одной из трёх точек: `neck` (`medallion`), `belt` (`rope`, `mug`, `key`), иначе `chest` — поле `wear` у основы в контенте.
-5. Стартовые вещи не меняются: `rolling_pin`, `pot_lid` — прежние `godot/assets/gear/rolling_pin.glb`, `gear/pot_lid.glb`, `starter_outfit` — туника.
+1. The `base.conversion.origin.tier` ID is disassembled; the model identifies the pair `base.conversion` → the `<base>_<conversion>` file; clothing → the `<base>_<conversion>` mesh in the current profile and build wardrobe.
+2. The main material and color are at the base; the rank defines the material of the fastener, hue and rune; the origin is the stamp emblem.
+3. Clutch: `guard` and `focus` hold vertically (`grip: upright`), bow - `grip: bow`, crossbow - `upright`, the rest - `grip: shaft` (inclination by default, like current staffs and spears). Two-handedness (`two_handed`) and shooting (`ranged`) come in flags: two-handed receive alignment on the second hand, shields - on the torso.
+4. The accessory is worn in one of three points: `neck` (`medallion`), `belt` (`rope`, `mug`, `key`), otherwise `chest` is the `wear` field at the base in the content.
+5. Starting things do not change: `rolling_pin`, `pot_lid` - the former `godot/assets/gear/rolling_pin.glb`, `gear/pot_lid.glb`, `starter_outfit` - tunic.
 
-## 6. Клиент
+## 6. Client
 
-`EquipmentVisual.build()` читает визуальный словарь сервера: `shape` (база), `asset` (силуэт), `level` (ранг), `origin`, `grip`, `two_handed`, `ranged`, `guard`, `color`, `accent`, `scale`, `style`, `wear`, `stamp`.
+`EquipmentVisual.build()` reads the server's visual dictionary: `shape` (base) `asset` (silhouette) `level` (rank), `origin`, `grip`, `two_handed`, `ranged`, `guard`, `color`, `accent`, `scale`, `style`, `wear`, `stamp`.
 
-- Жёсткий предмет: грузится `gear/<asset>.glb`; у каждой поверхности материал заменяется общим по имени (восемь материалов и `fastener`), с цветом основы и оттенком ранга. Затем в `StampAnchor` ставится медальон с эмблемой, в `FastenerAnchor` — руна (ранг 5), в `ScarAnchor` — наклейки следов из `equipment_scars`.
-- Одежда: `meshy.dress(style, palette)` → `catalog.wear(style)`; `_take_garments()` ищет меш сначала в `wardrobe/<profile><suffix>.glb`, затем в `wardrobe/gear_<profile><suffix>.glb`. Штамп и следы одежды крепятся к кости `spine` через `BoneAttachment3D` на фиксированном отступе от передней стенки (`section()` даёт глубину); начальные значения исполнитель сверяет в живом клиенте.
-- Процедурные построители `_weapon()`, `_offhand()`, `_armour()`, `_accessory()` (`equipment_visuals.gd:110-278`) и списки форм `SHIELDS`, `UPRIGHT_HAND_GEAR`, `TWO_HANDED_MELEE` (`:5`, `hero_avatar.gd:30-32`) удаляются: форму предмета теперь задают флаги словаря. Запасной облик авантюристов (`FIXED_HAND_GEAR`, `hero_avatar.gd:18`) остаётся и грузит базы без переделки.
-- Снаряды заклинаний — модель `projectile_<base>`; каким предметом бросили заклинание, решает сервер, показывают [combat-presentation](../../combat-presentation/proposal.md). Здесь только файлы.
+- Hard object: `gear/<asset>.glb` is loaded; each surface is replaced by a common name (eight materials and `fastener`), with base color and rank hue. Then `StampAnchor` is placed a medallion with the emblem, `FastenerAnchor` - rune (5 rank), `ScarAnchor` - stickers tracks from `equipment_scars`.
+- Clothing: `meshy.dress(style, palette)` → `catalog.wear(style)`; `_take_garments()` looks for a mix first in `wardrobe/<profile><suffix>.glb`, then in `wardrobe/gear_<profile><suffix>.glb`. Stamp and traces of clothing are attached to the bone of `spine` through `BoneAttachment3D` on a fixed indentation from the front wall (`section()` gives depth); the initial values are verified by the performer in a live client.
+- Procedural builders `_weapon()`, `_offhand()`, `_armour()`, `_accessory()` (`equipment_visuals.gd:110-278` ) and form lists `SHIELDS`, `UPRIGHT_HAND_GEAR`, `TWO_HANDED_MELEE` (`:5`, `hero_avatar.gd:30-32` ) removed: the dictionary flags now define the shape of the subject. Spare appearance of the adventurers (`FIXED_HAND_GEAR`, `hero_avatar.gd:18` ) stays and loads the bases without alteration.
+- The castings are a `projectile_<base>` model; the server decides which object the spell is cast, show [combat-presentation](../../combat-presentation/proposal.md).
 
-## 7. Реквизит и снаряды
+## 7. Props and shells
 
-- NPC: `hammer` (кузнец), `lantern` (паромщица, мастер каменоломни, мастер причала), `tome` (лекарь, смотритель порта, дрессировщик), `basket`, `herbs` (пешеходы) — перечислены в `TOWN_LOOKS`, `STREET_LOOKS` (`hero_remote/actor_appearance.py:25-59`). Скрипт пересобирает их из той же библиотеки под прежними именами; `lantern` и `tome` — базы без переделки, `actor_appearance.py` не меняется.
-- Столы: `mug` и поднос `tray` заменяют процедурные кружку и поднос в `HeroAvatar._make_mug()`, `prepare_table_service()`, `carry_tray()` (`hero_avatar.gd:443`, `:424`, HEAD).
-- Снаряды (10): `ladle`, `kettle`, `broom`, `trough`, `boot`, `mop`, `wet_towel`, `chamber_pot`, `herring`, `cabbage`.
+- NPC: `hammer` (smith) `lantern` (Shipwoman, quarry master, pier master), `tome` (Healer, port caretaker, trainer), `basket`, `herbs` (Pedestrians) - listed in `TOWN_LOOKS`, `STREET_LOOKS` (`hero_remote/actor_appearance.py:25-59`). The script reassembles them from the same library under the same names.; `lantern` and `tome` - bases without alterations, `actor_appearance.py` it doesn't change.
+- Tables: `mug` and `tray` tray replace the treatment mug and tray in `HeroAvatar._make_mug()`, `prepare_table_service()`, `carry_tray()` (`hero_avatar.gd:443`, `:424`, HEAD).
+- Projectiles (10): `ladle`, `kettle`, `broom`, `trough`, `boot`, `mop`, `wet_towel`, `chamber_pot`, `herring`, `cabbage`.
 
-## 8. Бюджеты
+## 8. Budgets
 
-Настраиваемые; проверяет `verify_gear.gd` (раздел 10) и замер на контрольной сцене.
+Customizable; checks `verify_gear.gd` (10 section) and measures on the control scene.
 
-| Что | Предел |
+| What? | Limit. |
 |---|---|
-| сумма размеров файлов в `godot/assets/gear/` | ≤ 7,4 МБ (нынешние 37 GLB — около 7,39 МБ) |
-| жёсткая модель, снаряд, реквизит | ≤ 40 КБ и ≤ 900 треугольников каждая |
-| силуэт одежды | ≤ 1200 треугольников на телосложение, ≤ 4 поверхностей |
-| файл гардероба `gear_*.glb` | ≤ 350 КБ каждый |
-| поверхности жёсткой модели | ≤ 3 (основа, крепёж, третья — только у лука и арбалета) |
-| текстуры и атласы | 8 × 96×96 и 3 атласа, суммарно ≤ 80 КБ |
-| время кадра на контрольной сцене | не более +1,5 мс (общая приёмка плана) |
+| sum of file sizes in `godot/assets/gear/` | ≤ 7,4 MB (current 37 GLB - about 7,39 MB) |
+| hard model, projectile, props | ≤ 40 KB and ≤ 900 triangles each |
+| silhouette | ≤ 1200 triangles per physique, ≤ 4 surfaces |
+| `gear_*.glb` wardrobe file | ≤ 350 KB each |
+| hard-model | ≤ 3 (base, fastener, third - only for onions and crossbows) |
+| textures and atlases | 8 × 96×96 and 3 atlas, total ≤ 80 KB |
+| screen-time | no more than +1,5 ms (total plan acceptance) |
 
-## 9. Посадка и ключи примерочной
+## 9. Landing and fitting keys
 
-- Ключ предмета — `пол/слот/форма[/модель][/stowed]` (спека [equipment-fit](../../equipment-fit/specs/equipment-fit/spec.md)): `форма` — база, `модель` — силуэт `<base>_<conversion>`. Идентификатор рецепта с точками в ключ не попадает. Запись без `модель` правит все переделки базы, с `модель` — одну пару.
-- Базовая трансформация каждой вещи — это transform её glb (origin в хвате); записи посадки накладываются поверх, как сегодня в `_update_generated()` (`EquipmentFit.settle`, `godot/equipment_fit.gd:34`). Штамп, руна и следы — дочерние узлы модели и следуют за правками.
-- Одежда: ключ `пол/телосложение/outfit/<silhouette>` действует на весь силуэт (сдвиг, поворот и масштаб вокруг центра изделия).
-- Каталог примерочной (`equipment_fit.catalog()`, `hero_remote/equipment_fit.py:113`) группируется по базам: группа — база, позиции — пары этой базы в первом ранге с происхождением `smith` (у него есть штамп), у каждой позиции — `id`, `level`, `name`, `visual`.
-- В файле `hero_remote/equipment_fit.json` к выпуску лежат только записи, найденные на приёмке в живом клиенте; пустые `entries` означают «базовая посадка верна».
+- The key is `gender/slot/shape[/model][/stowed]` ([equipment-fit](../../equipment-fit/specs/equipment-fit/spec.md)): `shape` is the base, `model` is the silhouette of `<base>_<conversion>`. The dot-key recipe ID doesn't get into the key. The record without `model` rules all the reworkings of the base, with `model`, one pair.
+- The basic transformation of every thing is transforming its glb (origin in grip); landing records are superimposed over it, as in today's `_update_generated()` (`EquipmentFit.settle`, `godot/equipment_fit.gd:34`). Stamp, rune and traces — daughter nodes of the model and follow the edits.
+- Clothing: The `gender/build/outfit/<silhouette>` key acts on the entire silhouette (shift, turn and scale around the center of the product).
+- Catalogue fitting (`equipment_fit.catalog()`, `hero_remote/equipment_fit.py:113`) is grouped by bases: group - base, positions - pairs of this base in the first rank with the origin of `smith` (he has a stamp), each position - `id`, `level`, `name`, `visual`.
+- The `hero_remote/equipment_fit.json` file for release contains only records found on the reception in a live client; empty `entries` means "base landing is correct."
 
-## 10. Сборка и проверка
+## 10. Assembly and inspection
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_gear_assets.py
@@ -193,4 +193,4 @@ godot --headless --path godot --editor --import --quit
 godot --headless --path godot --script "$PWD/tools/hero_pair_preview/verify_gear.gd"
 ```
 
-`verify_gear.gd` (по образцу `verify_equipment.gd`) читает `hero_remote/gear_content.json` и падает, если: у пары нет файла или узлов-якорей; длина модели отличается от `length` контента больше чем на 5 %; силуэт одежды отсутствует хотя бы на одном из шести тел; штамп и три следа не встают на место; в позах покоя, шага, атаки и защиты хват отходит от гнезда ладони больше чем на 2 мм; бюджет раздела 8 превышен. 3D принимается только в живом Godot-клиенте: кадры с игровой камеры и из примерочной прикладываются к задаче.
+`verify_gear.gd` (simulated) `verify_equipment.gd` reads `hero_remote/gear_content.json` and falls if: the pair does not have a file or anchor nodes; model length differs from `length` content more than 5 %; The silhouette of clothing is absent on at least one of the six bodies.; The stamp and the three tracks don't fit in.; in postures of rest, step, attack and defense, the grip moves away from the nest of the palm more than on 2 mm; sectional 8 3D is accepted only in a live Godot client: frames from the game camera and from the fitting room are attached to the task.

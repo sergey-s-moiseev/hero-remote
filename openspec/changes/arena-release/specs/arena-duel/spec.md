@@ -1,100 +1,100 @@
-# Вызов на арену: выпуск
+# Challenge to the arena: release
 
 ## ADDED Requirements
 
-### Requirement: Вызов за 75 праны
-Кнопка арены SHALL находиться рядом со «Вселиться» без изменения ширины сцены. Сервер SHALL принимать вызов при запасе от 75 праны и после [перезарядки вызова](../../../hero-remote-mvp/specs/arena-duel/spec.md#requirement-перезарядка-вызова-арены) независимо от места, занятия и доверия. Вызов SHALL списывать 75 праны и до 15 доступных очков доверия. Повтор того же запроса SHALL возвращать сохранённый результат.
+### Requirement: Challenge for 75 Prana
+The arena button SHALL be next to the "Occupy" button without changing the width of the scene. The server must accept the call with a margin of 75 Prana and after [reload the call](../../../hero-remote-mvp/specs/arena-duel/spec.md#requirement-recharging-the-arena-call) regardless of location, occupation and trust. The call must write off 75 Prana and up to 15 available Trust Points. Repeated the same request must return the saved result.
 
-#### Scenario: Недостаточно праны
-- **WHEN** запас праны меньше 75 и матча ещё нет
-- **THEN** кнопка отключена и рядом указано «Нужно 75 праны». Сервер отклоняет вызов и сохраняет текущее занятие и ресурсы
+#### Scenario: Not enough Prana
+- **WHEN** prana stock is less than 75 and no match yet
+- **THEN** the button is disabled and next to it says "75 Prana Needs." The server rejects the call and saves the current activity and resources.
 
-#### Scenario: Герой занят, доверие исчерпано
-- **WHEN** у героя 75 праны, нет доверия и он участвует в бою, отдыхает, идёт по маршруту или занят другим делом
-- **THEN** сервер прерывает текущее занятие и останавливает героя на месте вызова. Прогресс принятых поручений сохраняется
+#### Scenario: Hero is busy, trust is exhausted
+- **WHEN** the hero of 75 Prana, there is no trust and he is involved in combat, resting, walking along the route or doing other things.
+- **THEN** the server interrupts the current session and stops the hero at the call site.
 
-#### Scenario: Запас выше цены вызова
-- **WHEN** игрок вызывает героя с 80 праны
-- **THEN** герой попадает на арену с 5 праны
+#### Scenario: Stock above call price
+- **WHEN** player calls up hero with 80 Prana
+- **THEN** hero enters the arena with 5 Prana
 
-### Requirement: Соперник
-Сервер SHALL выбирать свободного сопоставимого авантюриста в пределах трёх уровней. Если подходящего авантюриста нет, поиск SHALL использовать отдельного спарринг-партнёра уровня героя.
+### Requirement: Rival
+The server SHALL select a free, comparable adventurer within three levels, and if there is no suitable adventurer, the search must use a separate sparring partner of the hero level.
 
-#### Scenario: Все авантюристы заняты
-- **WHEN** герой с запасом от 75 праны отправляет вызов и свободных сопоставимых авантюристов нет
-- **THEN** по окончании поиска герой перемещается на арену к спарринг-партнёру
+#### Scenario: All adventurers are busy
+- **WHEN** hero with stock from 75 Prana sends a challenge and there are no free comparable adventurers
+- **THEN** after the search, the hero moves to the arena to the sparring partner.
 
-### Requirement: Приз
-Победа SHALL давать `10 + 2 × уровень героя` золотых; с вероятностью 0,15 — ещё «Эпическую» вещь, с вероятностью 0,02 — «Легендарную». Вещь-приз SHALL быть допустима классу героя и нести след арены. Опыт арена SHALL NOT давать.
+### Requirement: Prize
+A victory SHALL award `10 + 2 × hero level` gold. It SHALL also have a 0.15 chance to award an Epic item and a 0.02 chance to award a Legendary item. The prize item SHALL be usable by the hero's class and bear an arena mark. The arena SHALL NOT award experience.
 
-#### Scenario: Победа без вещи
-- **WHEN** герой 10-го уровня выигрывает и розыгрыш вещи не выпал
-- **THEN** он получает 30 золотых. Возврат доверия составляет до 5 очков и зависит от фактически списанного доверия
+#### Scenario: Winning without a thing
+- **WHEN** 10 level hero wins and the draw of the thing did not fall
+- **THEN** he gets 30 gold. Trustback is up to 5 points and depends on actually written off trust.
 
-#### Scenario: Легендарная вещь
-- **WHEN** розыгрыш выпадает на «Легендарную»
-- **THEN** герой получает золото и вещь 5-го ранга качества «Легендарное» со следом арены, а эпизод в дневнике называет её
+#### Scenario: The Legendary Thing
+- **WHEN** the joke falls on the "Legendary"
+- **THEN** the hero receives gold and a piece of 5-ranked quality "Legendary" with a trace of the arena, and the episode in the diary calls it
 
-#### Scenario: Рюкзак полон
-- **WHEN** вещь-приз некуда положить и замены нет
-- **THEN** герой получает вместо неё золото в тройном размере цены продажи
+#### Scenario: Backpack full
+- **WHEN** there is no place to put the prize and no replacement.
+- **THEN** hero gets gold in triple the selling price instead.
 
-### Requirement: Поиск соперника и телепортация
-При принятии вызова сервер SHALL списать цену и запустить четырёхсекундный поиск на месте вызова. Клиент SHALL сразу показать эффект поиска у остановившегося героя. По окончании поиска сервер SHALL перенести героя на арену, а клиент SHALL переключить камеру на площадку. В бою клиент SHALL развернуть бойцов друг к другу и показать их с ракурса без перекрытия площадки.
+### Requirement: Search for rivals and teleportation
+When a call is made, the server SHALL write off the price and run a four-second search at the call site, the client must immediately show the search effect of the stopped hero, and after the search, the server must transfer the hero to the arena, and the client must switch the camera to the site, and in battle, the client must turn the fighters to each other and show them from a perspective without overlapping the site.
 
-#### Scenario: Вызов
-- **WHEN** игрок нажимает кнопку доступного вызова
-- **THEN** герой останавливается, эффект и состояние поиска видны четыре секунды, затем камера переключается на арену
+#### Scenario: A challenge
+- **WHEN** the player presses the available call button
+- **THEN** the character stops, the effect and state of the search are visible for four seconds, then the camera switches to the arena.
 
-#### Scenario: Меньше движения
-- **WHEN** включён выключатель «Меньше движения»
-- **THEN** вспышки нет, искр вдвое меньше, время переноса то же
+#### Scenario: Less traffic
+- **WHEN** the "Less Motion" switch is switched on
+- **THEN** no flash, sparks are half as short, transfer time is the same
 
-#### Scenario: 2D-режим
-- **WHEN** игра идёт в 2D
-- **THEN** в ленте появляются строки о поиске соперника и переносе на арену
+#### Scenario: 2D mode
+- **WHEN** game
+- **THEN** in the tape there are lines about finding an opponent and transferring to the arena
 
-### Requirement: Матч в собственном экземпляре
-Каждый матч SHALL проходить в собственном экземпляре арены независимо от числа героев на поверхности; состояния «занято» и очереди SHALL NOT быть. Чужой матч SHALL NOT быть виден с общей карты. Матч SHALL NOT добавлять обращений к провайдеру сверх обычного боя.
+### Requirement: Match in its own copy
+Each match SHALL be played in its own instance of the arena, regardless of the number of heroes on the surface; the state is occupied and the queue SHALL NOT be. Alien match should not be visible from the common map. The match should not add appeals to the provider beyond the usual fight.
 
-#### Scenario: Пятьдесят вызовов сразу
-- **WHEN** пятьдесят героев отправляют вызов в одну и ту же секунду
-- **THEN** каждый матч начинается после своего четырёхсекундного поиска, никто не получает отказа
+#### Scenario: Fifty calls at once
+- **WHEN** fifty heroes send a challenge in the same second.
+- **THEN** every match starts after a four-second search, no one gets rejected.
 
-#### Scenario: Чужой зритель
-- **WHEN** владелец другого героя смотрит на кольцо арены с общей карты во время чужого матча
-- **THEN** он видит пустую площадку с флагами и жителями, а не чужой бой
+#### Scenario: Alien viewer
+- **WHEN** the owner of another hero looks at the ring of the arena from the common map during someone else's match
+- **THEN** he sees an empty playground with flags and residents, not someone else's fight.
 
-#### Scenario: Расход ИИ
-- **WHEN** исполнитель сравнивает число обращений к провайдеру за час с матчами и без
-- **THEN** разница равна нулю
+#### Scenario: AI spending
+- **WHEN** the performer compares the number of calls to the provider per hour with and without matches
+- **THEN** zero
 
-### Requirement: Спаривание двух героев
-Если во время поиска героя есть вызов другого героя с разницей уровней не больше трёх, они SHALL стать соперниками друг другу; каждый платит свою цену вызова. Правило SHALL отключаться настройкой `arena_pair_heroes`.
+### Requirement: The mating of two heroes
+If there is a challenge from another character with a level difference of no more than three, they SHALL become rivals to each other; each pays its own call price. The rule must be disabled by setting up `arena_pair_heroes`.
 
-#### Scenario: Ый и Ыя одновременно
-- **WHEN** Ый отправляет вызов и через секунду то же делает Ыя, а их уровни различаются не больше чем на три
-- **THEN** оба платят цену вызова и переносятся в общий экземпляр после своих четырёх секунд поиска. Бой начинается после прибытия обоих. Резерв авантюриста освобождается
+#### Scenario: Ey and Ey at the same time
+- **WHEN** ui sends a call and after a second does the same Yi, and their levels differ by no more than three.
+- **THEN** both pay the call price and are transferred to the common copy after four seconds of searching, the fight begins after both arrive.
 
-#### Scenario: Поиски не пересеклись
-- **WHEN** вызов Ыи пришёл после того, как поиск Ыя закончился
-- **THEN** каждый получает соперником авантюриста, и матчи идут в разных экземплярах
+#### Scenario: The search didn't cross
+- **WHEN** the call came after the search for Ei ended.
+- **THEN** each gets an adventurer opponent, and the matches are in different copies.
 
-### Requirement: Площадка на карте
-Арена «Сыпучий круг» SHALL быть точкой поверхности выше гильдии, за дорогой, в сторону гор, со своими моделями: круг, забор, столбы с флагами, скамьи, столик судьи, ворота. Бой SHALL показываться с низкой камеры в три четверти; во время матча вселение и знаки SHALL быть закрыты; после итога герой SHALL вернуться к гильдии.
+### Requirement: The area on the map
+The Flush Circle arena SHALL be a surface point above the guild, behind the road, towards the mountains, with its own models: a circle, a fence, flag posts, benches, a referee's table, a gate. The fight should be shown from a low chamber in three quarters; during the match, the infestation and signs should be closed; after the end, the hero should return to the guild.
 
-#### Scenario: На карте
-- **WHEN** игрок открывает карту
-- **THEN** арена видна выше гильдии, через дорогу, и герой может дойти до неё пешком
+#### Scenario: On the map
+- **WHEN** player
+- **THEN** the arena is visible above the guild, across the street, and the hero can walk to it.
 
-#### Scenario: Зрители
-- **WHEN** начинается матч
-- **THEN** на скамьях собираются свободные NPC и жители, они аплодируют при попадании, а по итогу расходятся
+#### Scenario: Audience
+- **WHEN** match-up
+- **THEN** free NPCs and residents gather on the benches, they applaud when hit, and as a result they diverge.
 
-#### Scenario: 2D-режим
-- **WHEN** игра идёт в 2D
-- **THEN** вызов, раунды и исход идут строками ленты с теми же числами
+#### Scenario: 2D mode
+- **WHEN** game
+- **THEN** call, rounds and outcome are lined with the same numbers
 
-#### Scenario: Поединок в дневнике
-- **WHEN** игрок открывает вкладку боя после матча
-- **THEN** перенос, раунды и итог входят в один эпизод с результатом. Раунды доступны при раскрытии.
+#### Scenario: A duel in the diary
+- **WHEN** player opens the tab of the fight after the match
+- **THEN** the transfer, rounds and summaries are all part of the same episode as the result. Rounds are available on disclosure.

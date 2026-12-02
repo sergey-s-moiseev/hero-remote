@@ -1,168 +1,168 @@
-# Клип-сет v1
+# Clip-set v1
 
-Дата: 2026-11-29. Клип-сет — список клипов, которые попадают в библиотеку `godot/assets/animations/animation_library.res`. Источники — зеркала Mixamo в `.bench/mixamo-library/clips/` (вне git), кандидаты и идентификаторы Mixamo — в [clip-manifest.tsv](clip-manifest.tsv). Рабочие формулы и соответствие костей — в [retarget-probe.md](retarget-probe.md).
+Date: 2026-11-29. Clip Set – a list of clips that fall into the library `godot/assets/animations/animation_library.res`. Sources - Mixamo mirrors in `.bench/mixamo-library/clips/` (outside git), Mixamo candidates and identifiers [clip-manifest.tsv](clip-manifest.tsv). Working formulas and matching of bones - in [retarget-probe.md](retarget-probe.md).
 
-## Как читать таблицу
+## How to read a table
 
-- **id** — имя клипа в библиотеке (`AnimationLibrary`, секция `mix`) и во всех таблицах клиента. Имя — по движению тела, не по персонажу: один клип играют и герой, и NPC.
-- **кадры** — диапазон кадров источника (30 fps, считая с нуля), который уходит в запечку; «весь» — от первого до последнего кадра. Исполнитель вправе сузить диапазон по контактному листу, не меняя id.
-- **вид** — `цикл` (зациклен) или `одиночный`; «с движением» — клип идёт по миру, и запечка вычитает путь (он записывается в `distance`).
-- **маска** — `все` (двигается всё тело) или `верх` (только торс, голова и руки; таз и ноги остаются от нижнего слоя). Маску имеет только оверлей.
-- **контакт** — для боевых одиночных: момент в клипе, который должен совпасть с ударом раунда (0,24 с, для выстрела 0,18 с). Кадр источника исполнитель отмечает по контактному листу: полное выпрямление руки, спуск тетивы, выброс рук.
-- **якорь** — диапазон кадров, по которому пакер считает среднее смещение таза (`anchor`) для посадки; прочерк — клип не опирается на мебель.
-- **опора на землю** — у клипов с якорем тело садится или ложится, поэтому проверка «тело ниже земли» для них выключена (`ground` в TSV). `write` и `type` играют второй стойкой сидя и оверлеем стоя — у конторки.
-- **запасной** — кандидат на тот же id, если основной не проходит по листу.
+- **id** is the name of the clip in the library (`AnimationLibrary`, `mix` section) and in all the tables of the client. Name is by body movement, not by character: one clip is played by both the hero and the NPC.
+- **frames** - the range of frames of the source (30 fps, counting from scratch), which goes into the baker; "all" - from the first to the last frame.
+- **vid** - `loop` (looped) or `one-shot`; "with movement" - the clip goes around the world, and the bake subtracts the path (it is recorded in `distance`).
+- **mask** - `full` (whole body moves) or `upper` (only torso, head and arms; pelvis and legs remain from the bottom layer).
+- **contact** - for combat singles: a moment in the clip that should coincide with the stroke of the round (0,24 with, for shot 0,18 c). The artist notes the frame of the source on the contact sheet: complete straightening of the hand, lowering of the bowstring, ejection of the hands.
+- **anchor** is the frame range by which the packer calculates the average pelvic displacement (`anchor`) for landing; dashboard - the clip does not rely on furniture.
+- **Zopora on the ground** - in clips with anchor the body sits or lies down, so the "body below the ground" check is turned off for them (`ground` in TSV). `write` and `type` play the second stand sitting and the standing overlay - at the counter.
+- **spare** is a candidate for the same id if the main one does not pass along the sheet.
 
-Каждый клип перед включением просматривается на контактном листе (правило пробы). Статус — в последней колонке: до просмотра у всех `кандидат`.
+Each clip is viewed on a contact sheet (sample rule) before being turned on, and status is in the last column: before being viewed on all `candidate`s.
 
-## Опоры и прокси (решения Сергея)
+## Supports and Proxies (Sergei’s Decisions)
 
-- Кузнец и прочие «молотобойцы» — `Standing_Melee_Attack_Downward`.
-- Подметание и вытирание — `Standing_1H_Magic_Attack_02` (боковой мах).
-- Арбалет — клипы лука (`shoot`, `aim`).
-- «Поднять с земли» — `Pick_Up_Item_2`; `Pick_Up_Item` из пробы не подходит (подбор на бегу).
+- The blacksmith and other “hammers” – `Standing_Melee_Attack_Downward`.
+- Sweeping and wiping - `Standing_1H_Magic_Attack_02` (side swing).
+- Crossbow – clips of onions (`shoot`, `aim`).
+- "Lift from the ground" - `Pick_Up_Item_2`; `Pick_Up_Item` from the sample is not suitable (selection on the run).
 
-## Таблица
+## Table
 
-### Передвижение и стойка
+### Movement and rack
 
-| id | источник | кадры | вид | маска | контакт | якорь | назначение | где играет | запасной |
+| id | source | staff | look | mask | contact | anchor | appointment | play | spare |
 |---|---|---|---|---|---|---|---|---|---|
-| `idle` | `Idle.fbx` | весь (121) | цикл | — | — | — | спокойная стойка с дыханием | `idle`, `combat` без приёма, все стоячие состояния | `Standing_Idle_02`, `Breathing_Idle` |
-| `walk` | `Walking_11.fbx` | весь (64) | цикл, с движением | — | — | — | походка на месте | `walk`, `errand`, `chest` | `Walking` (в нём герой вертит головой — проба) |
-| `run` | `Jog_Forward.fbx` | весь (26) | цикл, с движением | — | — | — | бег (ночное бегство) | `run` | `Slow_Run` |
-| `injured_walk` | `Injured_Walking.fbx` | весь (31) | цикл, с движением | — | — | — | хромота с прижатой рукой | `walk` при здоровье ниже 50 % | `Injured_Walk` |
-| `carry_walk` | `Holding_Walk.fbx` | весь (42) | цикл, с движением | — | — | — | шаг с грузом перед собой | `serve` в движении | `Walking_With_Shopping_Bag` |
-| `aim` | `Standing_Aim_Idle_01.fbx` | весь (114) | цикл | — | — | — | стойка стрелка в бою | `combat` с дальним оружием | `Standing_Aim_Overdraw` |
+| `idle` | `Idle.fbx` | all (121) | cycle | — | — | — | breath-hold | `idle`, `combat` without reception, all standing states | `Standing_Idle_02`, `Breathing_Idle` |
+| `walk` | `Walking_11.fbx` | all (64) | loop | — | — | — | walk-in | `walk`, `errand`, `chest` | `Walking` (here the hero turns his head - a test) |
+| `run` | `Jog_Forward.fbx` | all (26) | loop | — | — | — | run (night run) | `run` | `Slow_Run` |
+| `injured_walk` | `Injured_Walking.fbx` | all (31) | loop | — | — | — | cleft-handed | `walk` is lower than 50 % | `Injured_Walk` |
+| `carry_walk` | `Holding_Walk.fbx` | all (42) | loop | — | — | — | load-step | `serve` is on the move | `Walking_With_Shopping_Bag` |
+| `aim` | `Standing_Aim_Idle_01.fbx` | all (114) | cycle | — | — | — | battle-stand | `combat` with long-range weapons | `Standing_Aim_Overdraw` |
 
-### Вариации простоя
+### Downtime variations
 
-| id | источник | кадры | вид | маска | контакт | якорь | назначение | где играет | запасной |
+| id | source | staff | look | mask | contact | anchor | appointment | play | spare |
 |---|---|---|---|---|---|---|---|---|---|
-| `look_around` | `Look_Around.fbx` | весь (135) | одиночный | — | — | — | оглядывается | вариация простоя | `Looking` |
-| `search_pockets` | `Searching_Pockets.fbx` | весь (151) | одиночный | — | — | — | ищет в карманах | вариация простоя | — |
-| `stretch` | `Arm_Stretching.fbx` | 0–190 | одиночный | — | — | — | потягивание | вариация простоя | — |
-| `yawn` | `Yawn.fbx` | 0–190 | одиночный | — | — | — | зевота (ночью чаще) | вариация простоя | — |
-| `scan_horizon` | `Looking_3.fbx` | весь (144) | цикл | — | — | — | высматривает, рука козырьком | `scan`, `hunt` | `Looking`, `Looking_Right` |
+| `look_around` | `Look_Around.fbx` | all (135) | single | — | — | — | look back | downtime | `Looking` |
+| `search_pockets` | `Searching_Pockets.fbx` | all (151) | single | — | — | — | pocket-stripping | downtime | — |
+| `stretch` | `Arm_Stretching.fbx` | 0–190 | single | — | — | — | sipping | downtime | — |
+| `yawn` | `Yawn.fbx` | 0–190 | single | — | — | — | yawning (more often at night) | downtime | — |
+| `scan_horizon` | `Looking_3.fbx` | all (144) | cycle | — | — | — | gaze out, hand visor | `scan`, `hunt` | `Looking`, `Looking_Right` |
 
-### Разговор и жесты
+### Conversation and gestures
 
-| id | источник | кадры | вид | маска | контакт | якорь | назначение | где играет | запасной |
+| id | source | staff | look | mask | contact | anchor | appointment | play | spare |
 |---|---|---|---|---|---|---|---|---|---|
-| `talk_a` | `Talking.fbx` | весь (156) | цикл | верх | — | — | разговор с жестом одной рукой | `talk`, `listen`-жесты | `Talking_4` |
-| `talk_b` | `Talking_2.fbx` | 0–180 | цикл | верх | — | — | разговор, второй вариант | `talk` | `Talking_6`, `Talking_7` |
-| `sit_talk` | `Sitting_Talking_2.fbx` | 0–240 | цикл | верх | — | — | разговор сидя | `talk` и `listen` за столом | — |
-| `laugh` | `Laughing.fbx` | 0–180 | одиночный | верх | — | — | смех в разговоре | жест разговора | `Talking_5` |
-| `agree` | `Agreeing_2.fbx` | весь (56) | одиночный | верх | — | — | кивает | слушатель, жест разговора | `Lengthy_Head_Nod` |
-| `no` | `Shaking_Head_No.fbx` | весь (55) | одиночный | верх | — | — | качает головой | слушатель, жест разговора | `Annoyed_Head_Shake` |
-| `shrug` | `Shrugging.fbx` | весь (61) | одиночный | верх | — | — | пожимает плечами | слушатель, жест разговора | `Whatever_Gesture` |
-| `point` | `Pointing_Gesture.fbx` | весь (60) | одиночный | верх | — | — | указывает | `point`, `chest` | `Pointing_Gesture_2` |
-| `beckon` | `Beckoning.fbx` | весь (79) | одиночный | верх | — | — | манит | `beckon` | — |
-| `wave` | `Waving_Gesture.fbx` | весь (45) | цикл | верх | — | — | машет (в руке флаг) | `wave` | — |
-| `salute` | `Salute.fbx` | весь (86) | одиночный | верх | — | — | отдаёт честь | `salute` | `Standing_Greeting` |
+| `talk_a` | `Talking.fbx` | all (156) | cycle | top | — | — | one-handed | `talk`, `listen` gestures | `Talking_4` |
+| `talk_b` | `Talking_2.fbx` | 0–180 | cycle | top | — | — | conversation | `talk` | `Talking_6`, `Talking_7` |
+| `sit_talk` | `Sitting_Talking_2.fbx` | 0–240 | cycle | top | — | — | sitting-in | `talk` and `listen` at the table | — |
+| `laugh` | `Laughing.fbx` | 0–180 | single | top | — | — | laughter | speech | `Talking_5` |
+| `agree` | `Agreeing_2.fbx` | all (56) | single | top | — | — | nod | listener, gesture of conversation | `Lengthy_Head_Nod` |
+| `no` | `Shaking_Head_No.fbx` | all (55) | single | top | — | — | head-shaking | listener, gesture of conversation | `Annoyed_Head_Shake` |
+| `shrug` | `Shrugging.fbx` | all (61) | single | top | — | — | shrug | listener, gesture of conversation | `Whatever_Gesture` |
+| `point` | `Pointing_Gesture.fbx` | all (60) | single | top | — | — | pointer | `point`, `chest` | `Pointing_Gesture_2` |
+| `beckon` | `Beckoning.fbx` | all (79) | single | top | — | — | manite | `beckon` | — |
+| `wave` | `Waving_Gesture.fbx` | all (45) | cycle | top | — | — | waving (flag in hand) | `wave` | — |
+| `salute` | `Salute.fbx` | all (86) | single | top | — | — | honor | `salute` | `Standing_Greeting` |
 
-### Стол, сон, молитва
+### Table, sleep, prayer
 
-| id | источник | кадры | вид | маска | контакт | якорь | назначение | где играет | запасной |
+| id | source | staff | look | mask | contact | anchor | appointment | play | spare |
 |---|---|---|---|---|---|---|---|---|---|
-| `sit_idle` | `Sitting_Idle_4.fbx` | весь (90) | цикл | — | — | 20–89 | сидит прямо, руки на бёдрах | `sit`, `listen`, `social`, `recover` без кровати | `Sitting_5`, `Sitting_2` |
-| `cards` | `Cards.fbx` | 0–220 | цикл | — | — | 20–219 | раздача и сбор карт | `cards` | `Cards_2` |
-| `write` | `Writing.fbx` | весь (151) | цикл | верх (стоя) | — | 20–150 | пишет пером; сидя — стойка, стоя — оверлей | `write` | — |
-| `type` | `Typing.fbx` | 0–240 | цикл | верх (стоя) | — | 20–239 | строчит не отрываясь | `write` у Ермолая | — |
-| `drink` | `Drinking.fbx` | 0–96 | одиночный | верх | — | — | глоток | `drink`, зелье в бою | — |
-| `sleep` | `Laying_Sleeping.fbx` | весь (52) | цикл | — | — | 0–51 | спит на спине | `sleep` | — |
-| `lay` | `Laying.fbx` | весь (96) | цикл | — | — | 0–95 | лежит без сна | `recover` | — |
-| `kneel_pray` | `Praying_4.fbx` | весь (59) | цикл | — | — | 8–58 | на коленях, ладони сложены | `pray` | `Praying_3` |
+| `sit_idle` | `Sitting_Idle_4.fbx` | all (90) | cycle | — | — | 20–89 | He sits straight, hands on his hips. | `sit`, `listen`, `social`, `recover` without bed | `Sitting_5`, `Sitting_2` |
+| `cards` | `Cards.fbx` | 0–220 | cycle | — | — | 20–219 | card-handling | `cards` | `Cards_2` |
+| `write` | `Writing.fbx` | all (151) | cycle | top | — | 20–150 | He writes with a pen; sitting - a stand, standing - an overlay. | `write` | — |
+| `type` | `Typing.fbx` | 0–240 | cycle | top | — | 20–239 | squirrel | `write` at Yermola | — |
+| `drink` | `Drinking.fbx` | 0–96 | single | top | — | — | gulp | `drink`, Potion in Battle | — |
+| `sleep` | `Laying_Sleeping.fbx` | all (52) | cycle | — | — | 0–51 | sleeps on his back | `sleep` | — |
+| `lay` | `Laying.fbx` | all (96) | cycle | — | — | 0–95 | sleepless | `recover` | — |
+| `kneel_pray` | `Praying_4.fbx` | all (59) | cycle | — | — | 8–58 | kneeling, palms folded | `pray` | `Praying_3` |
 
-### Работа
+### Work.
 
-| id | источник | кадры | вид | маска | контакт | якорь | назначение | где играет | запасной |
+| id | source | staff | look | mask | contact | anchor | appointment | play | spare |
 |---|---|---|---|---|---|---|---|---|---|
-| `hammer` | `Standing_Melee_Attack_Downward.fbx` | один ударный цикл, по листу | цикл | — | — | — | бьёт молотом сверху (опора) | `hammer`, `chop` (с топором, замедлен) | — |
-| `sweep` | `Standing_1H_Magic_Attack_02.fbx` | 0–96 | цикл | — | — | — | боковой мах (метёт, вытирает; опора) | `sweep` | — |
-| `bartend` | `Bartending.fbx` | весь (408) | цикл | — | — | — | наливает и подаёт | `tend_bar` | — |
-| `pull` | `Pull_Heavy_Object.fbx` | весь (34) | цикл | — | — | — | тянет канат | `pull` | — |
-| `dig` | `Digging.fbx` | весь (196) | цикл | — | — | — | копает | `dig` | — |
-| `harvest` | `Pull_Plant.fbx` | 0–200 | цикл | — | — | — | выдёргивает растения | `harvest` | `Watering` |
-| `pet` | `Petting.fbx` | весь (228) | цикл | — | — | — | гладит | `pet` | — |
-| `inspect` | `Inspecting.fbx` | весь (97) | одиночный | верх | — | — | рассматривает в руках | `inspect`, `chest`, пауза в работе | — |
+| `hammer` | `Standing_Melee_Attack_Downward.fbx` | one-stroke cycle, down the leaf | cycle | — | — | — | He hits with a hammer from above. | `hammer`, `chop` (with axe, slowed) | — |
+| `sweep` | `Standing_1H_Magic_Attack_02.fbx` | 0–96 | cycle | — | — | — | side stroke (scatters, wipes; support) | `sweep` | — |
+| `bartend` | `Bartending.fbx` | all (408) | cycle | — | — | — | pour and serve | `tend_bar` | — |
+| `pull` | `Pull_Heavy_Object.fbx` | all (34) | cycle | — | — | — | rope | `pull` | — |
+| `dig` | `Digging.fbx` | all (196) | cycle | — | — | — | dig | `dig` | — |
+| `harvest` | `Pull_Plant.fbx` | 0–200 | cycle | — | — | — | pull out | `harvest` | `Watering` |
+| `pet` | `Petting.fbx` | all (228) | cycle | — | — | — | iron | `pet` | — |
+| `inspect` | `Inspecting.fbx` | all (97) | single | top | — | — | hands | `inspect`, `chest`, pause in operation | — |
 
-### Бой
+### Fight.
 
-| id | источник | кадры | вид | маска | контакт | якорь | назначение | где играет | запасной |
+| id | source | staff | look | mask | contact | anchor | appointment | play | spare |
 |---|---|---|---|---|---|---|---|---|---|
-| `slash` | `Sword_And_Shield_Attack.fbx` | обрезка: контакт на 0,24 с | одиночный | — | 0,24 с | — | выпад с замахом | `attack`, `drill` | `Sword_And_Shield_Attack_4` |
-| `slash_alt` | `Sword_And_Shield_Attack_3.fbx` | обрезка: контакт на 0,24 с | одиночный | — | 0,24 с | — | второй удар для чередования | `attack` | `Standing_Melee_Attack_Horizontal` |
-| `strike_down` | `Standing_Melee_Attack_Downward.fbx` | обрезка: контакт на 0,24 с | одиночный | — | 0,24 с | — | удар сверху (скалка, молот) | `strike`, без оружия в другой руке | — |
-| `punch` | `Punching.fbx` | весь (27) | одиночный | — | 0,24 с | — | удар кулаком | `attack` без оружия | `Right_Hook` |
-| `cast` | `Standing_2H_Magic_Attack_01.fbx` | обрезка: контакт на 0,24 с | одиночный | — | 0,24 с | — | бросок заклинания двумя руками | `magic` | `Standing_1H_Magic_Attack_01` |
-| `heal` | `Magic_Heal.fbx` | обрезка: контакт на 0,28 с | одиночный | — | 0,28 с | — | лечение | `assist_heal`, `first_aid` | `Two_Hand_Spell_Casting` |
-| `shoot` | `Standing_Draw_Arrow.fbx` | весь (32), спуск на 0,18 с | одиночный | — | 0,18 с | — | натяжение и спуск | `shoot`, арбалет | `Standing_Aim_Recoil` |
-| `guard` | `Standing_Block_Idle_2.fbx` | весь (56) | цикл | — | — | — | держит блок раунд | `defend` | `Sword_And_Shield_Block` |
-| `startle` | `Scared.fbx` | 0–60 | одиночный | — | — | — | отпрянул, руки у головы | `flee`, `cower` | `Reacting` |
+| `slash` | `Sword_And_Shield_Attack.fbx` | pruning: contact on 0,24 with | single | — | 0,24 with | — | swing | `attack`, `drill` | `Sword_And_Shield_Attack_4` |
+| `slash_alt` | `Sword_And_Shield_Attack_3.fbx` | pruning: contact on 0,24 with | single | — | 0,24 with | — | second-stroke | `attack` | `Standing_Melee_Attack_Horizontal` |
+| `strike_down` | `Standing_Melee_Attack_Downward.fbx` | pruning: contact on 0,24 with | single | — | 0,24 with | — | top impact (slip, hammer) | `strike`, no weapon in the other hand | — |
+| `punch` | `Punching.fbx` | all (27) | single | — | 0,24 with | — | punch | `attack` without weapons | `Right_Hook` |
+| `cast` | `Standing_2H_Magic_Attack_01.fbx` | pruning: contact on 0,24 with | single | — | 0,24 with | — | double-handed | `magic` | `Standing_1H_Magic_Attack_01` |
+| `heal` | `Magic_Heal.fbx` | pruning: contact on 0,28 with | single | — | 0,28 with | — | treatment | `assist_heal`, `first_aid` | `Two_Hand_Spell_Casting` |
+| `shoot` | `Standing_Draw_Arrow.fbx` | all (32), descent to 0,18 with | single | — | 0,18 with | — | tension | `shoot`, crossbow | `Standing_Aim_Recoil` |
+| `guard` | `Standing_Block_Idle_2.fbx` | all (56) | cycle | — | — | — | block-round | `defend` | `Sword_And_Shield_Block` |
+| `startle` | `Scared.fbx` | 0–60 | single | — | — | — | I retracted, hands to my head. | `flee`, `cower` | `Reacting` |
 
-### Для изменения item-journal
+### To change item-journal
 
-| id | источник | кадры | вид | маска | контакт | якорь | назначение | где играет | запасной |
+| id | source | staff | look | mask | contact | anchor | appointment | play | spare |
 |---|---|---|---|---|---|---|---|---|---|
-| `pickup` | `Pick_Up_Item_2.fbx` | весь (37) | одиночный | — | — | — | наклон и подъём вещи | момент находки | — |
-| `show` | `Victory_Idle.fbx` | весь (55) | одиночный | верх | — | — | поднимает вещь над головой | показ находки | `Cheering_2` |
+| `pickup` | `Pick_Up_Item_2.fbx` | all (37) | single | — | — | — | tilt and lift | find-point | — |
+| `show` | `Victory_Idle.fbx` | all (55) | single | top | — | — | lifts up | find-out | `Cheering_2` |
 
-Итого 49 клипов, оценка объёма до сжатия — около 4100 кадров в 24 fps (1,3 МБ), после отбрасывания неподвижных ключей и сжатия — 0,4–0,7 МБ.
+Total 49 clips, the estimate of volume before compression - about 4100 frames in 24 fps (1,3 MB), after discarding fixed keys and compression - 0,4–0, 7 MB.
 
-## Отбор 2026-11-30
+## Selection 2026-11-30
 
-Таблицы выше сохраняют исходные варианты. Выбранные источники и обрезки для повторной запечки записаны в [рабочем TSV](../../../../tools/animation_clips.tsv). Отчёты и контактные листы находятся в `.bench/animation-bake/review-timeline/` и `.bench/animation-bake/selection-trials/`.
+The tables above retain the original versions. The selected sources and trimmings for rebaking are recorded in [working TSV](../../../../tools/animation_clips.tsv). Reports and contact sheets are in `.bench/animation-bake/review-timeline/` and `.bench/animation-bake/selection-trials/`.
 
-| Клип | Что прошло запечку и просмотр листа |
+| clip | That the bake and the sheet went through |
 |---|---|
-| `idle`, `walk`, `run` | `Breathing_Idle` даёт спокойную стойку. `Walking` даёт полный цикл с умеренным поворотом головы; два проверенных сдвига начала `Walking_11` не прошли допуск стыка. `Jog_Forward` остаётся по исходной таблице. |
-| `sit_idle`, `sleep`, `guard` | Исходные варианты остаются. Посадку и положение на кровати нужно проверить в сцене. |
-| `carry_walk`, `talk_b`, `sit_talk`, `point` | Запасные `Walking_With_Shopping_Bag`, `Talking_7`, `Talking_6`, `Pointing_Gesture_2` соответственно. `Talking_6` используется сидя. |
-| `harvest`, `show` | `Watering` показывает уход за растениями. У `Victory_Idle` диапазон с кадра 18 сохраняет подъём руки для показа находки. |
-| `punch`, `heal` | В `Punching` участок с кадра 4, контакт на 11 (0,233 с). В `Magic_Heal` участок с кадра 23, контакт на 31 (0,267 с). |
-| `type` | Полный цикл `Typing` 0–494 замыкается и сохраняет движения рук сидя. |
-| `slash`, `slash_alt` | Низкий мах `Standing_Melee_Attack_360_Low` 4–25, контакт на 12. Восходящий удар `Standing_Melee_Attack_Backhand` 11–25, контакт на 18, после контакта 0,53×. |
-| `strike_down`, `cast` | Замах сверху `Zombie_Attack` 33–45, контакт на 41, после контакта 0,60×. Выброс руки `Standing_1H_Magic_Attack_01` 25–69, контакт на 33. Хваты предметов в этих позах проверяются в живом клиенте. |
+| `idle`, `walk`, `run` | `Breathing_Idle` gives a calm rack. `Walking` gives a full cycle with moderate head rotation; two proven `Walking_11` start shifts failed to pass the junction tolerance. `Jog_Forward` remains on the original table. |
+| `sit_idle`, `sleep`, `guard` | The initial options remain. The bed and the position must be checked in the scene. |
+| `carry_walk`, `talk_b`, `sit_talk`, `point` | `Walking_With_Shopping_Bag`, `Talking_7`, `Talking_6`, `Pointing_Gesture_2`, respectively. `Talking_6` is used sitting. |
+| `harvest`, `show` | `Watering` shows the care of plants. `Victory_Idle` has the range from the 18 frame that saves the hand lift to show the find. |
+| `punch`, `heal` | In `Punching`, the area from the frame 4, contact 11 (0,233 c). In `Magic_Heal`, the area from the frame 23, contact 31 (0,267 c). |
+| `type` | The full cycle of `Typing` 0–494 is closed and the hand movements are kept sitting. |
+| `slash`, `slash_alt` | Low swing `Standing_Melee_Attack_360_Low` 4–25, contact on 12. Uphill hit `Standing_Melee_Attack_Backhand` 11–25, contact on 18, after contact 0,53×. |
+| `strike_down`, `cast` | Smash from top `Zombie_Attack` 33–45, contact on 41, after contact 0,60×. Hand throw `Standing_1H_Magic_Attack_01` 25–69, contact on 33. The grips of objects in these poses are checked in a live client. |
 
-| `cards` | Полный `Cards` замыкается. Источник снят стоя, поэтому раздача карт используется как оверлей верха тела на сидячую позу `sit_idle`. Якорь берётся из сидячей позы. |
-| `shoot` | Полный `Standing_Aim_Recoil` с выпуском стрелы на кадре 5 (0,167 с). После кадра выпуска движение запекается со скоростью 0,30×, чтобы сохранить отдачу в допуске угловой скорости. |
-| `pet`, `sweep` | `Petting` со скоростью 0,85× и возвратом за 10 кадров. Полный боковой мах `Standing_1H_Magic_Attack_02` (66 кадров) со скоростью 0,55× и возвратом за 12 кадров. |
-| `hammer`, `dig`, `pickup` | Удар сверху 7–51 со скоростью 0,46×, возврат за 14 кадров. Движение лопаты 12–96 со скоростью 0,43×, возврат за 16 кадров. У `Pick_Up_Item_2` участок 5–25 со скоростью 0,45× сохраняет наклон, движение руки к земле и выпрямление; горизонтальное перемещение убрано. |
+| `cards` | The full `Cards` closes. The source is taken standing, so the card distribution is used as an overlay of the top of the body to the `sit_idle` sitting position. |
+| `shoot` | Full `Standing_Aim_Recoil` with the release of a boom on the frame 5 (0,167 s). After the frame release, the motion is baked at the speed of 0,30 × to maintain recoil in the tolerance of angular velocity. |
+| `pet`, `sweep` | `Petting` with 0,85 × speed and return for 10 frames. Full lateral mach `Standing_1H_Magic_Attack_02` (66 frames) with speed 0,55 × and return for 12 frames. |
+| `hammer`, `dig`, `pickup` | Top impact 7–51 at speed 0,46×, return for 14 frames. 12–96 shovel movement at speed 0,43x, return for the 16 shots. `Pick_Up_Item_2` site 5–25 0,45 velocity retains tilt, movement of the hand to the ground and rectification; horizontal movement removed. |
 
-Подробности подбора и дополнительные листы находятся в `.bench/animation-bake/range-recovery/`, `.bench/animation-bake/retiming/` и `.bench/animation-bake/retiming-b/`. Посадку, хваты предметов, отдачу и читаемость рабочих движений проверяем в живом клиенте.
+Details of the selection and additional sheets are in `.bench/animation-bake/range-recovery/`, `.bench/animation-bake/retiming/` and `.bench/animation-bake/retiming-b/`. Landing, grips of objects, recoil and readability of working movements are checked in a live client.
 
-## Что не входит в v1
+## What's not included in v1
 
-- реакции на попадание, падение и подъём (`Standing_React_*`, `Falling_*_Death`, `Getting_Up`) — изменение `combat-presentation`;
-- танцы (`Silly_Dancing`, `Salsa_Dancing_10` и другие), рыбалка, дверь, фонарь — некуда играть;
-- клипы для животных — вне области изменения.
+- Reactions to hit, fall and rise (`Standing_React_*`, `Falling_*_Death`, `Getting_Up`) - a change in `combat-presentation`;
+- Dance (`Silly_Dancing`, `Salsa_Dancing_10` and others), fishing, door, lantern - there is nowhere to play;
+- Animals are beyond the scope of change.
 
-## Порядок сокращения при превышении бюджета
+## Procedure for reduction in excess of budget
 
-1. Наполовину обрезать `talk_b`, `sit_talk`, `bartend`.
-2. Убрать `slash_alt` (всегда `slash`), `type` (Ермолай пишет как остальные), `carry_walk` (официанты идут обычным шагом).
-3. Убрать `stretch`, `yawn` (остаются `look_around` и `search_pockets`).
+1. Half trim `talk_b`, `sit_talk`, `bartend`.
+2. Remove `slash_alt` (always `slash`), `type` (Yermolaj writes like the others), `carry_walk` (waiters go the usual step).
+3. Remove `stretch`, `yawn` (remains `look_around` and `search_pockets`).
 
-Пункты выполняются по одному, пока ресурс не влезет в 1,0 МБ; id оставшихся клипов не меняются.
+Items are executed one at a time until the resource is included in 1,0 MB; id of the remaining clips are not changed.
 
-## Расширение combat-presentation
+## Expanding combat-presentation
 
-Базовая сборка содержит 49 клипов. Команда `tools/build_animation_library.sh --combat` добавляет двенадцать строк из [боевого TSV](../../../../tools/combat_animation_clips.tsv) и собирает проверочный ресурс в `.bench/animation-bake-combat/`. Все добавленные клипы одиночные.
+The base build contains 49 clips. The `tools/build_animation_library.sh --combat` team adds twelve lines from the [combat TSV](../../../../tools/combat_animation_clips.tsv) and collects a test resource in `.bench/animation-bake-combat/`. All added clips are single.
 
-| id | Источник | Кадры | Метка на листе |
+| id | Source | Footage | Mark on the sheet |
 |---|---|---|---|
-| `hit_small` | `Standing_React_Small_From_Front.fbx` | 9 — конец | начало лёгкой реакции на 9 |
-| `hit_large` | `Standing_React_Large_From_Front_2.fbx` | 2 — конец | начало отшатывания на 2 |
-| `death_back` | `Falling_Back_Death.fbx` | 29–56 | фаза падения с 29, лежит на спине к концу |
-| `death_forward` | `Falling_Forward_Death.fbx` | 25–40, скорость 0,55× | с опоры на колене на 25 до падения лицом вниз |
-| `stunned` | `Stunned.fbx` | 6–53, скорость 0,72× | начало потери равновесия на 6, конечная поза лёжа |
-| `get_up` | `Getting_Up.fbx` | 0–49, скорость 0,70× | начало подъёма с пола на 0 |
-| `victory_idle` | `Victory_Idle.fbx` | 18–54 | поднятая правая рука на 24 |
-| `victory_idle_3` | `Victory_Idle_3.fbx` | 7–45, скорость 0,65× | начало жеста на 7, руки поднимаются в середине |
-| `cheering_2` | `Cheering_2.fbx` | весь | показывает поднятую ладонь на 15 |
-| `wiping_sweat` | `Wiping_Sweat.fbx` | 6–66 | рука у лба на 30 |
-| `inspect_loot` | `Inspecting.fbx` | 5–64 | руки с добычей перед грудью на 28 |
-| `taunt` | `Standing_Taunt_Chest_Thump.fbx` | 15–42, скорость 0,75× | начало жеста на 15, затем удар в грудь |
+| `hit_small` | `Standing_React_Small_From_Front.fbx` | 9 - End of story | Beginning of a mild reaction to 9 |
+| `hit_large` | `Standing_React_Large_From_Front_2.fbx` | 2 - End of story | start of recoiling on 2 |
+| `death_back` | `Falling_Back_Death.fbx` | 29–56 | fall phase with 29, lying on his back towards the end |
+| `death_forward` | `Falling_Forward_Death.fbx` | 25–40, speed 0,55 x | from knee support on 25 before falling face down |
+| `stunned` | `Stunned.fbx` | 6–53, speed 0,72 x | beginning of loss of balance on 6, the final lying posture |
+| `get_up` | `Getting_Up.fbx` | 0–49, speed 0,70 x | start-up from the floor on 0 |
+| `victory_idle` | `Victory_Idle.fbx` | 18–54 | raised right hand on the 24 |
+| `victory_idle_3` | `Victory_Idle_3.fbx` | 7–45, speed 0,65 x | The beginning of the gesture on 7, hands raised in the middle |
+| `cheering_2` | `Cheering_2.fbx` | whole | The hand is raised on the 15. |
+| `wiping_sweat` | `Wiping_Sweat.fbx` | 6–66 | hand at forehead on 30 |
+| `inspect_loot` | `Inspecting.fbx` | 5–64 | hands with prey in front of the chest on 28 |
+| `taunt` | `Standing_Taunt_Chest_Thump.fbx` | 15–42, speed 0,75 x | start of gesture on 15, then a blow to the chest |
 
-Проверочный ресурс содержит 61 клип и занимает 684 063 байта. Проверка поз в Godot на шести телах показала максимальную ошибку мирового поворота 0,485°. Листы находятся в `.bench/animation-bake-combat/extension-final/sheets/`. Переходы в падение, опору и руки с предметами проверяем в живом клиенте.
+The test resource contains a 61 clip and occupies a 684 063 byte. Testing the positions in Godot on six bodies showed the maximum error of the world turn 0,485°. The sheets are in `.bench/animation-bake-combat/extension-final/sheets/`. Transitions to fall, support and hands with objects are checked in a live client.

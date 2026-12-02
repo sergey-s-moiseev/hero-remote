@@ -1,376 +1,376 @@
-# Визуальный стиль и игровой экран
+# Visual Style and Game Screen
 
 ## Purpose
-Единая мультяшная пародийная 3D-стилистика персонажей, окружения, предметов и интерфейса делает самостоятельные действия читаемыми с игровой камеры и сохраняет юмор Hero Remote.
-Камера от первого лица и эффект сна описаны в [спецификации вселения](../hero-possession/spec.md).
+A single cartoon parody 3D-style characters, environment, objects and interface makes independent actions readable from the game camera and retains the humor of The Wayward.
+The first-person camera and sleep effect are described in the [ ](../hero-possession/spec.md) specification.
 
 ## ADDED Requirements
 
-### Requirement: Единый пародийный 3D-стиль
-Все игровые визуальные компоненты SHALL использовать преувеличенные округлые формы, выразительные силуэты, крупные цветовые пятна и матовые материалы с эффектом ручной покраски. Настольная фэнтези-пародия в духе Munchkin служит направлением тона; персонажи, изображения и оформление создаются оригинальными. Фотореалистичные люди, реалистичные текстуры окружения и серьёзный эпический промо-арт не являются целевым стилем.
+### Requirement: A single parody 3D style
+All game visuals SHALL use exaggerated round shapes, expressive silhouettes, large color spots and matte materials with the effect of hand-painting. Munchkin-style fantasy table art serves as direction of tone; characters, images and design are created original. Photorealistic people, realistic textures of the environment and serious epic promo art are not the target style.
 
-#### Scenario: Совместная сцена
-- **WHEN** герой, NPC, дом, монстр и сундук показаны на одном игровом экране
-- **THEN** они принадлежат одной мультяшной системе пропорций, форм и материалов; ни один элемент не выглядит вставкой из реалистичной RPG
+#### Scenario: The Joint Stage
+- **WHEN** hero, NPC, House, Monster and Chest are shown on the same game screen
+- **THEN** they belong to one cartoon system of proportions, shapes and materials; no element looks like an insert from a realistic RPG.
 
-### Requirement: Пропорции и образ героев
-Мужской и женский герои SHALL выглядеть взрослыми карикатурными авантюристами с крупной головой, выразительными носом и бровями, заметными руками и читаемыми ступнями. Оба профиля используют одну степень стилизации и практичную пародийную экипировку. Пропорции около 4–4,5 голов служат исходным ориентиром. Пол не меняет боевую роль или характер.
+### Requirement: Proportions and Images of Heroes
+Male and female characters SHALL look like adult cartoon adventurers with a large head, expressive nose and eyebrows, conspicuous hands and legible feet. Both profiles use one degree of stylization and practical parody gear. The proportions around 4–4, 5 heads serve as the starting point. Gender does not change combat role or character.
 
-#### Scenario: Вид с камеры
-- **WHEN** мужской и женский герои показаны с обычного игрового расстояния
-- **THEN** различимы силуэт, направление движения, экипировка и характерная поза; читаемость не зависит от мелкой текстуры лица
+#### Scenario: View from the camera
+- **WHEN** the male and female characters are shown from a normal playing distance.
+- **THEN** distinguishable silhouette, direction of movement, equipment and characteristic posture; readability does not depend on the fine texture of the face
 
-#### Scenario: Сравнение двух профилей
-- **WHEN** мужской и женский профили показаны в полный рост и крупным планом при одинаковом освещении
-- **THEN** силуэты сопоставимы по размеру головы относительно тела, округлости форм и детализации. На крупном плане читаются форма век, блики глаз и матовая фактура кожи, волос и ткани. Лица узнаются по портретам. Пропорции проверены со скелетом и камерой. [Утверждённые портреты и полнофигурные референсы](../../references/visual/hero-pair/README.md)
+#### Scenario: Comparison of two profiles
+- **WHEN** male and female profiles are shown in full height and close-up in the same lighting
+- **THEN** the silhouettes are comparable in size to the head, in shape roundness and detail. The close-ups read the shape of the eyelids, the glare of the eyes, and the matte texture of the skin, hair and tissue. Faces are recognized by the portraits. Proportions are checked with the skeleton and camera. [Approved portraits and full-figure references](../../references/visual/hero-pair/README.md)
 
-#### Scenario: Расширение внешности от утверждённой пары
-- **WHEN** художник добавляет лицо или причёску для одного из профилей
-- **THEN** на выбранном ракурсе новая форма различима рядом с другими вариантами. Все варианты сохраняют взрослые пропорции и общую степень стилизации. Лицо узнаётся при смене причёски, тона кожи и цвета волос
+#### Scenario: Expanding appearance from an approved couple
+- **WHEN** the artist adds a face or hairstyle for one of the profiles
+- **THEN** the new shape is visible next to the other shapes, all of which retain adult proportions and general stylization, and the face is recognized by changing hairstyle, skin tone and hair color.
 
-### Requirement: Варианты внешности и самостоятельный характер
-Внешность SHALL собираться из различимых вариантов [частей героя](../character-equipment/spec.md) без привязки личности к полу. Референсные нос, веснушки, рыжая коса, щетина и ухмылка являются примерами конкретных героев. Анимация и поза отражают текущее состояние героя.
+### Requirement: Appearance and independent character
+Appearances SHALL be assembled from the distinguishable variants of [hero parts](../character-equipment/spec.md) without attaching personality to the gender. Reference nose, freckles, red braid, bristles and grin are examples of specific characters. Animation and pose reflect the current state of the hero.
 
-#### Scenario: Осторожная героиня
-- **WHEN** героиня с внешностью референса испытывает страх
-- **THEN** поза и реакция соответствуют страху; постоянная концептная ухмылка не подменяет состояние
+#### Scenario: The Careful Hero
+- **WHEN** the heroine with the appearance of the reference is afraid
+- **THEN** posture and reaction correspond to fear; constant conceptual grin does not replace the state of mind.
 
-### Requirement: Походка и повороты
-Визуализация движения SHALL согласовывать фазу шага и поворот героя со скоростью и направлением серверной траектории. При остановке герой переходит в стойку или действие. Повороты, старт и остановка проверяются на обоих поддерживаемых профилях.
+### Requirement: Walking and turning
+Motion visualization SHALL match the step phase and the hero's turn with the speed and direction of the server trajectory. When you stop, the hero moves into the stand or action. Turns, start and stop are checked on both supported profiles.
 
-#### Scenario: Обход препятствия
-- **WHEN** герой сворачивает с дороги, огибает препятствие и останавливается у цели
-- **THEN** корпус следует направлению пути, скорость шага меняется вместе со скоростью движения, а у цели герой перестаёт шагать. При просмотре с игровой камеры нет заметного скольжения ног по земле
+#### Scenario: Bypassing an obstacle
+- **WHEN** the hero turns off the road, skirts the obstacle and stops at the goal
+- **THEN** the body follows the direction of the path, the pace of the step changes with the speed of the movement, and the target stops walking.
 
-### Requirement: Модульная графика персонажа
-Графические референсы одетых героев SHALL интерпретироваться как итоговая сборка. Производственные задания на базовые тела следуют character-equipment: без одежды и предметов, с отдельными сменными ассетами. Комичное снаряжение включает скалку и крышку кастрюли; ранний меч и деревянный щит не определяют обязательный стартовый комплект.
+### Requirement: Modular Character Graphics
+Graphic references of dressed heroes SHALL be interpreted as final assembly. Base body production tasks are followed by character-equipment: no clothes and items, with separate interchangeable assets. Comic gear includes a roller and a pot lid; an early sword and a wooden shield do not define the mandatory starting kit.
 
-#### Scenario: Подготовка модели
-- **WHEN** художник использует приложенный одетый концепт для производства
-- **THEN** тело, одежда, оружие и предметы готовятся раздельно, а финальный образ собирается и проверяется в игре
+#### Scenario: Preparation of the model
+- **WHEN** the artist uses an attached clothed concept for production
+- **THEN** the body, clothing, weapons and items are prepared separately, and the final image is collected and tested in the game.
 
-### Requirement: Цвет и освещение
-Визуальная система SHALL использовать тёплые охристые, коричневые и кирпично-красные оттенки с приглушёнными бирюзовыми акцентами. На поверхности день освещён тёплым светом, ночь более прохладная. Подземелье сочетает прохладную серо-синюю основу и тёплые локальные источники. Тёмные области не скрывают происходящий бой.
+### Requirement: Color and lighting
+The visual system SHALL use warm ochre, brown and brick red with muted turquoise accents. On the surface, the day is illuminated with warm light, the night is cooler. The dungeon combines a cool gray-blue base with warm local springs. The dark areas do not hide the battle that is taking place.
 
-#### Scenario: Наступила ночь
-- **WHEN** снимок сообщает смену фазы суток
-- **THEN** значок в правом верхнем углу мини-карты меняется с солнца на луну. Подсказка показывает игровое время в формате ЧЧ:ММ. Рассвет приходится на 05:00, сумерки на 23:00. Свет на поверхности и яркость городских фонарей плавно меняются за 20 секунд активного времени. На рассвете переход идёт в обратную сторону. Тёплый очаг сохраняет читаемость интерьера таверны. Освещение подземелья сохраняет характер зоны.
+#### Scenario: Night has come
+- **WHEN** picture
+- **THEN** the icon in the upper right corner of the mini-map changes from sun to moon. The hint shows game time in the format of ChCh:MM. Dawn falls on 05:00, dusk on 23:00. The light on the surface and brightness of the city lights change smoothly over 20 seconds of active time. At dawn, the transition goes in the opposite direction. The warm hearth preserves the readability of the interior of the tavern. The lighting of the dungeon preserves the character of the zone.
 
-#### Scenario: Читаемость подземелья
-- **WHEN** герой сражается в комнате с факелами
-- **THEN** пол, выходы, противник, оружие и добыча различимы без повышения яркости экрана или крупного приближения
+#### Scenario: Readability of the dungeon
+- **WHEN** hero fights in a room with torches
+- **THEN** floor, exits, enemy, weapons and prey are distinguishable without increasing the brightness of the screen or a large approximation
 
-### Requirement: Камера и масштаб
-Во внешнем режиме камера SHALL показывать мир сверху в перспективе, сохраняя персонажа небольшим относительно окружения. Исходный ориентир наклона — 45–55 градусов. Камера следует за героем и допускает осмотр текущей локации без команды движения. Крыши и мешающие стены скрываются или понижаются, не меняя коллизии и доступность проходов.
+### Requirement: Camera and Scale
+In external mode, the camera SHALL show the world from above in perspective, keeping the character small relative to the surroundings. The initial tilt reference is 45–55 degrees. The camera follows the hero and allows you to view the current location without a command of movement. Roofs and interfering walls hide or fall, without changing the collisions and availability of passages.
 
-#### Scenario: Вход в таверну
-- **WHEN** герой проходит внутрь здания
-- **THEN** крыша и перекрывающая обзор стена перестают закрывать персонажа; его путь остаётся понятным, а дверь не превращается в проход сквозь стену
+#### Scenario: Entrance to the tavern
+- **WHEN** the hero walks inside the building.
+- **THEN** the roof and the wall that overrides the view stops closing the character; his path remains clear, and the door does not turn into a passage through the wall.
 
-#### Scenario: Уход с площади
-- **WHEN** герой отходит от площади по городу
-- **THEN** камера следует за его текущей позицией. Влияние обзорного центра площади постепенно исчезает по мере удаления
+#### Scenario: The exit from the square
+- **WHEN** the hero moves away from the square in the city
+- **THEN** the camera follows its current position, and the influence of the square's observation center gradually disappears as you move away.
 
-#### Scenario: Прерванный показ боя
-- **WHEN** во время показа раунда сервер присылает новую позицию героя и сцена боя прерывается
-- **THEN** клиент применяет последний снимок и продолжает следить за героем. Ожидание показа раунда ограничено 2,5 секундами
+#### Scenario: Interrupted show of the fight
+- **WHEN** during the round, the server sends a new hero position and the fight scene is interrupted.
+- **THEN** the client uses the last picture and continues to follow the hero. Expectation for round showing is limited 2,5 momentarily
 
-### Requirement: Размер модели по уровню
-Трёхмерные модели героев, авантюристов, горожан и противников SHALL линейно расти от исходного размера на 1-м уровне до 130% на 60-м. Модели без уровня используют исходный размер. Пропорции тела и экипировки, видовые различия, точки маршрута и правила боя сохраняются.
+### Requirement: Model size by level
+Three-dimensional models of heroes, adventurers, citizens and opponents SHALL grow linearly from the original size at the 1 level to 130% on the 60-m. Models without a level use the original size. Body proportions and equipment, species differences, route points and battle rules are preserved.
 
-#### Scenario: Персонаж высокого уровня
-- **WHEN** клиент показывает одного и того же персонажа на 1-м и 60-м уровнях
-- **THEN** на 60-м его модель с экипировкой на 30% крупнее на карте, на арене и в полнофигурной карточке. Ноги остаются на поверхности, а посадка за столом и в кровати привязана к мебели
+#### Scenario: High-level character
+- **WHEN** the client shows the same character on the 1 and 60 levels.
+- **THEN** in 60, his 30% outfit model is bigger on the map, in the arena and in the full-figure card, and his feet stay on the surface, and the table and bed are tied to the furniture.
 
-### Requirement: Небо и погода на поверхности
-Сцена на поверхности SHALL показывать небо с движением солнца и облаков, сменой дневной, сумеречной и ночной палитры. Облачность меняется по игровому времени, а плотная облачность приносит дождь и ослабляет прямое освещение. Во время дождя герой и игровой HUD остаются читаемыми.
+### Requirement: Sky and weather on the surface
+The scene on the surface SHALL show the sky with the movement of the sun and clouds, the change of the day, twilight and night palette. Clouds change with game time, and dense cloudiness brings rain and weakens direct lighting. During rain, the hero and the game HUD remain readable.
 
-#### Scenario: Дождь на поверхности и вход под крышу
-- **WHEN** во время дождя герой входит в здание или подземелье
-- **THEN** клиент скрывает уличные осадки и использует внутреннее освещение. При выходе на поверхность отображается текущая погода
+#### Scenario: Rain on the surface and entrance under the roof
+- **WHEN** during rain, the hero enters a building or dungeon.
+- **THEN** the client hides the rainfall and uses indoor lighting, and when you come out, you see the current weather.
 
-### Requirement: Стартовый город
-Город SHALL использовать слегка кривоватые дома с крупными балками, неровными крышами и округлыми деталями. Таверна, ратуша, храм и жилые дома различаются силуэтом и вывесками: кружка для таверны, доска объявлений для ратуши, божественный символ и колокол для храма. Площадь, колодец, лавки, бочки, деревья и небольшие бытовые сценки поддерживают масштаб и юмор, не загромождая маршруты.
+### Requirement: The Starting City
+The city SHALL use slightly crooked houses with large beams, uneven roofs and rounded details. The tavern, town hall, temple and residential buildings differ in silhouette and signage: a tavern mug, a message board for the town hall, a divine symbol and a bell for the temple. The square, well, shops, barrels, trees and small household scenes keep the scale and humor without cluttering the routes.
 
-#### Scenario: Поиск таверны глазами
-- **WHEN** игрок наблюдает движение по стартовой площади
-- **THEN** таверна и другие ключевые здания распознаются без чтения длинного текста, а героиня не теряется среди декораций
+#### Scenario: Searching for a tavern with eyes
+- **WHEN** player watching the movement on the starting area
+- **THEN** the tavern and other key buildings are recognized without reading the long text, and the heroine is not lost among the scenery.
 
-#### Scenario: Фасадная вывеска
-- **WHEN** камера показывает фасад здания с названием
-- **THEN** название читается на деревянной табличке с цветным полем и латунной окантовкой. Шрифт с засечками подбирается по ширине таблички. Название в кавычках отображается на отдельной строке под типом заведения
+#### Scenario: The facade sign
+- **WHEN** the camera shows the facade of the building with the name
+- **THEN** the name is read on a wooden plate with a colored field and brass edging, the serif font is selected by the width of the plate, the name in quotation marks is displayed on a separate line under the type of establishment.
 
-#### Scenario: Размещение зданий и мебели
-- **WHEN** герой проходит по деревне и заходит в дом, храм, ратушу, кузню или таверну
-- **THEN** расширенные здания разнесены по участкам. Крыльцо, вход и основные проходы свободны. Мебель соответствует назначению помещения, а столы и лавки имеют отдельные места для посадки
+#### Scenario: Placement of buildings and furniture
+- **WHEN** the hero passes through the village and enters the house, temple, town hall, forge or tavern
+- **THEN** the porch, entrance and main passageways are free, the furniture corresponds to the purpose of the room, and the tables and shops have separate landing places.
 
-#### Scenario: Сон в таверне
-- **WHEN** герой поднимается в комнату отдыха
-- **THEN** спутники занимают места за столом в общем зале, пьют эль и возвращаются в группу после спуска героя
+#### Scenario: Sleep in a tavern
+- **WHEN** hero climbs into the rest room
+- **THEN** satellites take seats at a table in the common hall, drink ale and return to the group after the descent of the hero
 
-### Requirement: NPC и окружение тренировочной зоны
-NPC SHALL сохранять карикатурные пропорции героев и иметь различимые рабочие силуэты и действия. Поле и лес продолжают тот же стиль: упрощённые кроны, крупные травяные пятна и камни, читаемые дороги. Комизм создаётся также позами и реквизитом; конкретные сценки не закрепляют NPC в вечной анимации и не отменяют автономность.
+### Requirement: NPC and the environment of the training area
+NPCs SHALL retain cartoon proportions of characters and have discernible working silhouettes and actions. Field and forest continue the same style: simplified crowns, large grass spots and stones, readable roads. Comism is also created by poses and props; specific scenes do not anchor NPCs in perpetual animation and do not cancel autonomy.
 
-#### Scenario: Городская сценка
-- **WHEN** стражник отдыхает или чиновник несёт огромный свиток
-- **THEN** действие связано с текущим состоянием NPC и может измениться после его решения; декорация не заменяет самостоятельного персонажа
+#### Scenario: The Urban Scene
+- **WHEN** the guard is resting or the official is carrying a huge scroll
+- **THEN** the action is related to the current state of the NPC and may change after it is decided; the scenery does not replace the independent character.
 
-#### Scenario: Прогулки на улице
-- **WHEN** герой встречает прохожих или животных на улице
-- **THEN** они могут останавливаться на маршруте. Темп шага рядом с героем зависит от персонажа или вида животного.
+#### Scenario: Walking outside
+- **WHEN** heroes meet passers-by or animals on the street
+- **THEN** they can stop on the route, and the pace of the step next to the hero depends on the character or the species of animal.
 
-### Requirement: Подземелье и монстры
-Подземелье SHALL использовать модульные комнаты и арки, крупные неровные камни, округлые колонны, факелы и комичные архитектурные детали. Противники имеют различимые нелепые силуэты; исходные визуальные образцы — скелет-вахтёр в неподходящем шлеме и фиолетовый слизень в кастрюле. Сундук с добычей визуально отличается от раскрытого мимика. Скрытые комнаты не раскрываются освещением, картой или декоративными деталями раньше получения знаний героем.
+### Requirement: Underground and Monsters
+The dungeon SHALL use modular rooms and arches, large uneven stones, rounded columns, torches and comic architectural details. The opponents have distinctively ridiculous silhouettes; the original visual patterns are a scavenger skeleton in an inappropriate helmet and a purple slug in a pan. The trunk with prey is visually different from the open facial expressions. Hidden rooms are not revealed by lighting, map or decorative details before the hero gains knowledge.
 
-#### Scenario: Несколько объектов в бою
-- **WHEN** рядом находятся скелет, слизень и открытый сундук
-- **THEN** игрок отличает текущую цель, другого монстра и добычу по форме и состоянию; содержимое ещё неизвестной комнаты не показано
+#### Scenario: Several objects in battle
+- **WHEN** nearby are a skeleton, a slug and an open chest.
+- **THEN** the player distinguishes the current target, another monster and prey in shape and condition; the contents of the as-yet-unknown room are not shown.
 
-#### Scenario: Сундук оживает
-- **WHEN** герой открывает сундук-мимика
-- **THEN** на месте закрытого сундука появляется движущийся противник с лапами и зубастой крышкой. Имя «Сундук с мелким шрифтом» появляется в карточке боя
+#### Scenario: The chest comes alive
+- **WHEN** hero opens chest facial expressions
+- **THEN** and then you see a moving enemy with paws and a toothy lid, and the name "Small Text Chest" appears on the battle card.
 
-#### Scenario: Разные помещения подземелья
-- **WHEN** герой открывает цистерну, Насосную или Опечатанную кладовую
-- **THEN** помещения различаются оборудованием, светом и противниками. Каменные дорожки связывают известные комнаты по проходимым маршрутам
+#### Scenario: Different rooms of the dungeon
+- **WHEN** hero opens a tank, a pumping or sealed pantry
+- **THEN** the rooms are different in equipment, lights and opponents, and the stone paths link the known rooms along the paths that they walk.
 
-#### Scenario: Спуск в Старый погреб
-- **WHEN** герой спускается с поверхности в погреб
-- **THEN** камера показывает отдельный спуск и открытые части низких каменных комнат с полками и бочками. Комнаты и коридоры открываются при приближении. Освещение исходит от внутренних фонарей. Противники сохраняют свои позиции до начала боя
+#### Scenario: Descent into the Old Cellar
+- **WHEN** hero descends from the surface into the cellar
+- **THEN** the camera shows the individual descent and open parts of low stone rooms with shelves and barrels. Rooms and corridors open as you approach. Lighting comes from the internal lights. The opponents maintain their positions until the battle begins.
 
-#### Scenario: Встреча в гильдии
-- **WHEN** герой входит в зал гильдии
-- **THEN** в сцене видны доска поручений, столы, лавки, трофеи и свободные искатели приключений. Предметы стоят за пределами основных проходов. Карта отмечает ожидающих в гильдии и меняет метки, когда персонажи присоединяются к герою
+#### Scenario: Meeting in the Guild
+- **WHEN** hero enters the guild hall
+- **THEN** you can see the errands, the tables, the shops, the trophies and the free adventurers. The objects are outside the main aisles. The map marks the guild waiters and changes the marks when the characters join the hero.
 
-#### Scenario: Рассадка за столами гильдии
-- **WHEN** герой беседует с искателем приключений, а другие посетители садятся за столы
-- **THEN** герой и собеседник занимают места напротив друг друга. Остальные посетители сначала занимают свободные столы, затем садятся напротив уже сидящих.
+#### Scenario: Seating at the Guild Tables
+- **WHEN** the hero talks to the adventurer, and other visitors sit down at tables.
+- **THEN** the protagonist and the interlocutor take seats opposite each other, and the rest of the visitors first occupy the free tables, then sit opposite the already sitting.
 
-#### Scenario: Отличия редкого противника
-- **WHEN** эпический или легендарный противник появляется в 3D-сцене
-- **THEN** его модель крупнее обычной. Цвет имени и пиктограмма соответствуют редкости. Та же пиктограмма используется на карте и в подписи боя
+#### Scenario: The difference between a rare opponent
+- **WHEN** an epic or legendary adversary appears in a 3D scene.
+- **THEN** the color of the name and the pictogram are rare, and the same pictogram is used on the map and in the signature of the battle.
 
-### Requirement: Визуализация боя и вмешательства
-Бой SHALL отображать читаемые замах, контакт, реакцию на удар, защиту и поражение. Небольшие полоски здоровья, краткие числа урона/лечения и ограниченный след оружия поддерживают наблюдение. Выделение героя ненавязчиво. Молния, лечение и находка показывают факт вмешательства без закрывающей сцену анимации; прямые кнопки атаки и панель навыков отсутствуют.
+### Requirement: Visualization of combat and intervention
+Combat SHALL display readable swing, contact, response to impact, defense and defeat. Small health strips, short damage/treatment numbers and limited trace of weapons support surveillance. Hero highlighting is unobtrusive. Lightning, treatment and find show the fact of intervention without closing the scene animation; direct attack buttons and skill bar are absent.
 
-#### Scenario: Удар скалкой
-- **WHEN** сервер подтверждает удар по скелету
-- **THEN** видны соответствующий замах и реакция, здоровье обновляется по событию, число урона исчезает; краткий эффект не закрывает героиню и сундук
+#### Scenario: Hitting with a rollercoaster
+- **WHEN** server confirms impact on skeleton
+- **THEN** the corresponding swing and reaction are visible, health is updated by the event, the number of damage disappears; the brief effect does not close the heroine and the chest.
 
-#### Scenario: Модель пересекает подпись персонажа
-- **WHEN** 3D-модель оказывается перед подписью видимого официанта, спутника или противника
-- **THEN** имя, обводка и пиктограмма класса отрисовываются поверх модели. Подпись привязана к персонажу и скрывается вместе с ним, когда он недоступен в текущей сцене.
+#### Scenario: Model crosses character's signature
+- **WHEN** 3D model is placed before the signature of a visible waiter, companion or opponent
+- **THEN** the name, trimming and pictogram of the class are drawn on top of the model, and the caption is tied to the character and hidden with it when it is unavailable in the current scene.
 
-#### Scenario: Значок класса в сцене и интерфейсе
-- **WHEN** интерфейс или сцена показывает класс персонажа
-- **THEN** значки совпадают по смыслу. У рыцаря меч и щит, у мага жезл с искрами, у специалиста по лазейкам кинжал, у лекаря крест, у охотника лук.
+#### Scenario: Class Badge in Stage and Interface
+- **WHEN** the interface or scene shows the character class
+- **THEN** the knight has a sword and a shield, the wizard has a wand with sparks, the loophole specialist has a dagger, the healer has a cross, the bow hunter.
 
-### Requirement: Узнаваемый противник в движении
-Пилотные противники SHALL отличаться по силуэту, поведению в покое и характерному движению. Игрок видит подготовку, действие и реакцию на исход с игровой камеры. Опасный приём читается без звука и без опоры только на цвет. Декоративное движение использует состояние сцены и сохраняет серверный исход.
+### Requirement: Recognizable enemy in motion
+Pilot opponents SHALL differ in silhouette, resting behavior and characteristic movement. The player sees the preparation, action and reaction to the outcome from the game camera. The dangerous technique is read without sound and without relying only on color. Decorative movement uses the state of the scene and saves the server outcome.
 
-#### Scenario: Караульный на посту
-- **WHEN** игрок видит костяного караульного в Архивах до боя и затем наблюдает его защиту
-- **THEN** караульного отличают сутулая стойка, сползающая каска и опора на щит. Поправление каски и выставление щита видны как отдельные фазы
+#### Scenario: Guard at post
+- **WHEN** the player sees the bone guard in the Archives before the fight and then watches his defense.
+- **THEN** the guard is distinguished by a stooped post, a slipping helmet and a support on the shield, the correction of the helmet and the display of the shield are seen as separate phases.
 
-#### Scenario: Разбег кабана
-- **WHEN** сервер сообщает о подготовке рывка кабана-секача
-- **THEN** кабан скребёт копытом и опускает голову. При подтверждённом промахе виден занос при торможении. Контакт и реакция совпадают с серверным исходом
+#### Scenario: Boar's runaway
+- **WHEN** server reports on the preparation of the boar-shokach
+- **THEN** the boar scrapes its hoof and lowers its head, and if it misses, it shows a skid when it brakes, and the contact and reaction match the server outcome.
 
-#### Scenario: Раскрытие и укус мимика
-- **WHEN** мимик раскрывается и затем готовит укус
-- **THEN** после раскрытия видны короткие лапы и массивная зубастая крышка. Перед укусом мимик приоткрывает крышку и переносит вес, затем захлопывает её. До раскрытия вид не выдаёт мимика
+#### Scenario: Disclosure and bite of facial expressions
+- **WHEN** the mimic opens and then prepares the bite.
+- **THEN** and when you open it, you see short legs and a massive toothy lid, and before you bite, the mimic opens the lid and carries the weight, then it slams it.
 
-### Requirement: Игровая сцена и накладной HUD
-Сцена SHALL занимать всю игровую область. HUD закреплён по краям. Фрейм героя показывает рисованный портрет с уровнем, имя, класс, здоровье, полоску опыта и текущее занятие. Справа круглую мини-карту окружают кнопки поручений, настроек и доступных действий места. Под ней видны до двух поручений, готовые к сдаче идут первыми. Название места или пункта назначения занимает две строки фиксированной высоты. Отдельные блоки показывают ленту событий, запас праны, доверие и два знака.
+### Requirement: Game scene and fixed HUD
+The scene SHALL fill the game area, with the HUD at the edges. The hero frame shows a painted portrait, level, name, class, health, XP, and current activity. The round minimap on the right has quest, settings, and local action buttons. Below it, show up to two quests with ready-to-turn-in quests first. Reserve two fixed lines for the location or destination. Use separate blocks for the event feed, prana, trust, and two signs.
 
-#### Scenario: Рабочий экран
-- **WHEN** готова сцена города, леса или подземелья в режиме внешнего наблюдения
-- **THEN** видны герой, его текущее действие и доступность вмешательства. Камера сохраняет героя и актуальную цель в читаемой части кадра
+#### Scenario: The working screen
+- **WHEN** ready scene of the city, forest or dungeon in the mode of external observation
+- **THEN** you can see the character, the action, the availability of the intervention, and the camera keeps the character and the actual target in the readable part of the frame.
 
-#### Scenario: Кнопка вызова на арену
-- **WHEN** игрок смотрит на блок вмешательств
-- **THEN** кнопка «Отправить на арену» находится рядом с двумя знаками. При недоступности рядом видна причина
+#### Scenario: Call button to the arena
+- **WHEN** player looks at the intervention block
+- **THEN** the Send to the Arena button is next to two signs, and if it's not available, you can see the cause.
 
-#### Scenario: Уровень и опыт у портрета
-- **WHEN** герой получает опыт, повышает уровень или достигает предела
-- **THEN** полоска опыта показывает текущий прогресс по порогу сервера. Точное значение опыта или подпись «Макс. уровень» доступны в карточке героя. Уровень остаётся на портрете. Длинное имя и класс помещаются в одну строку с возможностью прочитать полное значение
+#### Scenario: Level and experience of the portrait
+- **WHEN** the hero gains experience, raises the level or reaches the limit
+- **THEN** the experience bar shows the current progress on the server threshold, the exact experience value or the "Maximum Level" signature is available in the hero card, the level remains in the portrait, the long name and class are placed in the same line with the ability to read the full value.
 
-#### Scenario: Смена текущего действия
-- **WHEN** сообщение о действии героя появляется, меняет длину или исчезает
-- **THEN** под него всегда выделено место на две строки, а фреймы спутников сохраняют вертикальное положение. Длинное сообщение сокращается после второй строки. Полный текст доступен при наведении
+#### Scenario: Change of current action
+- **WHEN** A message about the hero's action appears, changes length or disappears
+- **THEN** it always has two lines of space, and the satellite frames are vertical. The long message is shortened after the second line.
 
-#### Scenario: Погода и событие возле мини-карты
-- **WHEN** игрок смотрит на мини-карту или открывает индикатор погоды
-- **THEN** справа сверху видны часы, слева сверху значок погоды на поверхности. В подсказке погоды указано её название и название текущего сезонного события, если оно идёт.
+#### Scenario: Weather and event near the mini-map
+- **WHEN** player looks at a mini-map or opens a weather indicator
+- **THEN** on the top right, you can see the clock, on the top left, you can see the weather icon on the surface, and the weather hint shows the name of the weather event, and the name of the current seasonal event, if it's coming.
 
-### Requirement: Раскрытие разделов без смены экрана
-Карта, поручения, дневник и настройки SHALL раскрываться в той же сцене. Карточка героя открывается от портрета отдельным диалогом с вкладками экипировки, рюкзака, умений и отряда. Открытие панелей не приостанавливает симуляцию.
+### Requirement: Disclose partitions without changing the screen
+The map, the errands, the diary and the settings SHALL be revealed in the same scene, the hero card opens from the portrait in a separate dialogue with tabs of equipment, backpack, skills and squad, opening the panels does not suspend the simulation.
 
-#### Scenario: Переключение подробностей
-- **WHEN** игрок раскрывает карту при открытом дневнике
-- **THEN** дневник сворачивается, карта раскрывается от мини-карты, герой продолжает действовать и знаки доступны по состоянию игры
+#### Scenario: Switching details
+- **WHEN** player opens the card in an open diary
+- **THEN** the diary is folded, the map is opened from the mini-card, the hero continues to act and the signs are available as of the game.
 
-#### Scenario: Узкий экран и управление HUD
-- **WHEN** игрок пользуется клавиатурой, сенсорным экраном или меняет размер окна
-- **THEN** все разделы открываются и закрываются без наведения. Фокус виден и возвращается к открывающей кнопке после закрытия. На узком экране вторичные блоки сворачиваются, раскрытый раздел прокручивается внутри отведённой зоны. Кнопки вмешательства доступны, текст читается без горизонтальной прокрутки, а сенсорные цели имеют размер от 44 × 44 CSS-пикселей
+#### Scenario: Narrow Screen and HUD Control
+- **WHEN** player uses a keyboard, touch screen or changes window size
+- **THEN** all partitions open and close without hovering. Focus is visible and returns to the opening button after closing. On a narrow screen, secondary blocks fold, the open partition scrolls inside the designated area. Intervention buttons are available, text is read without horizontal scrolling, and touch targets are the size of 44 × 44 CSS pixels.
 
-### Requirement: Карточка авантюриста
-Карточка авантюриста SHALL открываться по имени в списке гильдии, на карте, в отряде, дневнике и карточке дуэли. Вверху видны портрет, имя, класс, роль, уровень, текущее и максимальное здоровье и занятие. Карточка показывает личную цель, её известный мотив, ближайший шаг и несколько значимых эпизодов со ссылками на дневник. Просмотр карточки не приостанавливает симуляцию.
+### Requirement: The adventurer's card
+The adventurer's card SHALL be opened by name on the guild list, on the map, in the squad, diary and duel card. Above you can see the portrait, name, class, role, level, current and maximum health and occupation. The card shows the personal goal, its known motive, the next step and several significant episodes with references to the diary. Viewing the card does not suspend the simulation.
 
-#### Scenario: Состояние до и после найма
-- **WHEN** игрок открывает Ладу на карте, а она позже вступает в отряд или получает ранение
-- **THEN** с карты и из отряда открывается карточка той же Лады. Портрет узнаваем, уровень и здоровье соответствуют подтверждённому состоянию. Смена роли в кампании не сбрасывает личное дело и историю
+#### Scenario: Pre- and post-hire status
+- **WHEN** the player opens Lada on the map, and she later joins the squad or is injured.
+- **THEN** the card opens from the map and from the squad, the same Lada card opens, the portrait is recognizable, the level and health correspond to the confirmed state, the change of role in the campaign does not reset the personal file and the story.
 
-#### Scenario: Первое знакомство и новая встреча
-- **WHEN** герой впервые знакомится с Климом, а позже узнаёт о его деле или вместе с ним переживает значимую вылазку
-- **THEN** сначала карточка показывает представление и уже известную информацию. Новые подтверждённые сведения о мотиве и общей истории появляются по мере событий. Скрытые воспоминания, неизвестные подробности и будущая развязка не раскрываются заранее
+#### Scenario: First acquaintance and new meeting
+- **WHEN** the hero first meets Klim, and later learns about his case or with him experiences a significant sortie.
+- **THEN** first, the card shows the representation and the information already known. New confirmed information about the motive and the general history emerges as the events unfold. Hidden memories, unknown details and future denouement are not disclosed in advance.
 
-#### Scenario: История из карточки дуэли
-- **WHEN** игрок открывает профиль соперника из эпизода арены
-- **THEN** он видит тот же портрет и карточку авантюриста. Подтверждённый поединок появляется среди значимых общих событий и открывается в дневнике
+#### Scenario: A story from a duel card
+- **WHEN** player opens up opponent's profile from Arena episode
+- **THEN** he sees the same portrait and the adventurer's card, and the confirmed match appears among the significant events and opens in the diary.
 
-### Requirement: Оформление походного журнала
-HUD SHALL сочетать кремовую бумагу для карты и подробных записей, тёмно-коричневый текст и приглушённую бирюзу для праны и навигации. Элементы используют тонкую границу, небольшое скругление и пиктограммы единого веса. Стекло, блики, многослойные рамки, орнамент и декоративные плашки исключены.
+### Requirement: Designing a travel magazine
+HUD SHALL combine cream paper for map and detailed recordings, dark brown text and muted turquoise for prana and navigation. Elements use a thin border, a slight rounding and pictograms of uniform weight. Glass, glare, multilayered frames, ornament and decorative plaques are excluded.
 
-#### Scenario: Навигация и предупреждения
-- **WHEN** игрок смотрит на карту, опасный приём или редкую цель
-- **THEN** цвет работает вместе с подписью или формой. Декоративные поверхности не конкурируют с предупреждением
+#### Scenario: Navigation and Warnings
+- **WHEN** the player looks at a card, a dangerous trick, or a rare target.
+- **THEN** the color works with the signature or the form. Decorative surfaces don't compete with the warning.
 
-#### Scenario: Кнопка дневника у ленты событий
-- **WHEN** игрок смотрит на свёрнутый дневник
-- **THEN** компактная кнопка находится за правой стенкой рамки на уровне верхнего края, а текст занимает всю ширину ленты. Область нажатия кнопки имеет размер 44 × 44 CSS-пикселя.
+#### Scenario: The diary button at the event tape
+- **WHEN** player looks at the folded diary
+- **THEN** the compact button is located behind the right wall of the frame at the top edge, and the text occupies the entire width of the tape. The area of pressing the button is the size of 44 × 44 CSS pixel.
 
-### Requirement: Боевая цель и реплика в сцене
-HUD SHALL показывать подтверждённое действие героя. Рядом с героем во время боя видна карточка цели с портретом её модели, именем, уровнем, знаком редкости и полоской здоровья. Строка боя показывает опасный приём и помощь спутников. Реплика появляется у говорящего или субтитром. Над противником видны имя и доступные значения здоровья.
+### Requirement: Combat target and remark in the scene
+The HUD SHALL show the confirmed action of the hero. Next to the hero during the battle, a target card with a portrait of her model, name, level, a sign of rarity and a health strip is visible. The battleline shows the dangerous reception and assistance of satellites. The replica appears in the speaker or subtitle. Above the enemy are visible the name and the available values of health.
 
-#### Scenario: Цель вне кадра
-- **WHEN** активная цель выходит из кадра либо клиент переключается в 2D-режим
-- **THEN** имя, уровень, здоровье и редкость остаются доступны в карточке цели
+#### Scenario: Target off-frame
+- **WHEN** active target is removed from the frame or the client switches to 2D mode
+- **THEN** name, level, health and rarity remain available on the target card
 
-#### Scenario: Завершение анимации после боя
-- **WHEN** сервер больше не сообщает здоровье цели, но анимация последнего раунда ещё идёт
-- **THEN** над противником видно имя. Шаблон форматирования и неизвестное здоровье скрыты
+#### Scenario: End of animation after fight
+- **WHEN** the server no longer reports the target's health, but the animation of the last round is still underway.
+- **THEN** you can see the name above the enemy, the formatting pattern and the unknown health are hidden.
 
-#### Scenario: Портрет цели и панель влияния
-- **WHEN** игрок смотрит на карточку цели и панель влияния
-- **THEN** портрет занимает квадрат с сохранением пропорций. Сразу за шкалами праны и доверия расположены положительный знак и затем отрицательный.
+#### Scenario: Portrait of Purpose and Influence Panel
+- **WHEN** the player looks at the target card and the influence panel
+- **THEN** the portrait is squared with the proportions preserved, and right behind the scales of prana and trust, there is a positive sign and then a negative sign.
 
-#### Scenario: Смена цели
-- **WHEN** герой завершает бой и начинает собирать добычу
-- **THEN** подпись побеждённой цели исчезает, действие и поручения отражают новое состояние, а лента и рюкзак обновляются после подтверждения подбора
+#### Scenario: Changing purpose
+- **WHEN** the hero finishes the fight and begins to collect prey
+- **THEN** the signature of the defeated goal disappears, the action and instructions reflect the new state, and the tape and backpack are updated after confirmation of selection.
 
-#### Scenario: Реплика в дневнике
-- **WHEN** герой или наёмник комментирует подтверждённое событие через дневник
-- **THEN** запись показывает имя и реплику отдельно от игрового факта. Реплика в дневнике не создаёт отдельную сцену разговора
+#### Scenario: A line in the diary
+- **WHEN** A hero or mercenary comments on a confirmed event through a diary
+- **THEN** the note shows the name and the line apart from the fact of the game.
 
-### Requirement: Известная карта и пункт назначения
-Мини-карта SHALL показывать героя и известные ориентиры. Рядом указан пункт назначения. На поверхности карта показывает дороги и открытые проходы, включая брод. Увеличенная карта показывает спутников, гильдию и известные редкие цели по правилам зоны. Просмотр карты не задаёт путь.
+### Requirement: Known map and destination
+The mini-map SHALL show the hero and known landmarks. Destination is indicated next to it. On the surface, the map shows roads and open passageways, including ford. The enlarged map shows satellites, a guild and known rare targets under the zone's rules. Looking at the map doesn't set the path.
 
-#### Scenario: Поворот и пересмотр маршрута
-- **WHEN** герой идёт к развилке, меняет путь после знака или входит под землю
-- **THEN** положение и пункт назначения обновляются по текущему состоянию. Скрытые комнаты, противники и неизвестная часть пути не раскрываются
+#### Scenario: Turning and revising the route
+- **WHEN** the hero goes to the fork, changes path after the sign or enters the ground
+- **THEN** the position and destination are updated to their current state, hidden rooms, enemies and unknown portions of the path are not disclosed.
 
-#### Scenario: Название места переносится на новую строку
-- **WHEN** короткая подпись возле карты сменяется длинным названием места или целью пути
-- **THEN** высота подписи и положение карты сохраняются. Подпись вмещает две строки, а полное название доступно в подсказке
+#### Scenario: Place name moved to new line
+- **WHEN** short signature next to the map is replaced by a long name of the place or the goal of the path
+- **THEN** signature height and map position are saved. The signature holds two lines, and the full title is available in the hint
 
-### Requirement: Подробные сведения по запросу
-Разделы HUD SHALL обновлять содержимое по снимку. В разделе героя доступны опыт, золото, класс и его ограничения, способности, ранг, навыки гильдии, спутники и питомцы, экипировка и рюкзак. Настройки содержат включение звука, отдельную громкость музыки с эффектами и диалогов, расход ИИ.
+### Requirement: Details upon request
+The HUD sections SHALL update the contents of the image. In the hero section, experience, gold, class and its limitations, abilities, rank, guild skills, companions and pets, equipment and backpack are available. The settings include sound inclusion, separate volume of music with effects and dialogue, AI consumption.
 
-#### Scenario: Осмотр экипировки
-- **WHEN** игрок раскрывает «Экипировка» в разделе героя
-- **THEN** видны полнофигурная модель, названия, качество, прочность и бонусы текущих вещей. Закрытие и повторное открытие показывают фактический комплект
+#### Scenario: Inspection of equipment
+- **WHEN** player reveals "Equipment" in the hero section
+- **THEN** you can see the full-figure model, the names, the quality, the strength and the bonuses of the current items.
 
-#### Scenario: Осмотр рюкзака в кузне
-- **WHEN** игрок открывает рюкзак в кузне
-- **THEN** видны вместимость рюкзака, количество и свойства предметов. Сведения о завершённой сделке появляются в карточке сделки
+#### Scenario: Inspection of a backpack in a blacksmith
+- **WHEN** player opens his backpack in the forge
+- **THEN** you can see the backpack's capacity, the number and properties of the items, and the details of the completed transaction appear on the transaction card.
 
-#### Scenario: Семён только ремонтирует вещи
-- **WHEN** за текущий визит в кузню был выполнен только ремонт
-- **THEN** информация о ремонте доступна в карточке сделки и дневнике
+#### Scenario: Seeds only repair things
+- **WHEN** during the current visit to the smithy only repairs were made.
+- **THEN** information on repairs is available in the transaction card and diary
 
-#### Scenario: Перезарядка предметов в рюкзаке
-- **WHEN** для предмета в рюкзаке действует перезарядка
-- **THEN** в начале его иконка чёрно-белая под полупрозрачным серым слоем. По мере окончания перезарядки цвет плавно проявляется сверху вниз, а горизонтальная полоска вдоль нижней границы иконки сокращается. Цвет возвращается полностью, а полоска исчезает, когда предмет готов. Освободившиеся ячейки сразу отображаются пустыми
+#### Scenario: Recharging items in a backpack
+- **WHEN** reloading of the item in the backpack
+- **THEN** at the beginning of the icon, it's black and white under a translucent gray layer, and as you finish recharging, the color is smoothly displayed from top to bottom, and the horizontal strip along the bottom of the icon shrinks, the color returns completely, and the strip disappears when the object is ready.
 
-### Requirement: Поручения и их история
-Раздел поручений SHALL показывать доступные и принятые задания, цели, готовность к сдаче и сворачиваемую историю.
+### Requirement: The Commission and its History
+The assignment section SHALL show available and accepted tasks, goals, readiness to surrender and the history to be curtailed.
 
-#### Scenario: Уровень и редкость поручения
-- **WHEN** список показывает несколько поручений
-- **THEN** уровень каждого стоит перед названием в квадратных скобках. Эпическое поручение помечено фиолетовой пиктограммой, легендарное янтарной. У актуального поручения видна награда опытом, а для редкого указано требование группы
+#### Scenario: Level and Rarity of the Order
+- **WHEN** the list shows several assignments
+- **THEN** the level of each stands in square brackets before the name, the epic errand marked with a purple pictogram, the legendary amber, the actual assignment shows the reward of experience, and for the rare one the group's requirement is indicated.
 
-#### Scenario: До девяти поручений рядом с картой
-- **WHEN** у героя есть принятые, готовые к сдаче, доступные или сданные поручения
-- **THEN** трекер показывает до девяти принятых поручений. Готовые к сдаче идут первыми. Доступные и сданные видны в журнале поручений. При нехватке высоты строки можно прокрутить.
+#### Scenario: Up to nine errands next to the map
+- **WHEN** the hero has received, ready to surrender, available or handed over orders
+- **THEN** the tracker shows up to nine accepted orders. Ready to go first. Accessible and delivered are visible in the errand log. When you don't have enough height, you can scroll through the lines.
 
-### Requirement: Статус вмешательства рядом со знаками
-HUD SHALL показывать две кнопки знаков, запас праны, цену знака и доверие героя от 0 до 100. Рядом с кнопками видны причина недоступности и состояние запроса. Таймер следует активным тикам. Подтверждённый эффект знака и изменение доверия видны в ленте. [Правила вмешательства](../divine-intervention/spec.md)
+### Requirement: Intervention status next to signs
+The HUD SHALL show two character buttons, prana stock, sign price and hero trust from 0 to 100. Next to the buttons, you can see the cause of the inaccessibility and the state of the request. The timer follows the active tics. The confirmed sign effect and the change in trust are visible in the tape. [Intervention Rules](../divine-intervention/spec.md)
 
-#### Scenario: Доверие опустилось до нуля
-- **WHEN** герой перестаёт принимать знаки из-за нулевого доверия
-- **THEN** обе кнопки отключаются, а строка состояния объясняет восстановление через наблюдение и успех героя.
+#### Scenario: Trust has dropped to zero
+- **WHEN** heroes stop accepting signs because of zero trust
+- **THEN** both buttons are turned off, and the status bar explains recovery through observation and hero success.
 
-#### Scenario: На герое или цели действует эффект
-- **WHEN** у знака остаются попадания, у статуса остаётся время или действует постоянный статус
-- **THEN** значок виден возле мини-карты. Временный эффект показывает остаток времени или попаданий. Подсказка передаёт описание эффекта и его источник.
+#### Scenario: The effect on the hero or the target
+- **WHEN** the sign has hits, the status has time or a permanent status
+- **THEN** the icon is visible near the minimap, and the time effect shows the rest of the time or hits, and the hint conveys the description of the effect and the source.
 
-#### Scenario: Эффекты не помещаются в краткий список
-- **WHEN** действует больше пяти эффектов или больше трёх при ширине окна до 560 пикселей
-- **THEN** список показывает первые эффекты и кнопку «+N» с числом скрытых. Она раскрывает прокручиваемый список. Стрелка сворачивает его, а когда все эффекты помещаются, кнопка скрыта.
+#### Scenario: Effects are not included in the short list
+- **WHEN** it has more than five effects or more than three when the window is up to 560 pixels wide.
+- **THEN** the list shows the first effects and the +N button with the number of hidden ones, and it reveals the scroll list, and the arrow rolls it down, and when all the effects are placed, the button is hidden.
 
-#### Scenario: Ночной бой
-- **WHEN** герой сражается ночью на поверхности с противником вне тренировки
-- **THEN** возле карты одновременно видны «Усталость» и «Ночное усиление врага» с временем до рассвета. Значок усиления исчезает после окончания боя, а «Усталость» действует до рассвета
+#### Scenario: Nightfight
+- **WHEN** hero fights at night on the surface with the enemy outside of training
+- **THEN** the "Fatury" and "Enemy's Night Strength" are visible at the same time as the time before dawn, the gain sign disappears after the battle is over, and "Fatigue" is active until dawn.
 
-#### Scenario: Подземелье после заката
-- **WHEN** герой и спутники находятся под землёй, а на поверхности ночь
-- **THEN** эффекты смены дня и ночи отсутствуют. Бой, движение и освещение используют правила подземелья, а часы продолжают показывать время поверхности.
+#### Scenario: The Underground After Sunset
+- **WHEN** the hero and the satellites are underground, and on the surface night
+- **THEN** there are no day-night effects, and fighting, movement, and lighting use the rules of the dungeon, and the clock keeps showing the time of the surface.
 
-#### Scenario: Спутник умеет накладывать благословение
-- **WHEN** в отряде есть спутник с благословением
-- **THEN** возле мини-карты виден приглушённый значок «Покров лекаря» или «Средоточие мага». При наложении благословения тот же значок подсвечивается и показывает оставшееся время. Подсказка указывает спутника, который накладывает эффект
+#### Scenario: Satellite can impose blessings
+- **WHEN** there is a companion in the squad with a blessing.
+- **THEN** and you can see, next to the mini-card, a muted icon called "Healer's Cover" or "The Magician's Focus," and when you put a blessing on it, that same icon is highlighted and shows the remaining time, and the hint indicates the companion that exerts the effect.
 
-#### Scenario: Недоступное вмешательство
-- **WHEN** праны недостаточно, мир на паузе, знак отправляется, герой осмысляет знак или действует общий перерыв
-- **THEN** недоступные кнопки отключены, причина видна рядом. При ограничении только отрицательного знака причина относится к нему
+#### Scenario: Unavailable intervention
+- **WHEN** prana is not enough, the world is on pause, the sign is sent, the hero comprehends the sign or acts a general break.
+- **THEN** the inaccessible buttons are off, the cause is visible nearby, and if you limit only the negative sign, the reason is related to it.
 
-### Requirement: Статус референсов и визуальная приёмка
-Актуальный набор SHALL включать локальные концепты героев, города, подземелья и HUD. Письменные требования имеют приоритет над изображениями. Приёмка проходит на реальном Godot web-экране с обоими профилями, вариантами внешности и модульной экипировкой. [Концепты и матрица проверок](../../visual-guide.md)
+### Requirement: Reference status and visual acceptance
+The current set SHALL include local concepts of heroes, cities, dungeons and HUD. Written requirements take precedence over images. Acceptance takes place on a real Godot web screen with both profiles, appearance options and modular equipment. [Concepts and check matrix](../../visual-guide.md)
 
-#### Scenario: Противоречие изображения и правил
-- **WHEN** на картинке видны примерные числа, восемь слотов, устаревшее оружие или неточный проход
-- **THEN** разработка следует настройкам экономики, модульному контракту и проходимой геометрии, сохраняя общий визуальный стиль
+#### Scenario: Contradiction of Image and Rules
+- **WHEN** the picture shows approximate numbers, eight slots, outdated weapons or inaccurate passage
+- **THEN** development follows the settings of the economy, modular contract and passable geometry, while maintaining the overall visual style
 
-### Requirement: Отдельные зоны и движение группы
-Клиент SHALL переключать сцену на подземный спуск у проёма сторожки. Туман скрывает неизвестную геометрию. Декорации размещаются вне проходов. У сундука виден подход, отдельные состояния закрытого и открытого сундука и превращение в мимика.
+### Requirement: Individual Zones and Group Movement
+The client SHALL switch the stage to an underground descent at the gateway. The fog hides unknown geometry. The scenery is placed outside the aisles. The chest has an approach, the individual states of the closed and open chest and the transformation into facial expressions.
 
-#### Scenario: Поворот на месте
-- **WHEN** герой меняет направление взгляда во время стоянки
-- **THEN** спутники и питомец сохраняют свои позиции. Спутники поворачиваются по направлению движения, к противнику или к цели поддержки
+#### Scenario: Turning in place
+- **WHEN** the hero changes the direction of his eyes during the parking lot
+- **THEN** the satellites and the pets are positioned, and the satellites are turning in direction, towards the enemy, or towards the target of support.
 
-#### Scenario: Действие питомца
-- **WHEN** зверь сопровождает охотницу или помогает атаковать
-- **THEN** кабан и крыса двигают лапами, нетопырь машет крыльями. При помощи питомец отдельно бросается к цели и возвращается
+#### Scenario: The action of the pet
+- **WHEN** the animal accompanies the hunter or helps to attack.
+- **THEN** the boar and the rat move their legs, the squirrel flaps its wings, and with the help of the pet, it separately rushes to the target and returns.
 
-### Requirement: Плавные переходы на поверхности
-Материал поверхности SHALL смешивать грунт, траву и береговые отложения вдоль границ видимых участков. Обочины и берега имеют естественную неровную кромку.
+### Requirement: Smooth transitions on the surface
+The surface material SHALL mix soil, grass and coastal sediments along the boundaries of visible areas, and the sides and shores have a natural uneven edge.
 
-#### Scenario: Дорога, река и озеро
-- **WHEN** камера показывает дорогу или водоём
-- **THEN** грунт дороги переходит в траву через вытертую обочину. Река и озеро переходят от мелководья к мокрому грунту, от открытого берега к траве.
+#### Scenario: Road, river and lake
+- **WHEN** camera shows a road or a pond
+- **THEN** the ground of the road passes into the grass through the rubbed side of the road, the river and the lake pass from shallow to wet ground, from the open bank to the grass.
 
-#### Scenario: Луг, лес и предгорья
-- **WHEN** камера показывает границу луга, леса или предгорий
-- **THEN** цвет и фактура земли меняются постепенно по мере приближения к лесу или каменистому склону.
+#### Scenario: Meadow, forest and foothills
+- **WHEN** camera shows the boundary of a meadow, forest or foothills
+- **THEN** the color and texture of the earth change gradually as you approach a forest or rocky slope.
 
-### Requirement: Карточная партия и разговор за столом
-Участники карточной партии SHALL сидеть напротив друг друга за одним столом. Анимация карт использует экспорт из Blender, лицевые стороны и рубашку из отрендеренных текстур.
+### Requirement: Cards and table conversation
+The card party members SHALL sit opposite each other at the same table. The map animation uses exports from Blender, bezels and a shirt made of rendered textures.
 
-#### Scenario: Раздача, вскрытие и сбор карт
-- **WHEN** зритель видит карточную партию в гильдии
-- **THEN** карты уходят из колоды рубашкой вверх, переворачиваются на достоинство и масть из результата партии и возвращаются к колоде. Жесты участников следуют фазам раздачи, вскрытия и сбора.
+#### Scenario: Distribution, opening and collection of cards
+- **WHEN** viewer sees a card game in the guild
+- **THEN** the cards leave the deck with their shirt up, flip to the dignity and suit of the result of the game, and return to the deck, and the gestures of the participants follow the distribution, opening and collection phases.
 
-#### Scenario: Тимон обращается к сидящим участникам
-- **WHEN** Тимон или сидящий собеседник говорит в гильдии
-- **THEN** каждый сидящий персонаж сохраняет своё место и направление посадки. Маркер реплики находится над моделью говорящего.
+#### Scenario: Timon addresses seated contestants
+- **WHEN** timon or a sitting interlocutor speaks in the guild
+- **THEN** each character sitting in the room retains its seat and the direction of the landing, and the cue marker is above the speaker's model.

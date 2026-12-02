@@ -1,34 +1,34 @@
-# Привязанность к вещам — задачи
+# Attachment to things - tasks
 
-## 1. Рейтинг и полоса
-- [ ] 1.1 `hero_remote/inventory.py`: рейтинг в контексте (рейтинг плюс вклад правила), функция полосы `acceptable(candidates)`, `Stack.uid`.
-- [ ] 1.2 `hero_remote/campaign.py`: `next_item_uid`, `equipment_uid`, выдача номеров при подборе, покупке, выигрыше и даре; сохранение и чтение.
+## 1. Rating and streak
+- [ ] 1.1 `hero_remote/inventory.py`: Ranking in context (rating plus rule contribution), a function of the `acceptable(candidates)` band, `Stack.uid`.
+- [ ] 1.2 `hero_remote/campaign.py`: `next_item_uid`, `equipment_uid`, issuing numbers when selecting, buying, winning and gift; saving and reading.
 
-## 2. Точка решения
-- [x] 2.1 Сравнить допустимые вещи по рейтингу, качеству, прочности, привязанности и вкусу. Сразу применить выбор.
-- [x] 2.2 Записать выбранную вещь и причину в журнал.
-- [ ] 2.3 Точки вызова: после взятия в руки, после покупки, при смене дела.
-- [ ] 2.4 `hero_remote/solo_adventures.py`: те же точки для авантюристов.
+## 2. Point of decision
+- [x] 2.1 Compare the permissible things in terms of rating, quality, strength, affection and taste. Apply the choice immediately.
+- [x] 2.2 Write the selected thing and the reason in a journal.
+- [ ] 2.3 Call points: after picking up, after buying, when changing the case.
+- [ ] 2.4 `hero_remote/solo_adventures.py`: Same points for adventurers.
 
-## 3. Привязанность и вкус
-- [ ] 3.1 Привязанность по экземпляру, таблица событий, учёт при равных свойствах, дневной спад в рюкзаке.
-- [ ] 3.2 `campaign.taste`: старт от черт и приоритета (решение 6), обновление по исходам, стартовая привязанность находки.
+## 3. Attachment and taste
+- [ ] 3.1 Attachment by instance, event table, accounting with equal properties, daytime decline in the backpack.
+- [ ] 3.2 `campaign.taste`: Start from traits and priority (6 solution), update on outcomes, start attachment of the find.
 
-## 4. «На память»
-- [ ] 4.1 Логика в `_sell_spares()` и при заполнении рюкзака (решение 7), пометка `keepsake_uid`, реплики.
+## 4. "For a Memoir."
+- [ ] 4.1 Logic in `_sell_spares()` and when filling the backpack (solution 7), mark `keepsake_uid`, replicas.
 
-## 5. Память, обучение, рассказчик
-- [ ] 5.1 `Mind.remember()` с исходами и тегами вещей (решение 8); напоминание сцены.
-- [ ] 5.2 Признаки контекста регистратора: грани вещи, повышение версии признаков (решение 10).
-- [ ] 5.3 Рассказчик: факт сцены вещи, запасные реплики (решение 9), неповтор.
+## 5. Memory, learning, storyteller
+- [ ] 5.1 `Mind.remember()` with outcomes and tags of things (solution 8); a scene reminder.
+- [ ] 5.2 Signs of the registrar context: facets of the thing, increase the version of the features (solution 10).
+- [ ] 5.3 Narrator: fact of scene of the thing, spare lines (solution 9), non-repeat.
 
-## 6. Интерфейс
-- [ ] 6.1 Карточка: подписи «привычная», «любимая», «На память»; журнал: причина решения.
+## 6. Interface.
+- [ ] 6.1 Card: signatures "habitual", "favorite", "For memory"; journal: the reason for the decision.
 
-## 7. Тесты и приёмка
-- [ ] 7.1 Проверить рейтинг, предел вещи на память, немедленный выбор и причины в журнале.
-- [ ] 7.2 Счётчики: `gear_choice` по способу разрешения, `keepsake_set`, `keepsake_sold`, `item_omen`.
-- [ ] 7.3 На стенде: герой меняет вещь с причиной в журнале; оставляет на память; продаёт вещь на память при заполнении рюкзака; реплика о вещи появляется и не повторяется; приложить кадры.
-- [ ] 7.4 `openspec validate gear-attachment --strict`, полный unittest, lean-review по diff.
+## 7. Tests and acceptances
+- [ ] 7.1 Check the rating, limit of the thing on memory, immediate selection and reasons in the journal.
+- [ ] 7.2 Counters: `gear_choice` by resolution method, `keepsake_set`, `keepsake_sold`, `item_omen`.
+- [ ] 7.3 On the stand: the hero changes the thing with the reason in the magazine; leaves it as a memory; sells the thing as a souvenir when filling the backpack; a replica about the thing appears and does not repeat; attach frames.
+- [ ] 7.4 `openspec validate gear-attachment --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; тесты 7.1 зелёные; кадры стенда приложены.
+Exit criteria: Strict check passes; unittest passes; 7.1 tests are green; stand frames attached.

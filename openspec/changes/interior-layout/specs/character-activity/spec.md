@@ -1,14 +1,14 @@
-# Занятость персонажей: места внутри помещений
+# Character employment: Indoor spaces
 
 ## ADDED Requirements
 
-### Requirement: Места и расстояния
-Клиент SHALL рассаживать и расставлять персонажей по размеченным точкам помещения по их seed; стоящие персонажи SHALL находиться не ближе 1,2 м друг к другу, а NPC — не ближе 1,5 м к месту героя, если не подходят по делу.
+### Requirement: Locations and distances
+The client SHALL seat and place characters on marked points of the room by their seed; the standing characters should be no closer to 1,2 m to each other, and the NPC - no closer to 1,5 m to the hero's place, if not suitable for the case.
 
-#### Scenario: Два NPC в комнате
-- **WHEN** два NPC стоят в одной комнате
-- **THEN** каждый занимает свою точку, и между ними не меньше 1,2 м
+#### Scenario: Two NPCs in a Room
+- **WHEN** two NPCs are in the same room.
+- **THEN** each occupies its own point and between them is not less than 1,2 m.
 
-#### Scenario: Подход по делу
-- **WHEN** официант несёт герою кружку
-- **THEN** он подходит к герою вплотную, а после отходит на свою точку
+#### Scenario: The approach to the case
+- **WHEN** waiter carries a hero's mug
+- **THEN** he comes close to the hero, and then goes to his point.

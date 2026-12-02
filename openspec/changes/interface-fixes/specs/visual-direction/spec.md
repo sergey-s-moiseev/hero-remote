@@ -1,25 +1,25 @@
-# Визуальный стиль и игровой экран: туман подземелий
+# Visual style and game screen: dungeon fog
 
 ## ADDED Requirements
 
-### Requirement: Туман по глубине в подземельях
-В подземельях SHALL включаться туман по глубине с цветом темноты фона: во вселении видимостью около 9 м, с камеры наблюдения — около 26 м. За пределами видимости SHALL оставаться только цвет фона. Поверхность и интерьеры города SHALL остаться без тумана.
+### Requirement: The deep fog in the dungeons
+In the dungeons SHALL include a fog depth with the color of the background darkness: in the universe visibility about 9 m, from the surveillance camera - about 26 m Outside of visibility should remain only the color of the background. the surface and interiors of the city should remain fog free.
 
-#### Scenario: Вселение в Архиве
-- **WHEN** игрок вселяется в героя в комнате Архива
-- **THEN** за пределами примерно девяти метров видна только темнота; поверхность за стеной не видна
+#### Scenario: The Emergence in the Archives
+- **WHEN** player takes over the hero in the Archives room
+- **THEN** outside about nine meters, only darkness is visible; the surface behind the wall is not visible.
 
-#### Scenario: Камера наблюдения
-- **WHEN** игрок смотрит на Архив с обычной камеры
-- **THEN** текущая комната и соседний коридор читаются, дальние комнаты растворяются в темноте
+#### Scenario: Surveillance camera
+- **WHEN** player looks at the archive from a regular camera
+- **THEN** the current room and the adjacent corridor are read, the far rooms dissolve in the dark.
 
-#### Scenario: Выход из подземелья
-- **WHEN** герой выходит на поверхность
-- **THEN** туман выключается, поверхность видна как прежде
+#### Scenario: Exiting the dungeon
+- **WHEN** hero comes out
+- **THEN** the fog is turned off, the surface is visible as before.
 
-### Requirement: Стоимость тумана
-Время кадра в подземелье с туманом SHALL отличаться от времени без тумана не более чем на 0,5 мс на контрольной сцене.
+### Requirement: The cost of fog
+The frame time in the dungeon with fog SHALL differ from the time without fog no more than on the 0,5 ms on the control scene.
 
-#### Scenario: Замер
-- **WHEN** исполнитель сравнивает время кадра в одном и том же месте Архива с туманом и без
-- **THEN** разница не превышает 0,5 мс
+#### Scenario: Measuring
+- **WHEN** the performer compares the time of the frame in the same place of the Archive with fog and without
+- **THEN** the difference is not greater than 0,5 ms

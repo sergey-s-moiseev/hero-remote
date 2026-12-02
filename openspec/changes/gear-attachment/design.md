@@ -1,93 +1,93 @@
-# Привязанность к вещам — дизайн
+# Attachment to things - design
 
 ## Context
-- Разум персонажа — `Mind` в `hero_remote/decisions.py`: пять черт `Traits` (храбрость, жадность, любопытство, тщеславие, упрямство, 0–100), `Outlook` (жизненный приоритет из семи, общительность, осторожность), `remember(event_id, outcome, tags, important=…)` с защитой от повторов, `observe()`, локальная эвристика `prior_scores()` и `choose()`.
-- Выбор вещи: `_gear_rating()`, `_is_upgrade()`, `_equip_upgrade()`, `_equip_spare()`, `_sell_spares()` в `hero_remote/campaign.py`; рюкзак из `Stack`; авантюристы меняют снаряжение в `hero_remote/solo_adventures.py` через те же методы.
-- Обучение персонажа ([character-learning](../character-learning/design.md)): регистратор эпизодов пишет решение (наблюдение, оценки, априорные баллы, контекст) и исход (`follow_quest` → `settle`), Jev ставит метки, приметы отображаются в дневнике; записи с прежней версией признаков уходят в карантин.
-- Рассказчик получает подтверждённые факты; повторы мотивов учитываются историей показов (`narrative-humor`).
+- Character intelligence is `Mind` in `hero_remote/decisions.py`: five traits of `Traits` (bravery, greed, curiosity, vanity, stubbornness, 0–100), `Outlook` (lifetime priority of seven, sociability, caution), `remember(event_id, outcome, tags, important=…)` with replay protection, `observe()`, local heuristics of `prior_scores()` and `choose()`.
+- Item pick: `_gear_rating()`, `_is_upgrade()`, `_equip_upgrade()`, `_equip_spare()`, `_sell_spares()` in `hero_remote/campaign.py`; backpack from `Stack`; adventurers change gear in `hero_remote/solo_adventures.py` through the same techniques.
+- Character Training ([character-learning](../character-learning/design.md)): The episode recorder writes the decision (observation, scores, prior scores, context) and outcome (`follow_quest` → `settle`), Jev puts labels, signs are displayed in the diary; records with the previous version of the features are quarantined.
+- The narrator receives confirmed facts; repetitions of motives are counted by the history of the impressions (`narrative-humor`).
 
 ## Goals / Non-Goals
 Goals:
-- персонаж сразу выбирает лучшую допустимую вещь;
-- у персонажа видимый вкус и память о вещах, которые влияют на реплики, на выбор вничью и на то, что он оставит на память;
+- The character immediately chooses the best acceptable thing.
+- The character has a visible taste and memory of things that affect the lines, the choice in a draw and what he will leave in memory;
 
 Non-Goals:
-- носить худшую вещь ради чувств, бонусы от привязанности к характеристикам, крафт и улучшение любимых вещей;
-- привязанность NPC горожан к рабочему инструменту;
-- торговля между персонажами ради обмена любимцами.
+- Wear the worst thing for the sake of feelings, bonuses from attachment to characteristics, crafting and improving favorite things;
+- The NPC of the citizens to the working tool;
+- Trade between characters for the sake of exchanging favorites.
 
 ## Decisions
 
-### 1. Рейтинг в контексте
-Рейтинг вещи учитывает базовые характеристики для класса и действующие правила. Герой сравнивает допустимые классу вещи с прочностью, подходящим хватом и доступными боеприпасами. При равном рейтинге он сравнивает качество, остаток прочности, привязанность и вкус. При полном равенстве сохраняет надетое. Полоса `рейтинг ≥ лучший − max(1, round(0,08 × лучший))` используется для оценки, насколько запасная вещь устарела.
+### 1. Rating in context
+The rating of the item takes into account the basic characteristics for the class and the rules in force. The hero compares the class-acceptable items with the strength, the appropriate grip and the available ammunition. On an equal rating, he compares the quality, the balance of strength, attachment and taste. At full equality, he retains the wear. The `rating ≥ best − max(1, round(0.08 × best))` band is used to assess how old the spare item is.
 
-### 2. Экземпляр с номером
-`Stack` получает `uid` — возрастающее число кампании (`campaign.next_item_uid`, сохраняется); надетые вещи хранят номер в `campaign.equipment_uid`. Привязанность хранится по номеру: `campaign.affection[actor_id][uid]`. Номера исчезнувших вещей удаляются. Альтернатива — привязанность к рецепту: все сковороды неразличимы, история «той самой» теряется.
+### 2. Copy numbered
+`Stack` gets `uid`, an increasing campaign number (`campaign.next_item_uid`, saved); the clothes are stored in `campaign.equipment_uid`. The attachment is stored by the number: `campaign.affection[actor_id][uid]`. The numbers of the missing items are deleted. Alternatively, the attachment to the recipe: all pans are indistinguishable, the history of the "the one" is lost.
 
-### 3. Когда герой принимает решение
-Герой оценивает вещи при подборе и покупке, а также при изменении доступности или рейтинга запасного снаряжения. Выбор выполняется в симуляции без сетевого запроса.
+### 3. When the hero makes a decision
+The hero evaluates things when selecting and buying, and when changing availability or rating of spare gear, the selection is performed in a simulation without a network request.
 
-### 4. Запись решения
-Событие `gear_choice` хранит выбранную вещь, слот, признак смены и причину.
+### 4. Recording of decision
+The `gear_choice` event stores the selected item, slot, change sign and reason.
 
-### 5. Привязанность
-Диапазон −10…+30. События и величины (настраиваемые):
+### 5. Attachment
+−10 range...+30 Events and values (configurable):
 
-| Событие | Δ |
+| Event | Δ |
 |---|---|
-| нашёл | +1 |
-| надел впервые | +1 |
-| правило выручило: бонус правила действовал в выигранном бою | +3 |
-| вещь выдержала поражение (надета, герой побеждён) | +1 |
-| сломалась | −3 |
-| отремонтирована кузнецом | +1, ещё +1 с заплаткой Семёна |
-| получила след | +3 |
-| выиграна в карты | +2 |
-| получена даром свыше | +2 |
-| примета: герой ушёл с ≤ 5 % здоровья или нашёл «Эпическое», вещь надета | +5 и флаг приметы |
-| день в рюкзаке без надевания | −1 |
+| found | +1 |
+| first-time | +1 |
+| Rule Resulted: Bonus Rules Acted in Winning Battle | +3 |
+| The thing withstood defeat (naught, hero defeated) | +1 |
+| broken | −3 |
+| smith-repaired | +1, another +1 with Seed patch |
+| trail | +3 |
+| card-winning | +2 |
+| freed | +2 |
+| omen: the hero left with ≤ 5% health or found the "Epic", the thing is worn | +5 and flag omens |
+| day-pack | −1 |
 
-Привязанность учитывается при равном рейтинге, качестве и остатке прочности. Пороги подписи в карточке: 15 — «привычная», 25 — «любимая».
+Attachment is counted for equal rating, quality and strength. Signature thresholds in the card: 15 - "habitual", 25 - "favorite".
 
-### 6. Вкус
-Вектор `campaign.taste[actor_id]` по граням: домены (7), материалы (8), происхождения (9), наборы движений (9) — значения −1…+1 с шагом 0,01. Старт — от черт и приоритета: жадность → порт, гильдия; тщеславие → латунь, ткань, клинок; любопытство → кухня, дом, заклинание; храбрость → двуручный хват, древко, оружейная; упрямство → кузня, железо. Приоритет добавляет: долг — гильдия, архив; ремесло — кузня, каменоломня, храм; подготовка — госпиталь, кузня; гостеприимство — таверна, кухня; независимость — лес, порт; солидарность — госпиталь, таверна; открытие — лес, дом, контора. Каждая связь даёт `0,3 × (черта − 50) / 50` или `0,2` для приоритета. Обновление: выигранный бой с надетой вещью +0,02 по её граням; поражение или поломка −0,03. Вкус задаёт стартовую привязанность новой находки (`+3 × сумма вкуса`, в пределах −2…+3).
+### 6. Taste.
+vector `campaign.taste[actor_id]` edges: domains (domains)7 ), materials (8 ), origin (9 ), sets of movements (9 ) - values −1…+1 stepwise 0,01. Start - from the traits and priority: greed → port, guild; vanity → brass, fabric, blade; Curiosity → kitchen, house, spell; bravery → two-handed grip, pole, weapon; Stubbornness, forge, iron. Priority adds: debt - guild, archive; craft - forge, quarry, temple; training - hospital, forge; hospitality - tavern, kitchen; Independence - forest, port; Solidarity - hospital, tavern; Opening - forest, house, office. Every link makes a difference `0.3 × (trait − 50) / 50` or `0,2` for priority. Update: Won the fight with the worn thing +0,02 edge-to-face; defeat −0,03. Taste sets the starting attachment of the new find (`+3 × preference sum` within −2…+3).
 
-### 7. «На память»
-Кандидат — прежняя надетая вещь с привязанностью ≥ 15, выпавшая из полосы. При продаже запасов: если у персонажа нет вещи на память — она остаётся в рюкзаке с пометкой (`campaign.keepsake_uid`), иначе продаётся с репликой. Если ячейка нужна под улучшение — вещь на память продаётся с репликой. На память не более одной; надеть её нельзя (полоса).
+### 7. "For a Memoir."
+The candidate is the old attachment ≥ 15, dropped out of the band. When selling stocks: if the character does not have a memory item, it stays in a backpack marked (`campaign.keepsake_uid`), otherwise it is sold with a replica. If the cell is needed for improvement, the item is sold with a replica for memory. No more than one for memory; you can not wear it (the strip).
 
-### 8. Память
-`Mind.remember()` с исходами `item_found`, `item_equipped`, `item_rule_helped`, `item_scarred`, `item_broke`, `item_repaired`, `item_sold`, `item_keepsake`, `item_omen`; теги `item:<recipe>`, `base:<id>`, `origin:<id>`, `moveset:<id>`, место. Важные (помнятся дольше): `item_rule_helped`, `item_scarred`, `item_omen`, `item_keepsake`, `item_broke`. Напоминание сцены: встреча того же рецепта, враг, оставивший след, ремонт у кузнеца, продажа.
+### 8. Memory.
+`Mind.remember()` outcomeally `item_found`, `item_equipped`, `item_rule_helped`, `item_scarred`, `item_broke`, `item_repaired`, `item_sold`, `item_keepsake`, `item_omen`; tagging `item:<recipe>`, `base:<id>`, `origin:<id>`, `moveset:<id>` ,the place. Important (lasts longer to remember): `item_rule_helped`, `item_scarred`, `item_omen`, `item_keepsake`, `item_broke`. Reminder of the scene: meeting the same recipe, the enemy who left the trail, repairing the blacksmith, selling.
 
-### 9. Рассказчик
-Факт сцены содержит событие, короткое название предмета, происхождение, следы и давность. В разговоре используются обычные слова вроде «куртка», «сковорода» и «дверь». Лента, дневник и карточка показывают полное название. Для подстановки `{item}` в авторских репликах используется короткое название.
+### 9. The Narrator
+The fact of the scene contains the event, the short name of the subject, the origin, the traces and the age of the moment. In conversation, the usual words like "jacket", "pan" and "door" are used. The tape, the diary and the card show the full name. The short name is used to substitute `{item}` in the author's replicas.
 
-| Событие | Реплика |
+| Event | Remark |
 |---|---|
-| находка | «{item}. Сначала проверим, как оно в деле.» |
-| находка | «Не по описи, зато в руку.» |
-| правило выручило | «{item} сегодня отработала свою строку в карточке.» |
-| след | «Отметка осталась. Значит, было дело.» |
-| ремонт | «Семён залатал. Ещё послужит.» |
-| поломка | «Сломалась. Жалко, но по описи положено.» |
-| на память | «Продать можно. Рука не поднимается.» |
-| вещь на память продана | «Пришлось. В рюкзаке место не резиновое.» |
-| примета | «С этой вещью в этот раз повезло. Совпадение записано.» |
-| продажа | «Ушла по описи. Без претензий.» |
-| выбор вничью | «Обе годятся. Эта — привычнее.» |
-| превосходит класс | «По классу положено другое. Поменял.» |
+| find | "We'll check it out first." |
+| find | "Not by description, but by hand." |
+| rule | “I’ve finished my line in the card today.” |
+| trail | "The mark is still there. So there was a case." |
+| repair | "He patched the seeds. He'll still work." |
+| breakdown | "It's a shame, but it's a good description." |
+| memory | "You can sell. Your hand doesn't lift." |
+| memory-stuff | "I had to. There's no rubber in the backpack." |
+| sign | "This is a lucky thing. The match is recorded." |
+| sale | "I left the inventory. No complaints." |
+| draw | "Both are good. This one is more common." |
+| superior | "It's different in class. It's different." |
 
-### 10. Совместимость журналов
-Старые журналы решений и исходы ношения читаются при загрузке мира.
+### 10. Journal compatibility
+Old decision logs and wear outcomes are read when the world loads.
 
-### 11. Причины в журнале
-Запись о новом снаряжении или сохранении надетого после находки указывает причину. Например, бонус действует сейчас, вещь больше подходит классу, имеет лучшие характеристики, сохранилась лучше или привычнее при равенстве. Журнал показывает короткую реплику героя.
+### 11. Reasons in the journal
+A record of new gear or keeping something on after finding it indicates why. For example, a bonus is now in effect, a thing is more class-appropriate, has better characteristics, is better preserved or more familiar with equality. The magazine shows a short line of the hero.
 
 ## Risks / Trade-offs
-- Вкус и привязанность — новые сохраняемые поля: чтение старых сохранений — пустые значения (после вайпа неактуально).
-- Рассказчик захлёбывается вещами: работает общий неповтор, важные события редки.
+- Taste and attachment are new stored fields: reading old saves is empty meanings (after the vape is irrelevant).
+- The narrator is choking with things: general non-repeat works, important events are rare.
 
-## Принятые по умолчанию (спорные)
-- Полоса 8 % или 1 пункт — настраиваемо; выбрана так, чтобы вещь на ранг ниже не проходила.
-- Порог «на память» 15, максимум одна вещь.
-- Примета — событие с флагом, а не отдельное правило характера.
-- Вкус стартует от черт по таблице решения 6; коэффициенты 0,3 и 0,2 — настраиваемые.
+## Default-accepted (controversial)
+- 8 % or 1 point is configurable; it is chosen so that the item does not pass to the rank below.
+- The 15 memory threshold, one thing at most.
+- A sign is a flag event, not a separate rule of character.
+- The taste starts from the features on the table solution 6; the coefficients 0,3 and 0,2 are customizable.

@@ -1,57 +1,57 @@
-# Демо-мир для крепости — дизайн
+# Demo world for the fortress - design
 
 ## Context
-Вход в крепость требует уровень 30–50 и постоянный эффект «Ключ в Дворфийскую крепость»: проверки уровня и ключа у ворот — в `hero_remote/campaign.py` около строк 655–700 и 2691–2710, ключ выдаётся на пятой сдаче там же около 3277–3279, сам эффект описан в `hero_remote/status_effects.py:53-58`. Кривая опыта ×1,5 делает 30-й уровень недостижимым на практике. Полный автономный проход крепости покрыт тестом `tests/test_fortress.py` (около строк 105–162) — оттуда берётся способ заставить героя идти в крепость.
+Entrance to the fortress requires a level 30–50 and permanent effect "Key to the Dvorf fortress": checks of the level and key at the gate `hero_remote/campaign.py` line 655–700 and 2691–2710 The key is given on the fifth change at the same time. 3277–3279 The effect itself is described in `hero_remote/status_effects.py:53-58`. Experience curve ×1,5 maker 30 - level unattainable in practice. The full autonomous passage of the fortress is covered with a dough `tests/test_fortress.py` (around lines) 105–162 ) - from there a way is taken to force the hero to go to the fortress.
 
-Администрирование уже есть: `GET /api/admin/heroes` (список), `DELETE /api/admin/heroes/{hero_id}`, `GET/PUT /api/admin/balance`, защита Basic-авторизацией администратора (`hero_remote/game_server.py:135-145`, маршруты около 312–345).
+Administration is already available: `GET /api/admin/heroes` (list), `DELETE /api/admin/heroes/{hero_id}`, `GET/PUT /api/admin/balance`, Basic-authorization protection of the administrator (`hero_remote/game_server.py:135-145`, routes near 312–345).
 
 ## Goals / Non-Goals
 Goals:
-- за одну операцию на стенде получить героя, который сам зайдёт в крепость;
-- не менять правила игры, кривую опыта и чужие миры;
-- демо-мир отличим от обычного и удаляется штатно.
+- for one operation on the stand to get a hero who will go into the fortress himself;
+- not to change the rules of the game, the curve of experience and alien worlds;
+- The demo world is different from the usual and is removed normally.
 
 Non-Goals:
-- пропуск крепости обычным игрокам, отладочные читы в интерфейсе игрока, изменение баланса крепости;
-- телепорт внутри крепости и пропуск этажей: герой проходит её обычными правилами.
+- pass the fortress to ordinary players, debugging cheats in the player interface, change the balance of the fortress;
+- Teleport inside the fortress and pass floors: the hero passes it by its usual rules.
 
 ## Decisions
 
-### 1. Одно явное действие вместо изменения правил
-`POST /api/admin/heroes/{hero_id}/demo/fortress` с телом `{"confirm": "<тот же hero_id>"}`. Альтернатива — понизить требования крепости или добавить чит в игру — отвергнута: первое меняет игру для всех, второе видно игроку.
+### 1. One clear action instead of changing the rules
+`POST /api/admin/heroes/{hero_id}/demo/fortress` with the body of `{"confirm": "<same hero_id>"}`. The alternative - to lower the requirements of the fortress or add a cheat to the game - is rejected: the first changes the game for everyone, the second is visible to the player.
 
-### 2. Что делает действие
-Метод кампании `prepare_fortress_demo()` приводит мир героя к состоянию «готов к крепости»:
+### 2. What's doing?
+The `prepare_fortress_demo()` campaign method brings the hero’s world to a “fortress ready” state:
 
-- уровень 30, прогресс внутри уровня начинается с нуля, пороги предыдущих уровней уже пройдены;
-- постоянный эффект ключа — тот же, что выдаётся на пятой сдаче;
-- здоровье полное, 10 зелий, 200 золота;
-- в каждый слот — лучшая допустимая для класса вещь 5-го ранга из действующего каталога (после изменения gear-constructor — лучший рецепт 5-го ранга); текущая вещь остаётся, если она лучше;
-- герой стоит у ворот крепости с личным отрядом и готовым переходом, проверенным обычным маршрутом. Пять поручений ключа отмечены выполненными, поэтому действуют те же условия входа, что в `test_fortress.py`. Если до ночи в отдельном демо осталось меньше двух минут или ночь уже наступила, вылазка начинается на следующем рассвете, чтобы отряд сразу не пошёл искать укрытие;
-- в журнал записывается событие `demo_world` с текстом «Демонстрационный мир: крепость открыта».
+- 30 level, progress within the level starts from zero, the thresholds of the previous levels have already passed;
+- The key effect is the same as the effect on the fifth change.
+- health full, 10 potions, 200 gold;
+- c each slot is the best class-permissible thing 5 rank from the current catalog (after changing the gear-constructor - the best recipe 5 rank); the current thing remains if it is better;
+- The hero stands at the gate of the fortress with a personal unit and a ready crossing, checked by the usual route. Five key orders are marked with completed, so the same conditions of entry apply as in `test_fortress.py`. If the night in a separate demo is less than two minutes or the night has already come, the sortie begins at the next dawn, so that the squad does not immediately go to look for shelter;
+- The magazine records the event `demo_world` with the text "Demonstration World: Fortress Open".
 
-Альтернатива — заспавнить героя сразу внутри — отвергнута: внутреннее состояние вылазки связано с воротами, и обход двери сломал бы то самое, что нужно посмотреть.
+The alternative is to sleep the hero inside immediately – rejected: the internal state of the foray is connected with the gate, and bypassing the door would break the very thing that needs to be seen.
 
-### 3. Только на стенде
-Маршрут регистрируется только при `HERO_REMOTE_DEMO_WORLDS=1`; без переменной отвечает 404, как будто его нет. В compose-файле стенда переменная добавляется в окружение приложения; в продаваемых сборках она не выставляется.
+### 3. Only on the stand.
+The route is recorded only at `HERO_REMOTE_DEMO_WORLDS=1`; without the variable, 404 responds as if it were not there. In the compose file, the variable is added to the application environment; in the sold builds, it is not displayed.
 
-### 4. Защита от случайного применения
-Действие необратимо для этого мира (возвращать уровень назад не нужно: мир демонстрационный). Поэтому: переменная окружения, явный `confirm` с идентификатором героя, повторный вызов для того же героя отвечает 409 «уже демо-мир». Действие не касается ни одного другого мира: выбор героя делает оператор в списке администрации.
+### 4. Protection against accidental use
+The action is irreversible for this world (no need to return the level back: the world is demo) So: environment variable, explicit `confirm` with hero ID, re-calling for the same hero responds to 409 "already demo-world." The action does not concern any other world: the choice of the hero is made by the operator in the administration list.
 
-### 5. Метка демо-мира
-Событие `demo_world` остаётся в журнале героя. Необязательная метка `fortress_demo` в конверте сохранения переживает обрезку журнала и перезапуск, исключает повторное применение и отделяет демо от общей поверхности. Список администрации показывает по ней пометку «демо». Удаление выполняет существующий `DELETE`.
+### 5. Mark of the demo world
+The `demo_world` event stays in the hero's log, and the optional `fortress_demo` tag in the save envelope survives log trimming and restart, eliminates reuse, and separates the demo from the surface, and the administration list shows it as "demo," and the existing `DELETE` deletes.
 
-### 6. Кнопка
-На странице администрации рядом с каждым героем — кнопка «Демо крепости», видимая только при включённой перемененной (признак отдаётся вместе со списком героев). Нажатие спрашивает подтверждение идентификатором и вызывает действие.
+### 6. Button
+On the administration page next to each hero is a "Fortress Demo" button, visible only when the variable is turned on (a sign is given along with the list of heroes), and a click asks for ID confirmation and causes an action.
 
 ## Risks / Trade-offs
-- Герой 30-го уровня с 5-м рангом может пройти крепость слишком легко: это демо, баланс не оценивается по нему.
-- Метод зависит от каталога снаряжения: после изменения gear-constructor выбор «лучшей вещи» переписывается на рецепты; задача стоит в обеих спеках.
-- Демо-миры попадают в статистику стенда: оператор удаляет их после просмотра.
+- A 30-level hero with a 5 rank can pass the fortress too easily: it is a demo, the balance is not evaluated by it.
+- The method depends on the equipment catalog: after changing the gear-constructor, the choice of the “best thing” is rewritten into recipes; the task is in both specks.
+- Demo worlds are included in the statistics of the stand: the operator deletes them after viewing.
 
-## Принятые по умолчанию (спорные)
-- Уровень ровно 30 (нижняя граница крепости), а не середина диапазона.
-- 200 золота и 10 зелий — настраиваемые значения, чтобы герой не вернулся в город за покупками.
-- Действие необратимо; откат — удалить героя и создать нового.
-- Отсутствующая метка в старом сохранении означает обычный мир, версия схемы прежняя.
-- Демо сохраняет историю выбранного героя. Для общей вылазки, боя, вселения или найма спутников сначала дождитесь завершения текущего действия. Личный отряд демо использует только собственные копии спутников.
+## Default-accepted (controversial)
+- The level is exactly 30 (lower bound of the fortress), not the middle of the range.
+- 200 gold and 10 potions are customizable values so that the hero does not return to the city for shopping.
+- Action is irreversible; rollback is to remove the hero and create a new one.
+- The missing tag in the old save means the ordinary world, the old version of the scheme.
+- The demo saves the story of the chosen hero. For general sorties, combat, induction or hiring satellites, wait until the current action is completed. The personal demo team only uses its own copies of satellites.

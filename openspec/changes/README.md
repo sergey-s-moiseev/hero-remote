@@ -1,293 +1,293 @@
-# План передачи: снаряжение, бой и живой мир
+# Transfer Plan: Equipment, Fight and the Living World
 
-## Состояние релиза v87
+## Release status of v87
 
-На стартовой площади виден новый колодец. У рынка пять разных лавок и аукционный помост. У порта есть кран и рама для сетей, в таверне — резная стойка. Модели собраны в Blender со встроенными текстурами. Луг, лесная подстилка, осыпи каменоломни и берег используют четыре рисованных материала.
+You can see a new well in the launch area. The market has five different shops and an auction platform. The port has a crane and a network frame, the tavern has a carved rack. The models are assembled in Blender with built-in textures. The meadow, the forest litter, the quarry rash and the shore use four painted materials.
 
-В рюкзаке, карточках, торговле и описи используются 278 миниатюр рецептов из игровых моделей. Все пары проверены загрузкой в Godot. Слабая находка сохраняется в рюкзаке и описи без показа, а выбранная героем вещь получает карточку и реплику. Сводка выделяет главную весть. Её заголовки открывают связанные записи дневника и карточки находок. Для маяка используется кадр из Godot, для находок — миниатюры моделей.
+Backpacks, cards, trades and inventory use 278 thumbnails of recipes from game models. All pairs are checked by downloading in Godot. Weak find is stored in the backpack and inventory without showing, and the chosen item gets the card and the replica. The summary highlights the main message. Its titles open the associated journal entries and find cards. For the lighthouse, the frame is used from Godot, for the finds is the model miniature.
 
-Добавлены четыре сезонных оформления, праздничные поручения и доска почёта с текущим сезоном, итогами прошлого сезона и наградой победителю. Праздники и итоги сезона входят в сводку отсутствия.
+Added four seasons, holiday errands and a board of honor with the current season, last season's results and the winner's award, the holidays and the results of the season are included in the summary of absence.
 
-Посадка шлемов и плащей учитывает пропорции героя. Щит висит у левой руки сбоку и при защите разворачивается вперёд. При двуручном оружии крепление за спиной учитывает объём плаща. Щиты, базовые клинки, скалки и часть доспехов получили новые модели и материалы с износом.
+Helmets and cloaks fit into the proportions of the hero. The shield hangs from the left hand on the side and turns forward when defended. With two-handed weapons, the back mount takes into account the volume of the cloak. Shields, base blades, rollers and some armor have received new models and materials with wear.
 
-На Учебном поле указатель, путевой камень и манекен заменены текстурированными моделями. Та же замена охватывает реквизит поселения, застав и порта, праздничные украшения, мебель и кладку интерьеров, инструменты NPC и аксессуары. Маршрут таверны ведёт по новому маршу и через дверь спальни. Поза сна совпадает с матрасом. В госпитале камера сверху показывает палату через низкие разрезы стен. Окрестный декор учитывает карнизы и веранды.
+In the field of study, the sign, the trackstone and the dummy are replaced with textured models. The same replacement covers the props of the settlement, the outpost and the port, festive decorations, furniture and interior masonry, NPC tools and accessories. The tavern route leads through the new march and through the bedroom door. The sleeping position coincides with the mattress. In the hospital, the camera above shows the room through low sections of the walls. The surrounding decor takes into account the cornices and verandas.
 
-Арена списывает 75 праны, останавливает героя на месте вызова и переносит его после четырёх секунд поиска. В сборке есть новый ракурс боя и модели арены из Blender. Mixamo включён по умолчанию. Добавлена мимика в игре и редакторе. Ветер колышет свободные края ткани, сильнее в грозу.
+The arena decommissions 75 Prana, stops the hero at the call site and carries him after four seconds of searching. The build features a new battlefield and arena model from Blender. Mixamo is on by default. Adds facial expressions in the game and editor. Wind sways loose edges of fabric, stronger in a thunderstorm.
 
-Каталог содержит 278 пар «основа × переделка», шесть слотов, пять классовых комплектов и десять новых моделей с иконками. «Погасший маяк» проходит через четыре стадии, сохраняется в общем мире и появляется в сводке отсутствия. Кривая опыта и награды по полосам рассчитаны до 60-го уровня.
+The catalog contains 278 base x rework pairs, six slots, five class sets and ten new icon models. The "extinguished lighthouse" goes through four stages, is saved in the general world and appears in the absence summary. The experience curve and the band rewards are calculated up to 60-level.
 
-### Что осталось
+### What's left?
 
-1. **Приёмка на стенде.** Проверить парную арену, 2D и размеры окна. Снять 12 поз, хват и посадку экипировки на шести телах. Измерить кадр с толпой и эффекты комплектов. Проверить живые реплики DeepSeek, возврат к теме и переходы из сводки. [Арена](arena-release/tasks.md) · [Анимации](animation-library/tasks.md) · [Контекст](conversation-context/tasks.md)
-2. **Баланс.** Прогнать по восемь семян на полосу, проверить темп до 60-го уровня, доход, заполнение шести слотов и сбор комплектов. [Баланс](level-cap-rebalance/tasks.md) · [Экипировка](gear-expansion/tasks.md)
-3. **Следующая порция контента.** Довести события сезонов, проверить кадры и плотность реквизита в редких сочетаниях зон и сезонов. Модели готовить в Blender, рисованные материалы и референсы — по необходимости в ImageGen. [Сезоны](retention-loops/tasks.md) · [Поверхности](surfaces-and-biomes/tasks.md) · [Интерьеры](interior-layout/tasks.md) · [Ансамбли](landmarks-rework/tasks.md)
+1. **Reception at the stand.** Check the pair arena, 2D and window sizes. Take it off. 12 position, grip and landing gear on six bodies. Measure the crowd frame and effects of the kits. Check out DeepSeek live replicas, return to the topic and transitions from the summary. [arena](arena-release/tasks.md) · [Animations.](animation-library/tasks.md) · [contextuality](conversation-context/tasks.md)
+2. **Balance.** Run eight seeds per strip, check the pace to 60 level, income, filling six slots and collecting kits. [Balance](level-cap-rebalance/tasks.md) · [Equipment](gear-expansion/tasks.md)
+3. **Next piece of content.** Bring the events of the seasons, check the frames and density of props in rare combinations of zones and seasons. Models cook in Blender, drawn materials and references - if necessary in ImageGen. [Seasons.](retention-loops/tasks.md) · [Surfaces.](surfaces-and-biomes/tasks.md) · [Interiors](interior-layout/tasks.md) · [ensemble](landmarks-rework/tasks.md)
 
-## 0. Исходный план от 2026-11-30
+## 0. Original plan from 2026-11-30
 
-### Что станет иначе, чем в нынешнем коде
+### Which is different than in the current code.
 
-| Теперь | Станет |
+| Now | Stanet |
 |---|---|
-| Каталог из 1000 записей, рисуемых 38 моделями | Конструктор: вещь = основа × переделка × происхождение × ранг; 72 пары, следы истории, вид по качеству |
-| Вещь выбирается одним числом | Полоса выбора, решение мозга, память, вкус, «на память» — любимая вещь никогда не побьёт лучшую |
-| Одна анимация атаки на всех, магия — удар с голубой цифрой | Наборы движений по оружию, заклинание бытовым предметом, перевязка, эффекты, последний удар до конца, победный жест, мобы не исчезают |
-| Один клип `Idle` на персонажа | Библиотека клипов Mixamo на 15-костном скелете, миксер поз, занятие персонажа с сервера |
-| Солнце и тени обновляются раз в секунду | Солнце каждый кадр, настоящий восход и закат с красными отблесками |
-| Погода — косметика на клиенте | Погода — факт сервера: поведение, реплики, мокрая земля, лужи, ветер, гроза |
-| NPC: «работа/перерыв» через Jev | Простой мозг без модели: днём работают, вечером таверна, ночью спят; десять жителей |
-| Реплики одиночные, без темы | Разговоры-нити с темой, памятью и обещаниями |
-| Знак — коробочки на 0,7 с, герой молчит | Столб света или тучка с молнией, фраза героя, будит всегда, разбор мозгом с выводом-правилом |
-| Импульсы вселения: 5–15 доверия за нажатие, «Осмотрись» в шести точках | «Осмотрись», «Загляни», «Развейся», «Охота» с «Яростью»; плата праной только за применимый |
-| Эффекты состояния только от знаков | 29 состояний от жизни; персонаж замечает и действует (промок — под крышу), помнит, делает вывод |
-| Три текстуры 256 px на всё окружение, биомы — плоские цвета | Пакет из 18 рукописных текстур, выразительные биомы, затопленный погреб |
-| Таверна 7,3 × 5,2 м, дома по одной комнате, всё в куче | Таверна 12 × 8 с комнатами наверху, дома с комнатами, постройки в четырёх метрах, личное пространство |
-| Аукцион невидим, площадь — палатка без NPC | Площадь с помостом, пять торговцев, общие торги с лотами героя, авантюристов и торговцев |
-| Гильдия — один зал, заставы — по одной модели | Гильдия-комплекс, ансамбли застав, кордонов и работающего порта |
-| Арены нет | Арена на карте, телепорт с эффектом поиска, матчи в экземплярах, спаривание двух героев, приз золотом и вещью |
-| Поселение без имени, крепость никто не видел | Село Оракулово; демо-мир для крепости; реестр лицензий |
+| Catalogue of 1000 records drawn by 38 models | Constructor: thing = base × rework × origin × rank; 72 pairs, traces of history, view by quality |
+| The thing is chosen by one number. | Choice band, brain decision, memory, taste, “memory” – a favorite thing will never beat the best |
+| One Attack on All Animation, Magic – Blue Number Blow | Sets of movements on weapons, spell with a household object, dressing, effects, last blow to the end, victory gesture, mobs do not disappear |
+| One clip of `Idle` on the character | Library of Mixamo clips on the 15 bone skeleton, mixer poses, character occupation from the server |
+| The Sun and Shadows are Renewed Once a Second | Sun every frame, a real sunrise and sunset with red glows |
+| Weather - cosmetics on the client | Weather is a fact of the server: behavior, replicas, wet earth, puddles, wind, thunderstorm |
+| NPC: Work/Track through Jev | Simple brain without a model: work in the day, in the evening the tavern, sleep at night; ten residents |
+| Remarks single, no subject matter | Thread-talk with theme, memory and promises |
+| Sign - boxes on 0,7 c, the hero is silent | A pillar of light or a cloud with lightning, the phrase of the hero, always wakes up, a brain-brain analysis with a conclusion-rule |
+| Pulse of Induction: 5–15 Trust for Pressing, Look at Six Points | “Look around,” “Look in,” “Spread away,” “Hunting” with “Fury”; Prana fee only for applicable |
+| Effects of the state only from signs | 29 states from life; the character notices and acts (wetting - under the roof), remembers, draws conclusions |
+| Three textures of 256 px on the entire environment, biomes - flat colors | Package of 18 handwritten textures, expressive biomes, flooded cellar |
+| Tavern 7,3 × 5,2 m, one room at home, all in a pile | 12 × 8 Tavern with upstairs rooms, houses with rooms, buildings four meters away, private space |
+| The auction is invisible, the square is a tent without NPC | Square with a platform, five traders, common bidding with lots of hero, adventurers and traders |
+| Guild - one hall, outposts - one model | Guild-complex, ensembles of outposts, cordons and a working port |
+| No arena. | Arena on the map, teleport with search effect, matches in copies, pairing of two heroes, prize gold and thing |
+| The village without a name, the fortress was never seen. | Orakulovo village; demo world for fortress; register of licenses |
 
-### План реализации по этапам
+### Implementation plan by phase
 
-Очередь первого прохода и замены для задач производства ассетов описаны в [plan-no-assets.md](plan-no-assets.md).
+The first pass and replacement queue for Asset manufacturing tasks are described in [plan-no-assets.md](plan-no-assets.md).
 
-**Этап 1. Зрелище** — `asset-licence-register` → `animation-library` → `daylight-arc` → `weather`.
+**E 1 Spectacle** — `asset-licence-register` → `animation-library`→ `daylight-arc`> `weather`.
 
-**Этап 2. Снаряжение и бой** — `gear-constructor` → `combat-presentation` → `gear-attachment` → `item-journal` → `gear-rarity-look`.
+**E Step 2 Equipment and combat** — `gear-constructor` → `combat-presentation` → `gear-attachment` → `item-journal` → `gear-rarity-look`.
 
-**Этап 3. Живой мир** — `npc-life` → `conversation-context` → `sign-impact` → `possession-impulses` → `life-effects`.
+**Step 3 Living World** — `npc-life` → `conversation-context` > `sign-impact` < `possession-impulses`> `life-effects`.
 
-**Этап 4. Место** — `surfaces-and-biomes` → `interior-layout` → `landmarks-rework` → `interface-fixes` → `village-name`.
+**Step 4 Location** — `surfaces-and-biomes` → `interior-layout` → `landmarks-rework` → `interface-fixes` → `village-name`.
 
-**Этап 5. Арена и служебное** — `arena-release` → `fortress-demo-world`.
+**Stage 5 Arena and Service** - `arena-release` → `fortress-demo-world`.
 
-**Этап 6. Выпуск** — полный unittest и просмотр diff по каждому изменению; замеры сборки и кадра; длинные прогоны экономики; однократный вайп с резервной копией при переключении каталога; приёмка 3D в живом клиенте.
+**Step 6 Release** - full unittest and view diff for each change; measurements of the build and frame; long run economy; single-time wip with backup when switching the directory; 3D acceptance in a live client.
 
-Первый проход идёт без генераций и моделинга: всё новое, для чего нет моделей и текстур, заменяется примитивами и стандартными текстурами и эффектами по [plan-no-assets.md](plan-no-assets.md).
+The first pass is without generation and modeling: everything new, for which there are no models and textures, is replaced by primitives and standard textures and effects according to [plan-no-assets.md](plan-no-assets.md).
 
-Подготовлены 166 исходных клипов Mixamo, отчёт пробы переноса и брифы на визуальные ассеты. Запечка и приёмка клипов входят в первый проход.
+166 prepared Mixamo's original clips, transfer sample report and visual asset briefs, and clip bakes and acceptances are included in the first pass.
 
-## 1. Решения Сергея (2026-11-29)
+## 1. Sergei's decisions (2026-11-29)
 
-- «Манчкинское» снаряжение = вещь, правило и отношение героя к вещи.
-- Конструктор вещей обязателен. Старый каталог «40 семейств × 5 уровней × 5 отделок» уходит.
-- Вещи чистим: это большой рефакторинг с новым вайпом всех миров. Миграция старых вещей не нужна.
-- Мозг, память и матрица характера используются полностью. Взаимодействия с вещами попадают в память и в обучающую выборку характера.
-- Персонажи привязываются, предпочитают типы вещей и вспоминают их, но **не носят любимую сковороду 3-го уровня при эпичной бензопиле 20-го в инвентаре**: мозг предпочитает то, что лучше, сильнее и подходит классу и стилю.
-- Иконки вещей рендерятся через ImageGen в стиле игры на базе моделей (ImageGen запускает Сергей).
-- Деревне нужно имя; это не город, город будет позже.
-- Тексты вещей проверяются DeepSeek.
-- Клипы Mixamo достаёт агент сам (зеркало Hugging Face разрешено).
-- Анимаций нужно больше, источник — Mixamo, цель — живой мир.
-- Согласованы: новые действия игрока вокруг вещей, опись-коллекция, теги противников, звук, бюджет web-сборки, демо-мир для крепости, реестр лицензий, приёмка с телеметрией.
+- "Munchkin" equipment = thing, rule and the attitude of the hero to the thing.
+- The builder of things is a must. The old catalogue of "40 families × 5 levels × 5 finishes" is leaving.
+- Things are clean: it's a big refactoring with a new wip of all worlds. Migration of old things is not necessary.
+- The brain, the memory and the character matrix are used in full, and the interactions with things are captured in memory and in the learning sample of character.
+- Characters attach, prefer types of things and recall them, but **does not wear the beloved 3 level pan at the epic 20-th chainsaw in the** inventory: the brain prefers what is better, stronger and fits the class and style.
+- Icons of things are rendered through ImageGen in the style of model-based play (ImageGen is run by Sergey).
+- A village needs a name; it's not a city, the city will come later.
+- The text of things is checked by DeepSeek.
+- Mixamo clips are taken by the agent himself (Hugg Face mirror allowed).
+- More animations are needed, Mixamo is the source, the goal is the living world.
+- Agreed: new player actions around things, inventory-collection, tags of opponents, sound, budget web-assembly, demo-world for the fortress, license register, reception with telemetry.
 
-Дополнение 2026-11-30 — в этот же релиз:
+2026-11-30 expansion for the same release:
 
-- Арена входит в релиз; кнопка телепорта стоит рядом с «Вселиться», не меняет ширину фрейма и показывает прогресс перерыва, как вмешательства. Уточнено Сергеем: потолок один вызов в три часа; приз — золото, с небольшим шансом «Эпическая» вещь и с мизерным «Легендарная»; место выше гильдии, за дорогой, ближе к горам; нужны новые модели — флаги, зрители и прочее; соперник — авантюрист в пределах ±3 уровня. Телепортация — эффект поиска вокруг героя 4 секунды и перенос; каждый матч идёт в собственном экземпляре, без очереди при любом числе героев; два пересёкшихся поиска спариваются. Спека — [arena-release](arena-release/proposal.md).
-- Вещь отличается и внешне: «Хлам» и «Обычное» меньше и блёклые, с поюзанными текстурами; чем выше качество, тем чище и чётче текстуры; «Эпическое» — лёгкие спецэффекты, «Легендарное» — слабое свечение и спецэффекты. Спека — [gear-rarity-look](gear-rarity-look/proposal.md).
-- Солнце и тени движутся плавно: настоящий восход и закат с красными отблесками в ясную погоду, без скачков раз в секунду. Спека — [daylight-arc](daylight-arc/proposal.md).
+- Arena enters release; The teleport button stands next to the "Occupy", does not change the width of the frame and shows the progress of the break as an intervention. Clarified by Sergey: the ceiling one call in three hours; The prize is gold, with little chance of an "Epic" thing and a meager "Legendary" one.; place above the guild, behind the road, closer to the mountains; We need new models – flags, spectators and so on.; Rival adventurer within ±3 level. Teleportation: The Search Effect Around the Hero 4 seconds and transfer; Each match is held in its own copy, without queue for any number of heroes.; Two cross-examined searches mate. Speck. [arena-release](arena-release/proposal.md).
+- The thing is different in appearance: "Junk" and "Ordinary" are smaller and faded, with belted textures; the higher the quality, the cleaner and clearer the textures; "Epic" is light special effects, "Legendary" is weak glow and special effects. Speck - [gear-rarity-look](gear-rarity-look/proposal.md).
+- The sun and shadows move smoothly: a real sunrise and sunset with red glows in clear weather, no jumps once per second. Specta - [daylight-arc](daylight-arc/proposal.md).
 
-Окружение и взаимодействие «по красоте», 2026-11-30:
+Environment and interaction "by beauty", 2026-11-30:
 
-- Бой: последний удар играется до конца, герой делает победный жест по характеру; мобы не исчезают — у каждой группы показы поражения, «провожает» и бегства; вспышки при попадании и мультяшные брызги с выключателем «Кровь». Дописано в [combat-presentation](combat-presentation/proposal.md).
-- Текстуры гильдии, домов и поверхностей бедные, биомы невыразительные: пакет рукописных поверхностей, текстуры по биомам, затопленный погреб с потёками и лужами. Спека — [surfaces-and-biomes](surfaces-and-biomes/proposal.md).
-- Погода не влияет на окружение: мокрая земля, лужи, капель, ветер и гроза. Дописано в [weather](weather/proposal.md).
-- Импульсы вселения бесполезны, герой «только обижается»: Бог вселяется посмотреть мир, красоту и почувствовать себя героем, во вселении опасности обычно нет. Три импульса про мир и героя — «Осмотрись» (везде, находка с шансом, чтобы не фармить), «Загляни», «Развейся», — и «Охота»: герой бросает всё, срывается к ближайшему врагу с «Яростью» (+10 к урону, +5 к получаемому, только атака, 5 секунд, красное свечение), бога выбрасывает из тела; импульса «Подойти» нет — управления камерой нет. Плата праной только за применимый, доверие по исходу, отвечает мозг героя. Спека — [possession-impulses](possession-impulses/proposal.md).
-- Знаки некрасивые и не ощущаются героем: новый вид знака, фраза героя после вмешательства, любой знак будит, разбор знака мозгом (Jev — анализ причины, DeepSeek — текст) с выводом, который меняет поведение. Спека — [sign-impact](sign-impact/proposal.md).
-- Задания для ImageGen написаны заранее, чтобы не тратить время и токены при реализации: [18 текстур и 10 видов переделки](surfaces-and-biomes/references/imagegen-textures.md), [все 75 иконок вещей](gear-constructor/references/icons-prompts.md), [14 видов и 20 листов моделей для площади, гильдии, застав и порта](landmarks-rework/references/imagegen-landmarks.md). Картинки сейчас не генерируются.
-- Помещения тесные и однокомнатные: здания растут, между постройками не меньше четырёх метров, у интерьеров появляются комнаты с перегородками, в таверне зал на тридцать мест и три комнаты наверху, персонажи занимают размеченные точки и не обступают героя. Спека — [interior-layout](interior-layout/proposal.md).
-- Гильдию, сторожки, порт и другие здания на карте нужно переделать; особенно аукцион и торговая площадка — сейчас это палатка без NPC. Рыночная площадь с помостом и пятью торговцами, аукцион — настоящие общие торги с лотами героя, авантюристов и торговцев, гильдия — комплекс, каждая точка карты — ансамбль. Спека — [landmarks-rework](landmarks-rework/proposal.md).
-- Состояния от взаимодействия с миром: каталог из 29 бафов и дебафов — опъянение в три ступени и похмелье, «Отдых» после сна с повышенной обучаемостью, разбуженный знаком спит плохо, промок под дождём, ссора, азарт и другие. Персонаж замечает состояние и действует по ситуации (промок — прячется под крышу), помнит его и делает вывод; «Ярость» сбалансирована по силе героя. Спека — [life-effects](life-effects/proposal.md).
-- Три правки интерфейса: тип NPC в рамке реплики пишется мелким шрифтом внизу, как класс авантюриста; товары показываются вместо значка в углу; за стенами данжа — непроницаемый туман, как минимум во вселении.
-- Погода и внешние факторы влияют на диалоги и поведение всех персонажей.
-- У NPC собственный простой мозг: днём работают, ночью отдыхают, бывают в таверне. По деревне ходят и NPC без поручений; животные остаются функциональной логикой.
-- Диалоги связные и хранят контекст общения.
+- Fight: the last blow is played to the end, the hero makes a victory gesture on the character; Mobs do not disappear - each group has displays of defeat, "sees out" and escapes.; flashes upon hitting and cartoon splashes with a switch "Blood". Written in [combat-presentation](combat-presentation/proposal.md).
+- The textures of the guild, the houses and the surfaces are poor, the biomes are inexpressive: a bag of hand-painted surfaces, textures on biomes, a flooded cellar with streams and puddles. Speck — [surfaces-and-biomes](surfaces-and-biomes/proposal.md).
+- Weather does not affect the environment: wet earth, puddles, drops, wind and thunderstorms. Written in [weather](weather/proposal.md).
+- Impulses of induction are useless, the hero “only offended”: God invades to see the world, beauty and feel himself a hero, there is usually no danger in the universe. Three impulses about the world and the hero - "Look" (everywhere, a find with a chance not to farm), "Look", "Distribute", and "Hunt": the hero throws everything, breaks down to the nearest enemy with "Fury" ("Fury")+10 to the damage, +5 the result is just an attack, 5 seconds, red glow, God throws out of the body; There is no “Go” impulse – there is no camera control. Payment of prana only for the applicable, trust in the end, responds to the brain of the hero. Speck. [possession-impulses](possession-impulses/proposal.md).
+- The signs are ugly and not felt by the hero: a new kind of sign, a hero's phrase after the intervention, any sign wakes up, a brain-based analysis of the sign (Jev - cause analysis, DeepSeek - text) with a conclusion that changes behavior. Speck - [sign-impact](sign-impact/proposal.md).
+- Tasks for ImageGen are written in advance, so as not to waste time and tokens when implementing: [18 texture 10 alteration](surfaces-and-biomes/references/imagegen-textures.md), [everything 75 icon](gear-constructor/references/icons-prompts.md), [14 species 20 sheets of models for the square, guild, outpost and port](landmarks-rework/references/imagegen-landmarks.md). Pictures aren't being generated right now.
+- The premises are cramped and one-room: the buildings grow, between the buildings at least four meters, the interiors have rooms with partitions, in the tavern a hall for thirty seats and three rooms upstairs, the characters occupy marked points and do not circumvent the hero. Speck. [interior-layout](interior-layout/proposal.md).
+- The guild, gatehouses, port and other buildings on the map need to be redesigned; especially the auction and the trading floor — now it's a tent without an NPC. Market square with a platform and five merchants, auction — real common bidding with lots of hero, adventurers and traders, the guild — complex, each point of the map — ensemble. Speck — [landmarks-rework](landmarks-rework/proposal.md).
+- Conditions from interaction with the world: a catalog of 29 buffs and debuffs - intoxication in three steps and a hangover, "Rest" after sleep with increased learning, awakened by a sign sleeps poorly, wet in the rain, quarrel, excitement and others. The character notices the state and acts on the situation (wet - hides under the roof), remembers it and draws a conclusion.; “Fury” is balanced by the strength of the hero. Speck. [life-effects](life-effects/proposal.md).
+- Three interface changes: the NPC type in the replica frame is written in small print at the bottom, like the adventurer class; goods are shown instead of the icon in the corner; behind the walls of dangue is an impenetrable fog, at least in the universe.
+- Weather and external factors influence the dialogue and behavior of all characters.
+- NPCs have their own simple brains: they work during the day, they rest at night, they go to the tavern, and NPCs go around the village without errands; animals remain functional logic.
+- The dialogues are connected and keep the context of communication.
 
-## 2. Что проверено в коде (факты для исполнителя)
+## 2. What is verified in the code (facts for the performer)
 
-Снаряжение.
+Equipment.
 
-- Каталог: `hero_remote/equipment.py` — 40 семейств × 5 уровней × 5 отделок = 1000 записей, 20 общих шутливых подписей.
-- Клиент рисует 38 моделей `godot/assets/gear/*.glb`. Отделка для моделей из Meshy ничего не меняет, уровень сдвигает цвет примерно на 3% (`godot/equipment_visuals.gd:19`, `:77`).
-- Одежда: 10 семейств ложатся на туники одного силуэта (`SHAPE_STYLES` в `godot/assets/hero_avatar.gd`).
-- Выбор вещи — одно число: `_gear_rating` и `_is_upgrade` в `hero_remote/campaign.py:4764-4778`. Мозг выбирает только «взять или оставить» (`_collect_loot`, `:5372`) и действие у кузнеца (`_smith`, `:4603`).
-- Лут выпадает по seed от каталога: `Random(f"equipment-v1:…")` в `_drop_loot` (`:2899`). Рюкзак — 8 ячеек (`hero_remote/inventory.py:8`).
-- Иконки в интерфейсе — горстка общих пиктограмм (`hero_remote/static/play.js:442`), карточка вещи — `:537`.
-- Классы и допустимые формы: `hero_remote/progression.py:48`.
+- Catalog: `hero_remote/equipment.py` - 40 families × 5 levels × 5 finishes = 1000 records, 20 common joke captions.
+- The client draws 38 models `godot/assets/gear/*.glb`. Finish for models from Meshy does not change anything, the level shifts the color approximately to 3% (`godot/equipment_visuals.gd:19`, `:77`).
+- Clothing: 10 families are laid on tunics of one silhouette (`SHAPE_STYLES` in `godot/assets/hero_avatar.gd`).
+- The choice of the thing is one number: `_gear_rating` and `_is_upgrade` in `hero_remote/campaign.py:4764-4778`. The brain chooses only to take or leave (`_collect_loot`, `:5372`) and the action in the blacksmith (`_smith`, `:4603`).
+- Lot falls by seed from the directory: `Random(f"equipment-v1:…")` in `_drop_loot` (`:2899`). Backpack - 8 cells (`hero_remote/inventory.py:8`).
+- Icons in the interface are a handful of common pictograms (`hero_remote/static/play.js:442`), the card of the thing is `:537`.
+- Classes and permissible forms: `hero_remote/progression.py:48`.
 
-Бой.
+Fight.
 
-- Действия раунда: `attack`, `strike`, `magic`, `defend`, `flee`, `potion`, способности классов (`hero_remote/world.py:199`, урон — `:302`, разрешение раунда — `:345`).
-- `attack`, `strike`, `magic` идут по одной кривой руки (`godot/assets/hero_avatar.gd:554`) и одному выпаду корпусом (`godot/actor_performance.gd:150`); `magic` отличается только цветом цифры. Снаряд один — стрела. Способность мага называется «Бытовое заклинание» (`progression.py:56`).
+- Round actions: `attack`, `strike`, `magic`, `defend`, `flee`, `potion`, class abilities (`hero_remote/world.py:199`, damage - `:302`, round resolution - `:345`).
+- `attack`, `strike`, `magic` follow one curve of the hand (`godot/assets/hero_avatar.gd:554`) and one hull protrusion (`godot/actor_performance.gd:150`); `magic` differs only in color of the number. The shell is an arrow. The magician's ability is called the "Household spell" (`progression.py:56`).
 
-Скелет и анимация.
+Skeleton and animation.
 
-- Скелет всех персонажей — 15 костей: `hips`, `spine`, `head`, `upper_arm/forearm/hand.{L,R}`, `thigh/shin/foot.{L,R}` (`tools/prepare_avatar_rig.py:61`). Локти и колени гнутся; шеи, ключиц и пальцев нет; хвосты — blend-формы `GripL`, `GripR`.
-- Rest-поза каталожного тела (`godot/hero_catalog/male.glb`): A-поза, руки под 30°, рост 1,0245 м до масштаба 1,82, лицом к −Y в Blender.
-- В модели тела один клип `Idle`; NPC анимированы только им (`godot/view.gd:1666`). Походка пилотной пары — `godot/assets/meshy_walk.json` из `tools/bake_mixamo_walk.py`, каталожные тела её не используют.
-- Перенос клипов Mixamo на этот скелет проверен на 20 клипах: [retarget-probe.md](animation-library/references/retarget-probe.md). Вывод: **скелет не меняем**, шею и плечи не добавляем.
+- The skeleton of all characters is 15 bones: `hips`, `spine`, `head`, `upper_arm/forearm/hand.{L,R}`, `thigh/shin/foot.{L,R}` (`tools/prepare_avatar_rig.py:61`). Elbows and knees bend; necks, collarbone and fingers are not; tails are mixed shapes `GripL`, `GripR`.
+- Rest position of the catalog body (`godot/hero_catalog/male.glb`): A-pose, hands under 30°, growth of 1,0245 m to scale 1,82, face to −Y in Blender.
+- In the body model, one clip of `Idle`; NPCs are animated only by `godot/view.gd:1666`. The gait of the pilot pair is `godot/assets/meshy_walk.json` from `tools/bake_mixamo_walk.py`, which is not used by catalog bodies.
+- Transfer of Mixamo clips to this skeleton is checked on 20 clips: [retarget-probe.md](animation-library/references/retarget-probe.md). Conclusion: **skeleton does not change**, neck and shoulders do not add.
 
-Прочее.
+Other.
 
-- Мир: 64 поручения, все написаны руками; после 25-го уровня гильдия пустеет; с 29 на 30 уровень нужно 3,4 млн опыта. У поселения нет имени. Крепость «Горный Затвор» симулируется целиком, но в игре её никто не видел.
-- Слово «манчкин» в интерфейсе не встречается (только во внутренних документах) — так и держать.
+- World: 64 errands, all handwritten; 25 level, the guild is empty; 29 level is 30 level, you need 3,4 million experiences. The settlement has no name. The Mountain Shutter Fortress is simulated in its entirety, but no one has seen it in the game.
+- The word “Munchkin” in the interface does not occur (only in internal documents) – so keep.
 
-## 3. Общая архитектура (обязательна для всех изменений)
+## 3. General architecture (mandatory for all changes)
 
-### 3.1. Вещь
+### 3.1.
 
-**Рецепт** — устойчивое описание: `основа × переделка × происхождение × ранг`.
+**Recipe** - stable description: `base × conversion × origin × rank`.
 
-| Часть | Что задаёт | Пример |
+| Part part | What does it ask? | Example |
 |---|---|---|
-| Основа `base` | бытовой предмет или обычное оружие: меш, домен, материал, какие переделки допустимы | `door`, `rolling_pin`, `sword` |
-| Переделка `conversion` | слот, набор движений, классы, характеристики по рангам, крепёж | `guard`, `blunt`, `slash` |
-| Происхождение `origin` | кто «улучшил»: штамп на модели, условное правило, где выпадает | `archive`, `smith`, `guild` |
-| Ранг `tier` 1–5 | материал крепежа и плюс к характеристике | железо → руны |
+| The basis of `base` | household item or ordinary weapon: a mesh, domain, material, what alterations are permissible | `door`, `rolling_pin`, `sword` |
+| Reworking of `conversion` | slot, set of movements, classes, characteristics by rank, fasteners | `guard`, `blunt`, `slash` |
+| Origin of `origin` | Who “improved”: stamp on the model, the conditional rule, where it falls | `archive`, `smith`, `guild` |
+| Rank `tier` 1–5 | material of fastener and plus to the characteristic | iron-runes |
 
-- Идентификатор рецепта: `{base}.{conversion}.{origin}.{tier}`, например `door.guard.archive.3`. Строки стабильны и хранятся в сохранении.
-- Стартовые вещи остаются под старыми идентификаторами (`rolling_pin`, `pot_lid`, `starter_outfit`) и описаны той же таблицей.
-- **Экземпляр** вещи: рецепта + `durability`, `rarity`, `scars`. `scars` — следы событий (не более 3): след клыка, заплатка Семёна, печать «сдано». След — это биография и наклейка на модели; числовый бонус не обязателен.
-- Качество добычи (`gray/white/green/blue/purple/gold`) и прочность остаются как есть.
-- Наборы движений (`moveset`), общие для вещей и боя: `slash`, `thrust`, `blunt`, `polearm`, `two_handed`, `ranged`, `cast`, `focus`, `guard`, `wear`, `trinket`. Без оружия — `blunt`.
-- Совместимость с классом задаёт переделка: рыцарь — `slash/thrust/blunt/polearm/two_handed/guard` и любая броня; маг — `cast/focus` и ткань; специалист и охотник — `thrust/slash/ranged/guard` и лёгкая броня; лекарь — `cast/focus/blunt` и ткань.
+- Recipe ID: `{base}.{conversion}.{origin}.{tier}`, such as `door.guard.archive.3`. Lines are stable and stored in storage.
+- Starting things remain under the old identifiers (`rolling_pin`, `pot_lid`, `starter_outfit`) and are described by the same table.
+- **Example** things: recipe + `durability`, `rarity`, `scars`. `scars` - traces of events (no more than 3): a canine trace, a Seed patch, a "passed" seal. The trace is a biography and a sticker on the model; a numerical bonus is optional.
+- The quality of production (`gray/white/green/blue/purple/gold`) and strength remain as is.
+- Motion sets (`moveset`), common to things and combat: `slash`, `thrust`, `blunt`, `polearm`, `two_handed`, `ranged`, `cast`, `focus`, `guard`, `wear`, `trinket`. Without weapons - `blunt`.
+- Compatibility with the class is set by the alteration: knight - `slash/thrust/blunt/polearm/two_handed/guard` and any armor; magician - `cast/focus` and fabric; specialist and hunter - `thrust/slash/ranged/guard` and light armor; healer - `cast/focus/blunt` and fabric.
 
-**Правила происхождений** — закрытый набор из семи типов, v1 не расширяется:
+**Rules of Origin** is a closed set of seven types, v1 is not extended:
 
-| Тип | Эффект | Сервер считает |
+| Type | The effect | The server thinks |
 |---|---|---|
-| `on_quest` | +1 ко всем характеристикам вещи, пока активно поручение гильдии | флаг в контексте решения |
-| `in_place` | +2 в указанных местах (побережье, подземелье) | по текущему месту и плану маршрута |
-| `sturdy` | прочность ×1,5, ремонт −25% | всегда |
-| `wounded_heal` | лечение +2 при здоровье ниже 50% | по здоровью |
-| `vs_tag` | +2 урона против врагов с тегом | по тегам противника |
-| `at_night` | +1 ночью | по времени суток |
-| `when_guarding` | +2 брони в раундах защиты и бегства | по выбранному действию |
+| `on_quest` | +1 to all characteristics of the thing, while the guild is actively instructed | flag |
+| `in_place` | +2 in the specified places (coast, dungeon) | current location and route plan |
+| `sturdy` | durability ×1,5, repair −25% | always |
+| `wounded_heal` | +2 treatment in health below 50% | healthily |
+| `vs_tag` | +2 damages against enemies with tag | tagged |
+| `at_night` | +1 at night | daytime |
+| `when_guarding` | +2 Armours in the Defend and Flight Rounds | action-wise |
 
-Происхождения: `guild` (`on_quest`), `port` (`in_place: coast`), `smith` (`sturdy`), `hospital` (`wounded_heal`), `archive` (`vs_tag: undead, construct, bureaucrat`), `tavern` (`at_night`), `temple` (`when_guarding`), `quarry` (`vs_tag: beast, vermin`), `forest` (`vs_tag: beast`).
+Origins: `guild` (`on_quest`), `port` (`in_place: coast`), `smith` (`sturdy`), `hospital` (`wounded_heal`), `archive` (`vs_tag: undead, construct, bureaucrat`), `tavern` (`at_night`), `temple` (`when_guarding`), `quarry` (`vs_tag: beast, vermin`), `forest` (`vs_tag: beast`).
 
-**Теги противников** (словарь общий для вещей и будущей описи): `beast`, `vermin`, `undead`, `construct`, `mimic`, `bureaucrat`. У врага может быть несколько тегов.
+**Tags opponents** (dictionary common to things and future inventory): `beast`, `vermin`, `undead`, `construct`, `mimic`, `bureaucrat`. The enemy may have several tags.
 
-**Тексты.** Название вещи авторское для пары «основа × переделка» и хранится в падежах, которые нужны интерфейсу; происхождение и следы добавляют свои формы. Сборка названия — только подстановка в одинаковых падежах. Каждый текст проходит структурную проверку и редакторскую проверку DeepSeek (`tools/validate_gear_texts.py`, отчёт сохраняется в репозитории).
+**Texts.** The title of the item is the author's name for the base × rework pair and is stored in cases that the interface needs; origin and traces add their forms. The title is only a substitution in the same cases. Each text is structurally checked and edited by DeepSeek (`tools/validate_gear_texts.py`, the report is stored in the repository).
 
-**Модели.** Конструктор: меши основ + общие детали переделок (рукояти, ремни, кромки, древки, тетивы) + 9 штампов. Один набор общих материалов (дерево, железо, латунь, ткань, кожа, кость, камень, бумага), по одной маленькой текстуре. Происхождение читается на модели штампом. Одежда — 6–8 съёмных крупных деталей поверх туники. Та же библиотека даёт реквизит NPC и снаряды заклинаний.
+**Models.** Designer: Base mixes + general reworking details (hands, belts, edges, shafts, strings) + 9 stamps. One set of common materials (wood, iron, brass, fabric, leather, bone, stone, paper), one small texture. Origin is read on the model with a stamp. Clothing - 6–8 of removable large parts on top of a tunic. The same library gives props for NPCs.
 
-### 3.2. Привязанность и выбор
+### 3.2 Attachment and Choice
 
-- **Рейтинг** вещи в контексте = текущий `equipment_rating` + бонус правила, если оно применимо к текущему делу.
-- **Правило доминирования.** Герой сразу надевает допустимую вещь с максимальным рейтингом в контексте.
-- **Привязанность** к экземпляру: `−10…+30`, растёт от событий (нашёл, правило выручило, след, ремонт, выигрыш в карты) и падает от поломок. Учитывается при равных рейтинге, качестве и остатке прочности.
-- **Вкус** — веса по граням вещи (домен, материал, происхождение, набор движений) в `−1…+1`, стартуют от черт характера и меняются от опыта.
-- **На память.** Не более одной вещи на персонажа: прежняя вещь с привязанностью ≥ 15, которую обогнали, может остаться в рюкзаке вместо продажи. Надеть её поверх лучшей нельзя. Если ячейка нужна под улучшение — продаётся с репликой.
-- **Память.** События вещи записываются в разум персонажа с тегами рецепта. Рассказчик получает факт вещи только при уместном событии и по правилу неповтора мотивов.
-- Механизм общий для героя и всех авантюристов.
+- **Rating** Things in Context = Current `equipment_rating` + Bonus Rules, if applicable to the current case.
+- **The rule of dominance.** The hero immediately puts on the permissible thing with the maximum rating in the context.
+- **The attachment of** to instance: `−10…+30`, grows from events (found, rule helped, trail, repair, card win) and falls from breakdowns. Counted for equal rating, quality and strength residue.
+- **Taste** – weights on the facets of a thing (domain, material, origin, set of movements) in `−1…+1`, start from character traits and change from experience.
+- **For a memory.** No more than one thing per character: the old thing with attachment 15 The one that has been overtaken can stay in the backpack instead of selling. You can't wear it over the best one. If the cell is needed for improvement - sold with a replica.
+- **Memory.** The events of the thing are recorded in the mind of the character with recipe tags. The narrator receives the fact of a thing only at an appropriate event and according to the rule of non-repeatable motives.
+- The mechanism is common to the hero and all adventurers.
 
-### 3.3. Сервер говорит, клиент показывает
+### 3.3. The server says the client shows
 
-- Сервер владеет фактами: что надето, какое действие, какой набор движений, каким предметом брослено заклинание, чем занят персонаж (`activity`).
-- Клиент только рисует: клип, эффект, звук, тряску.
-- Рассказчик (DeepSeek) получает те же факты и не придумывает новые.
+- The server owns the facts: what is worn, what action, what set of movements, what object cast the spell, what is the character engaged in (`activity`).
+- The client only draws: clip, effect, sound, shaking.
+- The storyteller (DeepSeek) gets the same facts and doesn't come up with new ones.
 
-### 3.4. Вайп и версии
+### 3.4: Vipe and versions
 
-- Один вайп всех миров перед выпуском изменений снаряжения: явная команда с резервной копией, затем повышение версии схемы мира. Старые миры не загружаются, миграции вещей нет.
-- Пространства имён seed меняются: `equipment-v2:`, `smith-v2:`. Тесты, зависящие от последовательностей, перевыставляются после замеров длинными прогонами; никакой тест не отключается.
+- One wiping of all worlds before releasing gear changes: an explicit command with a backup, then an upgrading version of the world schema. Old worlds don't load, no migration of things.
+- Seed namespaces vary: `equipment-v2:`, `smith-v2:`. Sequence-dependent tests are re-run after measurements in long runs; no test is turned off.
 
-### 3.5. Приёмка (общая)
+### 3.5 Acceptance (general)
 
-- `openspec validate <change> --strict` проходит.
-- Любое изменение 3D, анимации и эффектов исполнитель проверяет в живом Godot-клиенте на стенде и прикладывает кадры к задаче. Офлайн-рендеры доказательством не считаются.
-- Каждое изменение обратимо на уровне ветки и не ломает 2D-режим.
-- Бюджеты (настраиваемые): библиотека анимаций ≤ 1,0 МБ в сборке; атлас эффектов ≤ 0,5 МБ; папка моделей снаряжения не тяжелее нынешних 7,4 МБ; время кадра на контрольной сцене (отряд + 20 NPC + бой) растёт не более чем на 1,5 мс. Замер до и после — в задаче.
-- Тесты пишутся только на критические пути сервера и после обсуждения.
+- `openspec validate <change> --strict` is coming through.
+- Any change in 3D, animation, and effects is checked in a live Godot client on the stand and applied to the task. Offline renders are not considered proof.
+- Each change is reversible at the branch level and does not break the 2D mode.
+- Budgets (configurable): animation library ≤ 1,0 MB in the assembly; effects atlas ≤ 0,5 MB; folder equipment models are not heavier than the current 7,4 MB; frame time on the control scene (squad + 20 NPC + fight) grows no more than 1,5 ms. Measure before and after - in the task.
+- Tests are written only on critical server paths and after discussion.
 
-## 4. Изменения и порядок исполнения
+## 4. Changes and execution
 
-| № | Изменение | Что делает | Зависит от |
+| № | Change of change | What's he doing? | Depends on |
 |---|---|---|---|
-| 1 | [animation-library](animation-library/proposal.md) | Перенос клипов Mixamo на скелет, библиотека, миксер поз, `activity`, жизнь NPC | — |
-| 2 | [gear-constructor](gear-constructor/proposal.md) | Новая модель вещи, таблица контента, конструктор моделей, лут, вайп, карточка, иконки, первые находки, проверка текстов | — |
-| 3 | [gear-attachment](gear-attachment/proposal.md) | Память, вкус, привязанность, «на память», выбор мозгом, правило доминирования | 2 |
-| 4 | [combat-presentation](combat-presentation/proposal.md) | Наборы движений, каст и лечение, бытовые снаряды, эффекты, звук, тряска | 1, 2 |
-| 5 | [item-journal](item-journal/proposal.md) | Момент находки, «Опись находок», причина выбора в ленте | 1, 2, 3 |
-| 6 | [village-name](village-name/proposal.md) | Имя деревни | — |
-| 7 | [fortress-demo-world](fortress-demo-world/proposal.md) | Демо-мир 30-го уровня с ключом на стенде | 2 в первом проходе |
-| 8 | [asset-licence-register](asset-licence-register/proposal.md) | Реестр лицензий на ассеты | — |
-| 9 | [weather](weather/proposal.md) | Погода как факт сервера: поведение, реплики, показ | — |
-| 10 | [npc-life](npc-life/proposal.md) | Простой мозг NPC, распорядок дня и ночи, жители деревни, животные | 1, 9 |
-| 11 | [conversation-context](conversation-context/proposal.md) | Разговор как нить с темой, памятью и обещаниями | 10 |
-| 12 | [interface-fixes](interface-fixes/proposal.md) | Подпись NPC, торговое предложение, туман в данже | 1, 2 |
-| 13 | [arena-release](arena-release/proposal.md) | Арена на карте: сервер, площадка с новыми моделями и зрителями, кнопка рядом со «Вселиться» с прогрессом перерыва, приз золотом и вещью | 1, 2, 4, 10, 21 |
-| 14 | [gear-rarity-look](gear-rarity-look/proposal.md) | Внешний вид вещи по качеству: размер, блёклость, износ, эффекты | 2, 4 |
-| 15 | [daylight-arc](daylight-arc/proposal.md) | Плавная дуга солнца: непрерывное движение света и теней, восход и закат с красными отблесками | — |
-| 16 | [surfaces-and-biomes](surfaces-and-biomes/proposal.md) | Пакет рукописных поверхностей, текстуры по биомам, затопленный погреб | 2, 9 |
-| 17 | [possession-impulses](possession-impulses/proposal.md) | Импульсы вселения: «Осмотрись», «Загляни», «Развейся», «Охота» с «Яростью» и выбросом бога; плата за результат, доверие по исходу, ответ мозга героя | 1, 4, 11 |
-| 18 | [sign-impact](sign-impact/proposal.md) | Знак бога: новый вид, фраза героя, пробуждение любым знаком, разбор в мозге с выводом-правилом | 1, 4 |
-| 19 | [life-effects](life-effects/proposal.md) | 29 состояний от жизни: опьянение, похмелье, отдых с обучаемостью, промок, ссора, азарт; замечание, противодействия, память и выводы; шесть новых характеристик | 9, 10, 11, 17, 18 |
-| 20 | [interior-layout](interior-layout/proposal.md) | Просторные интерьеры с комнатами, план деревни с промежутками в четыре метра, вместимость, личное пространство, навигация внутри | 10, 16 |
-| 21 | [landmarks-rework](landmarks-rework/proposal.md) | Рыночная площадь с аукционом общих торгов и пятью торговцами, гильдия-комплекс, ансамбли застав, кордонов и порта, знаки без надписей | 2, 10, 16, 20 |
-| 22 | [gear-expansion](gear-expansion/proposal.md) | Шесть слотов: голова и спина; каталог с 72 до ≥ 278 пар, переделки hood/cap/helm/cloak, пять «Легендарных» классовых сетов по 6 предметов с бонусами 2/4/6 и нарастающими эффектами; задания для ImageGen и Meshy готовы | 2, 3, 14 |
-| 23 | [level-cap-rebalance](level-cap-rebalance/proposal.md) | Кривая под год жизни мира: ×1,5/×1,12/×1,06/×1,03, полосы данжей до 60, разведение опыта мобов и поручений, замер по живому миру | 21, 22 |
-| 24 | [retention-loops](retention-loops/proposal.md) | Дайджест отсутствия, четыре сезонных праздника, доска почёта гильдии, сюжетные кварталы; «герой просит знака» — в sign-impact | 9, 10, 16, 21, 23 |
+| 1 | [animation-library](animation-library/proposal.md) | Transfer of Mixamo clips to skeleton, library, mixer poses, `activity`, life of NPC | — |
+| 2 | [gear-constructor](gear-constructor/proposal.md) | New model of the thing, content table, model designer, loot, vape, card, icons, first finds, text check | — |
+| 3 | [gear-attachment](gear-attachment/proposal.md) | Memory, taste, attachment, memory, brain choice, rule of dominance | 2 |
+| 4 | [combat-presentation](combat-presentation/proposal.md) | Movement sets, castes and treatment, household projectiles, effects, sound, shaking | 1, 2 |
+| 5 | [item-journal](item-journal/proposal.md) | The moment of discovery, “Inventory of finds”, the reason for choosing in the tape | 1, 2, 3 |
+| 6 | [village-name](village-name/proposal.md) | Name of the village | — |
+| 7 | [fortress-demo-world](fortress-demo-world/proposal.md) | Demo world of 30 level with key on the stand | 2 in first pass |
+| 8 | [asset-licence-register](asset-licence-register/proposal.md) | Register of Asset Licenses | — |
+| 9 | [weather](weather/proposal.md) | Weather as a fact of the server: behavior, replicas, display | — |
+| 10 | [npc-life](npc-life/proposal.md) | Simple brain NPC, day and night routine, villagers, animals | 1, 9 |
+| 11 | [conversation-context](conversation-context/proposal.md) | Conversation as a thread with theme, memory and promises | 10 |
+| 12 | [interface-fixes](interface-fixes/proposal.md) | NPC signature, trade offer, fog in dangue | 1, 2 |
+| 13 | [arena-release](arena-release/proposal.md) | Arena on the map: server, platform with new models and viewers, button next to "Occupy" with break progress, prize gold and thing | 1, 2, 4, 10, 21 |
+| 14 | [gear-rarity-look](gear-rarity-look/proposal.md) | Appearance of things in quality: size, fading, wear, effects | 2, 4 |
+| 15 | [daylight-arc](daylight-arc/proposal.md) | Smooth arc of the sun: continuous movement of light and shadows, rising and sunset with red glows | — |
+| 16 | [surfaces-and-biomes](surfaces-and-biomes/proposal.md) | Package of handwritten surfaces, textures on biomes, flooded cellar | 2, 9 |
+| 17 | [possession-impulses](possession-impulses/proposal.md) | Impulses of induction: "Look", "Look", "Distribute", "Hunting" with "Fury" and the release of God; payment for the result, trust in the outcome, the response of the hero's brain | 1, 4, 11 |
+| 18 | [sign-impact](sign-impact/proposal.md) | Sign of God: a new kind, the phrase of the hero, awakening by any sign, analysis in the brain with a conclusion-rule | 1, 4 |
+| 19 | [life-effects](life-effects/proposal.md) | 29 states from life: intoxication, hangover, rest with learning, wetness, quarrel, excitement; remark, countermeasures, memory and conclusions; six new characteristics | 9, 10, 11, 17, 18 |
+| 20 | [interior-layout](interior-layout/proposal.md) | Spacious interiors with rooms, village plan with four-meter intervals, capacity, personal space, navigation inside | 10, 16 |
+| 21 | [landmarks-rework](landmarks-rework/proposal.md) | Market square with auction of general auctions and five traders, guild-complex, ensembles of outposts, cordons and port, signs without inscriptions | 2, 10, 16, 20 |
+| 22 | [gear-expansion](gear-expansion/proposal.md) | Six slots: head and back; catalog with 72 to ≥ 278 pairs, hood/cap/helm/cloak reworks, five Legendary class sets on 6 items with 2/4/6 bonuses and surge effects; tasks for ImageGen and Meshy are ready | 2, 3, 14 |
+| 23 | [level-cap-rebalance](level-cap-rebalance/proposal.md) | Curve under the year of life of the world: ×1,5/×1,12/×1,06/×1,03, bands of danges to 60, breeding experience mobs and errands, measured on the living world | 21, 22 |
+| 24 | [retention-loops](retention-loops/proposal.md) | Digest absence, four seasonal holidays, guild honor board, plot quarters; "hero asks for a sign" - in sign-impact | 9, 10, 16, 21, 23 |
 
-Очередь первого прохода приведена в §0. С реализацией изменения 2 исполнитель обновляет требование «Процедурный каталог экипировки» в [базовой спеке](hero-remote-mvp/specs/character-equipment/spec.md).
+The first pass queue is given in §0. With the implementation of the 2 change, the performer updates the requirement "Procedural Equipment Catalog" in the [base speck](hero-remote-mvp/specs/character-equipment/spec.md).
 
-## 5. Материалы
+## 5. Materials
 
-- Клипы Mixamo (166 FBX, 94 МБ, вне git): `.bench/mixamo-library/clips/`. Манифест `selection.tsv` и его копия `animation-library/references/clip-manifest.tsv`: группа, длина, описание, Mixamo ID. В репозиторий FBX не попадают — только запечённые треки и манифест. Как докачать: `curl -L -o <Name>.fbx "https://huggingface.co/datasets/Linzhan/Mixamo-Animations-Characters/resolve/main/animation_motion/<Name>.fbx"`.
-- Проба переноса: `.bench/mixamo-probe/retarget_probe.py`, листы в `.bench/mixamo-probe/out2/`, копии в `animation-library/references/`.
-- Рендеры нынешнего вида: `.bench/stylized-wardrobe.png`, `.bench/weapon-size-39.png`, `.bench/gear-grip-sheet.png`.
-- Спеки после Codex (уже согласованы, не переоткрывать): `hero-remote-mvp/specs/character-equipment/spec.md` («Различимость снаряжения», «Выбор вещи для дела», «Переиспользование ассетов»), `hero-remote-mvp/design.md` (промпты DeepSeek для снаряжения), `hero-remote-mvp/asset-production-handoff.md` (пилот снаряжения).
+- Mixamo clips (166 FBX, 94 MB, outside git): `.bench/mixamo-library/clips/`. The `selection.tsv` manifesto and its copy of `animation-library/references/clip-manifest.tsv`: group, length, description, Mixamo ID. The FBX repository does not get - only baked tracks and manifest. How to download: `curl -L -o <Name>.fbx "https://huggingface.co/datasets/Linzhan/Mixamo-Animations-Characters/resolve/main/animation_motion/<Name>.fbx"`.
+- Transfer sample: `.bench/mixamo-probe/retarget_probe.py`, sheets in `.bench/mixamo-probe/out2/`, copies in `animation-library/references/`.
+- Renders of the current form: `.bench/stylized-wardrobe.png`, `.bench/weapon-size-39.png`, `.bench/gear-grip-sheet.png`.
+- Sperks after Codex (already agreed, not reopen): `hero-remote-mvp/specs/character-equipment/spec.md` (Equipment Distinction, Item Choice for Business, Asset Reuse), `hero-remote-mvp/design.md` (DeepSeek Equipment Prompts), `hero-remote-mvp/asset-production-handoff.md` (Equipment Pilot).
 
-## 6. Имя деревни
+## 6. Name of the village
 
-Решение Сергея (2026-11-29): **Оракулово**. Это село, не город; город появится позже. Формы имени хранятся в одном месте и не склоняются кодом: Оракулово, Оракулова, Оракулову, Оракуловым, об Оракулове; жители — оракуловцы. Спека — [village-name](village-name/proposal.md).
+Sergey chose **Orakulovo** on 2026-11-29. The starting settlement is a village. A town may appear later. Store the Russian forms in one place and use them directly. The forms are Оракулово, Оракулова, Оракулову, Оракуловым, and об Оракулове. The Russian demonym is оракуловцы. [Settlement name](village-name/proposal.md)
 
-Происхождение имени в игре не рассказывается: рассказчик не придумывает его без авторского факта.
+The origin of the name in the game is not told: the narrator does not invent it without the author's fact.
 
-## 7. Как писать эти спеки (правила для составителя и исполнителя)
+## 7. How to write these specks (rules for the compiler and performer)
 
-1. **Писать только в свою папку.** Составитель спеки создаёт файлы лишь внутри `openspec/changes/<имя>/`; черновики — в `.bench/notes/<имя>/`. Код игры, ассеты, тесты, чужие изменения и `openspec/specs/README.md` не трогаются. Другая сессия работает в этом же чекауте: перед любой правкой перечитывать файл, без просьбы не коммитить.
-2. **Язык.** Русский текст; структурные заголовки OpenSpec и ключевые слова SHALL/MUST — английские; идентификаторы, имена файлов и терминов кода — английские. Тон короткий и сухой, как в существующих спеках.
-3. **Формат.** Только `## ADDED Requirements` (базовые спеки ещё не заархивированы). Каждое `### Requirement: <имя>` — до 500 знаков и минимум с одним `#### Scenario:` вида `- **WHEN** …` / `- **THEN** …`; примеры и частные случаи — в сценариях. Каждое утверждение о текущем коде — со ссылкой `path:line`, проверенной чтением; рядом ставить имя функции, потому что номера строк сдвигаются, пока в дереве висят незакоммиченные правки.
-4. **Структура.** `proposal.md`: `# Заголовок`, `## Why`, `## What Changes`, `## Impact`, строка `Статус: спека. Утверждена Сергеем как направление 2026-11-29; реализация не начата.` `design.md`: `## Context`, `## Goals / Non-Goals`, `## Decisions` (по номерам, с рассуждением и отвергнутой альтернативой), `## Risks / Trade-offs`, `## Принятые по умолчанию (спорные)`. `tasks.md`: нумерованный чек-лист по фазам, мелкие проверяемые задачи, в конце `Критерий выхода:`.
-5. **Без открытых вопросов.** Не писать «TBD», «обсуждается», «нужно решить». Если план и код чего-то не задают — выбрать самое простое согласованное с планом решение, оформить его решением и вынести в «Принятые по умолчанию (спорные)» с причиной, чтобы Сергей мог отменить. Настраиваемые числа помечать «настраиваемое».
-6. **Правила проекта.** Сервер владеет фактами и числами, ИИ — никогда; тесты только на критические пути сервера, существующие тесты не отключаются; названия и тексты чужих игр не копируются; слово «манчкин» не появляется в текстах для игрока; всё трёхмерное принимается только в живом Godot-клиенте.
-7. **Проверка.** `openspec validate <change> --strict` проходит без предупреждений; итоговый отчёт перечисляет файлы, результат проверки и все решения по умолчанию.
-8. **Нагрузка на машину.** Стенд работает локально в OrbStack на том же Mac. Не запускать Blender и экспорты Godot параллельно с агентами; тяжёлые инструменты — по одному.
+1. **Scope.** Write specification files in the relevant `openspec/changes/<change>/` directory and keep local drafts in `.bench/notes/<change>/`. Check the latest file before editing a shared checkout. Commit only when asked.
+2. **Language.** Write specifications, documentation, filenames, and code terminology in English. Use the OpenSpec structural headings and normative keywords such as SHALL and MUST. Use Russian for discussions and Russian game content.
+3. **Format.** Use `## ADDED Requirements` while the baseline specifications are pending archival. Keep each `### Requirement: <name>` within 500 characters and include at least one `#### Scenario:` with `- **WHEN** …` and `- **THEN** …`. Put examples and edge cases in scenarios. For claims about existing code, verify the reference and cite both `path:line` and the function name.
+4. **Structure.** Use a title, Why, What Changes, and Impact in `proposal.md`. Include the approval date and implementation status. In `design.md`, include Context, Goals / Non-Goals, numbered Decisions with their trade-offs, Risks / Trade-offs, and provisional defaults. In `tasks.md`, group verifiable checklist items by phase and end with exit criteria.
+5. **Provisional defaults.** When the plan and code leave a choice open, use the simplest option consistent with the plan and record it with its rationale so Sergey can revisit it. Identify tunable values.
+6. **Project rules.** The server owns facts and numbers. Cover critical server paths in tests and keep existing tests enabled. Use original game names and copy. Keep the word “munchkin” out of player-facing text. Verify 3D assets in the running Godot client.
+7. **Verification.** Run `openspec validate <change> --strict`. Report the files, validation result, and any defaults chosen.
+8. **Build machine.** The staging environment runs locally in OrbStack on the same Mac. Run Blender and Godot exports one at a time.
 
-## 8. Состояние на 2026-11-30
+## 8. Status at 2026-11-30
 
-Написаны все двадцать четыре изменения, и каждое проходит `openspec validate <имя> --strict`. В каждом — `proposal.md`, `design.md`, `tasks.md`, требования в `specs/`, материалы в `references/`.
+All twenty-four changes are written, and each passes through `openspec validate <change> --strict`. Each includes `proposal.md`, `design.md`, `tasks.md`, requirements in `specs/`, materials in `references/`.
 
-| Изменение | Файлов | Что внутри |
+| Change of change | Files. | What's inside |
 |---|---|---|
-| animation-library | 8 | три капабилити (библиотека, анимация персонажей, `activity`), дизайн из 16 решений, клип-сет v1, отчёт пробы |
-| gear-constructor | 11 | дизайн из 21 решения, контент v1 (64 основы, 14 переделок, 9 происхождений, 17 следов, 72 пары, названия в шести падежах), модели, иконки, проверка текстов, три капабилити |
-| gear-expansion | 8 | слоты головы и спины с переделками hood/cap/helm/cloak, каталог до ≥ 278 пар, задел 38 пар новых слотов, пять «Легендарных» сетов с эффектами, задания для иконок листов D–G и 30 листов моделей сетов, шесть строк в карточке |
-| gear-attachment | 7 | контекстный рейтинг, привязанность, вкус, «на память», память, 12 запасных реплик, четыре капабилити |
-| combat-presentation | 5 | факты раунда, таблица наборов врагов, время контактов, таблица эффектов, звук, «Меньше движения», две капабилити |
-| item-journal | 5 | момент находки, «Опись находок», решение героя в ленте |
-| village-name | 4 | Оракулово: константа, десять замен строк, правило для рассказчика |
-| fortress-demo-world | 4 | действие «Демо крепости» только на стенде |
-| asset-licence-register | 4 | `LICENCES.md`: одиннадцать семей ассетов и действия до продаж |
-| arena-release | 4 | арена на карте выше гильдии с шестью новыми моделями, телепортация с эффектом поиска, каждый матч в своём экземпляре без очереди, зрители-копии, кнопка в блоке вмешательств с прогрессом перерыва, потолок один вызов в три часа, приз золотом и вещью |
-| gear-rarity-look | 4 | таблица вида по шести качествам, одна маска износа и один шейдер, искры и гало, свечение рамок в интерфейсе |
-| daylight-arc | 4 | солнце каждый кадр по непрерывному времени, настоящая дуга с восходом в 5 и закатом в 23, цвета по высоте, пол света 6°, настройки теней, отладка `?time=` |
-| surfaces-and-biomes | 4 | 18 текстур (десять ImageGen, восемь процедурно), трипланар для архитектуры, текстуры по биомам с вариацией, затопленный погреб |
-| possession-impulses | 4 | три импульса про мир и героя, «Осмотрись» везде с находкой по шансу, «Загляни» о ближайшем объекте, «Развейся» по месту, «Охота» с «Яростью» и выбросом бога, плата праной за результат, доверие по исходу, ответ мозга героя |
-| sign-impact | 4 | столб света и тучка с молнией, фраза героя, пробуждение любым знаком, разбор знака (Jev — причина и правило, DeepSeek — текст), правило на сутки |
-| life-effects | 6 | каталог из 29 состояний в шести группах, слоты с заменой, обучаемость, отвага, общительность, находчивость, цены, износ, противодействия по ситуации, память и выводы, полосы баланса, строка состояний |
-| interior-layout | 6 | новые размеры зданий и комнаты, таверна 12 × 8 с залом на тридцать мест и тремя комнатами наверху, план деревни, вместимость, точки с личным пространством, граф ходьбы и столкновение камеры |
-| landmarks-rework | 7 | площадь 14 × 12 с помостом и лавками, пять торговцев, аукцион общих торгов с комиссией 10 %, гильдия-комплекс, ансамбли десяти точек, работающий порт, 34 задания для ImageGen |
-| interface-fixes | 5 | подпись NPC, торговое предложение в ленте сцены, туман по глубине в подземельях |
-| weather | 7 | погода от seed мира по слотам в четыре игровых часа, замедление пути, факты для мозга и рассказчика, показ |
-| npc-life | 6 | простой мозг без модели, расписание по часам, десять жителей, животные на клиенте |
-| conversation-context | 6 | разговор как объект, тема из фактов, проверка связности, память, три вида обещаний, нить в ленте |
+| animation-library | 8 | three capabiliti (library, character animation, `activity`), design from 16 solutions, clip set v1, trial report |
+| gear-constructor | 11 | design from 21 solutions, content v1 (64 basics, 14 reworks, 9 origins, 17 traces, 72 pairs, names in six cases), models, icons, text check, three capabilititi |
+| gear-expansion | 8 | head and back slots with hood/cap/helm/cloak reworkings, catalogue up to ≥ 278 pairs, touched 38 pairs of new slots, five Legendary sets with effects, tasks for the icons of D-G and 30 sheets of sets, six lines in the card |
+| gear-attachment | 7 | contextual rating, attachment, taste, "for memory", memory, 12 spare replicas, four capabiliti |
+| combat-presentation | 5 | Round facts, table of enemy sets, contact times, effects table, sound, "Less move", two capabiliti |
+| item-journal | 5 | the moment of finding, “Inventory of finds”, the hero’s decision in the tape |
+| village-name | 4 | Orakulovo: constant, ten line substitutions, rule for narrator |
+| fortress-demo-world | 4 | The action of the "Demo of the fortress" only on the stand |
+| asset-licence-register | 4 | `LICENCES.md`: Eleven Asset Families and Actions Before Sales |
+| arena-release | 4 | arena on the map above the guild with six new models, teleportation with search effect, each match in its copy without queue, viewers-copies, button in the block of interventions with break progress, one call ceiling in three hours, prize gold and thing |
+| gear-rarity-look | 4 | a view table for six qualities, one wear mask and one shader, sparks and halo, the glow of the frames in the interface |
+| daylight-arc | 4 | sun each frame in continuous time, real arc with rising in 5 and sunset in 23, colors in height, light floor 6°, shadow settings, debugging `?time=` |
+| surfaces-and-biomes | 4 | 18 texture (ten ImageGen, eight procedural), triplanar for architecture, textures by biomes with variation, flooded cellar |
+| possession-impulses | 4 | Three impulses about the world and the hero, "Look around" with a find on chance, "Look around" the nearest object, "Scatter" in place, "Hunting" with "Fury" and the release of God, the payment of prana for the result, trust in the outcome, the response of the brain of the hero |
+| sign-impact | 4 | a column of light and a cloud with lightning, the phrase of the hero, awakening by any sign, deconstructing the sign (Jev - cause and rule, DeepSeek - text), the rule for the day |
+| life-effects | 6 | catalog of 29 states in six groups, slots with replacement, learning, courage, sociability, resourcefulness, prices, wear, situational resistance, memory and conclusions, balance bands, state string |
+| interior-layout | 6 | new dimensions of buildings and rooms, 12 × 8 tavern with a hall for thirty seats and three rooms upstairs, village plan, capacity, points with personal space, walking graph and camera collision |
+| landmarks-rework | 7 | 14 × 12 with platform and shops, five merchants, auction of general bidding with the commission 10 %, guild-complex, ensembles of ten points, working port, 34 assignments for ImageGen |
+| interface-fixes | 5 | NPC signature, trade offer in stage tape, fog in depth in dungeons |
+| weather | 7 | weather from seed world on slots in four game hours, slowing down the path, facts for the brain and narrator, showing |
+| npc-life | 6 | simple brain without a model, clock schedule, ten residents, animals on the client |
+| conversation-context | 6 | conversation as an object, a topic of facts, connection testing, memory, three types of promises, thread in the tape |
 
-Как читать перед запуском:
+How to read before launch:
 
-1. Разделы 1–3 этого файла — решения и общая архитектура.
-2. В каждом `design.md` раздел «Принятые по умолчанию (спорные)» — решения, принятые без Сергея; каждое можно отменить, не переделывая спеку.
-3. Порядок исполнения — раздел 4. Изменения 1 и 2 не зависят друг от друга; оба тяжёлые: делать по одному.
+1. The 1–3 sections of this file are solutions and the overall architecture.
+2. In each `design.md`, the Default (Controversial) section is a decision made without Sergey; each can be reversed without remaking the speculation.
+3. The order of execution is partition 4. The changes 1 and 2 are independent of each other; both are heavy: do one at a time.
 
-В первом проходе примерочная `equipment-fit` адаптируется поверх текущего кода и переключается на новый каталог в последней фазе изменения 2. Наборы движений и контакты задаёт изменение 1. Изменение 4 читает их и добавляет в библиотеку реакции на попадание и падения.
+In the first pass, the `equipment-fit` fitting is adapted on top of the current code and switched to the new directory in the last phase of the 2 change. The motion sets and contacts set the change 1. The 4 change reads them and adds them to the hit and drop reaction library.

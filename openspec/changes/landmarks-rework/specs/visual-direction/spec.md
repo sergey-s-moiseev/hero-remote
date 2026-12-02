@@ -1,50 +1,50 @@
-# Визуальный стиль и игровой экран: площадь, гильдия, порт
+# Visual style and game screen: square, guild, port
 
 ## ADDED Requirements
 
-### Requirement: Живая торговая площадь
-На Рыночном дворе SHALL показываться текущий лот и цена на доске помоста, публика на сеансе, удар молотка и вспышка искр при продаже. Лавки SHALL быть с навесами, товары на них — из бытовых предметов игры.
+### Requirement: Live shopping area
+The Market Court SHALL show the current lot and the price on the board of the platform, the audience at the session, the hammer blow and the flash of sparks when selling.
 
-#### Scenario: Идёт сеанс
-- **WHEN** аукционист продаёт лот
-- **THEN** у помоста стоят жители, на доске виден лот и цена, при продаже слышен молоток и вспыхивают искры
+#### Scenario: Session in progress
+- **WHEN** auctioneer
+- **THEN** the people are standing on the platform, the lot and the price are visible on the board, a hammer is heard when selling and sparks flash.
 
-#### Scenario: Лавка гончара
-- **WHEN** игрок смотрит на гончарный ряд
-- **THEN** видит крышки, горшки и корыта, из которых в игре делают щиты
+#### Scenario: Potter's shop
+- **WHEN** player looks at pottery row
+- **THEN** he sees the lids, pots and troughs from which shields are made in the game.
 
-#### Scenario: Авантюристы остановились на Рыночном дворе
-- **WHEN** на Рыночном дворе одновременно стоят самостоятельные авантюристы или спутники другого героя
-- **THEN** персонажи занимают отдельные проходимые точки с интервалом не менее двух метров. Стоянки оставляют свободными рабочие места торговцев
+#### Scenario: Adventurers stop at Market Court
+- **WHEN** at the same time, there are independent adventurers or companions of another hero in the Market Court.
+- **THEN** the characters occupy separate walkable points at intervals of at least two meters.
 
-### Requirement: Гильдия и знаки мест
-На воротах и зале гильдии SHALL висеть флаги цветов гильдии; у доски поручений SHALL быть навес с фонарями; колокольня SHALL быть видна с площади. Вывески SHALL NOT нести надписей: названия показываются подписью, на щитах — эмблемы.
+### Requirement: Guild and Place Signs
+The guild's flower flags SHALL be hanging on the gates and halls; the errand board should have a canopy with lanterns; the bell tower should be visible from the square; signs SHALL NOT bear inscriptions: names are shown by signature, emblems on shields.
 
-#### Scenario: Вечером у доски
-- **WHEN** герой читает доску поручений вечером
-- **THEN** доска освещена под навесом, а на щите у доски — эмблема гильдии без букв
+#### Scenario: Tonight at the board
+- **WHEN** hero reads the errand board in the evening
+- **THEN** board is lit under a canopy, and on the shield at the board - the emblem of the guild without letters
 
-### Requirement: Ночь на точках карты
-На заставах, кордонах и в порту SHALL быть источники ночного света: фонарь у сторожки, огонь жаровни на сигнальной башне, свет маяка, угли печей.
+### Requirement: Night on the map points
+At outposts, cordons and in the port there SHALL be sources of night light: a lantern at the gatehouse, a fire of a brazier on the signal tower, a lighthouse, coals of stoves.
 
-#### Scenario: Сигнальная башня ночью
-- **WHEN** наступает ночь
-- **THEN** на сигнальной башне горит жаровня, у застав — фонари, на печах углежогов видны угли
+#### Scenario: The Signal Tower at Night
+- **WHEN** nightfall
+- **THEN** the fire tower is burning, the outposts are lights, coals are visible on the coal stoves.
 
-### Requirement: Модели наружных объектов
-Межевые камни, указатели, фонари, ограды, вывески, рыночные весы, настилы и сезонный реквизит SHALL использовать модели с развёрткой и текстурами. Карта сохраняет ориентацию подходов к зданиям и свободные входы.
+### Requirement: Models of exterior objects
+Boundary stones, signage, lanterns, fences, signs, market scales, flooring and seasonal props SHALL use models with sweep and textures. The map retains the orientation of approaches to buildings and free entrances.
 
-#### Scenario: Подход к Учебному полю
-- **WHEN** герой выходит с развилки к Учебному полю
-- **THEN** у тропы видны каменный знак с эмблемой, деревянный указатель и учебный манекен на опоре
+#### Scenario: Approach to the Study Field
+- **WHEN** hero comes out from the fork to the training field
+- **THEN** at the trail you can see a stone sign with an emblem, a wooden sign and a training dummy on the support
 
-#### Scenario: Декор на празднике
-- **WHEN** начинается праздник на площади
-- **THEN** тенты и мебель стоят вне колодца и его подходов, а флажки на шнурах двигаются от ветра
+#### Scenario: Decor at the holiday
+- **WHEN** feast
+- **THEN** tents and furniture stand outside the well and its approaches, and flags on cords move from the wind
 
-### Requirement: Бюджет ансамблей
-Каждый ансамбль SHALL укладываться в 40 вызовов отрисовки; все новые модели SHALL добавлять не более 4 МБ к web-сборке; время кадра на площади во время сеанса SHALL расти не более чем на 1,5 мс.
+### Requirement: The budget of ensembles
+Each ensemble SHALL fit into the 40 render calls; all new models must add no more than 4 MB to the web-assembly; frame time on the square during the session should not increase more than 1,5 ms.
 
-#### Scenario: Замер
-- **WHEN** исполнитель измеряет площадь во время сеанса до и после
-- **THEN** время кадра выросло не более чем на 1,5 мс
+#### Scenario: Measuring
+- **WHEN** performer measures the area during the session before and after
+- **THEN** the frame time grew no more than 1,5 ms.

@@ -1,77 +1,77 @@
-# Петли удержания — дизайн
+# Holding loops - design
 
 ## Context
-Игровой день — 600 секунд (`DAY_CYCLE_TICKS`, `hero_remote/world.py:20`): реальные сутки ≈ 5 игровых месяцев, сезон ≈ 15,2 реальных часа, месяц ≈ 5 часов. `last_activity_at` уже хранится в сохранении (`session.py:78`). Сезонная гонка опирается на уже симулируемых авантюристов (замер: пятеро 7–8 уровней против 10 у героя). Праздники ложатся на занятия NPC (`npc-life`), аукцион (`landmarks-rework`) и состояния (`life-effects`). Пилот истории «Погасший маяк» описан в базовой спеке (`world-content/spec.md:198+`) и не реализован.
+Game day. 600 seconds`DAY_CYCLE_TICKS`, `hero_remote/world.py:20` ): real day ≈ 5 game months, season-- 15,2 real hours, month-- 5 hours. `last_activity_at` it is already stored in storage.`session.py:78`). The season race relies on already simulated adventurers (measuring: five) 7–8 level 10 the hero. Holidays fall on NPC classes (`npc-life` ), auction (`landmarks-rework` ) and conditions (`life-effects`). The pilot of the story “Extinguished Lighthouse” is described in the baseline speck (`world-content/spec.md:198+` ) and not implemented.
 
 ## Goals / Non-Goals
 Goals:
-- каждое посещение даёт видимый смысл: дайджест, праздник, гонка или стадия истории;
-- внутри месячной полосы контент вращается, хотя полоса не меняется;
-- истории кончаются и меняют город.
+- Each visit gives a visible meaning: digest, holiday, race or stage of history;
+- The content rotates within the monthly band, although the band does not change;
+- The stories end and change the city.
 
 Non-Goals:
-- календарь событий в интерфейсе игрока и напоминания вовне;
-- платные события и бонусы;
-- новые здания ради праздников — декорации из примитивов и существующих моделей.
+- calendar of events in the player interface and reminders outside;
+- paid events and bonuses;
+- New buildings for the sake of holidays - decorations of primitives and existing models.
 
 ## Decisions
 
-### 1. Дайджест отсутствия
-- Порог отсчитывается от `last_seen_at` и составляет шесть часов. Первый видимый сигнал вкладки отмечает выпуск прочитанным.
-- «Вести Оракулова» используют газетную шапку с датой, вводный абзац о герое и до трёх рубрик. Повторяющиеся действия считаются, а для каждого вида новостей остаётся один существенный пример. Редкая вещь получает приоритет над обычной, сюжетная перемена — над рядовым городским поручением.
-- При обрезке журнала сервер сохраняет счётчики и выбранные факты в сохранении сессии. При показе он объединяет их с оставшимися событиями за период.
-- DeepSeek получает абзацы выпуска с метками вместо чисел, названий и ссылок. Сервер принимает короткую редактуру, если все метки сохранились в исходных абзацах и порядке. Выдача выпуска ждёт редактуру до 4,5 секунды и использует текст из шаблонов, когда редактура недоступна.
-- Рисунки в рубриках используют три небольшие гравюры. На тесном экране часть рисунков скрывается, чтобы дать место выпуску.
-- Ссылки внутри текста показывают портреты, миниатюры и краткие сведения при наведении, фокусе или касании. Подсказка сохраняет место чтения. Выпуск одинаков в режимах 2D и 3D.
+### 1. Digest of absence
+- The threshold is counted from `last_seen_at` and is six hours, and the first visible tab signal marks the release as read.
+- News Orakulovo uses a newspaper header with a date, an introductory paragraph about a hero and up to three headings. Repetitive actions count, and for each type of news, one significant example remains: a rare thing takes precedence over the ordinary, a plot change over the ordinary city assignment.
+- When you prune the log, the server stores the counters and selected facts in the session, and when you show them, it combines them with the remaining events for the period.
+- DeepSeek gets the issue paragraphs with tags instead of numbers, titles and links. The server accepts short editing if all tags are saved in the original paragraphs and order. Release waits for editing to 4,5 seconds and uses text from templates when editing is unavailable.
+- The drawings in the columns use three small prints, and on a cramped screen, some of the drawings are hidden to give space to the release.
+- The links inside the text show portraits, thumbnails and briefs when hovering, focusing or touching. The tip saves the reading space. The output is the same in 2D and 3D modes.
 
 
-### 2. Сезонные праздники
-Календарь привязан к тикам мира: `season = floor(tick / SEASON_TICKS) mod 4`, `SEASON_TICKS ≈ 15 ч реального времени` (настраиваемое). Праздник длится игровой месяц (≈ 5 реальных часов) в начале сезона.
+### 2. Seasonal holidays
+The calendar is tied to the tics of the world: `season = floor(tick / SEASON_TICKS) mod 4`, `SEASON_TICKS ≈ 15 real-world hours` (customizable). The holiday lasts a game month (≈ 5 real hours) at the beginning of the season.
 
-| Сезон | Праздник | Что меняется |
+| Season | Celebration | What's changing? |
 |---|---|---|
-| 1 | Праздник урожая | гирлянды колосьев на площади; лавка зелёнщицы богаче, Куделя продаёт двойные зелья; поручения «собрать урожай к сроку»; «Сытость» с пирога на площади бесплатно раз в день |
-| 2 | Ярмарка чужих грузов | шатры на площади; редкие лоты торговцев на аукционе (вещи вне сета 3–4 рангов); иностранец-гость с речью; штраф цен +10 % — «городской сбор» |
-| 3 | Прибытие корабля | порт гудит: грузчики-жители, две шлюпки, Марфа принимает опись; битва с контрабандистами как событие поручения; после отплытия — след в городе (ящик у склада) |
-| 4 | Ночной турнир по картам | недельная (2 реальных часа) серия партий в гильдии; приз — вещь или золото; пьяные NPC разговорчивее, «Весёлый» раздаётся легче |
+| 1 | Harvest Festival | garlands of ears in the square; the greengrocery store is richer, Kudel sells double potions; instructions to “gather the harvest by the deadline”; “Satiety” from the pie in the square for free once a day |
+| 2 | Strangers' Fair | tents on the square; rare lots of merchants at auction (things outside the set of 3–4 ranks); foreign guest with a speech; price fine +10% - "city fee" |
+| 3 | The arrival of the ship | port buzzes: porters-residents, two lifeboats, Martha takes inventory; battle with smugglers as an event of an assignment; after sailing - a trail in the city (box at the warehouse) |
+| 4 | Night card tournament | weekly (2 real hours) series of games in the guild; prize - a thing or gold; drunken NPCs are more talkative, "Jolly" is given out easier |
 
-Правила: праздник — поле `festival` в снимке; занятия NPC в праздники меняет простой мозг (npc-life получает расписание праздника); декорации — примитивы (гирлянды, шатры, флаги) по слотам plan-no-assets; реплики — авторский пул по 8–12 строк на праздник + факты в DeepSeek. Пропущенный игроком праздник виден в дайджесте и осталяет след (итог в журнале).
+Rules: holiday - field `festival` in the picture; NPC classes on holidays change the simple brain (npc-life gets the schedule of the holiday); scenery - primitives (garlands, tents, flags) on plan-no-assets slots; replicas - author's pool on 8–12 lines for the holiday + facts in DeepSeek. The missed holiday is visible in the digest and leaves a trace (the result in the journal).
 
-### 3. Доска почёта гильдии
-- Место: кабинет старшины (`guild_office`); доска с 6–8 строками.
-- Очки за сезон (все персонажи мира: герой и авантюристы): сданное поручение 3, победа над элитой/боссом 2, обычная победа 1, находка «Редкое»+ 2, победа на арене 5. Авантюристы набирают в своих соло-мирах (shared_world уже знает их события).
-- Итоги сезона: запись в дневнике («Тая обошла героя на два поручения»), отношение старшины к лидеру, реплика проигравшего соседа; приз лидеру — скромный (золото `5 × уровень`), чтобы гонка не стала фармом.
-- Интерфейс: вкладка «Почёт» рядом с журналом — таблица сезона и прошлый сезон; в 3D — та же доска текстом.
+### 3. Guild's honor board
+- Place: Petty Officer's Office (`guild_office`); board with 6–8 lines.
+- Points per season (all characters of the world: hero and adventurers): the commission 3, the victory over the elite / boss 2, the usual victory 1, the find "Rare" + 2, victory in the arena 5. Adventurers are gaining in their solo worlds (shared_world already knows their events).
+- The results of the season: a diary entry (“Taya beat the hero on two errands”), the attitude of the sergeant to the leader, the replica of the losing neighbor; the prize to the leader is modest (`5 × level` gold), so that the race does not become a pharmacy.
+- Interface: tab "Honor" next to the magazine - table of the season and last season; in 3D - the same board in text.
 
-### 4. Сюжетные кварталы
-- Одна история на реальный квартал (≈ 3 месяца; первая короче — 6 недель). 4–6 стадий; стадия = 2–4 поручения или события, шаг стадий — раз в 1–2 недели реального времени.
-- История живёт в мире: поля `story` (id, stage, факты) в сохранении; стадии продвигаются действиями героя, не только временем — время даёт «подсказку» (NPC напоминает).
-- Конец меняет город навсегда: памятная доска, новая точка, NPC уехал/вернулся, новое имя у переулка — из набора «следов» (каждая — примитив/проп + строка в описи города).
-- Пилот: «Погасший маяк» (базовая спека, world-content:198+): 4 стадии — масло к маяку, лагерь геодезиста, находка причины, возвращение огня; след — горящий маяк на карте перевала и доска у дозорной.
-- Тексты: структура стадий авторская; реплики — DeepSeek на фактах сцены по действующим правилам; Jev не участвует (это не решение героя).
-- Планировщик: сценарии кладутся в `stories/` как контент-файлы (стадии, условия, следы); после пилота — по одной истории на квартал, задел на четыре вперёд.
+### 4. Story quarters
+- One story per real quarter (~ 3 month; the first is shorter - 6 weeks). 4–6 stages; stage = 2–4 orders or events, step stages - once in 1–2 week real time.
+- The story lives in the world: the `story` fields (id, stage, facts) are preserved; the stages are advanced by the actions of the hero, not only by time - time gives a "hint" (NPC reminds).
+- The end changes the city forever: a memorial plaque, a new dot, the NPC left/returned, a new name by the alley - from a set of "traces" (each - primitive / prop + line in the city inventory).
+- Pilot: "Extinguished lighthouse" (base speck, world-content: 198+): 4 stage - oil to the lighthouse, surveyor camp, finding the cause, returning fire; track - burning lighthouse on the map of the pass and the board at the patrol.
+- Texts: stage structure author; lines - DeepSeek on the facts of the scene according to the current rules; Jev is not involved (this is not the hero's decision).
+- Scheduler: scripts are placed in `stories/` as content files (stages, conditions, tracks); after the pilot - one story per quarter, set four ahead.
 
-### 5. «Герой просит знака» — в sign-impact
-См. [sign-impact](../sign-impact/design.md), решение 9. Окно 60–90 с на настоящей развилке, не чаще 1–2 в игровой день; без знака герой решает сам и помнит это.
+### 5. "The hero asks for a sign" - in sign-impact
+See [sign-impact](../sign-impact/design.md), solution 9. 60–90 window with at a real fork, no more often than 1–2 on the game day; without a sign, the hero decides himself and remembers it.
 
-### 6. Мозги и петли: всё влияет на NPC и авантюристов (решение Сергея 2026-11-30)
-Ни одна петля не остаётся косметикой — каждая попадает в факты решений и память всех персонажей.
+### 6. Brains and loops: everything affects NPCs and adventurers (Sergei 2026-11-30 solution)
+No loop remains cosmetic – each one gets into the facts of decisions and the memory of all the characters.
 
-- **Праздники.** Простой мозг NPC получает расписание праздника фактом и меняет занятия: в урожай торговцы дольше стоят и хвалятся товаром, кузнец чинит к сроку; на ярмарке все любопытнее, на корабле — грузчики и зеваки, на турнире — болельщики за столами. Мозг авантюриста получает праздник фактом решения: охотнее идут в таверну и гильдию (праздник повышает вес застолья), на ярмарку — за редкими лотами, на турнир — играть; проигравший турнир помнит проигрыш (связка с `card_loss` из life-effects). Реплики DeepSeek получают праздник фактом сцены.
-- **Доска почёта.** Позиция в гонке — факт решений: авантюрист, отстающий от героя меньше чем на 3 очка, берёт больше поручений (вес «догнать» в решении контракта); лидер позволяет себе отдых; проигравший сезон помнит это и упоминает при встрече (тема разговора по правилам conversation-context). NPC относятся к лидеру сезона теплее (+2 к отношениям на сезон). Итог сезона — важное воспоминание у всех участников.
-- **Сюжетные кварталы.** Стадия истории — факт памяти NPC и авантюристов: участники помнят свою роль, квестодатели напоминают о стадии, авантюристы могут выполнить стадию сами — тогда герой узнаёт из дайджеста, и история движется миром даже без игрока. След города в конце — общая память: реплики ссылаются на маяк, доску, отъехавшего NPC.
-- **Дайджест** ИИ не вызывает — это витрина; его строки берутся из событий, уже записанных в память персонажей.
-- Счётчики: доля решений, в фактах которых был праздник, гонка или стадия; реплики по этим поводам. Цель — каждая петля видна в решениях не реже раза в игровой день своего сезона.
+- **The holidays.** The simple brain of the NPC receives the schedule of the holiday by fact and changes classes: in the harvest, merchants stand longer and boast about the goods, the blacksmith repairs by the deadline.; At the fair, more and more curious, on the ship - loaders and onlookers, at the tournament - fans at tables. The brain of the adventurer gets a holiday by the fact of the decision: more willingly go to the tavern and guild (the holiday increases the weight of the feast), to the fair - for rare lots, to the tournament - to play.; Loser of the tournament remembers the loss `card_loss` from life-effects. DeepSeek replicas get a holiday by the fact of the scene.
+- **Honor Board.** Race position is a fact of decision: the adventurer who lags behind the hero less than a 3 score takes more errands (the weight of "catch up" in the decision of the contract); the leader allows himself to rest; the losing season remembers this and mentions it at the meeting (the topic of conversation-context). NPCs are warmer to the leader of the season (+2 for relations for the season).
+- **Story quarters.** Stage of history — a fact of memory of NPCs and adventurers: participants remember their role, quest-makers remind about the stage, adventurers can perform the stage themselves — then the hero learns from the digest, and the story moves the world even without the player. The trace of the city at the end is a common memory: replicas refer to the lighthouse, the board, the NPC departed.
+- **Digest** AI does not call — it is a showcase; its lines are taken from events already recorded in the memory of the characters.
+- Counters: the proportion of decisions that have a holiday, a race, or a stage in their facts; the lines on those occasions. The goal is that each loop is visible in decisions at least once on the game day of their season.
 
 ## Risks / Trade-offs
-- Праздники каждые ~15 часов при круглосуточном VPS: игрок, заходящий раз в день, видит праздник в каждом втором входе — не приедается за счёт четырёх разных и следа в дайджесте.
-- Гонка может фрустрировать, если авантюристы явно сильнее: очки нормируются на активность (у авантюристов соло-победы стоят 1, без надбавок элиты, которых у них нет).
-- Истории — самый дорогой элемент (контент); пилот обязателен до планирования серии.
-- Дайджест из журнала: журнал обрезается (`store.py`) — дайджест строится из событий за окно отсутствия, не из глубокой истории.
+- Holidays every ~15 hours with round-the-clock VPS: the player who enters once a day sees the holiday in every second entrance - does not get bored due to four different and a trace in the digest.
+- The race can be frustrating if the adventurers are clearly stronger: points are rationed for activity (the solo-winners have 1, without the elite bonuses they don’t have).
+- Stories are the most expensive item (content); pilots are required before scheduling a series.
+- Digest from the magazine: the magazine is cut (`store.py`) - the digest is built from events beyond the window of absence, not from deep history.
 
-## Принятые по умолчанию (спорные)
-- Порог дайджеста 6 ч; 3–7 строк; скрыт при материале меньше 3 строк.
-- `SEASON_TICKS` ≈ 15 ч; праздник — игровой месяц (5 ч) в начале сезона.
-- Очки и приз гонки из таблицы; приз золотом `5 × уровень`.
-- Квартал истории = 3 реальных месяца, пилот 6 недель, стадии раз в 1–2 недели.
-- Следы историй — из примитивов и существующих ассетов.
+## Default-accepted (controversial)
+- Digest threshold 6 h; 3–7 strings; hidden when the material is less than 3 strings.
+- `SEASON_TICKS` ≈ 15 h; holiday - game month (5 h) at the beginning of the season.
+- Points and prize race from the table; prize gold `5 × level`.
+- Quarter of History = 3 real months, pilot 6 weeks, stage times in 1–2 week.
+- Traces of stories are from primitives and existing assets.

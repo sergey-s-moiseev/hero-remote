@@ -1,32 +1,32 @@
-# Архитектура web: карточка вещи
+# Web Architecture: A Card of a Thing
 
 ## ADDED Requirements
 
-### Requirement: Карточка вещи
-Строка вещи в снаряжении, рюкзаке и запасе кузнеца SHALL показывать название, качество, ранг, характеристики с поправкой качества, список выпавших особых свойств с признаками действия, происхождение, следы и подпись. Все тексты SHALL приходить с сервера в снимке.
+### Requirement: Card of the thing
+The line of the thing in the equipment, backpack and stock of the blacksmith SHALL show the name, quality, rank, characteristics with quality adjustment, a list of dropped special properties with signs of action, origin, traces and signature. All texts should come from the server in the picture.
 
-#### Scenario: Строка в рюкзаке
-- **WHEN** игрок открывает рюкзак героя
-- **THEN** у каждой вещи видны название с заголовком, качество, ранг, характеристики, происхождение с фразой, при наличии особые свойства и отметки, какие из них действуют сейчас, следы и подпись
+#### Scenario: The line in the backpack
+- **WHEN** player opens up the hero's backpack
+- **THEN** each thing has a title, quality, rank, characteristics, origin with a phrase, if there are special properties and marks, which ones are in effect now, traces and signature
 
-#### Scenario: 2D-режим
-- **WHEN** сцена недоступна и игра идёт в 2D
-- **THEN** строка вещи показывает те же поля
+#### Scenario: 2D mode
+- **WHEN** the scene is unavailable and the game is in 2D.
+- **THEN** the line of things shows the same fields.
 
-### Requirement: Иконки вещей
-Иконка вещи SHALL браться из атласа `gear-icons.webp` по манифесту `gear-icons.json` — одна иконка на пару «основа × переделка»; происхождение показывается штампом поверх. Вещь без иконки в манифесте SHALL показывать запасную пиктограмму слота.
+### Requirement: Icons of things
+The icon of the thing SHALL be taken from the atlas `gear-icons.webp` manifesto `gear-icons.json` — one icon per pair of "base × rework"; the origin is shown by a stamp over. The thing without the icon in the manifest should show a spare pictogram of the slot.
 
-#### Scenario: Иконка и штамп
-- **WHEN** игрок смотрит на дверь-щит из архива
-- **THEN** он видит иконку двери-щита со штампом архива поверх
+#### Scenario: Icon and stamp
+- **WHEN** player looks at the door-shield from the archive
+- **THEN** he sees the icon of the door-shield with the stamped archive on top of it.
 
-#### Scenario: Иконки ещё нет
-- **WHEN** атлас не собран или пары в нём нет
-- **THEN** показывается запасная пиктограмма слота, остальные поля строки заполнены
+#### Scenario: The icons aren't there yet
+- **WHEN** the atlas is not assembled or a pair is not in it
+- **THEN** the spare pictogram of the slot is shown, the remaining fields of the line are filled
 
-### Requirement: Иконки в стиле игры
-Иконки SHALL готовиться по конвейеру [icons.md](../../references/icons.md): рендер модели как референс, генерация в ImageGen в стиле игры, сборка атласа и сверка по критериям приёмки. Замена иконки в атласе SHALL NOT менять манифест.
+### Requirement: Icons in the style of the game
+Icons SHALL be prepared according to the conveyor [icons.md](../../references/icons.md): model render as a reference, generation in ImageGen in the style of the game, assembly of satin and verification according to acceptance criteria. Replacing the icon in the atlas SHALL NOT change the manifesto.
 
-#### Scenario: Неверный стиль
-- **WHEN** сгенерированная иконка не проходит сверку с референсом по силуэту или стилю
-- **THEN** она не попадает в атлас, пара остаётся с запасной пиктограммой до новой генерации
+#### Scenario: The Wrong Style
+- **WHEN** the generated icon does not pass reference verification by silhouette or style
+- **THEN** it doesn't make it to the atlas, and the pair stays with the spare pictogram until the next generation.

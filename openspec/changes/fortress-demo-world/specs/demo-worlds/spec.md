@@ -1,28 +1,28 @@
-# Демо-миры
+# Demo worlds
 
 ## ADDED Requirements
 
-### Requirement: Действие «Демо крепости»
-При включённой переменной `HERO_REMOTE_DEMO_WORLDS=1` сервер SHALL предлагать администраторское действие для выбранного героя, которое приводит его мир в состояние, готовое к крепости: 30-й уровень, постоянный ключ, полное здоровье, 10 зелий, 200 золота, лучшее допустимое снаряжение 5-го ранга, положение у ворот и готовая вылазка. Герой SHALL войти в крепость обычными правилами.
+### Requirement: Action of the Demo of the Fortress
+When the `HERO_REMOTE_DEMO_WORLDS=1` variable is turned on, the server SHALL offer an administrative action for the selected hero, which brings his world to a state ready for fortress: 30 level, permanent key, complete health, 10 potions, 200 gold, the best allowable equipment 5-th rank, position at the gate and ready foray.
 
-#### Scenario: Герой у ворот
-- **WHEN** оператор применяет действие к новому герою на стенде
-- **THEN** герой имеет 30-й уровень, эффект ключа, полное здоровье, 10 зелий, 200 золота и лучшее допустимое снаряжение 5-го ранга, стоит у ворот и в ближайшие минуты сам заходит в крепость
+#### Scenario: A Hero at the Gate
+- **WHEN** the operator applies the action to the new hero on the stand
+- **THEN** the hero has 30-th level, key effect, full health, 10 potions, 200 gold and the best allowable equipment 5-th rank, stands at the gate and in the next minutes he enters the fortress.
 
-#### Scenario: Лучшее снаряжение
-- **WHEN** у героя уже надета вещь лучше стандартной для 5-го ранга
-- **THEN** она остаётся, остальные слоты получают лучшее допустимое для класса
+#### Scenario: Best gear
+- **WHEN** the hero already wears a better than standard for the 5 rank.
+- **THEN** it stays, the other slots get the best allowable for the class.
 
-### Requirement: Только на стенде и с подтверждением
-Без переменной `HERO_REMOTE_DEMO_WORLDS=1` маршрут SHALL отвечать 404. Действие SHALL требовать тело с подтверждением идентификатором героя. Повторный вызов для того же героя SHALL отвечать 409.
+### Requirement: Only on the stand and with confirmation
+Without the `HERO_REMOTE_DEMO_WORLDS=1` variable, the route SHALL respond to 404. The action must require a body with a hero ID confirmation. The re-calling for the same hero must respond to 409.
 
-#### Scenario: Продажная сборка
-- **WHEN** переменная не выставлена
-- **THEN** маршрут отвечает 404, а страница администрации не показывает кнопки
+#### Scenario: Sales assembly
+- **WHEN** variable
+- **THEN** the route is answered by 404 and the administration page does not show the buttons.
 
-### Requirement: Метка и удаление
-Действие SHALL записывать в журнал мира событие `demo_world`. Список героев администрации SHALL показывать пометку «демо» для миров с таким событием. Демонстрационный мир SHALL удаляться существующим действием удаления героя.
+### Requirement: Labeling and Deletion
+The action SHALL record the event `demo_world` in the world log. The list of administration heroes must show a "demo" mark for worlds with such an event. The demo world must be removed by the existing action of removing the hero.
 
-#### Scenario: Список героев
-- **WHEN** оператор открывает список героев администрации
-- **THEN** герой с событием `demo_world` показан с пометкой «демо»
+#### Scenario: Hero list
+- **WHEN** the operator opens the list of heroes of the administration
+- **THEN** the hero with the `demo_world` event is shown marked "demo"

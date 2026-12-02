@@ -1,11 +1,11 @@
-# Мобы по биомам и ротация после боя
+# Mobs on biomes and rotation after the fight
 
 ## Why
 
-Повторные охоты приводят героя к тем же противникам на тех же местах. Разные биомы должны давать повод искать новых противников и возвращаться после зачистки.
+Repeated hunts lead the hero to the same enemies in the same places, and different biomes should give an excuse to look for new opponents and return after a sweep.
 
 ## What Changes
 
-- Каталог содержит 45 типов боевых целей и противников. Для 26 новых видов Blender собирает отдельные модели со встроенными текстурами.
-- Семь охотничьих участков используют свои наборы видов и безопасные точки появления. У видов различаются уровень, здоровье, атака или приёмы.
-- Обычные группы в погребе и архиве меняют состав между вылазками. В крепости появляются шлаковая гончая и рунный надзиратель.
+- The catalog contains 45 types of combat targets and opponents. For the 26 new species, Blender collects individual models with built-in textures.
+- Seven hunting sites use their own species sets and safe points of origin, and the species have different levels, health, attack or techniques.
+- The usual groups in the cellar and archive change the composition between sorties, and a slag hound and a rune guard appear in the fortress.

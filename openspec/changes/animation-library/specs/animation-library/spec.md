@@ -1,120 +1,120 @@
-# Библиотека анимаций — запечка, пакер и формат
+# Animation library - bake, packer and format
 
 ## ADDED Requirements
 
-### Requirement: Инструмент запечки
-`tools/bake_animation.py` SHALL переносить клипы Mixamo на скелет тела-референса `godot/hero_catalog/male.glb` по формулам и соответствию костей пробы (`references/retarget_probe.py`): 15 костей, выравнивание рук из A-позы в T-позу, масштаб по длине ноги. Вход — FBX из `.bench/mixamo-library/clips/` и `tools/animation_clips.tsv`; выход — JSON-треки в осях Godot и `index.json`.
+### Requirement: The baked goods tool
+`tools/bake_animation.py` SHALL transfer Mixamo clips to the `godot/hero_catalog/male.glb` reference body skeleton using the formulas and bone matching (`references/retarget_probe.py`): 15 bones, arm alignment from A-position to T-position, leg-length scale. Entrance - FBX from `.bench/mixamo-library/clips/` and `tools/animation_clips.tsv`; output - JSON tracks in the Godot and `index.json` axes.
 
-#### Scenario: Клипы из клип-сета
-- **WHEN** исполнитель запускает запечку с `--ids walk,talk_a`
-- **THEN** в `.bench/animation-bake/` появляются `walk.json`, `talk_a.json`, `sheets/walk.png`, `sheets/talk_a.png` и по записи в `index.json`
+#### Scenario: Clips from the clip set
+- **WHEN** the performer launches the bake with `--ids walk,talk_a`
+- **THEN** `.bench/animation-bake/` appears in `walk.json`, `talk_a.json`, `sheets/walk.png`, `sheets/talk_a.png`, and by recording in `index.json`.
 
-#### Scenario: Не хватает кости источника
-- **WHEN** в FBX нет кости `mixamorig:LeftForeArm`
-- **THEN** запечка останавливается с кодом выхода 2 и сообщением с именем клипа и кости, файлы этого клипа не записываются
+#### Scenario: Lacking source bone
+- **WHEN** FBX has no `mixamorig:LeftForeArm` bone
+- **THEN** bake stops with the exit code 2 and a message with the name of the clip and the bone, the files of this clip are not recorded
 
-### Requirement: Приведение «на место»
-Инструмент SHALL вычитать из клипа горизонтальный сдвиг таза (линейный за клип) и поворот таза вокруг вертикали, пока ось таза не отклонилась от вертикали больше чем на 35°; у лежачих клипов поворот SHALL сохраняться. Длина вычтенного пути клипов `moving` SHALL записываться в `distance`; вертикальный ход таза SHALL оставаться в треке.
+### Requirement: Bringing "into place"
+The instrument SHALL subtract from the clip the horizontal pelvic shift (linear per clip) and the rotation of the pelvis around the vertical until the pelvic axis has deviated from the vertical more than at 35°; recumbent clips must be kept. The length of the subtracted path of the clips `moving` should be recorded in `distance`; the vertical stroke of the pelvis should remain in the track.
 
-#### Scenario: Походка
-- **WHEN** запекается клип `walk` с флагом `moving`
-- **THEN** таз не смещается по горизонтали ни в одном кадре, а `distance` равен длине пути источника в модельных единицах
+#### Scenario: Walking
+- **WHEN** `walk` clip with `moving` flag
+- **THEN** the pelvis does not move horizontally in any frame, and the `distance` is equal to the length of the source path in model units.
 
-#### Scenario: Выпад с движением вперёд
-- **WHEN** запекается одиночный клип `slash` без флага `moving`
-- **THEN** замах и возврат корпуса сохраняются, суммарный сдвиг за клип равен нулю, а исходный сдвиг записан в `travel`
+#### Scenario: A thrust with a move forward
+- **WHEN** `slash` single clip without `moving` flag
+- **THEN** swing and body return are saved, the total shift per clip is zero, and the initial shift is recorded in `travel`
 
-#### Scenario: Лежачий клип
-- **WHEN** запекается `sleep`
-- **THEN** поворот таза не вычитается, поза лежа сохраняется
+#### Scenario: The recumbent clip
+- **WHEN** baked with `sleep`
+- **THEN** pelvic rotation is not subtracted, the supine posture is retained
 
-### Requirement: Передискретизация в 24 fps
-Инструмент SHALL выдавать кадры в моменты `start + k·30/24`: цикл — `round((end − start)·0,8)` кадров без повторного последнего, одиночный клип — на кадр больше, с конечной позой. Угол между позами первого кадра и кадра, следующего за последним, больше 8° SHALL считаться отказом для цикла.
+### Requirement: Resampling in 24 fps
+The tool SHALL produce frames in moments `start + k·30/24`: cycle - `round((end − start)·0,8)` frames without repeating the last, single clip - frame more, with the final pose. The angle between the poses of the first frame and the frame next to the last, more 8° should be considered a failure for the cycle.
 
-#### Scenario: Цикл сомкнут
-- **WHEN** у цикла `walk` первый и следующий за последним кадры различаются меньше чем на 8°
-- **THEN** запечка выдаёт клип длиной `N/24` секунд с `loop: true`
+#### Scenario: Cycle closes
+- **WHEN** `walk` cycle first and next after last frames differ less than 8°
+- **THEN** the bake gives a clip of the length of `N/24` seconds with `loop: true`
 
-#### Scenario: Цикл разорван
-- **WHEN** обрезка цикла проходит по середине шага
-- **THEN** запечка отказывает с кодом 2 и именем клипа, исполнитель меняет диапазон в TSV
+#### Scenario: Cycle is broken
+- **WHEN** trimming of the cycle takes place in the middle of the step
+- **THEN** bake fails with the code 2 and the name of the clip, the performer changes the range in TSV
 
-### Requirement: Контактный лист
-Для каждого клипа инструмент SHALL рендерить контактный лист: восемь равномерных кадров, вид в три четверти; у циклов — первый кадр и кадр, следующий за последним, рядом. Клип SHALL считаться включённым только после просмотра листа и отметки в `references/clip-set.md`.
+### Requirement: Contact list
+For each clip, the tool SHALL render a contact sheet: eight uniform frames, a view of three-quarters; for cycles, the first frame and the next frame after the last one are next to each other; the clip should be considered included only after viewing the sheet and marking in `references/clip-set.md`.
 
-#### Scenario: Лист перед включением
-- **WHEN** запечка отработала для `talk_a`
-- **THEN** исполнитель просматривает `sheets/talk_a.png` и ставит в `clip-set.md` статус: утверждён или замена
+#### Scenario: A sheet before inclusion
+- **WHEN** the slack was working for `talk_a`.
+- **THEN** the performer views `sheets/talk_a.png` and assigns the status of approved or replaced to `clip-set.md`.
 
-#### Scenario: Дефект на листе
-- **WHEN** лист показывает постоянное движение головы в клипе походки или подбор на бегу вместо подъёма
-- **THEN** исполнитель берёт запасной кандидат из таблицы и повторяет запечку для этого id
+#### Scenario: Defect on the leaf
+- **WHEN** the sheet shows a constant movement of the head in the clip of gait or selection on the run instead of lifting
+- **THEN** the performer takes a reserve candidate from the table and repeats the baker for this id
 
-### Requirement: Промежуточные файлы вне git
-FBX и JSON запечки SHALL храниться только в `.bench/` и не попадать в git. В репозиторий SHALL попасть единственный файл библиотеки `godot/assets/animations/animation_library.res` и списки клипов.
+### Requirement: Intermediate files outside git
+FBX and JSON bakes SHALL only be stored in `.bench/` and not be included in git. The repository should get a single file of the `godot/assets/animations/animation_library.res` library and clip lists.
 
-#### Scenario: После запечки
-- **WHEN** запечка и пакер отработали
-- **THEN** `git status` показывает новый `animation_library.res`, а `.bench/animation-bake/` и `.bench/mixamo-library/clips/` не отображаются
+#### Scenario: After the bake
+- **WHEN** bake and packer worked out
+- **THEN** `git status` shows the new `animation_library.res`, and `.bench/animation-bake/` and `.bench/mixamo-library/clips/` are not displayed
 
-### Requirement: Пакер и формат библиотеки
-`tools/pack_animation_library.gd` (Godot headless) SHALL собирать один ресурс `AnimationLibrary` из JSON запечки: на клип — `Animation` с 15 дорожками поворота и дорожкой положения таза, длиной `N/24` секунд, `LOOP_LINEAR` для циклов и `LOOP_NONE` для одиночных, с метой `id`, `loop`, `distance`, `contact`, `anchor`, `source`, `start`, `end`. Имена клипов — id из клип-сета.
+### Requirement: Packer and Library Format
+`tools/pack_animation_library.gd` Godot headless SHALL collect one resource. `AnimationLibrary` from JSON Bakes: For the clip, `Animation` s 15 pelvic position paths and pelvic line, length `N/24` seconds, `LOOP_LINEAR` for cycles and `LOOP_NONE` singles, with meth `id`, `loop`, `distance`, `contact`, `anchor`, `source`, `start`, `end`. The names of the clips are id from the clip set.
 
-#### Scenario: Поиск клипа
-- **WHEN** клиент запрашивает у библиотеки клип `talk_a`
-- **THEN** ресурс отдаёт `Animation` длиной `N/24` секунд с циклом и метой `source` равной `Talking.fbx`
+#### Scenario: Search for clip
+- **WHEN** customer requests `talk_a` clip from library
+- **THEN** `Animation` gives a `N/24` length of seconds with a cycle and meth `source` equal to `Talking.fbx`
 
-#### Scenario: Одиночный клип
-- **WHEN** клиент запрашивает `slash`
-- **THEN** ресурс отдаёт `Animation` без цикла, с метой `contact` в пределах 0,21–0,27 секунды
+#### Scenario: Singles clip
+- **WHEN** customer requests `slash`
+- **THEN** resource gives `Animation` without a cycle, with a meth `contact` within 0,21–0,27 seconds
 
-### Requirement: Треки референсного тела
-Дорожки SHALL хранить локальные повороты позы для тела `male`: `L(b) = G(parent)⁻¹ · G(b)`, `G(b) = D(b) · R0m(b)`, где `D` — мировой поворот кости относительно rest из запечки. Клиент на остальных телах SHALL применять поправку `L'(b) = E(parent)⁻¹ · L(b) · E(b)`, `E(b) = R0m(b)⁻¹ · R0(b)`, и умножать смещение таза на отношение длины ноги тела к `male`.
+### Requirement: Tracks of the reference body
+The tracks SHALL store local rotations of the posture for the body `male`: `L(b) = G(parent)⁻¹ · G(b)`, `G(b) = D(b) · R0m(b)`, where `D` is the world rotation of the bone relative to rest from the baker. The client on the remaining bodies must apply the correction `L'(b) = E(parent)⁻¹ · L(b) · E(b)`, `E(b) = R0m(b)⁻¹ · R0(b)`, and multiply the displacement of the pelvis by the ratio of the leg length of the body to `male`.
 
-#### Scenario: Стопы героини
-- **WHEN** `walk` играется на теле `female`
-- **THEN** стопа в каждом кадре стоит на полу так же, как на `male`, без наклона в 10°
+#### Scenario: Feet of the heroine
+- **WHEN** `walk` is played on the body of `female`.
+- **THEN** the foot in each frame is on the floor in the same way as on the `male`, without tilting at 10°
 
-#### Scenario: Кисти стройного тела
-- **WHEN** `write` играется на `male-slim`
-- **THEN** мировые повороты кистей отличаются от `D · R0` не больше чем на 0,5°
+#### Scenario: The brushes of a slim body
+- **WHEN** `write` is played on the `male-slim`.
+- **THEN** the world's brush turns differ from `D · R0` no more than 0,5°
 
-### Requirement: Прореживание и сжатие
-Пакер SHALL приводить соседние кватернионы к одной полусфере, затем применять `Animation.optimize(0.01, 0.0087, 3)` и `Animation.compress()`. Если сжатие даёт артефакты смешивания в Godot 4.6.3, оно SHALL быть выключено, а бюджет добирается обрезкой клипов.
+### Requirement: Thinning and compression
+Packer SHALL bring neighboring quaternions to one hemisphere, then apply `Animation.optimize(0.01, 0.0087, 3)` and `Animation.compress()`. If the compression gives the artifacts of mixing in Godot 4.6.3, it should be turned off and the budget is reached by clipping.
 
-#### Scenario: Поза не искажена
-- **WHEN** проверка `tools/check_animation_library.gd` сравнивает позу клипа до и после `compress()`
-- **THEN** угол между поворотами каждой кости не превышает 0,5°
+#### Scenario: Pose undisturbed
+- **WHEN** `tools/check_animation_library.gd` compares the posture of the clip before and after `compress()`
+- **THEN** the angle between the turns of each bone does not exceed 0,5°.
 
-### Requirement: Бюджет библиотеки
-`godot/assets/animations/animation_library.res` SHALL весить не больше 1 048 576 байт; рост `index.pck` web-сборки — не больше того же. Пакер SHALL останавливаться с кодом выхода 1 и таблицей «клип → байты», пока файл больше; сокращение идёт по порядку из `clip-set.md`.
+### Requirement: Library budget
+`godot/assets/animations/animation_library.res` SHALL weigh no more than 1 048 576 byte; `index.pck` web build growth is no more than that. Packer should stop with the 1 output code and the clip-byte table while the file is larger; the shortening is in order from `clip-set.md`.
 
-#### Scenario: Превышение
-- **WHEN** ресурс весит 1 200 000 байт
-- **THEN** пакер не записывает файл в `godot/assets/animations/`, печатает таблицу размеров и выходит с кодом 1
+#### Scenario: Exceeding
+- **WHEN** the resource weighs 1 200 000 byte
+- **THEN** the packer does not write the file to `godot/assets/animations/`, prints the sizing table and comes out with the code 1
 
-#### Scenario: После сокращения
-- **WHEN** разговорные и рабочие циклы обрезаны по порядку
-- **THEN** ресурс весит не больше 1 048 576 байт, пакер выходит с кодом 0
+#### Scenario: After the cut
+- **WHEN** talk and work cycles are cut in order
+- **THEN** the resource weighs no more than 1 048 576 byte, the packer comes with the code 0
 
-### Requirement: Контакт приёма
-Боевые одиночные клипы SHALL обрезаться так, чтобы кадр контакта приходился на 0,24 с от начала (0,18 с для `shoot`), с допуском ±0,03 с. Пакер SHALL не пропускать клип вне допуска.
+### Requirement: Contact Reception
+Combat single clips SHALL be cut so that the contact frame falls on the 0,24 from the beginning (0,18 with for `shoot`), with a tolerance of ±0,03 with. Packer must not miss the clip out of tolerance.
 
-#### Scenario: Удар мечом
-- **WHEN** `slash` запечён с кадром контакта на седьмом кадре обрезки
-- **THEN** мета `contact` равна 0,233 с и попадает в допуск
+#### Scenario: Sword strike
+- **WHEN** `slash` baked with contact frame on seventh cropping frame
+- **THEN** meta `contact` is equal to 0,233 with and falls into the tolerance
 
-#### Scenario: Выстрел
-- **WHEN** `shoot` запечён со спуском на шестом кадре
-- **THEN** мета `contact` равна 0,20 с, пакер пропускает клип
+#### Scenario: Shot
+- **WHEN** `shoot` baked with descent on the sixth frame
+- **THEN** meta `contact` equals 0,20 with, packer skips the clip
 
-### Requirement: Воспроизводимость и проверка
-Одна и та же версия `tools/animation_clips.tsv` и FBX SHALL давать одинаковый ресурс. `tools/check_animation_library.gd` SHALL проверять структуру клипов, окна контакта и совпадение мировых поворотов на всех шести телах после поправки (не больше 0,5°); `tools/build_animation_library.sh` SHALL запускать его после пакера.
+### Requirement: Reproducibility and verification
+The same version of `tools/animation_clips.tsv` and FBX SHALL give the same resource. `tools/check_animation_library.gd` should check the structure of clips, contact windows and matching world turns on all six bodies after correction (no more than 0,5°); `tools/build_animation_library.sh` should launch it after packer.
 
-#### Scenario: Повторная сборка
-- **WHEN** исполнитель дважды запускает `tools/build_animation_library.sh` без изменений входов
-- **THEN** `animation_library.res` побайтово совпадает, проверка выходит с кодом 0
+#### Scenario: Reassembly
+- **WHEN** the player twice starts `tools/build_animation_library.sh` without changes to inputs
+- **THEN** `animation_library.res` by byte matches, the check comes out with the code 0
 
-#### Scenario: Поправка на теле
-- **WHEN** проверка применяет клип `slash` к телу `female-fuller` с поправкой
-- **THEN** мировой поворот каждой кости отличается от `D · R0` не больше чем на 0,5°
+#### Scenario: Correction on the body
+- **WHEN** the test applies the clip `slash` to the body of `female-fuller` with the amendment
+- **THEN** the world rotation of each bone differs from the `D · R0` by no more than 0,5°.

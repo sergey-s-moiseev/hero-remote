@@ -1,45 +1,45 @@
-# Мир и контент: жители и животные
+# World and Content: Residents and Animals
 
 ## ADDED Requirements
 
-### Requirement: Рабочее место торговца
-Покупка и продажа зелий в таверне и услуги кузни SHALL выполняться, когда соответствующий NPC работает на своём месте. Трактирщица SHALL работать в таверне круглосуточно. Кузнец приходит по расписанию.
+### Requirement: The Merchant's Workplace
+The purchase and sale of potions in the tavern and the services of the forge SHALL be performed when the corresponding NPC is working in its place. The innkeeper must work in the tavern around the clock. The forgeman comes on schedule.
 
-#### Scenario: Работник ушёл с поста
-- **WHEN** кузнец на перерыве либо ещё идёт на рабочее место
-- **THEN** соответствующая сделка или починка недоступна до возвращения работника. Деньги, предметы и прочность не меняются
+#### Scenario: Employee resigns from post
+- **WHEN** smith on break or still going to the workplace
+- **THEN** the relevant transaction or repair is not available until the return of the employee.
 
-#### Scenario: Герою нужна услуга, а работника нет
-- **WHEN** герой выбирает, где купить или продать зелье, продать снаряжение, починить или заменить экипировку
-- **THEN** он SHALL выбирать визит за услугой только при работающем на месте торговце
-- **AND** если торговец ушёл по дороге, герой SHALL проверить его присутствие по прибытии и отложить сделку до возвращения
-- **AND** для продажи запасного снаряжения герой SHALL рассмотреть открытый рынок, если кузнеца нет
+#### Scenario: A hero needs a favor, but no employee
+- **WHEN** the hero chooses where to buy or sell potion, sell equipment, repair or replace equipment
+- **THEN** he SHALL choose visit after service only when the trader is working on the spot.
+- **AND** if the merchant has left on the road, the hero SHALL check his presence upon arrival and postpone the deal until his return.
+- **AND** for the sale of spare equipment, the hero SHALL consider the open market if there is no blacksmith.
 
-#### Scenario: Ночлег в таверне
-- **WHEN** ночью выполнены условия платного сна
-- **THEN** герой договаривается с трактирщицей внизу и может подняться в комнату
+#### Scenario: Overnight in a tavern
+- **WHEN** at night, paid sleep conditions are met
+- **THEN** hero negotiates with the innkeeper downstairs and can go up to the room
 
-### Requirement: Жители без поручений
-На сервере SHALL быть десять жителей без поручений и имён, управляемых тем же простым мозгом: днём дела по деревне, вечером половина в таверне, ночью сон. Снимок SHALL содержать их внешность, занятие, место и переход в поле `extras`. Клиент SHALL показывать жителей по позициям сервера.
+### Requirement: Residents without errands
+The server SHALL have ten residents without errands and names, controlled by the same simple brain: day of business in the village, evening half in the tavern, night sleep, the picture should contain their appearance, occupation, place and transition to the `extras` field. The client should show residents by the positions of the server.
 
-#### Scenario: Жители днём
-- **WHEN** игрок смотрит на деревню днём
-- **THEN** жители ходят между колодцем, рынком, пристанью и дворами, а не стоят на месте
+#### Scenario: Residents by day
+- **WHEN** player looks at the village during the day
+- **THEN** residents walk between the well, market, pier and courtyards, rather than standing still
 
-#### Scenario: Вселение рядом с жителем
-- **WHEN** игрок вселяется около жителя
-- **THEN** житель занимает то же место и занятие, что были видны с камеры наблюдения
+#### Scenario: Settlement near the inhabitant
+- **WHEN** player moves in near the resident
+- **THEN** the resident occupies the same place and occupation as was visible from the surveillance camera
 
-### Requirement: Реплики жителей
-Реплики жителей SHALL быть авторскими и показываться при проходе героя в двух метрах, не чаще одной на игрового часа на жителя. Жители SHALL NOT запускать решений героя.
+### Requirement: Replicas of residents
+Villager lines SHALL be authored and appear when the hero passes within two meters, at most once per villager per in-game hour. Villagers SHALL NOT trigger hero decisions.
 
-#### Scenario: Герой проходит мимо
-- **WHEN** герой проходит в двух метрах от жителя у колодца
-- **THEN** звучит авторская строка жителя, а в журнал ничего не добавляется
+#### Scenario: Hero walks by
+- **WHEN** the hero passes two meters from the resident at the well
+- **THEN** the author's line of the resident sounds, and nothing is added to the journal
 
-### Requirement: Животные без мозга
-Кот, пёс и курица SHALL оставаться функциональной логикой клиента: ночью спать в фиксированных точках, в дождь и грозу прятаться, днём гулять. Разума и записей в снимке у них SHALL NOT быть.
+### Requirement: Animals without brains
+The cat, the dog and the chicken SHALL remain the client's functional logic: sleep at fixed points at night, hide in rain and thunderstorms, walk during the day, and they SHALL NOT have any intelligence or recordings in the picture.
 
-#### Scenario: Ночь и дождь
-- **WHEN** наступает ночь или начинается гроза
-- **THEN** кот спит на крыльце, пёс в будке, курица в курятнике, а в грозу все трое прячутся
+#### Scenario: Night and Rain
+- **WHEN** nightfall or thunderstorms begin
+- **THEN** A cat sleeps on a porch, a dog in a booth, a chicken in a henhouse, and in a thunderstorm all three hide.

@@ -1,41 +1,41 @@
-# Визуальный стиль и игровой экран: показ погоды
+# Visual Style and Game Screen: Showing the Weather
 
 ## ADDED Requirements
 
-### Requirement: Показ погоды по факту сервера
-Клиент SHALL рисовать фактическую погоду поверхности по `surface_clock.weather` снимка. Ясная и облачная погода меняют облачность. Гроза добавляет плотный дождь и редкие вспышки. Переход между видами SHALL занимать около 10 секунд.
+### Requirement: Weather display on the server
+The client SHALL draw the actual surface weather from the `surface_clock.weather` image. Clear and cloudy weather change cloudiness. The storm adds heavy rain and rare flashes. The transition between species should take about 10 seconds.
 
-#### Scenario: Туман на поверхности
-- **WHEN** погода поверхности меняется на туман
-- **THEN** на земле и у ног персонажей появляется дымка, которая ослабевает с высотой. Дальние объекты постепенно теряют контраст на расстоянии до 60 м. В помещении и под землёй действует освещение соответствующей сцены.
+#### Scenario: The Fog on the Surface
+- **WHEN** surface weather changes to fog
+- **THEN** the characters appear in a haze on the ground and at the feet, which weakens with height. The distant objects gradually lose contrast at a distance of up to 60 m. Indoor and underground lighting of the corresponding scene.
 
-#### Scenario: Смена на глазах
-- **WHEN** погода меняется с ясно на дождь
-- **THEN** облачность и дождь нарастают плавно примерно за десять секунд без скачка
+#### Scenario: The change in front of the eyes
+- **WHEN** the weather changes from clear to rain
+- **THEN** cloudiness and rain increase smoothly in about ten seconds without a jump.
 
-#### Scenario: «Меньше движения»
-- **WHEN** включён выключатель «Меньше движения» и стоит гроза
-- **THEN** вспышек нет, дождь показывается
+#### Scenario: "Less movement"
+- **WHEN** switch on "Less movement" and is a thunderstorm
+- **THEN** no flashes, rain shows up
 
-#### Scenario: Подземелье
-- **WHEN** герой в подземелье
-- **THEN** дождь и туман поверхности не показываются
+#### Scenario: Underground
+- **WHEN** dungeon
+- **THEN** rain and fog surfaces are not shown
 
-### Requirement: Реакция окружения на погоду
-На поверхности земля и камень SHALL темнеть и блестеть при дожде, на дорогах и площади SHALL появляться лужи, с карнизов SHALL капать, деревья, трава, вывески и флаги SHALL качаться сильнее с ветром, а при грозе SHALL быть вспышка света и гром. Интерьеры и подземелья SHALL оставаться без изменений.
+### Requirement: Environment's response to weather
+On the surface, the earth and stone SHALL darken and shine in the rain, puddles should appear on roads and squares, trees, grass, signs and flags should swing more strongly with the wind, and in case of a thunderstorm there should be a flash of light and thunder.
 
-#### Scenario: Минута под дождём
-- **WHEN** дождь идёт двадцать секунд и дольше
-- **THEN** земля темнее и блестит, на дорогах и площади видны лужи, с карнизов капает
+#### Scenario: A minute in the rain
+- **WHEN** it rains twenty seconds and longer.
+- **THEN** the earth is darker and shiny, puddles are visible on the roads and squares, from the cornices dripping
 
-#### Scenario: Дождь кончился
-- **WHEN** дождь прекратился больше минуты назад
-- **THEN** земля высохла, луж исчезли
+#### Scenario: The rain is over
+- **WHEN** the rain stopped more than a minute ago.
+- **THEN** the land dried up, the puddles disappeared
 
-#### Scenario: Гроза
-- **WHEN** начинается гроза
-- **THEN** деревья и флаги гнутся, сцену освещает вспышка и через одну-три секунды слышен гром. При «Меньше движения» вспышки нет.
+#### Scenario: Thunderstorm
+- **WHEN** thunderstorm
+- **THEN** the trees and the flags bend, the scene is lit by a flash, and after one to three seconds, you hear thunder. There's no flash in "Less Motion."
 
-#### Scenario: Свободная ткань на ветру
-- **WHEN** на поверхности гроза сменяет ясную погоду
-- **THEN** свободные края флагов, знамён, плащей, палаток и навесов колышутся сильнее. Древки, коньки крыши и крепления у плеч сохраняют положение относительно модели. В режиме «Меньше движения» амплитуда ткани уменьшается.
+#### Scenario: Free fabric in the wind
+- **WHEN** the weather on the surface is clear.
+- **THEN** the loose edges of flags, banners, cloaks, tents and canopies are more swayed, the trees, the skates of the roof and the shoulder mounts are kept relative to the model, and in Less Motion mode, the amplitude of the fabric is reduced.

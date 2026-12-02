@@ -1,32 +1,32 @@
-# Модульные персонажи и пародийная экипировка: вещь на память
+# Modular characters and parody equipment: a thing for memory
 
 ## ADDED Requirements
 
-### Requirement: Номер экземпляра
-Каждая вещь в руках персонажа SHALL получать уникальный в пределах мира номер, сохраняемый вместе с рюкзаком и слотами. Номер SHALL выдаваться при подборе, покупке, выигрыше и получении даром.
+### Requirement: Copy number
+Every item in the hands of a character SHALL receive a unique number within the world, stored along with a backpack and slots. The number should be issued when selected, bought, won and received for free.
 
-#### Scenario: Две одинаковые сковороды
-- **WHEN** у героя две вещи одного рецепта
-- **THEN** у них разные номера, и привязанность к ним считается отдельно
+#### Scenario: Two identical pans
+- **WHEN** heroes have two things in the same recipe.
+- **THEN** they have different numbers and attachment to them is considered separately.
 
-### Requirement: Вещь на память
-Персонаж SHALL хранить не более одной вещи на память: прежней надетой вещи с привязанностью не ниже 15, которая выпала из полосы, разрешается остаться в рюкзаке вместо продажи. Вещь на память SHALL занимать ячейку рюкзака, SHALL NOT надеваться и SHALL продаваться с репликой, когда ячейка нужна под улучшение.
+### Requirement: A Memory Thing
+The character SHALL keep no more than one thing in memory: the former thing worn with attachment is not lower. 15 A slack that falls out of the strip is allowed to stay in a backpack instead of selling. The thing for memory should occupy a backpack cell, SHALL NOT be worn and should be sold with a replica when the cell is needed for improvement.
 
-#### Scenario: Первая вещь на память
-- **WHEN** герой с привязанностью 18 к старой скалке находит лучшее оружие
-- **THEN** скалка остаётся в рюкзаке с пометкой «На память», а не продаётся
+#### Scenario: The first thing to remember
+- **WHEN** hero with 18 attachment to old rollercoaster finds best weapon
+- **THEN** the roller remains in a backpack marked “For memory”, and not sold
 
-#### Scenario: Вторая вещь на память
-- **WHEN** вещь на память уже есть и выпадает из полосы ещё одна привычная вещь
-- **THEN** прежняя продаётся с репликой, новая занимает её место
+#### Scenario: The second thing to remember
+- **WHEN** the thing is already there and falls out of the band another familiar thing.
+- **THEN** the former is sold with a replica, the new takes its place
 
-#### Scenario: Рюкзак полон
-- **WHEN** для улучшения нужна ячейка, а занята только вещью на память
-- **THEN** она продаётся с репликой, улучшение попадает в рюкзак
+#### Scenario: Backpack full
+- **WHEN** you need a cell to improve, and it's only occupied with a memory item.
+- **THEN** it's sold with a replica, the improvement goes into the backpack.
 
-### Requirement: Подписи и причины
-Карточка вещи SHALL показывать «привычная» при привязанности от 15 и «любимая» от 25, а также пометку «На память». Журнал SHALL показывать причину решения о снаряжении.
+### Requirement: Signatures and Reasons
+The item card SHALL show the "habitual" attachment from 15 and the "favorite" from 25, as well as the "Remember" mark. The magazine should show the reason for the decision about the equipment.
 
-#### Scenario: Причина в журнале
-- **WHEN** герой меняет вещь, потому что прежняя не подходит классу
-- **THEN** в журнале написано «Надел {вещь}: по классу положено другое»
+#### Scenario: The reason for the magazine
+- **WHEN** hero changes things because the old one doesn't fit the class.
+- **THEN** the book says, “The other is the one who is in the class.”

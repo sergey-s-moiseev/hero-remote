@@ -3,271 +3,235 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Управление игрой · Герой на удалёнке</title>
-  <style>
-    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #171b17; color: #f2ebdb; }
-    main { max-width: 52rem; margin: 3rem auto; padding: 0 1.25rem; }
-    a { color: #eec684; }
-    h1 { font: 2.5rem Georgia, serif; margin: .8rem 0; }
-    p, small { color: #c9c4b5; }
-    .panel { padding: 1.25rem; background: #212721; border: 1px solid #4f574a; border-radius: .75rem; }
-    #fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
-    label { display: grid; gap: .35rem; align-content: end; }
-    input, button { font: inherit; padding: .6rem; border-radius: .35rem; }
-    input { border: 1px solid #68725e; background: #171b17; color: inherit; width: 100%; box-sizing: border-box; }
-    button { margin-top: 1.25rem; background: #eec684; color: #171b17; border: 1px solid transparent; cursor: pointer; }
-    button:disabled { opacity: .55; cursor: wait; }
-    section { margin-top: 2rem; }
-    select { font: inherit; color: inherit; background: #171b17; border: 1px solid #68725e; padding: .35rem; }
-    .chart { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
-      height: 10rem; border-bottom: 1px solid #68725e; margin-top: 1rem; }
-    .chart[hidden] { display: none; }
-    .chart button { display: flex; align-items: end; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
-    .chart button:hover, .chart button:focus-visible { background: #394037; outline: 1px solid #eec684; }
-    .chart span { display: block; width: 100%; min-height: 1px; height: var(--bar-size); background: #eec684; }
-    .chart-dates { display: flex; justify-content: space-between; }
-    .chart-detail { min-height: 3em; }
-    #heroes { list-style: none; margin: 0; padding: 0; }
-    #heroes li { display: flex; align-items: center; gap: 1rem; justify-content: space-between; padding: .55rem 0; }
-    #heroes li + li { border-top: 1px solid #4f574a; }
-    #heroes small { display: block; overflow-wrap: anywhere; }
-    #heroes button { margin: 0; color: #ffe1d9; background: #663d36; }
-    #heroes .hero-actions { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: flex-end; }
-    #heroes .demo-action { color: #e4f4e9; background: #365d50; }
-    #status { min-height: 1.5em; margin-bottom: 0; }
-  </style>
+  <title>Управление игрой · Самовольцы</title>
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script src="/admin/admin.js" defer></script>
 </head>
 <body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-heroes" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/></symbol>
+    <symbol id="i-gold" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h5m4 0h7M4 12h10m4 0h2M4 18h3m4 0h9"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 15l4-4 3 2 5-6"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="m9 4-6 3 2 5 3-1v9h8v-9l3 1 2-5-6-3a3 3 0 0 1-6 0Z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7m1-12v5h-5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  </svg>
+  <aside class="sidebar">
+    <a href="#overview" class="brand">
+      <img src="/art/branding/samovoltsy.webp" alt="Самовольцы" width="1774" height="887">
+      <small>Панель управления</small>
+    </a>
+    <nav aria-label="Разделы админ-панели">
+      <a href="#overview" aria-current="page"><svg><use href="#i-grid"/></svg>Обзор</a>
+      <a href="#worlds"><svg><use href="#i-world"/></svg>Миры и шарды</a>
+      <a href="#heroes"><svg><use href="#i-heroes"/></svg>Персонажи</a>
+      <a href="#economy"><svg><use href="#i-gold"/></svg>Экономика</a>
+      <a href="#balance"><svg><use href="#i-sliders"/></svg>Баланс игры</a>
+      <a href="#usage"><svg><use href="#i-chart"/></svg>Расходы ИИ</a>
+      <a href="#audit"><svg><use href="#i-grid"/></svg>Журнал действий</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <a href="/admin/fitting"><svg><use href="#i-fit"/></svg>Примерочная</a>
+      <a href="/"><svg><use href="#i-arrow"/></svg>Открыть игру</a>
+    </div>
+  </aside>
   <main>
-    <a href="/">← Вернуться в игру</a> · <a href="/admin/fitting">Примерочная →</a>
-    <h1>Управление игрой</h1>
-    <section aria-labelledby="usage-title">
-      <h2 id="usage-title">Потребление ИИ по дням</h2>
-      <div class="panel">
-        <label for="usage-metric">Последние 30 дней · UTC
-          <select id="usage-metric">
-            <option value="cost">Подтверждённые расходы, USD</option>
-            <option value="tokens">Учтённые токены</option>
-          </select>
+    <header class="topbar">
+      <h1 id="page-title" tabindex="-1">Обзор мира</h1>
+      <div class="top-controls">
+        <time id="updated"></time>
+        <button type="button" id="refresh" class="secondary"><svg><use href="#i-refresh"/></svg>Обновить</button>
+      </div>
+    </header>
+    <p id="overview-error" class="notice" role="status" hidden></p>
+    <section id="overview" data-page="Обзор мира">
+      <div class="overview-top">
+        <article class="world-banner">
+          <div>
+            <p class="world-state"><span class="dot" id="world-dot"></span><span id="world-state">Получаем состояние мира</span></p>
+            <h2>Общий мир</h2>
+            <p id="world-tick">Загрузка данных симуляции…</p>
+            <a class="world-link" href="#worlds">Открыть список миров <svg><use href="#i-arrow"/></svg></a>
+          </div>
+        </article>
+        <article class="panel shard-summary">
+          <div class="panel-head"><h2>Миры</h2><a href="#worlds">Все миры <span aria-hidden="true">↗</span></a></div>
+          <dl id="world-summary" class="summary-list">
+            <div><dt>Общий мир</dt><dd>—</dd></div>
+            <div><dt>Демо крепости</dt><dd>—</dd></div>
+            <div><dt>Изолированные миры</dt><dd>—</dd></div>
+          </dl>
+        </article>
+      </div>
+      <div class="metrics">
+        <article class="panel stat"><span class="stat-icon"><svg><use href="#i-heroes"/></svg></span><h2>Герои общего мира</h2><strong id="stat-heroes">—</strong><a href="#heroes" data-shard="shared">Список персонажей</a></article>
+        <article class="panel stat"><span class="stat-icon violet"><svg><use href="#i-eye"/></svg></span><h2>Герои под наблюдением</h2><strong id="stat-viewers">—</strong><small>Открыта активная вкладка игры</small></article>
+        <article class="panel stat"><span class="stat-icon gold"><svg><use href="#i-gold"/></svg></span><h2>Золото героев</h2><strong id="stat-gold">—</strong><a href="#economy">Экономика общего мира</a></article>
+        <article class="panel stat"><span class="stat-icon rose"><svg><use href="#i-chart"/></svg></span><h2>В боях сейчас</h2><strong id="stat-combat">—</strong><small>Персонажи общего мира</small></article>
+      </div>
+      <article class="panel alert-panel" aria-labelledby="alert-title">
+        <div class="panel-head"><h2 id="alert-title">Состояние симуляции</h2><span id="alert-count"></span></div>
+        <ul id="alerts" class="alerts"><li>Проверяем состояние мира…</li></ul>
+      </article>
+      <div class="overview-bottom">
+        <article class="panel">
+          <div class="panel-head"><h2>Игровая активность</h2><span>7 дней · UTC</span></div>
+          <div class="legend"><span>Победы</span><span>Поражения</span><span>Выполненные задания</span></div>
+          <div id="activity-chart" class="activity-chart" role="group" aria-label="События по дням"></div>
+          <p id="activity-detail" class="muted chart-detail" aria-live="polite">Загрузка событий…</p>
+          <small>По событиям героев общего мира, доступным в журнале.</small>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><h2>Лента событий</h2><span>UTC</span></div>
+          <ul id="recent" class="recent"><li>Загрузка событий…</li></ul>
+        </article>
+      </div>
+    </section>
+    <section id="worlds" data-page="Миры и шарды" hidden>
+      <p class="section-intro">Общий мир, отдельные сохранения и демо крепости на текущем сервере.</p>
+      <div id="world-list" class="world-list"></div>
+    </section>
+    <section id="heroes" data-page="Персонажи" hidden>
+      <div class="panel roster">
+        <div class="filters">
+          <label>Поиск<input id="hero-search" type="search" placeholder="Имя или идентификатор"></label>
+          <label>Мир<select id="hero-world"><option value="">Все миры</option></select></label>
+          <label>Состояние<select id="hero-status-filter"><option value="">Все состояния</option><option value="watching">Под наблюдением</option><option value="active">Без наблюдателя</option><option value="limbo">В лимбе</option><option value="unavailable">Недоступен</option></select></label>
+          <label>Сортировка<select id="hero-order"><option value="name">По имени</option><option value="level">По уровню</option><option value="gold">По золоту</option></select></label>
+        </div>
+        <p id="heroes-status" class="muted" role="status">Загрузка персонажей…</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Таблица персонажей">
+          <table>
+            <thead><tr><th scope="col">Персонаж</th><th scope="col">Мир / локация</th><th scope="col">Ур.</th><th scope="col">Здоровье</th><th scope="col">Золото</th><th scope="col">Состояние</th></tr></thead>
+            <tbody id="hero-rows"></tbody>
+          </table>
+        </div>
+        <div id="hero-pagination" class="pagination" hidden>
+          <button type="button" class="secondary" id="hero-prev">Назад</button><span id="hero-page"></span><button type="button" class="secondary" id="hero-next">Далее</button>
+        </div>
+      </div>
+    </section>
+    <section id="economy" data-page="Экономика" hidden>
+      <p class="section-intro">Общий мир · золото героев, торговые запасы и аукцион.</p>
+      <div id="economy-stats" class="metrics"></div>
+      <article class="panel ledger" aria-labelledby="ledger-title">
+        <div class="panel-head"><h2 id="ledger-title">Движение золота у героев</h2><span>UTC</span></div>
+        <div class="ledger-controls">
+          <label>Период<select id="gold-period"><option value="7">7 дней</option><option value="30" selected>30 дней</option><option value="90">90 дней</option></select></label>
+          <label>День<select id="gold-day" disabled><option value="">Весь период</option></select></label>
+        </div>
+        <p id="gold-status" class="muted" role="status">Загрузка отчёта…</p>
+        <div id="gold-legend" class="legend gold-legend" hidden><span>Приток</span><span>Расход</span></div>
+        <div id="gold-chart" class="gold-chart" aria-hidden="true" hidden></div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Движение золота по источникам">
+          <table>
+            <thead><tr><th scope="col">Источник</th><th scope="col">Приток</th><th scope="col">Расход</th><th scope="col">Сальдо</th></tr></thead>
+            <tbody id="gold-rows"></tbody>
+            <tfoot id="gold-total"></tfoot>
+          </table>
+        </div>
+        <p class="muted ledger-note">Отчёт отражает движение в кошельках героев. Торговля и ставки могут переносить золото между кошельками.</p>
+      </article>
+      <article class="panel ledger" aria-labelledby="price-title">
+        <div class="panel-head"><h2 id="price-title">Индекс цен</h2><span id="price-reference"></span></div>
+        <div class="price-totals"><strong id="price-index">—</strong><span id="price-total"></span></div>
+        <p class="muted">Фиксированная корзина базовых цен без личных эффектов. Первая стоимость корзины принята за 100.</p>
+        <dl id="price-items" class="summary-list"></dl>
+        <details id="price-history" hidden>
+          <summary>Последние изменения за выбранный период</summary>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="История индекса цен">
+            <table>
+              <thead><tr><th scope="col">Дата · UTC</th><th scope="col">Корзина, зол.</th><th scope="col">Индекс</th></tr></thead>
+              <tbody id="price-history-rows"></tbody>
+            </table>
+          </div>
+        </details>
+      </article>
+      <div class="overview-bottom">
+        <article class="panel">
+          <div class="panel-head"><h2>Распределение золота</h2></div>
+          <dl id="wallet-summary" class="summary-list"></dl>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><h2>Уровни персонажей</h2></div>
+          <div id="level-distribution" class="distribution"></div>
+          <a href="#balance">Настроить награды и цены <span aria-hidden="true">↗</span></a>
+        </article>
+      </div>
+    </section>
+    <section id="balance" data-page="Баланс игры" hidden>
+      <p class="section-intro">Настройки действуют на все миры этого сервера. Стартовое золото применяется при создании героя. Запущенные таймеры сохраняют свой срок.</p>
+      <form id="balance-form">
+        <div id="fields" class="balance-fields"></div>
+        <div class="panel form-footer">
+          <p id="balance-status" role="status">Загрузка параметров…</p>
+          <button id="balance-reset" class="secondary" type="button" disabled>Сбросить правки</button>
+          <button id="balance-save" type="submit" disabled>Сохранить параметры</button>
+        </div>
+        <article class="panel trial-panel" aria-labelledby="trial-title">
+          <div class="panel-head"><h2 id="trial-title">Пробный прогон</h2></div>
+          <p class="muted">Сравните текущий баланс и правки на двух копиях одного мира. Можно взять состояние героя из общего мира или создать нового. В копии герой действует сам.</p>
+          <div class="trial-controls">
+            <label>Сценарий<select id="trial-hero"><option value="">Новый герой</option></select></label>
+            <label>Время симуляции<select id="trial-duration"><option value="60">1 минута</option><option value="180" selected>3 минуты</option><option value="300">5 минут</option></select></label>
+            <button class="secondary" id="trial-run" type="button" disabled>Сравнить баланс</button>
+          </div>
+          <p id="trial-status" class="muted" role="status">Измените параметры, чтобы сравнить варианты.</p>
+          <div class="table-wrap" id="trial-results" tabindex="0" role="region" aria-label="Результаты сравнения баланса" hidden>
+            <table>
+              <thead><tr><th scope="col">Показатель</th><th scope="col">Текущий</th><th scope="col">С правками</th><th scope="col">Разница</th></tr></thead>
+              <tbody id="trial-rows"></tbody>
+            </table>
+          </div>
+        </article>
+      </form>
+    </section>
+    <section id="usage" data-page="Расходы ИИ" hidden>
+      <article class="panel">
+        <div class="panel-head"><h2>Потребление по дням</h2><span>30 дней · UTC</span></div>
+        <label class="usage-filter">Показатель
+          <select id="usage-metric"><option value="cost">Подтверждённые расходы, USD</option><option value="tokens">Учтённые токены</option></select>
         </label>
-        <p id="usage-total" role="status">Загрузка статистики…</p>
-        <div id="usage-chart" class="chart" role="group" aria-label="Расход по дням" hidden></div>
+        <p id="usage-total" class="usage-total" role="status">Загрузка статистики…</p>
+        <div id="usage-chart" class="usage-chart" role="group" aria-label="Расход по дням" hidden></div>
         <div id="usage-dates" class="chart-dates" aria-hidden="true"></div>
-        <p id="usage-detail" class="chart-detail" aria-live="polite"></p>
-      </div>
+        <p id="usage-detail" class="chart-detail muted" aria-live="polite"></p>
+      </article>
     </section>
-    <section aria-labelledby="heroes-title">
-      <h2 id="heroes-title">Герои</h2>
-      <div class="panel">
-        <ul id="heroes"></ul>
-        <p id="heroes-status" role="status">Загрузка героев…</p>
-      </div>
-    </section>
-    <section aria-labelledby="balance-title">
-    <h2 id="balance-title">Баланс игры</h2>
-    <p>Настройки действуют на все миры этого сервера. Стартовое золото применяется при создании героя, а запущенные таймеры сохраняют свой срок.</p>
-    <form class="panel">
-      <div id="fields"></div>
-      <button disabled>Сохранить параметры</button>
-      <p id="status" role="status">Загрузка параметров…</p>
-    </form>
+    <section id="audit" data-page="Журнал действий" hidden>
+      <p class="section-intro">Изменения баланса, запуск демо и удаление сохранений. Откат создаёт новую запись.</p>
+      <article class="panel">
+        <p id="audit-status" class="muted" role="status">Загрузка журнала…</p>
+        <ol id="audit-list" class="audit-list"></ol>
+        <button id="audit-more" type="button" class="secondary" hidden>Показать более ранние записи</button>
+      </article>
     </section>
   </main>
-  <script>
-    const endpoint = "/api/admin/balance";
-    const form = document.querySelector("form");
-    const fields = document.querySelector("#fields");
-    const status = document.querySelector("#status");
-    const save = form.querySelector("button");
-
-    async function request(path, options) {
-      const response = await fetch(path, options);
-      if (!response.ok) {
-        const body = await response.json();
-        throw new Error(typeof body.detail === "string" ? body.detail : `Ошибка ${response.status}`);
-      }
-      return response.json();
-    }
-
-    async function load() {
-      try {
-        const { values, fields: metadata } = await request(endpoint);
-        for (const [name, spec] of Object.entries(metadata)) {
-          const label = document.createElement("label");
-          const input = document.createElement("input");
-          const range = document.createElement("small");
-          label.append(spec.label, input, range);
-          Object.assign(input, {
-            name, type: "number", required: true, step: 1, min: spec.min, max: spec.max, value: values[name],
-          });
-          range.textContent = `От ${spec.min} до ${spec.max}`;
-          fields.append(label);
-        }
-        status.textContent = "";
-        save.disabled = false;
-      } catch (error) {
-        status.textContent = error.message;
-      }
-    }
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      save.disabled = true;
-      status.textContent = "Сохранение…";
-      const values = Object.fromEntries(Array.from(new FormData(form), ([key, value]) => [key, Number(value)]));
-      try {
-        await request(endpoint, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(values),
-        });
-        status.textContent = "Параметры сохранены.";
-      } catch (error) {
-        status.textContent = error.message;
-      } finally {
-        save.disabled = false;
-      }
-    });
-    const metric = document.querySelector("#usage-metric");
-    const chart = document.querySelector("#usage-chart");
-    const dates = document.querySelector("#usage-dates");
-    const usageTotal = document.querySelector("#usage-total");
-    const usageDetail = document.querySelector("#usage-detail");
-    const money = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 8});
-    const number = new Intl.NumberFormat("ru-RU");
-    let days = [];
-    let selectedDay = 0;
-
-    function renderUsage() {
-      if (!days.length) return;
-      const cost = metric.value === "cost";
-      const values = days.map(day => cost ? Number(day.cost_usd) : day.input_tokens + day.output_tokens);
-      const format = value => cost ? `${money.format(value)} USD` : `${number.format(value)} токенов`;
-      const maximum = Math.max(...values);
-      const total = values.reduce((sum, value) => sum + value, 0);
-      const missingTokens = days.reduce((sum, day) => sum + day.requests_without_tokens, 0);
-      usageTotal.textContent = `За период — ${format(total)}`;
-      if (!cost && missingTokens) {
-        usageTotal.textContent += `. Запросов без полных данных о токенах — ${number.format(missingTokens)}.`;
-      }
-      function showDay(index) {
-        selectedDay = index;
-        const day = days[index];
-        usageDetail.textContent = `${day.date} · ${format(values[index])} · подтверждено запросов: ${day.confirmed_requests}`;
-        if (day.unconfirmed_requests) {
-          usageDetail.textContent += ` · ожидают подтверждения: ${day.unconfirmed_requests} (зарезервировано ${money.format(Number(day.reserved_usd))} USD)`;
-        }
-      }
-      chart.replaceChildren(...days.map((day, index) => {
-        const bar = document.createElement("button");
-        const fill = document.createElement("span");
-        bar.type = "button";
-        bar.title = `${day.date} · ${format(values[index])}`;
-        bar.setAttribute("aria-label", bar.title);
-        for (const event of ["pointerenter", "focus", "click"]) {
-          bar.addEventListener(event, () => showDay(index));
-        }
-        fill.style.setProperty("--bar-size", `${maximum ? values[index] / maximum * 100 : 0}%`);
-        bar.append(fill);
-        return bar;
-      }));
-      const first = document.createElement("small");
-      const last = document.createElement("small");
-      first.textContent = days[0].date;
-      last.textContent = days.at(-1).date;
-      dates.replaceChildren(first, last);
-      chart.hidden = false;
-      showDay(selectedDay);
-    }
-
-    async function loadUsage() {
-      try {
-        ({days} = await request("/api/admin/usage"));
-        selectedDay = days.length - 1;
-        renderUsage();
-      } catch (error) {
-        usageTotal.textContent = error.message;
-      }
-    }
-    metric.addEventListener("change", renderUsage);
-
-    const heroes = document.querySelector("#heroes");
-    const heroesStatus = document.querySelector("#heroes-status");
-    async function loadHeroes() {
-      try {
-        const {heroes: entries, fortress_demo_enabled: demoEnabled} = await request("/api/admin/heroes");
-        heroes.replaceChildren(...entries.map(hero => {
-          const row = document.createElement("li");
-          const identity = document.createElement("div");
-          const name = document.createElement("strong");
-          const id = document.createElement("small");
-          const actions = document.createElement("div");
-          const remove = document.createElement("button");
-          actions.className = "hero-actions";
-          name.textContent = hero.demo ? `${hero.name} · демо` : hero.name;
-          id.textContent = demoEnabled ? hero.id : hero.id.slice(0, 12);
-          id.title = hero.id;
-          identity.append(name, id);
-          const url = `/api/admin/heroes/${encodeURIComponent(hero.id)}`;
-          if (demoEnabled && !hero.demo) {
-            const demo = document.createElement("button");
-            demo.type = "button";
-            demo.textContent = "Демо крепости";
-            demo.className = "demo-action";
-            demo.addEventListener("click", async () => {
-              const confirm = window.prompt(`Введите идентификатор героя «${hero.name}» для запуска демо крепости.\n${hero.id}`);
-              if (confirm === null) return;
-              if (confirm !== hero.id) {
-                heroesStatus.textContent = "Идентификатор подтверждения не совпадает.";
-                return;
-              }
-              demo.disabled = remove.disabled = true;
-              try {
-                await request(`${url}/demo/fortress`, {
-                  method: "POST",
-                  headers: {"Content-Type": "application/json"},
-                  body: JSON.stringify({confirm}),
-                });
-                name.textContent = `${hero.name} · демо`;
-                demo.remove();
-                heroesStatus.textContent = "Демо крепости готово.";
-              } catch (error) {
-                heroesStatus.textContent = error.message;
-                demo.disabled = false;
-              } finally {
-                remove.disabled = false;
-              }
-            });
-            actions.append(demo);
-          }
-          remove.type = "button";
-          remove.textContent = "Удалить";
-          remove.setAttribute("aria-label", `Удалить героя «${hero.name}»`);
-          remove.addEventListener("click", async () => {
-            if (!window.confirm(`Удалить героя «${hero.name}» и его сохранение?`)) return;
-            remove.disabled = true;
-            try {
-              await request(url, {method: "DELETE"});
-              row.remove();
-              heroesStatus.textContent = heroes.children.length ? "Герой удалён." : "Герои отсутствуют.";
-            } catch (error) {
-              heroesStatus.textContent = error.message;
-              remove.disabled = false;
-            }
-          });
-          actions.append(remove);
-          row.append(identity, actions);
-          return row;
-        }));
-        heroesStatus.textContent = entries.length ? "" : "Герои отсутствуют.";
-      } catch (error) {
-        heroesStatus.textContent = error.message;
-      }
-    }
-
-    load();
-    loadUsage();
-    loadHeroes();
-  </script>
+  <dialog id="hero-dialog" aria-labelledby="hero-dialog-title">
+    <div class="panel">
+      <div class="panel-head"><h2 id="hero-dialog-title"></h2><button type="button" class="secondary" id="hero-close">Закрыть</button></div>
+      <dl id="hero-details" class="summary-list"></dl>
+      <div id="hero-actions" class="dialog-actions"></div>
+      <div id="hero-confirm" class="confirm" hidden>
+        <p id="confirm-description"></p>
+        <label>Идентификатор героя<input id="confirm-id" type="text" spellcheck="false" autocomplete="off"></label>
+        <div class="dialog-actions"><button type="button" class="secondary" id="confirm-cancel">Отмена</button><button type="button" id="confirm-action" disabled>Подтвердить</button></div>
+      </div>
+      <p id="hero-dialog-status" role="status"></p>
+    </div>
+  </dialog>
+  <dialog id="restore-dialog" aria-labelledby="restore-title">
+    <div class="panel">
+      <div class="panel-head"><h2 id="restore-title">Откатить баланс</h2><button id="restore-close" type="button" class="secondary">Отмена</button></div>
+      <p id="restore-description"></p>
+      <dl id="restore-changes" class="summary-list"></dl>
+      <button id="restore-submit" type="button">Применить откат</button>
+      <p id="restore-status" class="muted" role="status"></p>
+    </div>
+  </dialog>
 </body>
 </html>

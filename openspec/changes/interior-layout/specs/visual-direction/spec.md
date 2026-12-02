@@ -1,73 +1,73 @@
-# Визуальный стиль и игровой экран: просторные интерьеры
+# Visual style and game screen: spacious interiors
 
 ## ADDED Requirements
 
-### Requirement: Подход к столу
-Герой, спутники и NPC SHALL подходить к месту на ногах. Сидячая поза включается после завершения подхода.
+### Requirement: Approach to the table
+The hero, the companions and the NPC SHALL approach the foot, and the seating position is activated after the approach is completed.
 
-#### Scenario: Гость входит в таверну
-- **WHEN** сервер уже сообщает о разговоре или выпивке в таверне, а модель ещё заканчивает переход или идёт к табурету
-- **THEN** модель продолжает движение стоя. У табурета она разворачивается к столу и садится.
+#### Scenario: Guest enters tavern
+- **WHEN** the server already reports a conversation or a drink in the tavern, and the model is still completing the transition or going to the stool.
+- **THEN** and the model keeps standing, and at the stool, she turns to the table and sits down.
 
-### Requirement: Размеры и комнаты
-Здания деревни SHALL иметь размеры по таблице design.md, а их интерьеры — комнаты с перегородками, дверными проёмами и разным назначением. В таверне SHALL быть зал не менее 12 × 8 м с кухней и сенями внизу и коридором с тремя комнатами наверху; в каждом доме — общая комната и спальня; в госпитале — палата и перевязочная.
+### Requirement: Dimensions and rooms
+The buildings of the village SHALL be sized according to the design.md table, and their interiors should be rooms with partitions, doorways and various purposes. The tavern should have a hall at least 12 × 8 m with a kitchen and hallway at the bottom and a corridor with three rooms at the top; in each house - a common room and a bedroom; in the hospital - a room and a dressing room.
 
-#### Scenario: Вечер в таверне
-- **WHEN** в таверну приходят двадцать персонажей
-- **THEN** все размещаются по местам в зале, и проход между ними остаётся не меньше 0,6 м
+#### Scenario: Evening at the Tavern
+- **WHEN** twenty characters come to the tavern
+- **THEN** all are placed in places in the hall, and the passage between them remains at least 0,6 m.
 
-#### Scenario: Наверху таверны
-- **WHEN** герой поднимается по лестнице
-- **THEN** он видит коридор, две спальни с пятью кроватями и кладовую. Спящие постояльцы лежат на назначенных кроватях.
+#### Scenario: Upstairs taverns
+- **WHEN** hero climbs the stairs
+- **THEN** he sees a corridor, two bedrooms with five beds and a pantry, and the sleeping guests lie on the designated beds.
 
-#### Scenario: Авантюрист идёт к кровати
-- **WHEN** сервер начал отдых авантюриста, а клиент ещё показывает его путь по лестнице или спальне
-- **THEN** клиент заканчивает путь в позе ходьбы и включает позу сна у назначенной кровати
+#### Scenario: The adventurer goes to bed
+- **WHEN** the server has started the adventurer’s rest, and the client still shows him the way up the stairs or bedroom.
+- **THEN** the client completes the walk and turns on the sleep position at the designated bed
 
-#### Scenario: Восстановление в лекарне
-- **WHEN** герой или авантюрист ждёт восстановления в лекарне
-- **THEN** он занимает свободную кровать и лежит до конца восстановления. Остальные пациенты выбирают из оставшихся мест.
+#### Scenario: Recovery in the medicine room
+- **WHEN** A hero or adventurer awaits recovery in a medical facility
+- **THEN** he's in an empty bed, and he's in the rest of the recovery, and the rest of the patients are choosing from the rest of the beds.
 
-#### Scenario: Дом
-- **WHEN** игрок входит в дом архивариуса
-- **THEN** видит общую комнату и отдельную спальню за перегородкой с проёмом
+#### Scenario: Home
+- **WHEN** player enters the archivist's house
+- **THEN** sees a common room and a separate bedroom behind a partition with an opening
 
-### Requirement: Личное пространство
-Персонажи SHALL занимать размеченные точки с шагом не меньше 1,2 м; NPC SHALL держаться не ближе 1,5 м к месту героя, если не подходят по делу. Герой и его спутники SHALL получать места за отдельным столом.
+### Requirement: Personal space
+Characters SHALL occupy marked points in increments of at least 1,2 m; NPC should stay no closer to 1,5 m to the hero's place if they are not suitable for the case.
 
-#### Scenario: Герой в зале
-- **WHEN** герой сидит за столом, а зал полон
-- **THEN** вокруг его стола остаётся свободное пространство, и никто не стоит вплотную
+#### Scenario: The Hero in the Hall
+- **WHEN** the hero sits at the table and the room is full.
+- **THEN** there is a free space around his desk, and no one is standing close to him.
 
-### Requirement: Ходьба и камера внутри
-Персонажи SHALL ходить внутри через дверные проёмы и SHALL NOT проходить сквозь стены. В первом лице камера SHALL сталкиваться со стенами и перегородками; дверные проёмы SHALL быть проходимы.
+### Requirement: Walking and the camera inside
+Characters SHALL walk inside through doorways and SHALL NOT pass through walls. In the first person, the camera must collide with walls and partitions.; The doorways must be passable.
 
-#### Scenario: Из кухни в зал
-- **WHEN** трактирщица идёт с кухни в зал
-- **THEN** она проходит через дверной проём, а не сквозь стену
+#### Scenario: From Kitchen to Hall
+- **WHEN** tavern walks from kitchen to hall
+- **THEN** it goes through the doorway, not through the wall.
 
-#### Scenario: Вселение в комнате
-- **WHEN** игрок вселяется в комнате дома и идёт к стене
-- **THEN** камера останавливается у стены, а в проём проходит
+#### Scenario: The universe in the room
+- **WHEN** the player moves into the room and goes to the wall.
+- **THEN** the camera stops at the wall and passes through the doorway.
 
-### Requirement: Бюджет
-Время кадра в самой наполненной таверне SHALL отличаться от нынешнего не более чем на 0,5 мс.
+### Requirement: Budget
+The frame time in the most filled tavern SHALL differ from the current one at no more than 0,5 ms.
 
-#### Scenario: Замер
-- **WHEN** исполнитель сравнивает время кадра в таверне с двадцатью персонажами до и после
-- **THEN** разница не превышает 0,5 мс
+#### Scenario: Measuring
+- **WHEN** the artist compares the time frame in the tavern with twenty characters before and after
+- **THEN** the difference is not greater than 0,5 ms
 
-### Requirement: Планировка гильдии и архивной сторожки
-Гильдия SHALL иметь общий зал, отделённые помещения и деревянные двери. Дверь архивной сторожки SHALL открываться при подходе персонажа.
+### Requirement: Planning of the guild and archival gatehouse
+The guild SHALL have a common hall, separate rooms and wooden doors, and the door of the archive gatehouse should open when the character approaches.
 
-#### Scenario: Входы гильдии и архивной сторожки
-- **WHEN** герой, искатель или проходящий NPC приближается к деревянной двери
-- **THEN** створки поворачиваются на петлях до пересечения порога. Дверь закрывается, когда проход освобождён. Маршрут через здание проходит через проём
+#### Scenario: Entrances of the Guild and Archival Watchtower
+- **WHEN** A hero, searcher, or passing NPC approaches a wooden door.
+- **THEN** the doors are turned on hinges to the threshold, the door closes when the passage is cleared, the route through the building passes through the opening.
 
-#### Scenario: Общий зал и отдельные помещения гильдии
-- **WHEN** игрок смотрит на гильдию сверху или находится внутри
-- **THEN** приёмная, тренировочная и кабинет старшины отделены перегородками с дверьми. Центральный зал сохраняет свободный проход между доской, столами и отдельными помещениями. В верхней камере низкие перегородки оставляют видимыми людей и предметы
+#### Scenario: Common Hall and Separate Guild Rooms
+- **WHEN** the player looks at the guild from above or is inside
+- **THEN** the reception room, training room and the petty officer's office are separated by door walls, the central hall keeps free passage between the board, tables and private rooms, and the upper chamber has low partitions that leave people and objects visible.
 
-#### Scenario: Материалы гильдии и архива
-- **WHEN** камера показывает пол и стены гильдии, архивной сторожки или подземного архива
-- **THEN** близкие по цвету каменные поверхности дают читать планировку. Крупные плиты и приглушённая фактура сохраняют видимые стыки и меньше рябят при движении камеры
+#### Scenario: Guild and Archive Materials
+- **WHEN** the camera shows the floor and walls of the guild, archival lodge or underground archive
+- **THEN** so, if you look at the surfaces of the stones, they're very close to the color, they read the layout, and the large plates and the muted textures keep the joints visible, and the camera has fewer ripples.

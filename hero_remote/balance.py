@@ -1,6 +1,7 @@
 """Limits and defaults for the server's gameplay settings."""
 
 from dataclasses import dataclass, field, fields
+from hashlib import sha256
 
 
 def parameter(default, minimum, maximum, label):
@@ -17,6 +18,10 @@ class Balance:
     contract_base_gold: int = parameter(8, 0, 100, "Базовая награда за основное поручение")
     first_boss_gold: int = parameter(50, 0, 500, "Награда за первую победу над боссом")
     ordinary_gear_drop_percent: int = parameter(42, 0, 100, "Шанс экипировки с обычного врага, %")
+
+    @property
+    def revision(self):
+        return '"' + sha256(repr(self).encode()).hexdigest() + '"'
 
     def __post_init__(self):
         for setting in fields(self):

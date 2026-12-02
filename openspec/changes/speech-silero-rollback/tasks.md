@@ -1,8 +1,8 @@
-# Задачи
+# Challenges
 
-- [x] Зафиксировать постмортем и решение об откате (proposal.md, design.md)
-- [ ] Обновить спеку narrative-humor под Silero v5_6_ru
-- [ ] Обновить реестр лицензий (LICENCES.md, спека asset-licences)
-- [ ] Вернуть SileroSpeech основным движком: 48 кГц, Opus 96k, пиковая нормализация
-- [ ] Пересобрать speech-образ и поднять стенд
-- [ ] Проверить синтез на стенде (OggS, длительность, neural_speech: true)
+- [x] Record post mortem and rollback decision (proposal.md, design.md)
+- [ ] Update the spectacle narrative-humor under Silero v5_6_ru
+- [ ] Update the License Register (LICENCES.md, asset-licences speck)
+- [ ] Return SileroSpeech with the main engine: 48 kHz, Opus 96k, peak normalization
+- [ ] Reassemble the speech image and raise the stand
+- [ ] Test synthesis at the stand (OggS, duration, neural_speech: true)

@@ -1,11 +1,11 @@
-## Состояние появления
+## State of occurrence
 
-Точка хранит номер поколения в записи `surface_claims`. При входе в бой запись фиксирует вид и характеристики. Победа увеличивает поколение и устанавливает срок восстановления. По окончании срока номер поколения выбирает следующий вид и новую точку из доступных позиций. Участники общего мира используют одну запись, которая сохраняется вместе с миром.
+The dot stores the generation number in the `surface_claims` entry. When you enter a battle, the record records the view and the characteristics. Victory increases the generation and sets the recovery time. When the generation number ends, it selects the next view and the new point from the available positions. The participants in the common world use one record that is stored with the world.
 
-Порядок охот героя хранится отдельно. Завершённая охота позволяет герою продолжить маршрут, даже если у участка уже восстановился обычный противник.
+The hero's hunting order is kept separate, and the completed hunt allows the hero to continue the route even if the site has already recovered a normal opponent.
 
-## Подземелья и модели
+## Dungeons and models
 
-Номер вылазки определяет состав обычной группы. Порядковый номер противника в комнате сохраняет состав при последовательных боях. Сюжетные цели используют существующие правила.
+The number of the sortie determines the composition of a normal group. The sequence number of the enemy in the room retains the composition in successive fights. The plot targets use existing rules.
 
-Серверный каталог хранит характеристики и семейство анимаций. Blender генерирует из каталога модели GLB и реестр Godot. У каждого нового вида своя модель и запечённые материалы.
+The server directory stores the characteristics and the animation family. Blender generates from the catalog the GLB model and the Godot registry. Each new species has its own model and baked materials.

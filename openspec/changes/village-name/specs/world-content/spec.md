@@ -1,44 +1,55 @@
-# Мир и контент: имя поселения
+# World content — settlement name
 
 ## ADDED Requirements
 
-### Requirement: Имя и тип поселения
-Стартовое поселение SHALL называться Оракулово и иметь тип «село». Имя, тип, формы падежей и название жителей SHALL храниться в `hero_remote/settlement.py`; код SHALL NOT склонять имя.
+### Requirement: Settlement name and type
 
-#### Scenario: Формы имени
-- **WHEN** исполнитель открывает `hero_remote/settlement.py`
-- **THEN** модуль без игровых импортов содержит имя, тип «село», родительный, дательный, винительный, творительный, предложный с предлогом «об» и название жителей «оракуловцы»
+The starting settlement SHALL be Orakulovo, a village. Store its name, type, Russian case forms, and demonym in `hero_remote/settlement.py`. Use the stored forms directly.
 
-#### Scenario: Город остаётся позже
-- **WHEN** в текстах для игрока встречается слово «город»
-- **THEN** оно не относится к стартовому поселению, кроме названий учреждений «Ратуша», «Доска ратуши» и «Городской госпиталь»
+#### Scenario: Stored name forms
 
-### Requirement: Имя в текстах для игрока
-Тексты, называющие стартовое поселение, SHALL использовать имя Оракулово в нужном падеже: кнопка страницы создания героя, строка дневника о возвращении, название развилки за поселением и тексты поручений. Идентификаторы кода, файлы музыки и Assets SHALL остаться без изменений.
+- **WHEN** a developer opens `hero_remote/settlement.py`
+- **THEN** the module, which has no game imports, defines the village name, genitive, dative, accusative, instrumental, and prepositional forms, and the demonym `оракуловцы`. The prepositional form includes `об`.
 
-#### Scenario: Создание героя
-- **WHEN** игрок открывает страницу создания героя
-- **THEN** кнопка входа читается «Войти в Оракулово»
+#### Scenario: References to a town
 
-#### Scenario: Возвращение героя
-- **WHEN** герой возвращается в поселение из похода
-- **THEN** в дневнике появляется сцена «Герой вернулся в Оракулово.», собранная из константы
+- **WHEN** player-facing text refers to a town or city
+- **THEN** the starting settlement remains a village. Established institution names such as Town Hall, Town Hall Board, and City Hospital are valid.
 
-#### Scenario: Карта и поручения
-- **WHEN** игрок открывает карту и журнал поручений
-- **THEN** развилка за поселением названа «Развилка за Оракуловом», а тексты поручений говорят «у Оракулова», «от Оракулова», «в Оракулове», «на Оракулово» вместо «город»
+### Requirement: Settlement name in player-facing text
 
-#### Scenario: Названия учреждений
-- **WHEN** игрок читает подписи мест и источников поручений
-- **THEN** «Ратуша», «Доска ратуши» и «Городской госпиталь» показываются прежними названиями
+The creator button, return entry, fork beyond the settlement, and quest text SHALL use Orakulovo in the correct form for the active locale. Code identifiers, music files, and asset paths SHALL retain their existing names.
 
-### Requirement: Имя у рассказчика
-Рассказчик SHALL получать имя и тип поселения только как факт сцены и SHALL NOT придумывать происхождение имени или историю его носителя.
+#### Scenario: Character creation
 
-#### Scenario: Реплика о поселении
-- **WHEN** сцена связана с возвращением в поселение или с его учреждениями
-- **THEN** рассказчик может назвать «село Оракулово», не объясняя, откуда имя
+- **WHEN** a player opens the creator
+- **THEN** the entry button reads “Enter Orakulovo” in English or “Войти в Оракулово” in Russian
 
-#### Scenario: Выдуманная история имени
-- **WHEN** ответ рассказчика объясняет происхождение имени или упоминает оракула
-- **THEN** сервер подставляет авторскую реплику без этой истории
+#### Scenario: Return from an expedition
+
+- **WHEN** the hero returns to the village
+- **THEN** the journal shows “Герой вернулся в Оракулово.” in Russian, built from the stored name form
+
+#### Scenario: Map and quests
+
+- **WHEN** a player opens the map or quest log in Russian
+- **THEN** the fork is called “Развилка за Оракуловом”, and quest passages use the correct forms such as “у Оракулова”, “от Оракулова”, “в Оракулове”, and “на Оракулово”
+
+#### Scenario: Institution names
+
+- **WHEN** a player reads location labels and quest sources in Russian
+- **THEN** the established names “Ратуша”, “Доска ратуши”, and “Городской госпиталь” are displayed
+
+### Requirement: Settlement name in narration
+
+The narrator SHALL receive only the name and type as scene facts. It SHALL NOT invent the origin of the name or the history of anyone it refers to.
+
+#### Scenario: A line about the village
+
+- **WHEN** a scene concerns returning to Orakulovo or visiting one of its institutions
+- **THEN** the narrator may refer to the village by name
+
+#### Scenario: Invented name origin
+
+- **WHEN** a generated line explains the origin of the name or mentions an oracle
+- **THEN** the server substitutes an authored line

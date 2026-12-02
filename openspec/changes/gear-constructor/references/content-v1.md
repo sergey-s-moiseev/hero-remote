@@ -1,342 +1,342 @@
-# Контент конструктора вещей, v1
+# Content of the builder of things, v1
 
-Структурированный источник — [content-v1.json](content-v1.json). Этот файл собран из него скриптом и не правится руками. Исполнитель копирует JSON в `hero_remote/gear_content.json` без изменений. Все числа здесь — контент; логика (статистики, лут, правила) описана в [design.md](../design.md).
+The structured source is [content-v1.json](content-v1.json). This file is a scripted file that cannot be handled. The artist copies JSON to `hero_remote/gear_content.json` unchanged. All numbers here are content; logic (statistics, loot, rules) is described in [design.md](../design.md).
 
-## 1. Как читать таблицы
+## 1. How to read tables
 
-- Пара «основа × переделка» записана как `base.conversion`. Рецепт — `base.conversion.origin.tier`, например `door.guard.archive.3`.
-- Название хранится в падежах: `noun` (шесть форм: именительный, родительный, дательный, винительный, творительный, предложный) и `title` в кавычках. Полное название в падеже — `noun[case] + " «" + title + "»"`. Происхождение добавляется неизменной фразой (`из архива`), след — фразой после «с» (`с заплаткой Семёна`): `щитом «Запасной выход» из архива с заплаткой Семёна`. Сборка — только подстановка готовых форм.
-- Подпись (caption) — авторский текст вещи, не длиннее 90 знаков, заканчивается точкой. Назначение вещи интерфейс показывает отдельно (спека web-platform).
-- Слово «манчкин» и названия из одноимённой игры в текстах не встречаются.
+- The base × rework pair is written as `base.conversion`. The recipe is `base.conversion.origin.tier`, for example `door.guard.archive.3`.
+- The name is stored in case names: `noun` (six forms: nominative, genitive, dative, accusatory, creative, proposition) and `title` in quotation marks. The full name in case is `noun[case] + " «" + title + "»"`. Origin is added with an unchanged phrase (`из архива`), the trace is the phrase after "c" (`с заплаткой Семёна`): `щитом «Запасной выход» из архива с заплаткой Семёна`. Assembly is only a substitution of finished forms.
+- The signature (caption) - the author's text of a thing, no longer than 90 characters, ends with a point. The purpose of the thing is shown separately (speak web-platform).
+- The word "Munchkin" and the names of the game of the same name in the texts do not occur.
 
-## 2. Ранги и крепёж
+## 2. Ranks and fasteners
 
-| Ранг | Крепёж (название в карточке) | Материал крепежа в модели | Оттенок основы |
+| ran | Fortress (name in the card) | The material of the fixing in the model | The hue of the base |
 |---|---|---|---|
-| 1 | железо | `iron` | 1.0 |
-| 2 | сталь | `iron` | 1.08 |
-| 3 | латунь | `brass` | 1.0 |
-| 4 | серебро | `brass` | 1.08 |
-| 5 | руны | `rune` | 1.0 |
+| 1 | iron | `iron` | 1.0 |
+| 2 | steel | `iron` | 1.08 |
+| 3 | brass | `brass` | 1.0 |
+| 4 | silverware | `brass` | 1.08 |
+| 5 | runes | `rune` | 1.0 |
 
-## 3. Общие материалы (8)
+## 3. General materials (8)
 
-Одна маленькая текстура фактуры на материал (96×96, нейтральная, умножается на цвет основы). Материалы с `grain = metal` матовые с лёгким металлическим отблеском.
+One small texture per material (96×96, neutral, multiplied by base color) Materials with `grain = metal` are matte with a light metallic glow.
 
-| Материал | id | Фактура | Базовый цвет | Шероховатость | Металличность |
+| Materials | id | Texture | Basic color | Roughness | Metallicity |
 |---|---|---|---|---|---|
-| дерево | wood | wood | #a8702f | 0.88 | 0.00 |
-| железо | iron | metal | #7d8587 | 0.69 | 0.23 |
-| латунь | brass | metal | #b06a18 | 0.69 | 0.23 |
-| ткань | cloth | cloth | #c4a06c | 0.88 | 0.00 |
-| кожа | leather | hide | #6b4a2c | 0.88 | 0.00 |
-| кость | bone | bone | #e6d9b8 | 0.88 | 0.00 |
-| камень | stone | stone | #9a958a | 0.90 | 0.00 |
-| бумага | paper | paper | #dccba4 | 0.90 | 0.00 |
+| tree | wood | wood | #a8702f | 0.88 | 0.00 |
+| iron | iron | metal | #7d8587 | 0.69 | 0.23 |
+| brass | brass | metal | #b06a18 | 0.69 | 0.23 |
+| fabric | cloth | cloth | #c4a06c | 0.88 | 0.00 |
+| skin | leather | hide | #6b4a2c | 0.88 | 0.00 |
+| bone | bone | bone | #e6d9b8 | 0.88 | 0.00 |
+| stone | stone | stone | #9a958a | 0.90 | 0.00 |
+| paper | paper | paper | #dccba4 | 0.90 | 0.00 |
 
-## 4. Переделки (14)
+## 4. Reworkings (14)
 
-`power` для руки — урон, для второй руки и одежды — броня; плюс `ранг − 1`. `skill` получает +1 на ранге ≥ 4. Классы: рыцарь, специалист и охотник, маг, лекарь.
+`power` for hand – damage, for second hand and clothing – armor; plus `rank − 1`. `skill` gets +1 at the rank ≥ 4. Classes: knight, specialist and hunter, magician, physician.
 
-| Переделка | id | Слот | Набор движений | Классы | power | skill | Хват |
+| Remaking. | id | Slot | Motion setup | Classes | power | skill | Grab a grip. |
 |---|---|---|---|---|---|---|---|
-| клинок | `slash` | main_hand | `slash` | knight, trickster, hunter | 9 | `strike` | `blade` |
-| остриё | `thrust` | main_hand | `thrust` | knight, trickster, hunter | 7 | `attack` | `blade` |
-| удар | `blunt` | main_hand | `blunt` | knight, healer | 8 | `attack` | `blade` |
-| древко | `polearm` | main_hand | `polearm` | knight | 9 | `strike` | `shaft` |
-| двуручный хват | `two_handed` | main_hand | `two_handed` | knight | 9 | `attack` | `shaft` |
-| стрельба | `ranged` | main_hand | `ranged` | trickster, hunter | 8 | `attack` | `bow` |
-| заклинание | `cast` | main_hand | `cast` | mage, healer | 8 | `magic` | `shaft` |
-| фокус | `focus` | off_hand | `focus` | mage, healer | 0 | `magic` | `upright` |
-| заслон | `guard` | off_hand | `guard` | knight, trickster, hunter | 1 | `defend` | `upright` |
-| ткань | `cloth` | outfit | `wear` | knight, mage, trickster, healer, hunter | 0 | `healing` | — |
-| подкладка | `padded` | outfit | `wear` | knight, mage, trickster, healer, hunter | 1 | `healing` | — |
-| лёгкая броня | `light` | outfit | `wear` | knight, trickster, hunter | 1 | `defend` | — |
-| тяжёлая броня | `heavy` | outfit | `wear` | knight | 2 | `defend` | — |
-| безделушка | `trinket` | accessory | `trinket` | knight, mage, trickster, healer, hunter | 0 | `healing` | — |
+| blade | `slash` | main_hand | `slash` | knight, trickster, hunter | 9 | `strike` | `blade` |
+| spearhead | `thrust` | main_hand | `thrust` | knight, trickster, hunter | 7 | `attack` | `blade` |
+| blow-up | `blunt` | main_hand | `blunt` | knight, healer | 8 | `attack` | `blade` |
+| pole | `polearm` | main_hand | `polearm` | knight | 9 | `strike` | `shaft` |
+| two-handedness | `two_handed` | main_hand | `two_handed` | knight | 9 | `attack` | `shaft` |
+| shooting | `ranged` | main_hand | `ranged` | trickster, hunter | 8 | `attack` | `bow` |
+| spell | `cast` | main_hand | `cast` | mage, healer | 8 | `magic` | `shaft` |
+| focus | `focus` | off_hand | `focus` | mage, healer | 0 | `magic` | `upright` |
+| fence | `guard` | off_hand | `guard` | knight, trickster, hunter | 1 | `defend` | `upright` |
+| fabric | `cloth` | outfit | `wear` | knight, mage, trickster, healer, hunter | 0 | `healing` | — |
+| lining | `padded` | outfit | `wear` | knight, mage, trickster, healer, hunter | 1 | `healing` | — |
+| light-armour | `light` | outfit | `wear` | knight, trickster, hunter | 1 | `defend` | — |
+| heavy armor | `heavy` | outfit | `wear` | knight | 2 | `defend` | — |
+| quilt | `trinket` | accessory | `trinket` | knight, mage, trickster, healer, hunter | 0 | `healing` | — |
 
-Классы по наборам движений (решение из плана): рыцарь — `slash/thrust/blunt/polearm/two_handed/guard` и любая броня; маг — `cast/focus` и ткань (`cloth`, `padded`); специалист и охотник — `thrust/slash/ranged/guard` и лёгкая броня (`cloth`, `padded`, `light`); лекарь — `cast/focus/blunt` и ткань. Аксессуары (`trinket`) доступны всем. До выбора класса разрешено всё.
+Classes by sets of movements (solution from the plan): knight - `slash/thrust/blunt/polearm/two_handed/guard` and any armor; magician - `cast/focus` and fabric (`cloth`, `padded`); specialist and hunter - `thrust/slash/ranged/guard` and light armor (`cloth`, `padded`, `light`); physician - `cast/focus/blunt` and fabric. Accessories (`trinket`) are available to all.
 
-## 5. Основы (64: бытовых 47, обычных 17)
+## 5. Basics (64: household 47, regular 17)
 
-`length` — длина по длинной оси в метрах, масштаб модели. «Снаряд» — база из набора снарядов заклинаний. «Ношение» — точка аксессуара: `neck` (шея), `belt` (пояс), иначе грудь.
+`length` is the length of the long axis in meters, the scale of the model. "Shell" is the base of a set of projectiles spells. "Wearing" is the accessory point: `neck` (neck), `belt` (belt), otherwise the chest.
 
-| Основа | id | Вид | Материал | Цвет | Домен | Длина, м | Снаряд | Ношение | Переделки |
+| Basis | id | species | Materials | Colour | domain | Length, m | A shell. | Wearing | Reworking. |
 |---|---|---|---|---|---|---|---|---|---|
-| скалка | `rolling_pin` | быт | дерево | #c5914a | кухня | 0.66 |  | — | — |
-| крышка от котла | `pot_lid` | быт | железо | #9da3a6 | кухня | 0.47 |  | — | — |
-| половник | `ladle` | быт | железо | #8d9698 | кухня | 0.46 | да | — | blunt |
-| сковорода | `frying_pan` | быт | железо | #6f7375 | кухня | 0.62 |  | — | slash |
-| противень | `baking_tray` | быт | железо | #86827a | кухня | 0.56 |  | — | guard |
-| тёрка | `grater` | быт | железо | #9aa0a0 | кухня | 0.4 |  | — | guard |
-| дуршлаг | `colander` | быт | железо | #8a9092 | кухня | 0.42 |  | — | focus |
-| чайник | `kettle` | быт | железо | #5e6668 | кухня | 0.38 | да | — | blunt |
-| ложка | `spoon` | быт | дерево | #b5854a | кухня | 0.36 |  | — | blunt, trinket |
-| кружка | `mug` | быт | дерево | #926143 | кухня | 0.18 |  | belt | trinket |
-| фартук | `apron` | быт | ткань | #d8cdb4 | кухня | 0 |  | — | padded |
-| дверное полотно | `door` | быт | дерево | #8a5a2e | дом | 1 |  | — | guard |
-| ставень | `shutter` | быт | дерево | #6e7f6a | дом | 0.8 |  | — | heavy |
-| костыль | `crutch` | быт | дерево | #a06a35 | дом | 1.1 |  | — | cast |
-| метла | `broom` | быт | дерево | #b8894e | дом | 1.3 | да | — | polearm |
-| лавка | `bench` | быт | дерево | #8f5f32 | дом | 1.2 |  | — | two_handed |
-| корыто | `trough` | быт | дерево | #8b5d31 | дом | 0.7 | да | — | guard |
-| сапог | `boot` | быт | кожа | #7a4a2b | дом | 0.4 | да | — | light |
-| фонарь | `lantern` | быт | железо | #8e724f | дом | 0.43 |  | — | focus |
-| подкова | `horseshoe` | быт | железо | #55595b | дом | 0.2 |  | — | trinket |
-| свеча | `candle` | быт | кость | #efe3c4 | дом | 0.3 |  | — | focus, trinket |
-| колокол | `bell` | быт | латунь | #c59233 | дом | 0.5 |  | — | guard, heavy, two_handed |
-| швабра | `mop` | быт | дерево | #a87440 | дом | 1.3 | да | — | polearm |
-| мокрое полотенце | `wet_towel` | быт | ткань | #b9cfd6 | дом | 0.6 | да | — | cloth, focus |
-| ночной горшок | `chamber_pot` | быт | камень | #d9d2c2 | дом | 0.35 | да | — | guard |
-| ключ | `key` | быт | латунь | #c08a2e | контора | 0.35 |  | belt | thrust, trinket |
-| гроссбух | `ledger` | быт | бумага | #d9c9a4 | контора | 0.38 |  | — | focus, heavy |
-| печать | `seal` | быт | латунь | #b98a3a | контора | 0.3 |  | — | blunt, trinket |
-| свиток | `scroll` | быт | бумага | #e0d2ae | контора | 0.45 |  | — | focus, padded, trinket |
-| вывеска | `signboard` | быт | дерево | #a3743c | контора | 0.6 |  | — | heavy |
-| вёсла | `oar` | быт | дерево | #b07a3c | порт | 1.3 |  | — | blunt |
-| якорь | `anchor` | быт | железо | #5f6668 | порт | 0.7 |  | — | two_handed |
-| сеть | `net` | быт | ткань | #c9b48a | порт | 1 |  | — | cloth, focus |
-| канат | `rope` | быт | ткань | #b89a68 | порт | 0.35 |  | belt | trinket |
-| крышка бочки | `barrel_lid` | быт | дерево | #96652f | порт | 0.5 |  | — | guard |
-| ящик | `crate` | быт | дерево | #a97b45 | порт | 0.5 |  | — | heavy |
-| рыба | `fish` | быт | железо | #9fb3bd | порт | 0.6 |  | — | blunt |
-| селёдка | `herring` | быт | железо | #b9c4cc | порт | 0.4 | да | — | — |
-| коса | `scythe` | быт | дерево | #8d6234 | подворье | 1.5 |  | — | polearm |
-| грабли | `rake` | быт | дерево | #a5713a | подворье | 1.4 |  | — | polearm |
-| лопата | `shovel` | быт | дерево | #9a6a38 | подворье | 1.3 |  | — | polearm |
-| вилы | `pitchfork` | быт | дерево | #a06c38 | подворье | 1.4 |  | — | polearm |
-| капуста | `cabbage` | быт | ткань | #7fae4a | подворье | 0.3 | да | — | trinket |
-| кирка | `pick` | быт | железо | #767c7e | каменоломня | 0.8 |  | — | polearm |
-| лом | `crowbar` | быт | железо | #6d7476 | каменоломня | 0.9 |  | — | blunt |
-| колесо | `wheel` | быт | дерево | #95652f | каменоломня | 0.7 |  | — | two_handed |
-| жернов | `millstone` | быт | камень | #a09b90 | каменоломня | 0.6 |  | — | guard |
-| меч | `sword` | обычн. | железо | #bcc3ca | оружейная | 0.98 |  | — | slash |
-| кинжал | `dagger` | обычн. | железо | #717789 | оружейная | 0.56 |  | — | thrust |
-| топор | `axe` | обычн. | дерево | #8a9391 | оружейная | 0.98 |  | — | slash |
-| копьё | `spear` | обычн. | дерево | #9eabb4 | оружейная | 1.15 |  | — | thrust |
-| секира | `great_axe` | обычн. | дерево | #627082 | оружейная | 1.3 |  | — | two_handed |
-| боевой молот | `war_hammer` | обычн. | дерево | #9b9280 | оружейная | 1.05 |  | — | blunt |
-| лук | `bow` | обычн. | дерево | #a77546 | оружейная | 1.08 |  | — | ranged |
-| арбалет | `crossbow` | обычн. | дерево | #775946 | оружейная | 0.8 |  | — | ranged |
-| праща | `sling` | обычн. | кожа | #8d5e42 | оружейная | 0.48 |  | — | ranged |
-| посох | `staff` | обычн. | дерево | #8a6a3e | оружейная | 1.36 |  | — | cast |
-| жезл | `wand` | обычн. | дерево | #8d6b3d | оружейная | 0.55 |  | — | cast |
-| круглый щит | `shield` | обычн. | дерево | #886b52 | оружейная | 0.51 |  | — | guard |
-| гримуар | `tome` | обычн. | бумага | #d9c9a4 | оружейная | 0.38 |  | — | focus |
-| кожаная куртка | `leather` | обычн. | кожа | #835849 | оружейная | 0 |  | — | light |
-| кольчуга | `mail` | обычн. | железо | #687781 | оружейная | 0 |  | — | heavy |
-| амулет | `medallion` | обычн. | латунь | #b08a3c | оружейная | 0.17 |  | neck | trinket |
-| халат | `robe` | обычн. | ткань | #ded4b7 | оружейная | 0 |  | — | cloth |
+| slip-pin | `rolling_pin` | household | tree | #c5914a | kitchen | 0.66 |  | — | — |
+| boiler-lid | `pot_lid` | household | iron | #9da3a6 | kitchen | 0.47 |  | — | — |
+| ladle-dress | `ladle` | household | iron | #8d9698 | kitchen | 0.46 | yes | — | blunt |
+| pan | `frying_pan` | household | iron | #6f7375 | kitchen | 0.62 |  | — | slash |
+| pellet | `baking_tray` | household | iron | #86827a | kitchen | 0.56 |  | — | guard |
+| grater | `grater` | household | iron | #9aa0a0 | kitchen | 0.4 |  | — | guard |
+| slut | `colander` | household | iron | #8a9092 | kitchen | 0.42 |  | — | focus |
+| teapot | `kettle` | household | iron | #5e6668 | kitchen | 0.38 | yes | — | blunt |
+| spoon | `spoon` | household | tree | #b5854a | kitchen | 0.36 |  | — | blunt, trinket |
+| cup | `mug` | household | tree | #926143 | kitchen | 0.18 |  | belt | trinket |
+| lens | `apron` | household | fabric | #d8cdb4 | kitchen | 0 |  | — | padded |
+| door-piece | `door` | household | tree | #8a5a2e | house | 1 |  | — | guard |
+| shutter | `shutter` | household | tree | #6e7f6a | house | 0.8 |  | — | heavy |
+| crutches | `crutch` | household | tree | #a06a35 | house | 1.1 |  | — | cast |
+| broom | `broom` | household | tree | #b8894e | house | 1.3 | yes | — | polearm |
+| shop | `bench` | household | tree | #8f5f32 | house | 1.2 |  | — | two_handed |
+| grooves | `trough` | household | tree | #8b5d31 | house | 0.7 | yes | — | guard |
+| boot | `boot` | household | skin | #7a4a2b | house | 0.4 | yes | — | light |
+| lamp | `lantern` | household | iron | #8e724f | house | 0.43 |  | — | focus |
+| horseshoe | `horseshoe` | household | iron | #55595b | house | 0.2 |  | — | trinket |
+| candle | `candle` | household | bone | #efe3c4 | house | 0.3 |  | — | focus, trinket |
+| pellet | `bell` | household | brass | #c59233 | house | 0.5 |  | — | guard, heavy, two_handed |
+| mop | `mop` | household | tree | #a87440 | house | 1.3 | yes | — | polearm |
+| wet-towel | `wet_towel` | household | fabric | #b9cfd6 | house | 0.6 | yes | — | cloth, focus |
+| pot | `chamber_pot` | household | stone | #d9d2c2 | house | 0.35 | yes | — | guard |
+| key | `key` | household | brass | #c08a2e | office | 0.35 |  | belt | thrust, trinket |
+| ledger | `ledger` | household | paper | #d9c9a4 | office | 0.38 |  | — | focus, heavy |
+| seal | `seal` | household | brass | #b98a3a | office | 0.3 |  | — | blunt, trinket |
+| scroll | `scroll` | household | paper | #e0d2ae | office | 0.45 |  | — | focus, padded, trinket |
+| signage | `signboard` | household | tree | #a3743c | office | 0.6 |  | — | heavy |
+| paddle | `oar` | household | tree | #b07a3c | port | 1.3 |  | — | blunt |
+| anchor | `anchor` | household | iron | #5f6668 | port | 0.7 |  | — | two_handed |
+| network | `net` | household | fabric | #c9b48a | port | 1 |  | — | cloth, focus |
+| rope | `rope` | household | fabric | #b89a68 | port | 0.35 |  | belt | trinket |
+| barrel-lid | `barrel_lid` | household | tree | #96652f | port | 0.5 |  | — | guard |
+| box | `crate` | household | tree | #a97b45 | port | 0.5 |  | — | heavy |
+| fish-fish | `fish` | household | iron | #9fb3bd | port | 0.6 |  | — | blunt |
+| herring | `herring` | household | iron | #b9c4cc | port | 0.4 | yes | — | — |
+| squirt | `scythe` | household | tree | #8d6234 | farmstead | 1.5 |  | — | polearm |
+| rake | `rake` | household | tree | #a5713a | farmstead | 1.4 |  | — | polearm |
+| shovel | `shovel` | household | tree | #9a6a38 | farmstead | 1.3 |  | — | polearm |
+| pitchforks | `pitchfork` | household | tree | #a06c38 | farmstead | 1.4 |  | — | polearm |
+| cabbage | `cabbage` | household | fabric | #7fae4a | farmstead | 0.3 | yes | — | trinket |
+| pickaxe | `pick` | household | iron | #767c7e | quarry | 0.8 |  | — | polearm |
+| scrap | `crowbar` | household | iron | #6d7476 | quarry | 0.9 |  | — | blunt |
+| wheel | `wheel` | household | tree | #95652f | quarry | 0.7 |  | — | two_handed |
+| millstone | `millstone` | household | stone | #a09b90 | quarry | 0.6 |  | — | guard |
+| sword | `sword` | Usually. | iron | #bcc3ca | weaponry | 0.98 |  | — | slash |
+| dagger | `dagger` | Usually. | iron | #717789 | weaponry | 0.56 |  | — | thrust |
+| hatch | `axe` | Usually. | tree | #8a9391 | weaponry | 0.98 |  | — | slash |
+| spear | `spear` | Usually. | tree | #9eabb4 | weaponry | 1.15 |  | — | thrust |
+| sack-bag | `great_axe` | Usually. | tree | #627082 | weaponry | 1.3 |  | — | two_handed |
+| battlehammer | `war_hammer` | Usually. | tree | #9b9280 | weaponry | 1.05 |  | — | blunt |
+| bow | `bow` | Usually. | tree | #a77546 | weaponry | 1.08 |  | — | ranged |
+| crossbow | `crossbow` | Usually. | tree | #775946 | weaponry | 0.8 |  | — | ranged |
+| sling | `sling` | Usually. | skin | #8d5e42 | weaponry | 0.48 |  | — | ranged |
+| staff | `staff` | Usually. | tree | #8a6a3e | weaponry | 1.36 |  | — | cast |
+| rod | `wand` | Usually. | tree | #8d6b3d | weaponry | 0.55 |  | — | cast |
+| round-shield | `shield` | Usually. | tree | #886b52 | weaponry | 0.51 |  | — | guard |
+| grimoire | `tome` | Usually. | paper | #d9c9a4 | weaponry | 0.38 |  | — | focus |
+| leather jacket | `leather` | Usually. | skin | #835849 | weaponry | 0 |  | — | light |
+| mail | `mail` | Usually. | iron | #687781 | weaponry | 0 |  | — | heavy |
+| amulet | `medallion` | Usually. | brass | #b08a3c | weaponry | 0.17 |  | neck | trinket |
+| robe | `robe` | Usually. | fabric | #ded4b7 | weaponry | 0 |  | — | cloth |
 
-Базы без рецепта: `rolling_pin`, `pot_lid` (стартовые вещи, модели прежние), `herring` (только снаряд). Реквизит NPC и авантюристов, который собирает та же библиотека: `hammer`, `lantern`, `basket`, `herbs`, `kite_shield`, `tray` (поднос), а также базы `tome` и `mug` без деталей переделки.
+Over-the-counter bases: `rolling_pin`, `pot_lid` (starting things, previous models), `herring` (only a shell). The props of NPC and adventurers that the same library collects: `hammer`, `lantern`, `basket`, `herbs`, `kite_shield`, `tray` (tray) and bases `tome` and `mug` without the details of the alterations.
 
-## 6. Рецепты (72 пар)
+## 6. Recipes (72 pair)
 
-Колонка «Где» перечисляет происхождения, в пуле которых есть пара (раздел 7).
+The “Where” column lists the origins of which there is a pair in the pool (section 7).
 
-| Название | Пара | Слот | Переделка | Основа | Подпись | Где |
+| Name of name | Pair | Slot | Remaking. | Basis | Signed | Where |
 |---|---|---|---|---|---|---|
-| половник «Ночная смена» | `ladle.blunt` | правая рука | удар | половник | Кухня закрыта, раздача продолжается. | Таверна |
-| вёсла «Запасные по описи» | `oar.blunt` | правая рука | удар | вёсла | В описи значатся запасными. На деле — единственные. | Порт |
-| рыба «Контрольная закупка» | `fish.blunt` | правая рука | удар | рыба | Взвешена, опечатана и пущена в ход. | Порт |
-| булава «Последняя печать» | `seal.blunt` | правая рука | удар | печать | Ставится один раз. Второй раз не требуется. | Архив |
-| лом «Вскрытие по акту» | `crowbar.blunt` | правая рука | удар | лом | Вскрывает то, что закрыто, и закрывает то, что вскрыто. | Каменоломня |
-| чайник «Свисток отменён» | `kettle.blunt` | правая рука | удар | чайник | Свищет только когда кипит. В бою кипит всегда. | Кузня |
-| ложка «Для тяжёлых больных» | `spoon.blunt` | правая рука | удар | ложка | Кормит и утихомиривает. По назначению — редко. | Госпиталь |
-| молот «Под расписку» | `war_hammer.blunt` | правая рука | удар | боевой молот | Возвращать с явными следами работы. | Кузня |
-| меч «Образец» | `sword.slash` | правая рука | клинок | меч | Единственный экземпляр. Выдаётся каждому. | Гильдия, Кузня |
-| топор «По метке» | `axe.slash` | правая рука | клинок | топор | Рубит только помеченное. Помечено всё. | Кузня, Лес |
-| сковорода «Отбивка» | `frying_pan.slash` | правая рука | клинок | сковорода | Отбивает и отбивается. Кухня понимает оба. | Таверна |
-| кинжал «Столовый прибор» | `dagger.thrust` | правая рука | остриё | кинжал | Подают к мясу и к спорам за столом. | Таверна |
-| ключ «От всех дверей» | `key.thrust` | правая рука | остриё | ключ | Подходит к любой двери. Открывает только запертую. | Архив |
-| копьё «Выдано на дело» | `spear.thrust` | правая рука | остриё | копьё | Вернуть по описи. С наконечником. | Гильдия |
-| коса «Сенокос по меже» | `scythe.polearm` | правая рука | древко | коса | Косит всё, что перешло межу. Межу — тоже. | Лес |
-| вилы «Три аргумента» | `pitchfork.polearm` | правая рука | древко | вилы | Аргументы простые, зато три. | Лес |
-| кирка «Отметка в табеле» | `pick.polearm` | правая рука | древко | кирка | Ставит отметки в камне и на шкуре. Табель ведёт Глеб. | Каменоломня |
-| лопата «Разметка» | `shovel.polearm` | правая рука | древко | лопата | Сначала разметка, потом удар. Проверяется и то и другое. | Каменоломня |
-| метла «Утренний обряд» | `broom.polearm` | правая рука | древко | метла | Первым делом подмести. Потом уже чудеса. | Храм |
-| швабра «Палата чистая» | `mop.polearm` | правая рука | древко | швабра | Пол вымыт. Кто упал — тот сам. | Госпиталь |
-| грабли «Наука» | `rake.polearm` | правая рука | древко | грабли | Наступить можно один раз. Дальше — по инструкции. | Лес |
-| якорь «Окончательное решение» | `anchor.two_handed` | правая рука | двуручный хват | якорь | Спуск согласован. Подъём — по заявке. | Порт |
-| секира «Расширение полномочий» | `great_axe.two_handed` | правая рука | двуручный хват | секира | Одна рука — ещё просьба, две — уже требование. | Кузня |
-| лавка «Для кающихся» | `bench.two_handed` | правая рука | двуручный хват | лавка | Кто под ней оказался, тот и кается. | Храм |
-| колесо «Запасное» | `wheel.two_handed` | правая рука | двуручный хват | колесо | В инвентаре значится запасным. Работает как основное. | Каменоломня |
-| колокол «Набат по инструкции» | `bell.two_handed` | правая рука | двуручный хват | колокол | Бьёт в крайнем случае. Крайний назначен приказом. | Архив |
-| лук «Старая примета» | `bow.ranged` | правая рука | стрельба | лук | Стрела летит тише, если не свистеть. Примета подтверждена. | Лес |
-| арбалет «Сборка по чертежу» | `crossbow.ranged` | правая рука | стрельба | арбалет | Собран по чертежу. Чертёж снят с арбалета. | Кузня |
-| праща «Подручное средство» | `sling.ranged` | правая рука | стрельба | праща | Найден камень — найдено оружие. | Таверна, Каменоломня |
-| костыль «Посох, который прописали» | `crutch.cast` | правая рука | заклинание | костыль | Прописан три раза в день. Опираться до выздоровления. | Госпиталь |
-| посох «Допуск к чудесам» | `staff.cast` | правая рука | заклинание | посох | Чудеса по расписанию. Расписание у мага. | Гильдия |
-| жезл «Указка наставника» | `wand.cast` | правая рука | заклинание | жезл | Показывает, куда бить. Бить — не её работа. | Гильдия |
-| щит «Запасной выход» | `door.guard` | вторая рука | заслон | дверное полотно | Петли сняли. Отступать теперь можно в любую сторону. | Архив |
-| противень «Горячая подача» | `baking_tray.guard` | вторая рука | заслон | противень | Сначала отбивается, потом подаётся. Порядок утверждён. | Таверна |
-| крышка «Под пломбой» | `barrel_lid.guard` | вторая рука | заслон | крышка бочки | Пломба целая. Содержимое израсходовано. | Порт |
-| тёрка «Мелкие претензии» | `grater.guard` | вторая рука | заслон | тёрка | Обе стороны рабочие. Претензии — на любой. | Кузня |
-| горшок «Не вставать» | `chamber_pot.guard` | вторая рука | заслон | ночной горшок | Приказ госпиталя. На щите — чтобы видели и слушались. | Госпиталь |
-| жернов «Тяжёлая позиция» | `millstone.guard` | вторая рука | заслон | жернов | Вес восемь пудов. Отступление не предусмотрено. | Каменоломня |
-| корыто «Водоотвод» | `trough.guard` | вторая рука | заслон | корыто | Отводит воду и удары. Зверь пьёт, герой держит. | Лес |
-| щит «Учебный» | `shield.guard` | вторая рука | заслон | круглый щит | Пробит в двух местах. В обоих по программе. | Гильдия, Кузня |
-| колокол «Отбой тревоги» | `bell.guard` | вторая рука | заслон | колокол | Разрешает отступление. Громко, чтобы слышали все. | Храм |
-| сеть «Отлов по списку» | `net.focus` | вторая рука | фокус | сеть | Держит всё, что внесено в опись. И кое-что сверх. | Порт, Лес |
-| гроссбух «Свод правил» | `ledger.focus` | вторая рука | фокус | гроссбух | Каждый удар вносится отдельной строкой. Пострадавший расписывается. | Архив |
-| свиток «Инструкция к подвигу» | `scroll.focus` | вторая рука | фокус | свиток | Пункт первый: развернуть. Дальше по обстановке. | Гильдия |
-| свеча «Рабочий день продлён» | `candle.focus` | вторая рука | фокус | свеча | Горит до последней подписи. Подпись всегда последняя. | Архив, Храм |
-| гримуар «Памятка героя» | `tome.focus` | вторая рука | фокус | гримуар | Триста страниц. На последней — не паниковать. | Гильдия |
-| светильник «Фонарь для тайных операций» | `lantern.focus` | вторая рука | фокус | фонарь | Гаснет по команде. Команда подаётся шёпотом. | Таверна |
-| дуршлаг «Сито доводов» | `colander.focus` | вторая рука | фокус | дуршлаг | Пропускает лишнее. Лишним оказывается большинство. | Таверна |
-| полотенце «Холодный компресс» | `wet_towel.focus` | вторая рука | фокус | мокрое полотенце | На лоб — от жара, в руку — от врага. | Госпиталь |
-| полотенце «Компресс по расписанию» | `wet_towel.cloth` | одежда | ткань | мокрое полотенце | Сначала на лоб, потом на плечи. Порядок не обсуждать. | Госпиталь |
-| халат «По талону» | `robe.cloth` | одежда | ткань | халат | Выдаётся после осмотра. Чудеса — после выписки. | Госпиталь |
-| сеть «Сушка» | `net.cloth` | одежда | ткань | сеть | Сохнет на герое. Герой — на ветру. | Порт |
-| фартук «Дежурный» | `apron.padded` | одежда | подкладка | фартук | Дырки от ножа уже есть. Новые считаются рабочими. | Таверна |
-| свиток «В двух экземплярах» | `scroll.padded` | одежда | подкладка | свиток | Один экземпляр всегда при герое. Второй — при первом. | Гильдия |
-| куртка «По приметам» | `leather.light` | одежда | лёгкая броня | кожаная куртка | Справа соль, слева нож. Приметы — в карманах. | Гильдия, Лес |
-| сапоги «Выписка своим ходом» | `boot.light` | одежда | лёгкая броня | сапог | Госпиталь отпускает только тех, кто уходит пешком. | Госпиталь |
-| ящик «Не кантовать» | `crate.heavy` | одежда | тяжёлая броня | ящик | Надпись на боку относится к герою. | Порт |
-| подшивка «Личное дело» | `ledger.heavy` | одежда | тяжёлая броня | гроссбух | Толстое дело держит удар дольше тонкого. | Архив |
-| вывеска «Отдел выдачи подвигов» | `signboard.heavy` | одежда | тяжёлая броня | вывеска | Носится на груди. Очередь подходит сама. | Гильдия |
-| кольчуга «Сохранная расписка» | `mail.heavy` | одежда | тяжёлая броня | кольчуга | Каждое кольцо пересчитано. Недостающие вписаны отдельной строкой. | Кузня |
-| ставень «Закрыто на обед» | `shutter.heavy` | одежда | тяжёлая броня | ставень | Закрывает героя от чужих взглядов и тарелок. | Таверна |
-| колокол «Парадный доспех для задних рядов» | `bell.heavy` | одежда | тяжёлая броня | колокол | С задних рядов смотрится величественно. Оттуда и смотреть. | Гильдия |
-| канат «Пояс причального» | `rope.trinket` | аксессуар | безделушка | канат | Держит штаны и корабль. Корабль — крепче. | Порт |
-| подкова «На счастье, с возвратом» | `horseshoe.trinket` | аксессуар | безделушка | подкова | Удача выдаётся напрокат до первой победы. | Кузня |
-| ложка «Мерная, казённая» | `spoon.trinket` | аксессуар | безделушка | ложка | Отмеряет зелье и терпение. Терпения — с горкой. | Госпиталь |
-| свиток «Разрешение на подвиг» | `scroll.trinket` | аксессуар | безделушка | свиток | Срок действия истёк. Подвиг всё равно считается. | Архив |
-| свеча «За здравие» | `candle.trinket` | аксессуар | безделушка | свеча | Поставлена за героя. Герою же и выдаётся. | Храм |
-| амулет «Обет» | `medallion.trinket` | аксессуар | безделушка | амулет | Даётся тем, кто обещал вернуться. Помогает сдержать. | Храм |
-| печать «Удостоверение» | `seal.trinket` | аксессуар | безделушка | печать | Без чернил. Ставится авторитетом. | Гильдия |
-| кружка «Для своих» | `mug.trinket` | аксессуар | безделушка | кружка | По ней узнают своих. Чужие ставят вверх дном. | Гильдия, Таверна |
-| капуста «Приманка» | `cabbage.trinket` | аксессуар | безделушка | капуста | Зверь идёт на капусту. Герой — за зверем. | Лес |
-| ключ «Приёмный» | `key.trinket` | аксессуар | безделушка | ключ | От приёмной гильдии. Дверь им не запирается уже год. | Гильдия |
+| night shift | `ladle.blunt` | right-hand | blow-up | ladle-dress | The kitchen is closed, the distribution continues. | tavern |
+| "Spare by inventory" oars | `oar.blunt` | right-hand | blow-up | paddle | They're the only ones on the inventory. | Port port |
+| Fish "Control Purchase" | `fish.blunt` | right-hand | blow-up | fish-fish | Weighed, sealed and put in motion. | Port port |
+| The Last Seal mace | `seal.blunt` | right-hand | blow-up | seal | It's once. It's not necessary a second time. | Archives |
+| "Opening by Act" scrap | `crowbar.blunt` | right-hand | blow-up | scrap | It opens what is closed and closes what is opened. | quarry |
+| "Whistle Abolished" teapot | `kettle.blunt` | right-hand | blow-up | teapot | It only whistles when it boils. It boils in battle. | Forge |
+| "For the Serious Sick" spoon | `spoon.blunt` | right-hand | blow-up | spoon | Feeds and calms down. It's rarely intended. | Hospital. |
+| "Under receipt" hammer | `war_hammer.blunt` | right-hand | blow-up | battlehammer | Return with clear traces of work. | Forge |
+| Sample sword | `sword.slash` | right-hand | blade | sword | The only copy, given to everyone. | Guild, Forge. |
+| "By the Mark" axe | `axe.slash` | right-hand | blade | hatch | It only cuts the tagged. It's marked. | Forge, Les |
+| squirm | `frying_pan.slash` | right-hand | blade | pan | It's a knock-off, a kick-off. The kitchen understands both. | tavern |
+| "Table Device" dagger | `dagger.thrust` | right-hand | spearhead | dagger | Served for meat and for arguments at the table. | tavern |
+| "From all doors" key | `key.thrust` | right-hand | spearhead | key | It goes to any door, opens only the locked one. | Archives |
+| "Issued for the Deed" spear | `spear.thrust` | right-hand | spearhead | spear | Return it to the inventory, with a tip. | Guild |
+| scythe | `scythe.polearm` | right-hand | pole | squirt | He mows everything that has crossed the intersection. | Forest |
+| "Three Arguments" pitchforks | `pitchfork.polearm` | right-hand | pole | pitchforks | The argument is simple, but three. | Forest |
+| picket | `pick.polearm` | right-hand | pole | pickaxe | He's marking stone and skin, and he's taking Gleb. | quarry |
+| "Laying-up" shovel | `shovel.polearm` | right-hand | pole | shovel | First the markup, then the punch, and then both. | quarry |
+| "Morning Rite" broom | `broom.polearm` | right-hand | pole | broom | First, sweep it, then miracles. | Temple |
+| "Chamber clean" mop | `mop.polearm` | right-hand | pole | mop | The floor is washed. The one who fell is the one. | Hospital. |
+| science-scoop | `rake.polearm` | right-hand | pole | rake | You can do it once. You can do it once. | Forest |
+| The Final Solution anchor | `anchor.two_handed` | right-hand | two-handedness | anchor | Descent agreed. Ascent requested. | Port port |
+| Sekira "Expanding Powers" | `great_axe.two_handed` | right-hand | two-handedness | sack-bag | One hand is another request, two is a demand. | Forge |
+| The penitent shop | `bench.two_handed` | right-hand | two-handedness | shop | Whoever is under it, he repents. | Temple |
+| Spare wheel | `wheel.two_handed` | right-hand | two-handedness | wheel | In inventory, it's a spare. It works like a primary. | quarry |
+| "Nabat according to instructions" bell | `bell.two_handed` | right-hand | two-handedness | pellet | It's a last resort, the last one is ordered. | Archives |
+| Old omen bow | `bow.ranged` | right-hand | shooting | bow | The arrow is quieter if you don't whistle. | Forest |
+| crossbow "Assembly by drawing" | `crossbow.ranged` | right-hand | shooting | crossbow | It's drawn from the crossbow. | Forge |
+| sling "hands-on" | `sling.ranged` | right-hand | shooting | sling | Found a stone, found a weapon. | Tavern, quarry |
+| The crutches of the staff that was prescribed | `crutch.cast` | right-hand | spell | crutches | It's prescribed three times a day, and it's leaning on you until you're well. | Hospital. |
+| The staff "Admission to Miracles" | `staff.cast` | right-hand | spell | staff | The magician's schedule is perfect. | Guild |
+| "The Master's Demonstration" | `wand.cast` | right-hand | spell | rod | It shows you where to hit. It's not her job to hit. | Guild |
+| "Escape exit" shield | `door.guard` | second-hand | fence | door-piece | The loops are off. You can retreat from either side. | Archives |
+| Hot-serve pot | `baking_tray.guard` | second-hand | fence | pellet | First it fights, then it's served. Order is approved. | tavern |
+| Under the seal cover | `barrel_lid.guard` | second-hand | fence | barrel-lid | The seal is intact. The contents are exhausted. | Port port |
+| "Small Claims" | `grater.guard` | second-hand | fence | grater | Both sides are workers. Claims are on either side. | Forge |
+| "Don't Get Up" pot | `chamber_pot.guard` | second-hand | fence | pot | The hospital's orders, on the shield, to be seen and obeyed. | Hospital. |
+| "Hard Position" millstones | `millstone.guard` | second-hand | fence | millstone | Weight eight poods. No retreat. | quarry |
+| draught | `trough.guard` | second-hand | fence | grooves | The beast drinks, the hero holds. | Forest |
+| "Training" shield | `shield.guard` | second-hand | fence | round-shield | It's been broken in two places, both on the program. | Guild, Forge. |
+| "Out of Alert" bell | `bell.guard` | second-hand | fence | pellet | Allows retreat, loudly so that everyone can hear. | Temple |
+| list-catching | `net.focus` | second-hand | focus | network | He keeps everything in the inventory and something on top of it. | Port, Les. |
+| Code of Practice | `ledger.focus` | second-hand | focus | ledger | Each stroke is a separate line, and the victim signs. | Archives |
+| scroll "Instructions for feat" | `scroll.focus` | second-hand | focus | scroll | Item one: turn around. Move on to the situation. | Guild |
+| candle "Working day extended" | `candle.focus` | second-hand | focus | candle | It burns to the last signature. The signature is always the last. | Archives, Temple |
+| Grimoire "Hero Memoir" | `tome.focus` | second-hand | focus | grimoire | Three hundred pages. The last one is not to panic. | Guild |
+| Lantern for Secret Operations | `lantern.focus` | second-hand | focus | lamp | The team is whispered. | tavern |
+| "Seeed of Reason" | `colander.focus` | second-hand | focus | slut | It's missing out. It's the majority. | tavern |
+| Cold compress towel | `wet_towel.focus` | second-hand | focus | wet-towel | On the forehead - from the heat, in the hand - from the enemy. | Hospital. |
+| towel "Compress on schedule" | `wet_towel.cloth` | dressing | fabric | wet-towel | First on the forehead, then on the shoulders, not to discuss the order. | Hospital. |
+| "According to a coupon robe" | `robe.cloth` | dressing | fabric | robe | It comes out after the exam. It comes out after the discharge. | Hospital. |
+| Drying network | `net.cloth` | dressing | fabric | network | He's a hero. He's a hero in the wind. | Port port |
+| janitorial | `apron.padded` | dressing | lining | lens | The holes from the knife are already there. | tavern |
+| scroll "In two copies" | `scroll.padded` | dressing | lining | scroll | One is always with the hero. The second is with the first. | Guild |
+| "By Signs" jacket | `leather.light` | dressing | light-armour | leather jacket | Salt on the right, knife on the left. Marks in your pockets. | Guild, Les |
+| "Extract from your own move" boots | `boot.light` | dressing | light-armour | boot | The hospital only lets those who walk away. | Hospital. |
+| "Do not roll" box | `crate.heavy` | dressing | heavy armor | box | The inscription on the side refers to the hero. | Port port |
+| personal case file | `ledger.heavy` | dressing | heavy armor | ledger | The thick case keeps the punch longer than the thin one. | Archives |
+| signage "Department of the issuance of deeds" | `signboard.heavy` | dressing | heavy armor | signage | It's on your chest, it's the line. | Guild |
+| "Safety Receipt" mail | `mail.heavy` | dressing | heavy armor | mail | Each ring is recalculated. The missing rings are inscribed in a separate line. | Forge |
+| Shutter "Closed for Lunch" | `shutter.heavy` | dressing | heavy armor | shutter | He closes the hero from other people's looks and plates. | tavern |
+| Bell "Parade Armor for the Back Rows" | `bell.heavy` | dressing | heavy armor | pellet | It looks majestic from the back, from there to watch. | Guild |
+| junction | `rope.trinket` | accessory | quilt | rope | Holds pants and a ship. The ship is stronger. | Port port |
+| "For good luck, with a return" | `horseshoe.trinket` | accessory | quilt | horseshoe | Luck is leased until the first victory. | Forge |
+| spoonful "Smooth, stately" | `spoon.trinket` | accessory | quilt | spoon | Measures potion and patience. Patience with a slide. | Hospital. |
+| scroll "Permission to exploit" | `scroll.trinket` | accessory | quilt | scroll | The expiration date is over. The feat counts anyway. | Archives |
+| "Health candle" | `candle.trinket` | accessory | quilt | candle | She's put up as a hero, and she's a hero. | Temple |
+| vow amulet | `medallion.trinket` | accessory | quilt | amulet | It's given to those who promised to come back. It helps to contain. | Temple |
+| stamp | `seal.trinket` | accessory | quilt | seal | No ink, it's a powerhouse. | Guild |
+| "For the in-house" | `mug.trinket` | accessory | quilt | cup | They're gonna recognize their own people. | Guild, Tavern |
+| Cabbage "Bait" | `cabbage.trinket` | accessory | quilt | cabbage | The beast goes to the cabbage. The hero goes to the beast. | Forest |
+| "Reception key" | `key.trinket` | accessory | quilt | key | The guild hasn't locked the door in a year. | Guild |
 
-### 6.1 Названия в падежах
+### 6.1 Names in cases
 
-| Именительный | Родительный | Дательный | Винительный | Творительный | Предложный |
+| Namely | Parental | Dative | A guilty one. | Creative. | Proposed |
 |---|---|---|---|---|---|
-| половник «Ночная смена» | половника «Ночная смена» | половнику «Ночная смена» | половник «Ночная смена» | половником «Ночная смена» | половнике «Ночная смена» |
-| вёсла «Запасные по описи» | вёсел «Запасные по описи» | вёслам «Запасные по описи» | вёсла «Запасные по описи» | вёслами «Запасные по описи» | вёслах «Запасные по описи» |
-| рыба «Контрольная закупка» | рыбы «Контрольная закупка» | рыбе «Контрольная закупка» | рыбу «Контрольная закупка» | рыбой «Контрольная закупка» | рыбе «Контрольная закупка» |
-| булава «Последняя печать» | булавы «Последняя печать» | булаве «Последняя печать» | булаву «Последняя печать» | булавой «Последняя печать» | булаве «Последняя печать» |
-| лом «Вскрытие по акту» | лома «Вскрытие по акту» | лому «Вскрытие по акту» | лом «Вскрытие по акту» | ломом «Вскрытие по акту» | ломе «Вскрытие по акту» |
-| чайник «Свисток отменён» | чайника «Свисток отменён» | чайнику «Свисток отменён» | чайник «Свисток отменён» | чайником «Свисток отменён» | чайнике «Свисток отменён» |
-| ложка «Для тяжёлых больных» | ложки «Для тяжёлых больных» | ложке «Для тяжёлых больных» | ложку «Для тяжёлых больных» | ложкой «Для тяжёлых больных» | ложке «Для тяжёлых больных» |
-| молот «Под расписку» | молота «Под расписку» | молоту «Под расписку» | молот «Под расписку» | молотом «Под расписку» | молоте «Под расписку» |
-| меч «Образец» | меча «Образец» | мечу «Образец» | меч «Образец» | мечом «Образец» | мече «Образец» |
-| топор «По метке» | топора «По метке» | топору «По метке» | топор «По метке» | топором «По метке» | топоре «По метке» |
-| сковорода «Отбивка» | сковороды «Отбивка» | сковороде «Отбивка» | сковороду «Отбивка» | сковородой «Отбивка» | сковороде «Отбивка» |
-| кинжал «Столовый прибор» | кинжала «Столовый прибор» | кинжалу «Столовый прибор» | кинжал «Столовый прибор» | кинжалом «Столовый прибор» | кинжале «Столовый прибор» |
-| ключ «От всех дверей» | ключа «От всех дверей» | ключу «От всех дверей» | ключ «От всех дверей» | ключом «От всех дверей» | ключе «От всех дверей» |
-| копьё «Выдано на дело» | копья «Выдано на дело» | копью «Выдано на дело» | копьё «Выдано на дело» | копьём «Выдано на дело» | копье «Выдано на дело» |
-| коса «Сенокос по меже» | косы «Сенокос по меже» | косе «Сенокос по меже» | косу «Сенокос по меже» | косой «Сенокос по меже» | косе «Сенокос по меже» |
-| вилы «Три аргумента» | вил «Три аргумента» | вилам «Три аргумента» | вилы «Три аргумента» | вилами «Три аргумента» | вилах «Три аргумента» |
-| кирка «Отметка в табеле» | кирки «Отметка в табеле» | кирке «Отметка в табеле» | кирку «Отметка в табеле» | киркой «Отметка в табеле» | кирке «Отметка в табеле» |
-| лопата «Разметка» | лопаты «Разметка» | лопате «Разметка» | лопату «Разметка» | лопатой «Разметка» | лопате «Разметка» |
-| метла «Утренний обряд» | метлы «Утренний обряд» | метле «Утренний обряд» | метлу «Утренний обряд» | метлой «Утренний обряд» | метле «Утренний обряд» |
-| швабра «Палата чистая» | швабры «Палата чистая» | швабре «Палата чистая» | швабру «Палата чистая» | шваброй «Палата чистая» | швабре «Палата чистая» |
-| грабли «Наука» | грабель «Наука» | граблям «Наука» | грабли «Наука» | граблями «Наука» | граблях «Наука» |
-| якорь «Окончательное решение» | якоря «Окончательное решение» | якорю «Окончательное решение» | якорь «Окончательное решение» | якорем «Окончательное решение» | якоре «Окончательное решение» |
-| секира «Расширение полномочий» | секиры «Расширение полномочий» | секире «Расширение полномочий» | секиру «Расширение полномочий» | секирой «Расширение полномочий» | секире «Расширение полномочий» |
-| лавка «Для кающихся» | лавки «Для кающихся» | лавке «Для кающихся» | лавку «Для кающихся» | лавкой «Для кающихся» | лавке «Для кающихся» |
-| колесо «Запасное» | колеса «Запасное» | колесу «Запасное» | колесо «Запасное» | колесом «Запасное» | колесе «Запасное» |
-| колокол «Набат по инструкции» | колокола «Набат по инструкции» | колоколу «Набат по инструкции» | колокол «Набат по инструкции» | колоколом «Набат по инструкции» | колоколе «Набат по инструкции» |
-| лук «Старая примета» | лука «Старая примета» | луку «Старая примета» | лук «Старая примета» | луком «Старая примета» | луке «Старая примета» |
-| арбалет «Сборка по чертежу» | арбалета «Сборка по чертежу» | арбалету «Сборка по чертежу» | арбалет «Сборка по чертежу» | арбалетом «Сборка по чертежу» | арбалете «Сборка по чертежу» |
-| праща «Подручное средство» | пращи «Подручное средство» | праще «Подручное средство» | пращу «Подручное средство» | пращей «Подручное средство» | праще «Подручное средство» |
-| костыль «Посох, который прописали» | костыля «Посох, который прописали» | костылю «Посох, который прописали» | костыль «Посох, который прописали» | костылём «Посох, который прописали» | костыле «Посох, который прописали» |
-| посох «Допуск к чудесам» | посоха «Допуск к чудесам» | посоху «Допуск к чудесам» | посох «Допуск к чудесам» | посохом «Допуск к чудесам» | посохе «Допуск к чудесам» |
-| жезл «Указка наставника» | жезла «Указка наставника» | жезлу «Указка наставника» | жезл «Указка наставника» | жезлом «Указка наставника» | жезле «Указка наставника» |
-| щит «Запасной выход» | щита «Запасной выход» | щиту «Запасной выход» | щит «Запасной выход» | щитом «Запасной выход» | щите «Запасной выход» |
-| противень «Горячая подача» | противня «Горячая подача» | противню «Горячая подача» | противень «Горячая подача» | противнем «Горячая подача» | противне «Горячая подача» |
-| крышка «Под пломбой» | крышки «Под пломбой» | крышке «Под пломбой» | крышку «Под пломбой» | крышкой «Под пломбой» | крышке «Под пломбой» |
-| тёрка «Мелкие претензии» | тёрки «Мелкие претензии» | тёрке «Мелкие претензии» | тёрку «Мелкие претензии» | тёркой «Мелкие претензии» | тёрке «Мелкие претензии» |
-| горшок «Не вставать» | горшка «Не вставать» | горшку «Не вставать» | горшок «Не вставать» | горшком «Не вставать» | горшке «Не вставать» |
-| жернов «Тяжёлая позиция» | жернова «Тяжёлая позиция» | жернову «Тяжёлая позиция» | жернов «Тяжёлая позиция» | жерновом «Тяжёлая позиция» | жернове «Тяжёлая позиция» |
-| корыто «Водоотвод» | корыта «Водоотвод» | корыту «Водоотвод» | корыто «Водоотвод» | корытом «Водоотвод» | корыте «Водоотвод» |
-| щит «Учебный» | щита «Учебный» | щиту «Учебный» | щит «Учебный» | щитом «Учебный» | щите «Учебный» |
-| колокол «Отбой тревоги» | колокола «Отбой тревоги» | колоколу «Отбой тревоги» | колокол «Отбой тревоги» | колоколом «Отбой тревоги» | колоколе «Отбой тревоги» |
-| сеть «Отлов по списку» | сети «Отлов по списку» | сети «Отлов по списку» | сеть «Отлов по списку» | сетью «Отлов по списку» | сети «Отлов по списку» |
-| гроссбух «Свод правил» | гроссбуха «Свод правил» | гроссбуху «Свод правил» | гроссбух «Свод правил» | гроссбухом «Свод правил» | гроссбухе «Свод правил» |
-| свиток «Инструкция к подвигу» | свитка «Инструкция к подвигу» | свитку «Инструкция к подвигу» | свиток «Инструкция к подвигу» | свитком «Инструкция к подвигу» | свитке «Инструкция к подвигу» |
-| свеча «Рабочий день продлён» | свечи «Рабочий день продлён» | свече «Рабочий день продлён» | свечу «Рабочий день продлён» | свечой «Рабочий день продлён» | свече «Рабочий день продлён» |
-| гримуар «Памятка героя» | гримуара «Памятка героя» | гримуару «Памятка героя» | гримуар «Памятка героя» | гримуаром «Памятка героя» | гримуаре «Памятка героя» |
-| светильник «Фонарь для тайных операций» | светильника «Фонарь для тайных операций» | светильнику «Фонарь для тайных операций» | светильник «Фонарь для тайных операций» | светильником «Фонарь для тайных операций» | светильнике «Фонарь для тайных операций» |
-| дуршлаг «Сито доводов» | дуршлага «Сито доводов» | дуршлагу «Сито доводов» | дуршлаг «Сито доводов» | дуршлагом «Сито доводов» | дуршлаге «Сито доводов» |
-| полотенце «Холодный компресс» | полотенца «Холодный компресс» | полотенцу «Холодный компресс» | полотенце «Холодный компресс» | полотенцем «Холодный компресс» | полотенце «Холодный компресс» |
-| полотенце «Компресс по расписанию» | полотенца «Компресс по расписанию» | полотенцу «Компресс по расписанию» | полотенце «Компресс по расписанию» | полотенцем «Компресс по расписанию» | полотенце «Компресс по расписанию» |
-| халат «По талону» | халата «По талону» | халату «По талону» | халат «По талону» | халатом «По талону» | халате «По талону» |
-| сеть «Сушка» | сети «Сушка» | сети «Сушка» | сеть «Сушка» | сетью «Сушка» | сети «Сушка» |
-| фартук «Дежурный» | фартука «Дежурный» | фартуку «Дежурный» | фартук «Дежурный» | фартуком «Дежурный» | фартуке «Дежурный» |
-| свиток «В двух экземплярах» | свитка «В двух экземплярах» | свитку «В двух экземплярах» | свиток «В двух экземплярах» | свитком «В двух экземплярах» | свитке «В двух экземплярах» |
-| куртка «По приметам» | куртки «По приметам» | куртке «По приметам» | куртку «По приметам» | курткой «По приметам» | куртке «По приметам» |
-| сапоги «Выписка своим ходом» | сапог «Выписка своим ходом» | сапогам «Выписка своим ходом» | сапоги «Выписка своим ходом» | сапогами «Выписка своим ходом» | сапогах «Выписка своим ходом» |
-| ящик «Не кантовать» | ящика «Не кантовать» | ящику «Не кантовать» | ящик «Не кантовать» | ящиком «Не кантовать» | ящике «Не кантовать» |
-| подшивка «Личное дело» | подшивки «Личное дело» | подшивке «Личное дело» | подшивку «Личное дело» | подшивкой «Личное дело» | подшивке «Личное дело» |
-| вывеска «Отдел выдачи подвигов» | вывески «Отдел выдачи подвигов» | вывеске «Отдел выдачи подвигов» | вывеску «Отдел выдачи подвигов» | вывеской «Отдел выдачи подвигов» | вывеске «Отдел выдачи подвигов» |
-| кольчуга «Сохранная расписка» | кольчуги «Сохранная расписка» | кольчуге «Сохранная расписка» | кольчугу «Сохранная расписка» | кольчугой «Сохранная расписка» | кольчуге «Сохранная расписка» |
-| ставень «Закрыто на обед» | ставня «Закрыто на обед» | ставню «Закрыто на обед» | ставень «Закрыто на обед» | ставнем «Закрыто на обед» | ставне «Закрыто на обед» |
-| колокол «Парадный доспех для задних рядов» | колокола «Парадный доспех для задних рядов» | колоколу «Парадный доспех для задних рядов» | колокол «Парадный доспех для задних рядов» | колоколом «Парадный доспех для задних рядов» | колоколе «Парадный доспех для задних рядов» |
-| канат «Пояс причального» | каната «Пояс причального» | канату «Пояс причального» | канат «Пояс причального» | канатом «Пояс причального» | канате «Пояс причального» |
-| подкова «На счастье, с возвратом» | подковы «На счастье, с возвратом» | подкове «На счастье, с возвратом» | подкову «На счастье, с возвратом» | подковой «На счастье, с возвратом» | подкове «На счастье, с возвратом» |
-| ложка «Мерная, казённая» | ложки «Мерная, казённая» | ложке «Мерная, казённая» | ложку «Мерная, казённая» | ложкой «Мерная, казённая» | ложке «Мерная, казённая» |
-| свиток «Разрешение на подвиг» | свитка «Разрешение на подвиг» | свитку «Разрешение на подвиг» | свиток «Разрешение на подвиг» | свитком «Разрешение на подвиг» | свитке «Разрешение на подвиг» |
-| свеча «За здравие» | свечи «За здравие» | свече «За здравие» | свечу «За здравие» | свечой «За здравие» | свече «За здравие» |
-| амулет «Обет» | амулета «Обет» | амулету «Обет» | амулет «Обет» | амулетом «Обет» | амулете «Обет» |
-| печать «Удостоверение» | печати «Удостоверение» | печати «Удостоверение» | печать «Удостоверение» | печатью «Удостоверение» | печати «Удостоверение» |
-| кружка «Для своих» | кружки «Для своих» | кружке «Для своих» | кружку «Для своих» | кружкой «Для своих» | кружке «Для своих» |
-| капуста «Приманка» | капусты «Приманка» | капусте «Приманка» | капусту «Приманка» | капустой «Приманка» | капусте «Приманка» |
-| ключ «Приёмный» | ключа «Приёмный» | ключу «Приёмный» | ключ «Приёмный» | ключом «Приёмный» | ключе «Приёмный» |
-| Скалка семейного убеждения | Скалки семейного убеждения | Скалке семейного убеждения | Скалку семейного убеждения | Скалкой семейного убеждения | Скалке семейного убеждения |
-| Крышка от котла полевой обороны | Крышки от котла полевой обороны | Крышке от котла полевой обороны | Крышку от котла полевой обороны | Крышкой от котла полевой обороны | Крышке от котла полевой обороны |
-| Выходная одежда на каждый день | Выходной одежды на каждый день | Выходной одежде на каждый день | Выходную одежду на каждый день | Выходной одеждой на каждый день | Выходной одежде на каждый день |
+| night shift | "Night Shift" ladle | "Night Shift" ladle | night shift | "Night Shift" ladle | "Night Shift" ladle |
+| "Spare by inventory" oars | "Spare by inventory" | "Spare by inventory" oars | "Spare by inventory" oars | "Spare by inventory" oars | "Spare by inventory" oars |
+| Fish "Control Purchase" | Fish "Control Purchase" | Fish "Control Purchase" | "Control Purchase" fish | "Control Purchase" fish | Fish "Control Purchase" |
+| The Last Seal mace | "The Last Seal" maces | "The Last Seal" mace | The Last Seal mace | The Last Seal mace | "The Last Seal" mace |
+| "Opening by Act" scrap | "Actomation by Act" scrap | "Actomation by Act" scrap | "Opening by Act" scrap | "Opening by Act" scrap | "Opening by Act" scrap |
+| "Whistle Abolished" teapot | "Whistle Abolished" teapot | The Whistle Abolished | "Whistle Abolished" teapot | "Whistle Abolished" teapot | The Whistle Abolished |
+| "For the Serious Sick" spoon | Spoons for the Serious Sick | "For the Serious Sick" spoon | "For the Serious Sick" spoon | "For the Serious Sick" spoon | "For the Serious Sick" spoon |
+| "Under receipt" hammer | "Under receipt" hammer | "Under receipt" hammer | "Under receipt" hammer | "Under receipt" hammer | "Under receipt" hammer |
+| Sample sword | Sword "Sample" | The Sample sword. | Sample sword | with the sword "Sample" | The Sample sword. |
+| "By the Mark" axe | tag-axe | tagged axe | "By the Mark" axe | "By the Mark" axe | "By the Mark" axe |
+| squirm | chop-pan | chop-pan | chop-pan | chop-pan | chop-pan |
+| "Table Device" dagger | "Table Device" dagger | "Table Device" dagger | "Table Device" dagger | with a dining device | "Table Device" dagger |
+| "From all doors" key | The key "From all doors" | The key "From all doors" | "From all doors" key | The key "From all doors" | "From all doors" key |
+| "Issued for the Deed" spear | "Issued for the Deed" spear | "Submitted to the Deed" spear | "Issued for the Deed" spear | "Issued to the Deed" spear | "Issued for the Deed" spear |
+| scythe | scythe | scythe | scythe | slanted hay on the edge | scythe |
+| "Three Arguments" pitchforks | pitch "Three Arguments" | "Three Arguments" pitchfork | "Three Arguments" pitchforks | Three Arguments fork | "Three Arguments" pitchfork |
+| picket | "Tag in the tab" pickaxes | "Tag mark on the card" picket | "Tag mark" pickaxe | "Tag mark on the card" pickaxe | "Tag mark on the card" picket |
+| "Laying-up" shovel | "Laying-up" shovels | Shove "Layout" | Shove "Layout" | with a shovel "Layout" | Shove "Layout" |
+| "Morning Rite" broom | Morning Rite broomstick | The Morning Rite Broomstick | The Morning Rite broom | "Morning Rite" broomstick | The Morning Rite Broomstick |
+| "Chamber clean" mop | "Chamber clean" mop | Swab "Chamber clean" | "Chamber clean" mop | with a mop "Chamber clean" | Swab "Chamber clean" |
+| science-scoop | "Science" robbery | scoop | science-scoop | scoop | scoop |
+| The Final Solution anchor | The anchor of the Final Solution | The anchor of the Final Solution | The Final Solution anchor | The anchor of the Final Solution | The anchor of the Final Solution |
+| Sekira "Expanding Powers" | "Extension of authority" sequirs | Sekire “Extending Powers” | Expanding Powers Sekiru | Sekira "Expanding Powers" | Sekire “Extending Powers” |
+| The penitent shop | penitential shops | "For the penitents" | penitential | "For the penitents" | "For the penitents" |
+| Spare wheel | Spare wheels | Spare wheel | Spare wheel | Spare wheel | Spare wheel |
+| "Nabat according to instructions" bell | "Battle by Instruction" bells | The bell "Battle according to instructions" | "Nabat according to instructions" bell | The bell "Battle according to instructions" | "Battle by Instruction" bell |
+| Old omen bow | Old omen bow | Old omen bow | Old omen bow | Old omen onions | Old omen onions |
+| crossbow "Assembly by drawing" | crossbow "Assembly by drawing" | Crossbow "Assembly by drawing" | crossbow "Assembly by drawing" | crossbow "Assembly by drawing" | crossbow "Assembly by drawing" |
+| sling "hands-on" | "Slings of handy means" | "Sling" means "sling" | I'm asking for "Hands-off" | "Slinging" means of handcraft | "Sling" means "sling" |
+| The crutches of the staff that was prescribed | The crutches of the staff that was prescribed | The crutches of the staff that was prescribed | The crutches of the staff that was prescribed | The crutches of the staff that was prescribed | The crutches of the staff that was prescribed |
+| The staff "Admission to Miracles" | The staff "Admission to Miracles" | "Admission to Miracles" staff | The staff "Admission to Miracles" | "Admission to Miracles" staff | The staff "Admission to Miracles" |
+| "The Master's Demonstration" | "The Master's Dedication" | "The Master's Dedication" | "The Master's Demonstration" | "The Master's Dedication" | "The Master's Demonstration" |
+| "Escape exit" shield | "Escape exit" shield | "Escape exit" shield | "Escape exit" shield | "Escape exit" shield | "Escape exit" shield |
+| Hot-serve pot | The Hot Serves | I'm against the hot serve. | Hot-serve pot | vs. "Hot serve" | against "Hot Serve" |
+| Under the seal cover | Under the seal covers | Under the seal cover | Under the seal cover | under the seal cover | Under the seal cover |
+| "Small Claims" | "Small Claims" | "Small Claims" | "Small Claims" | "Small Claims" | "Small Claims" |
+| "Don't Get Up" pot | "Don't Get Up" pot | "Don't Get Up" Pot | "Don't Get Up" pot | "Don't Get Up" Pot | "Don't Get Up" Pot |
+| "Hard Position" millstones | Tough Position millstone | "Hard Position" millstone | "Hard Position" millstones | "Hard Position" millstone | "Hard Position" millstone |
+| draught | draught | draught | draught | draught | draughts of the water drain |
+| "Training" shield | "Training" shield | "Training" shield | "Training" shield | "Training" shield | "Training" shield |
+| "Out of Alert" bell | "Out of the Alert" bells | "Out of the Alert" bell | "Out of Alert" bell | "Out of the Alarm" bell | "Out of the Alert" bell |
+| list-catching | List-based capture network | List-based capture network | list-catching | by the list-catching network | List-based capture network |
+| Code of Practice | ledger "Code of Rules" | "Code of Rules" | Code of Practice | "Code of Rules" | "Code of Rules" |
+| scroll "Instructions for feat" | scroll "Instructions for feat" | scroll "Instructions for feat" | scroll "Instructions for feat" | scroll "Instructions for feat" | The "Instructions for the Deed" |
+| candle "Working day extended" | candles "Working day extended" | The candle "Working day extended" | The candle "Working day extended" | The candle "Working day extended" | The candle "Working day extended" |
+| Grimoire "Hero Memoir" | Grimoire "Hero Memoir" | Grimoire "Memoir of the Hero" | Grimoire "Hero Memoir" | Grimoire "Hero Memoir" | Grimoire "Hero Memoir" |
+| Lantern for Secret Operations | Lamp for Secret Operations | The Lantern for Secret Operations | Lantern for Secret Operations | Lamp for Secret Operations | Lamp for Secret Operations |
+| "Seeed of Reason" | "Seeed of Reason" | "Seeed of Reason" | "Seeed of Reason" | "Seat of Arguments" | "Seeed of Reason" |
+| Cold compress towel | Cold compress towels | Cold compress towel | Cold compress towel | with a cold compress towel | Cold compress towel |
+| towel "Compress on schedule" | towels "Compress on schedule" | towel "Compress on schedule" | towel "Compress on schedule" | with a towel "Compress on schedule" | towel "Compress on schedule" |
+| "According to a coupon robe" | zip-coat | "By coupon" robe | "According to a coupon robe" | with a coupon robe | "On the ticket" robe |
+| Drying network | Drying network | Drying network | Drying network | Drying network | Drying network |
+| janitorial | janitorial | tavern | janitorial | "Official" apron | "Official" apron |
+| scroll "In two copies" | scroll "In two copies" | scroll "In two copies" | scroll "In two copies" | scroll "In two copies" | "In two copies" scroll |
+| "By Signs" jacket | "By Signs" jackets | "According to the Signs" jacket | "According to the Signs" jacket | "According to the Signs" jacket | "According to the Signs" jacket |
+| "Extract from your own move" boots | "Extract from your own move" boot | "The Excerpt from Your Own Shoes" | "Extract from your own move" boots | "The Excerpt from Your Move" | "The Excerpt from Your Move" |
+| "Do not roll" box | "Do not roll" box | Do Not Twirl Box | "Do not roll" box | Do Not Twirl Box | "Do Not Twirl" box |
+| personal case file | "Personal matter" | "Personal matter" file | personal case file | "Personal matter" file | "Personal matter" file |
+| signage "Department of the issuance of deeds" | Signage "Department of the issuance of deeds" | Signage "Department of the issuance of deeds" | signage "Department of the issuance of deeds" | The "Department of the Execution of Deeds" sign | Signage "Department of the issuance of deeds" |
+| "Safety Receipt" mail | "Safety Receipt" mail | "Save receipt" mail | "Safety Receipt" mail | "Safety Receipt" mail | "Save receipt" mail |
+| Shutter "Closed for Lunch" | Shutter "Closed for Lunch" | Closed for Lunch Shutter | Shutter "Closed for Lunch" | We're going to shut down for lunch. | Shutter Shutter for Lunch |
+| Bell "Parade Armor for the Back Rows" | The bells "Parade Armor for the Back Rows" | The bell "Parade Armor for the Back Rows" | Bell "Parade Armor for the Back Rows" | The bell "Parade Armor for the Back Rows" | The bell "Parade Armor for the Back Rows" |
+| junction | junction | The Belt of the Marina | junction | The Belt of the Marina | The Belt of the Marina |
+| "For good luck, with a return" | "For good luck, with a return" | "For good luck, with a return" | "For good luck, with a return" | "For good luck, with a return" | "For good luck, with a return" |
+| spoonful "Smooth, stately" | "Smooth, stately" spoons | "Smooth, stately" spoon | "Smooth, stately" spoon | "Spoonful, stately" | "Smooth, stately" spoon |
+| scroll "Permission to exploit" | scroll "Permission to exploit" | scroll "Permission to act" | scroll "Permission to exploit" | "Permission to Deed" scroll | "Permission to Deed" scroll |
+| "Health candle" | "Health candles" | "For Health" candle | "Health candle" | "For Health" candle | "For Health" candle |
+| vow amulet | vow-amulet | oath-amulet | vow amulet | vow-amulet | oath-amulet |
+| stamp | "Certificate" seal | "Certificate" seal | stamp | stamped | "Certificate" seal |
+| "For the in-house" | "For Yourself" | "For Yourself" | "For Yourself" | "For Yourself" | "For Yourself" |
+| Cabbage "Bait" | Cabbage "Bait" | Cabbage "Bait" | bait cabbage | cabbage "Bait" | Cabbage "Bait" |
+| "Reception key" | "Entry" keys. | The "reception" key. | "Reception key" | "Enterprise" key. | The "reception" key. |
+| The Roll of Family Persuasion | Rollers of family persuasion | The Crack of Family Persuasion | The rollercoaster of family persuasion | A rolling stone of family persuasion | The Crack of Family Persuasion |
+| Field defense boiler cap | Field defense boiler caps | Field defense boiler cover | Field defense boiler cap | Field defense boiler cap | Field defense boiler cover |
+| Weekend clothes for every day | Weekend clothes for every day | Weekend clothes for every day | Weekend clothes for every day | Weekend clothes for every day | Weekend clothes for every day |
 
-## 7. Происхождения и пулы
+## 7. Origins and pools
 
-Правило считается сервером (спека character-equipment). Пул — пары, которые выпадают и продаются с этим происхождением. Городские происхождения продаёт кузнец, остальные добываются в поле.
+The rule is called character-equipment, and the pool is pairs that fall out and are sold with that origin, and the blacksmith sells the city origin, and the rest are mined in the field.
 
-| Происхождение | id | Кто выдал | Тип правила | Теги | Фраза | Текст в карточке | Город |
+| Origins | id | Who gave it away? | Type of rule | Tags | A phrase | Text in a card | Town |
 |---|---|---|---|---|---|---|---|
-| Гильдия | `guild` | гильдия искателей приключений | `on_quest` | — | гильдии | +1 ко всем характеристикам вещи, пока действует поручение гильдии | да |
-| Порт | `port` | торговый порт | `in_place` | — | из порта | +2 ко всем характеристикам вещи на побережье и в пути туда | да |
-| Кузня | `smith` | кузня «Две наковальни» | `sturdy` | — | от кузнеца | Прочность ×1,5, ремонт дешевле на четверть | да |
-| Госпиталь | `hospital` | городской госпиталь | `wounded_heal` | — | из госпиталя | Лечение +2, когда здоровье ниже половины | да |
-| Архив | `archive` | подземный архив | `vs_tag` | undead, construct, bureaucrat | из архива | +2 урона против нежити, конструктов и чиновников | нет |
-| Таверна | `tavern` | таверна «Кривой гвоздь» | `at_night` | — | из таверны | +1 ко всем характеристикам вещи ночью | да |
-| Храм | `temple` | храм Тихой свечи | `when_guarding` | — | из храма | +2 брони в раундах защиты и бегства | да |
-| Каменоломня | `quarry` | каменоломня Белый срез | `vs_tag` | beast, vermin | из каменоломни | +2 урона против зверей и вредителей | нет |
-| Лес | `forest` | лесные кордоны | `vs_tag` | beast | из леса | +2 урона против зверей | нет |
+| Guild | `guild` | guild | `on_quest` | — | guild | +1 to all characteristics of the thing, while the Guild's order is in force | yes |
+| Port port | `port` | port | `in_place` | — | port | +2 to all characteristics of things on the coast and on the way there | yes |
+| Forge | `smith` | smithy | `sturdy` | — | blacksmith | Durability ×1,5, repairs are cheaper by a quarter | yes |
+| Hospital. | `hospital` | town-hospital | `wounded_heal` | — | hospital | Treatment for +2 when health is below half | yes |
+| Archives | `archive` | subterranean | `vs_tag` | undead, construct, bureaucrat | archived | +2 damage against undead, constructs and officials | no |
+| tavern | `tavern` | tavern | `at_night` | — | tavern | +1 to all characteristics of a thing at night | yes |
+| Temple | `temple` | candle-tree | `when_guarding` | — | temple-dwelling | +2 Armours in the Defend and Flight Rounds | yes |
+| quarry | `quarry` | quarry | `vs_tag` | beast, vermin | quarry | +2 damage against animals and pests | no |
+| Forest | `forest` | cordon-wood | `vs_tag` | beast | woodland | +2 damage against animals | no |
 
-| Происхождение | id | Пар | Пул |
+| Origins | id | par | pool |
 |---|---|---|---|
-| Гильдия | `guild` | 14 | `sword.slash`, `spear.thrust`, `wand.cast`, `staff.cast`, `scroll.focus`, `tome.focus`, `shield.guard`, `signboard.heavy`, `scroll.padded`, `leather.light`, `seal.trinket`, `mug.trinket`, `key.trinket`, `bell.heavy` |
-| Порт | `port` | 8 | `oar.blunt`, `fish.blunt`, `anchor.two_handed`, `net.focus`, `barrel_lid.guard`, `crate.heavy`, `net.cloth`, `rope.trinket` |
-| Кузня | `smith` | 10 | `sword.slash`, `axe.slash`, `war_hammer.blunt`, `great_axe.two_handed`, `crossbow.ranged`, `kettle.blunt`, `grater.guard`, `shield.guard`, `mail.heavy`, `horseshoe.trinket` |
-| Госпиталь | `hospital` | 9 | `spoon.blunt`, `crutch.cast`, `mop.polearm`, `wet_towel.focus`, `chamber_pot.guard`, `wet_towel.cloth`, `robe.cloth`, `boot.light`, `spoon.trinket` |
-| Архив | `archive` | 8 | `seal.blunt`, `key.thrust`, `bell.two_handed`, `door.guard`, `ledger.focus`, `candle.focus`, `ledger.heavy`, `scroll.trinket` |
-| Таверна | `tavern` | 10 | `ladle.blunt`, `dagger.thrust`, `frying_pan.slash`, `sling.ranged`, `colander.focus`, `baking_tray.guard`, `apron.padded`, `shutter.heavy`, `mug.trinket`, `lantern.focus` |
-| Храм | `temple` | 6 | `broom.polearm`, `bench.two_handed`, `bell.guard`, `candle.focus`, `candle.trinket`, `medallion.trinket` |
-| Каменоломня | `quarry` | 6 | `pick.polearm`, `shovel.polearm`, `crowbar.blunt`, `wheel.two_handed`, `millstone.guard`, `sling.ranged` |
-| Лес | `forest` | 9 | `axe.slash`, `scythe.polearm`, `pitchfork.polearm`, `rake.polearm`, `bow.ranged`, `net.focus`, `trough.guard`, `leather.light`, `cabbage.trinket` |
+| Guild | `guild` | 14 | `sword.slash`, `spear.thrust`, `wand.cast`, `staff.cast`, `scroll.focus`, `tome.focus`, `shield.guard`, `signboard.heavy`, `scroll.padded`, `leather.light`, `seal.trinket`, `mug.trinket`, `key.trinket`, `bell.heavy` |
+| Port port | `port` | 8 | `oar.blunt`, `fish.blunt`, `anchor.two_handed`, `net.focus`, `barrel_lid.guard`, `crate.heavy`, `net.cloth`, `rope.trinket` |
+| Forge | `smith` | 10 | `sword.slash`, `axe.slash`, `war_hammer.blunt`, `great_axe.two_handed`, `crossbow.ranged`, `kettle.blunt`, `grater.guard`, `shield.guard`, `mail.heavy`, `horseshoe.trinket` |
+| Hospital. | `hospital` | 9 | `spoon.blunt`, `crutch.cast`, `mop.polearm`, `wet_towel.focus`, `chamber_pot.guard`, `wet_towel.cloth`, `robe.cloth`, `boot.light`, `spoon.trinket` |
+| Archives | `archive` | 8 | `seal.blunt`, `key.thrust`, `bell.two_handed`, `door.guard`, `ledger.focus`, `candle.focus`, `ledger.heavy`, `scroll.trinket` |
+| tavern | `tavern` | 10 | `ladle.blunt`, `dagger.thrust`, `frying_pan.slash`, `sling.ranged`, `colander.focus`, `baking_tray.guard`, `apron.padded`, `shutter.heavy`, `mug.trinket`, `lantern.focus` |
+| Temple | `temple` | 6 | `broom.polearm`, `bench.two_handed`, `bell.guard`, `candle.focus`, `candle.trinket`, `medallion.trinket` |
+| quarry | `quarry` | 6 | `pick.polearm`, `shovel.polearm`, `crowbar.blunt`, `wheel.two_handed`, `millstone.guard`, `sling.ranged` |
+| Forest | `forest` | 9 | `axe.slash`, `scythe.polearm`, `pitchfork.polearm`, `rake.polearm`, `bow.ranged`, `net.focus`, `trough.guard`, `leather.light`, `cabbage.trinket` |
 
-## 8. Стартовые вещи (устаревшие идентификаторы)
+## 8. Starting things (outdated identifiers)
 
-Доступны любому классу, происхождения и ранга не имеют. Модели не меняются: `godot/assets/gear/rolling_pin.glb` и `gear/pot_lid.glb` (запасные `godot/assets/rolling_pin.glb`, `pot_lid.glb`), `starter_outfit` — прежняя туника.
+The models are not changed: `godot/assets/gear/rolling_pin.glb` and `gear/pot_lid.glb` (spare `godot/assets/rolling_pin.glb`, `pot_lid.glb`), `starter_outfit` - the former tunic.
 
-| id | Название | Слот | power | skill | Продажа | Подпись |
+| id | Name of name | Slot | power | skill | Sale | Signed |
 |---|---|---|---|---|---|---|
-| `rolling_pin` | Скалка семейного убеждения | правая рука | 8 | `attack` | 2 | Рубит тесто и сомнения. Сомнения — охотнее. |
-| `pot_lid` | Крышка от котла полевой обороны | вторая рука | 1 | `defend` | 2 | Прикрывает котёл и героя. Герою — по остаточному принципу. |
-| `starter_outfit` | Выходная одежда на каждый день | одежда | 0 | `healing` | 2 | Выдана на каждый день. Подвиги в неё не входили. |
+| `rolling_pin` | The Roll of Family Persuasion | right-hand | 8 | `attack` | 2 | Cuts dough and doubts. Doubts are more likely. |
+| `pot_lid` | Field defense boiler cap | second-hand | 1 | `defend` | 2 | Covers the cauldron and the hero. Heroes, on a residual basis. |
+| `starter_outfit` | Weekend clothes for every day | dressing | 0 | `healing` | 2 | It was given out for every day. It was not a feat. |
 
-## 9. Первые находки (скриптовые)
+## 9. First finds (script)
 
-- `scripted.first_finds`: `ladle.blunt.tavern.1`, `apron.padded.tavern.1`, `baking_tray.guard.tavern.1` — первые три вещевые дропа нового мира, по порядку, качество `white`.
-- `scripted.archive_find`: `door.guard.archive.<ранг>` — первый редкий и лучше дроп в Архиве; первый сундук Архива даёт не ниже `blue`.
+- `scripted.first_finds`: `ladle.blunt.tavern.1`, `apron.padded.tavern.1`, `baking_tray.guard.tavern.1` are the first three new world clothing drops, in order, the quality of `white`.
+- `scripted.archive_find`: `door.guard.archive.<rank>` is the first rare and better drop in the Archive; the first chest of the Archive gives at least `blue`.
 
-## 10. Стартовый комплект авантюристов
+## 10. Starting kit of adventurers
 
-`adventurers` связывает визуальный идентификатор авантюриста (`ADVENTURERS` в `campaign.py`) с рецептом второго ранга.
+`adventurers` links the visual identity of the adventurer (`ADVENTURERS` in `campaign.py`) with a second-ranked recipe.
 
-| Визуальный id | Рецепт |
+| Visual id | Recipe |
 |---|---|
 | `mage_staff` | `staff.cast.guild.2` |
 | `healer_staff` | `staff.cast.guild.2` |
@@ -350,27 +350,27 @@
 | `hunting_bow` | `bow.ranged.forest.2` |
 | `hunter_fallback` | `bow.ranged.forest.2` |
 
-## 11. Следы (17)
+## 11. Traces (17)
 
-Не более трёх на экземпляр. Числённого бонуса нет: след — биография в карточке и наклейка на модели. Когда ставится — спека character-equipment.
+No more than three per copy. No numerical bonus: a trace is a bio in the card and a sticker on the model. When put, character-equipment speck.
 
-| След | id | Фраза | Запись в карточке |
+| Track. | id | A phrase | Recording on a card |
 |---|---|---|---|
-| след клыка | `fang_mark` | со следом клыка | Оставлен зверем в бою. |
-| след когтя | `claw_mark` | со следом когтя | Оставлен вредителем в бою. |
-| царапина от кости | `bone_scratch` | с царапиной от кости | Оставлена нежитью в бою. |
-| вмятина | `dent` | с вмятиной | Оставлена конструктом в бою. |
-| чернильное пятно | `ink_stain` | с чернильным пятном | Чиновник расписался, не глядя. |
-| проколы от зубов | `mimic_bite` | с проколами от зубов | Сундук оказался с зубами. |
-| подпалина от горна | `forge_scorch` | с подпалиной от горна | Горн крепости отметил вещь. |
-| заплатка Семёна | `semen_patch` | с заплаткой Семёна | Кузнец залатал то, что ещё служило. |
-| печать «сдано» | `surrender_stamp` | с печатью «сдано» | Гильдия поставила отметку на отчёте и на герое. |
-| помятка от носилок | `stretcher_dent` | с помяткой от носилок | Герой вернулся в госпиталь лёжа. |
-| круг от кружки | `mug_ring` | с кругом от кружки | Кружку поставили на то, что было под рукой. |
-| капля воска | `wax_drop` | с каплей воска | Свеча в храме стояла близко. |
-| соляной налёт | `salt_bloom` | с соляным налётом | Побережье оставило опись на вещи. |
-| скол от камня | `stone_chip` | со сколом от камня | Каменоломня отметила вещь в табеле. |
-| смоляное пятно | `resin_smear` | со смоляным пятном | Лес оставил свою печать. |
-| залом от карт | `card_crease` | с заломом от карт | Выиграно в ночной партии. |
-| лента от подарка | `gift_ribbon` | с лентой от подарка | Получено свыше, без описи. |
-| отметка арены | `arena_mark` | с отметкой арены | Вещь выиграна на арене. |
+| fang-mark | `fang_mark` | fang-marked | Left by the beast in battle. |
+| nail-mark | `claw_mark` | nail-marked | Left by a pest in combat. |
+| bone-scratch | `bone_scratch` | bone-scratched | Left undead in battle. |
+| dent | `dent` | dented | Left in the construct in battle. |
+| stain | `ink_stain` | stained | The official signed without looking. |
+| denture | `mimic_bite` | tooth-piercing | The chest was full of teeth. |
+| horn | `forge_scorch` | tanned | The horn of the fortress marked the thing. |
+| seed patch | `semen_patch` | patched | The blacksmith patched up what was still in service. |
+| sealed | `surrender_stamp` | stamped | The guild put a mark on the report and on the hero. |
+| stretcher-crank | `stretcher_dent` | stretcher-drum | The hero returned to the hospital lying down. |
+| circle | `mug_ring` | circled | The circle was put on what was at hand. |
+| drop-wax | `wax_drop` | drop-waxed | The candle in the temple was close. |
+| salt-plate | `salt_bloom` | salt-plated | The coast left a list of things. |
+| stone-knife | `stone_chip` | stone-shaped | The quarry marked the thing on the record. |
+| tar-spot | `resin_smear` | tar-stained | The forest left its seal. |
+| cardboard | `card_crease` | cardboard | Won in the night game. |
+| gift-stick | `gift_ribbon` | gift-ribbon | It's from above, no inventory. |
+| arena-mark | `arena_mark` | arena-marked | The thing is won in the arena. |

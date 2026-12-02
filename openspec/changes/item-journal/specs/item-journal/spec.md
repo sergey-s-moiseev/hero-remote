@@ -1,64 +1,64 @@
-# Опись находок и момент находки
+# Findings and the time of discovery
 
 ## ADDED Requirements
 
-### Requirement: Обозначения событий с вещами
+### Requirement: Events with things
 
-Компактный лог SHALL показывать общий значок события. У каждого силуэта экипировки SHALL быть миниатюра в карточке, рюкзаке, экипировке, описи, дневнике и торговле. Старые семейства экипировки сохраняют свои миниатюры.
+The compact log SHALL show the overall event icon. Each silhouette of equipment should have a thumbnail in a card, backpack, gear, inventory, diary and trade. Old families of equipment retain their miniatures.
 
-#### Scenario: Изображение ещё загружается
-- **WHEN** миниатюра ещё загружается или файл недоступен
-- **THEN** на её месте виден значок предмета. Миниатюра появляется целиком после декодирования
+#### Scenario: Image still uploaded
+- **WHEN** the thumbnail is still downloading or the file is not available
+- **THEN** and you can see the icon of the object in its place, and the miniature appears completely after decoding.
 
-#### Scenario: Новые сапоги
-- **WHEN** герой надевает найденные сапоги
-- **THEN** в логе показывается значок экипировки, а в дневнике видна миниатюра сапог.
+#### Scenario: New boots
+- **WHEN** heroes wears the found boots
+- **THEN** the logo shows the equipment icon, and in the diary you can see a miniature of boots.
 
-### Requirement: Запись описи
-Сервер SHALL вести опись находок по силуэту вещи (основа × переделка). Запись SHALL появляться, когда герой впервые берёт вещь этого силуэта в руки: поднимает, покупает, выигрывает или получает наградой. Запись SHALL сохраняться в данных мира и переживать продажу вещи.
+### Requirement: Recording inventory
+The server SHALL record the finds by the silhouette of the thing (base × rework). The record must appear when the hero first takes the thing of this silhouette in his hands: picks up, buys, wins or receives a reward. The record must be stored in the world data and survive the sale of the thing.
 
-#### Scenario: Первая находка силуэта
-- **WHEN** герой впервые поднимает вещь нового силуэта
-- **THEN** в описи появляется запись с временем и местом находки, а сервер записывает событие `item_discovered`
+#### Scenario: The first silhouette find
+- **WHEN** the hero for the first time raises the thing of a new silhouette
+- **THEN** the listing contains a record of the time and location of the find, and the server records the `item_discovered` event.
 
-#### Scenario: Оставленная добыча
-- **WHEN** герой оставляет вещь на земле или её находит спутник
-- **THEN** запись в описи не появляется
+#### Scenario: Abandoned mining
+- **WHEN** the hero leaves the thing on the ground or finds the companion.
+- **THEN** entry in the inventory does not appear
 
-#### Scenario: Вещь продана
-- **WHEN** герой продаёт вещь записанного силуэта
-- **THEN** запись остаётся в описи
+#### Scenario: The thing sold out
+- **WHEN** hero sells a piece of recorded silhouette
+- **THEN** note remains in the inventory
 
-### Requirement: Вкладка «Опись»
-Карточка героя SHALL содержать вкладку «Опись» с сеткой всех силуэтов каталога. Найденные показываются с иконкой, местом и временем первой находки и собранными штампами; ненайденные — тёмным силуэтом без подписи.
+### Requirement: Inventory tab
+The hero card SHALL contain the "Inventory" tab with a grid of all the silhouettes of the catalog. Found are shown with the icon, place and time of the first find and collected stamps; unfound - with a dark silhouette without a signature.
 
-#### Scenario: Найденное и ненайденное
-- **WHEN** игрок открывает вкладку «Опись»
-- **THEN** найденный силуэт показан с иконкой и сведениями, ненайденный — тёмным силуэтом, а число найденного относится к общему числу силуэтов
+#### Scenario: Found and Unfound
+- **WHEN** the player opens the "Invention" tab
+- **THEN** the found silhouette is shown with an icon and information, the unfound one is shown with a dark silhouette, and the number found refers to the total number of silhouettes
 
-#### Scenario: 2D-режим
-- **WHEN** сцена недоступна и игра идёт в 2D
-- **THEN** вкладка «Опись» показывает те же записи
+#### Scenario: 2D mode
+- **WHEN** the scene is unavailable and the game is in 2D.
+- **THEN** the "Inventory" tab shows the same records
 
-### Requirement: Момент находки
-Сервер SHALL помечать событие `loot` флагом показа, если герой надел найденную вещь. Клиент SHALL показывать жест «показать» верхней половиной тела, вещь в поднятой руке и карточку вещи; симуляция SHALL продолжаться без ожидания.
+### Requirement: Moment of discovery
+The server SHALL mark the `loot` event with a display flag if the hero wears the found item.The client must show the gesture "show" with the upper half of the body, the item in the raised hand and the card of the thing; the simulation must continue without waiting.
 
-#### Scenario: Новая вещь выигрывает сравнение
-- **WHEN** герой поднимает и надевает выбранную вещь
-- **THEN** он показывает её поднятой, рядом появляется карточка с названием, подписью, происхождением, правилом и следами, звучит звук находки
+#### Scenario: New thing wins comparison
+- **WHEN** the hero picks up and puts on the chosen thing.
+- **THEN** it shows it up, and next to it, there's a card with the name, the signature, the origin, the rule, the tracks, and the sound of the find.
 
-#### Scenario: Надетая вещь лучше
-- **WHEN** герой поднимает вещь и сохраняет надетую
-- **THEN** находка попадает в рюкзак и опись по обычным правилам
-- **AND** она не запускает реплику, показ, строку ленты или карточку в сводке
+#### Scenario: Wearables are better
+- **WHEN** hero picks up the thing and keeps it on.
+- **THEN** find gets into the backpack and inventory according to the usual rules
+- **AND** it doesn't run a replica, a display, a ribbon line or a card in a summary.
 
-#### Scenario: 2D-режим
-- **WHEN** игра идёт в 2D и приходит находка с флагом показа
-- **THEN** показывается карточка без жеста
+#### Scenario: 2D mode
+- **WHEN** the game is in 2D and comes with a flag display
+- **THEN** the card is displayed without gesture
 
-### Requirement: Сообщение о выборе снаряжения
-Герой SHALL сам выбрать лучшую подходящую вещь в момент подбора. Лента и дневник SHALL сообщать об экипированной находке с причиной, пиктограммой вещи и цветом её качества. Знаки SHALL выполнять свои обычные функции.
+### Requirement: Message about equipment selection
+The hero SHALL choose the best thing to do at the time of selection, and the tape and diary must report the find, with the cause, the pictogram of the item and the color of the quality, and the signs must perform their normal functions.
 
-#### Scenario: Улучшение в добыче
-- **WHEN** герой подбирает предмет, который подходит классу и даёт больший рейтинг
-- **THEN** герой немедленно надевает его, произносит реплику о проверке в деле, а в ленте появляется причина выбора
+#### Scenario: Improvement in mining
+- **WHEN** the hero selects an item that fits the class and gives a higher rating.
+- **THEN** the hero immediately puts it on, says a line about the check in the case, and in the tape there is a reason for choosing.

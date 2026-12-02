@@ -1,39 +1,39 @@
-# Противники кампании
+# Campaign opponents
 
 ## ADDED Requirements
 
-### Requirement: Региональная ротация противников
+### Requirement: Regional rotation of opponents
 
-Луговые норы, ручей, лес, берёзовая опушка, сад, речные камни и каменоломня SHALL использовать собственные наборы противников. После победы точка SHALL пустовать 22 игровых секунды. Затем SHALL появиться другой вид на проходимой точке того же участка. Порядок ротации SHALL сохраняться при загрузке мира и совпадать для игроков общего мира. Отступление героя SHALL сохранять текущий вид.
+Meadow burrows, streams, forests, birch edges, gardens, river rocks and quarries SHALL use their own sets of opponents. After victory, the point must empty 22 game seconds. Then another view must appear at the passable point of the same site. The rotation order must be maintained as the world loads and coincide for the players of the common world. The hero's retreat must maintain its current appearance.
 
-#### Scenario: Повторная охота у ручья
+#### Scenario: Re-hunting by the creek
 
-- **WHEN** один из игроков побеждает крысу у ручья
-- **THEN** ручей остаётся без обычного противника на время восстановления, затем оба игрока видят камышовую гадюку на одной новой точке
+- **WHEN** one of the players beats a rat by the creek
+- **THEN** the creek is left without a normal opponent for the recovery time, then both players see a reed viper at one new point.
 
-#### Scenario: Возврат к сохранению
+#### Scenario: Return to Conservation
 
-- **WHEN** сохранение загружается после победы и проходит время восстановления
-- **THEN** участок показывает следующий вид в порядке ротации
+- **WHEN** retention is loaded after winning and recovery time passes
+- **THEN** the site shows the following view in rotation order
 
-### Requirement: Разнообразие вылазок
+### Requirement: A variety of sorties
 
-Обычные группы в погребе и архиве SHALL менять состав между вылазками. Состав активной вылазки SHALL оставаться стабильным при переходе между комнатами и загрузке. Боссы и участники сюжетных патрулей SHALL сохранять заданный вид.
+The usual groups in the cellar and archive SHALL change composition between sorties. The composition of the active sorties must remain stable during the transition between rooms and loading.
 
-#### Scenario: Новая вылазка в погреб
+#### Scenario: A new sortie into the cellar
 
-- **WHEN** герой начинает следующую вылазку в погреб
-- **THEN** обычные противники выбираются из нового состава для комнат этой вылазки
+- **WHEN** the hero begins the next walk into the cellar
+- **THEN** common enemies are selected from the new composition for the rooms of this sortie
 
-### Requirement: Расширенный региональный бестиарий
+### Requirement: Expanded Regional Bestiary
 
-Семнадцать новых видов SHALL иметь собственные модели, характеристики и наборы движений. На поверхности они входят в ротацию семи угодий. Погребной клещ, соляной студень, чернильная моль и страж фолиантов встречаются на повторных вылазках. Железный шакал и печная саламандра охраняют комнаты Литейной.
+Seventeen new species SHALL have their own patterns, characteristics and sets of movements. On the surface, they are rotated into seven grounds. The funerary mite, the salt jelly, the ink moth and the folio guard are found on repeated sorties. The iron jackal and the stove salamander guard the rooms of Liteinaya.
 
-#### Scenario: Встреча с одним из новых видов
+#### Scenario: Meeting a New Species
 
-- **WHEN** региональная ротация или состав вылазки выбирает новый вид
-- **THEN** сервер отдаёт его имя и параметры, а клиент показывает его модель и анимацию
+- **WHEN** regional rotation or composition of the sorties chooses a new type
+- **THEN** the server gives its name and parameters, and the client shows its model and animation.
 
-#### Scenario: Отличающиеся виды
-- **WHEN** герой встречает короносного оленя, вепря, дикобраза или другого противника отдельного вида
-- **THEN** форма тела и узнаваемые признаки соответствуют виду. Общий набор движений допускается для совместимого строения.
+#### Scenario: Different species
+- **WHEN** the hero meets a crowned deer, boar, porcupine or other opponent of a particular species.
+- **THEN** the shape of the body and the recognizable features correspond to the species, and the general set of movements is allowed for compatible structure.

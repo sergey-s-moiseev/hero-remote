@@ -1,28 +1,28 @@
-# Расстановка авантюристов у общих остановок
+# Placement of adventurers at common stops
 
 ## ADDED Requirements
 
-### Requirement: Места возле доски и на стоянках
-Ожидающие авантюристы SHALL занимать разные устойчивые позиции возле доски Гильдии и на других подходящих общих остановках. Выбор позиции SHALL сохранять маршрут и место назначения симуляции. Сценарные позиции боя и места за столом SHALL иметь приоритет над стоянкой.
+### Requirement: Places near the board and in parking lots
+Expectant adventurers SHALL occupy different stable positions near the Guild board and other suitable general stops. The choice of position should preserve the route and destination of the simulation. The scenario positions of the fight and the seats at the table should take priority over the parking lot.
 
-#### Scenario: Группа перед доской
-- **WHEN** несколько авантюристов останавливаются у доски поручений
-- **THEN** у каждого своё место, проход к доске остаётся доступным, а очередной снимок мира сохраняет расстановку
+#### Scenario: The band in front of the board
+- **WHEN** A few adventurers stop at the errand board
+- **THEN** each has its own place, the passage to the board remains accessible, and the next picture of the world retains the arrangement.
 
-#### Scenario: Авантюрист уходит от доски
-- **WHEN** авантюрист отправляется дальше
-- **THEN** он выходит с занятого места на существующий маршрут
+#### Scenario: Adventurer walks away from board
+- **WHEN** adventurer goes on
+- **THEN** it is moving from the occupied place to the existing route.
 
-### Requirement: Общие столы в таверне
-Герой, его спутники и самостоятельные авантюристы SHALL занимать свободные табуреты за общими столами во время застолья. Клиент SHALL сохранять их места до конца занятия и при новом застолье выбирать другое место при наличии подходящего свободного табурета. Герой и его спутники SHALL сидеть за одним столом. Новые застолья SHALL отдавать предпочтение столу выбранного собеседника, если там хватает мест, затем столу с другими авантюристами. Каждому табурету SHALL соответствовать не более одного персонажа.
+### Requirement: Common tables in the tavern
+The hero, his companions and independent adventurers SHALL occupy vacant stools at common tables during the feast. The client should save their seats until the end of the lesson and at a new feast choose another place with a suitable free stool. The hero and his companions should sit at the same table. New feasts should prefer the table of the chosen interlocutor, if there are enough seats, then the table with other adventurers.
 
-#### Scenario: Герой присоединяется к сидящему авантюристу
-- **WHEN** герой начинает застолье, а за столом авантюриста хватает свободных мест
-- **THEN** герой и его спутники могут сесть за тот же стол, а обзорная камера центрируется на выбранном столе
+#### Scenario: Hero joins sitting adventurer
+- **WHEN** the hero begins the feast, and at the table of the adventurer there are enough free seats
+- **THEN** the hero and his companions can sit at the same table, and the camera is centered on the selected table.
 
-### Requirement: Различимые маркеры группы
-Карта SHALL раздвигать пересекающиеся маркеры авантюристов в пределах ближайшей окрестности общей точки. Маркер героя SHALL оставаться привязанным к его экранной позиции.
+### Requirement: Distinguishable group markers
+The map SHALL push the adventurer's intersecting markers within the nearest neighborhood of the common point. The hero's marker must remain tied to his on-screen position.
 
-#### Scenario: Группа на обзорном масштабе
-- **WHEN** игрок уменьшает масштаб и несколько авантюристов оказываются у одного ориентира
-- **THEN** их маркеры различимы рядом с этим ориентиром
+#### Scenario: Group on a review scale
+- **WHEN** the player reduces the scale and several adventurers are at the same landmark
+- **THEN** their markers are visible near this landmark.

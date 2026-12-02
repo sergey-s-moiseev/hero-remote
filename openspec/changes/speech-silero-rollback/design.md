@@ -1,60 +1,60 @@
-# Постмортем: миграция Silero → Kokoro-ru и откат
+# Postmortem: migration Silero → Kokoro-ru and rollback
 
-## Сводка
+## Summary
 
 | | |
 |---|---|
-| Период | 2026-12-01, один день |
-| Исход | Silero `v5_6_ru` (CC BY-NC) → `zaakirio/kokoro-ru` (OpenRAIL) → обратно на Silero |
-| Причина отката | Подача Kokoro-ru субъективно «плоская, без интонаций, как у роботов» на всех итерациях; Silero звучит естественнее |
-| Потери | День инженерного времени и токенов; код Kokoro остаётся в git-истории и в `hero_remote/speech.py` как запасной движок |
+| Period | 2026-12-01, one day |
+| Outcome | Silero `v5_6_ru` (CC BY-NC) → `zaakirio/kokoro-ru` (OpenRAIL) → → → back to Silero |
+| Reason for the rollback | Kokoro-ru's pitch is subjectively "flat, without robot intonation" on all iterations; Silero sounds more natural |
+| Loss. | Engineering time and tokens day; Kokoro code remains in git history and `hero_remote/speech.py` as a backup engine |
 
-## Что было сделано в эксперименте (и что из этого оставляем)
+## What We Did in the Experiment (and What We Leave Behind)
 
-1. **Opus на проводе** (WAV → ogg/opus через imageio-ffmpeg). Оставляем, битрейт
-   поднят 48 → 96 кбит/с: 48 кбит/с на 24 кГц даёт слышимое «блекло».
-2. **Отказ от RMS-сжатия громкости.** И Silero, и первые итерации Kokoro
-   выравнивали активную речь по RMS до 0.12 с clamp — это прижимает динамику
-   и делает подачу ровной. Оставляем только пиковую нормализацию
-   (цель пик ~0.63, gain ≤ 2.0).
-3. **Чистые голосовые пакеты без межполовых смесей.** У Kokoro смешение
-   стилей разных чекпоинтов давало «металлический» тембр. У Silero смесей
-   нет — у каждого NPC свой диктор, темп, высота и паузы; пол строго по диктору.
-4. **Цельная фонемизация реплики** вместо резки по предложениям. Для Silero
-   неприменимо напрямую (он сам разбирает SSML), но аналог — сохранить
-   единый SSML-документ на всю реплику с `<break>` в точках пауз.
-5. **Фоновые лупы окружения и CC0-эффекты** — без изменений, движку не мешают.
+1. **Opus on the** wire (WAV → ogg/opus via imageio-ffmpeg).
+   raised 48 → 96 kbit / s: 48 kbit / s on 24 kHz gives an audible “blank”.
+2. **Refusal of RMS Volume Compression.** And Silero, and the First Iterations of Kokoro
+   aligned active speech on RMS to 0.12 with clamp – this presses the dynamics
+   And it makes the pitch even. We're just leaving peak normalization.
+   (Peak target ~0.63, gain ≤ 2.0).
+3. **Pure voice packets without intersex mixtures.** Kokoro has a mix
+   The different checkpoint styles were metallic timbre.
+   No, every NPC has its own speaker, pace, height and pauses; the floor is strictly on the speaker.
+4. **Target phonemization of replica** instead of cutting sentences.
+   It is not directly applicable (it disassembles SSML itself), but the analogue is to save it.
+   A single SSML document for the entire replica with `<break>` at pause points.
+5. **Frone magnifiers and CC0 effects** - unchanged, the engine does not interfere.
 
-## Почему Kokoro-ru проиграл
+## Why Kokoro-ru lost
 
-- Подача модели (дообучение на 29.3 ч) объективно беднее: в репозитории самого
-  автора сказано «timbre is darker than the source recordings», просодия
-  детерминирована, а стресс — известная слабость (WER на стресс-наборе ~22 %).
-- ONNX-экспорты звучат бледнее PyTorch-чекпоинтов; int8-квантизация уходит
-  ещё дальше (выход int8 и float32 на одном тексте не коррелируют).
-- Перебор настроек (смеси, темпа, нормализация, фильтры) не закрыл разрыв
-  с Silero, а фильтр ЛВЧ добавил «звук из-под подушки».
+- The model submission (additional training on 29.3 h) is objectively poorer: in the repository itself
+  The author says, “Timbre is darker than the source recordings.”
+  It is deterministic and stress is known weakness (WER on stress set ~22 %).
+- ONNX Exports Are Paler Than PyTorch Checkpoints; Int8 Quantization Is Going Out
+  Even further (int8 and float32 are not correlated on one text).
+- Settings (mixtures, tempo, normalization, filters) did not close the gap
+  Silero, and the HPV filter added "pillow sound."
 
-## Правила, чтобы не повторить
+## Rules to avoid repeating
 
-1. **Смену TTS-движка начинать со слепого A/B на продакшен-конвейере**, а не с
-   полного переписывания пайплайна: сначала прикрутить новый движок рядом и
-   прогнать одни и те же реплики через оба.
-2. **Не доверять демо-сэмплам модели без проверки своим пайплайном**: сэмплы
-   автора Kokoro сделаны на pth, а мы гоняли ONNX — результат разошёлся.
-3. **Любую обработку сигнала (фильтры, нормализацию) вводить только после
-   сравнения «до/ после» на том же тексте**, иначе легко получить «блекло».
-4. **Объективные метрики первыми**: уровни RMS/пик, спектральный профиль
-   против авторских сэмплов — до того, как отдавать на человеческую прослушку.
-5. Спеки и реестр лицензий обновлять в тот же день, что и движок: правки в
-   narrative-humor и asset-licences были внесены только с откатом.
+1. **Change TTS engine to start with blind A/B to production line**, not with
+   Full Pipeline Rewriting: First, screw a new engine next to and
+   I'm going to run the same lines through both.
+2. **Do not trust the demo samples of the model without checking your piplin**: samples
+   The Kokoro authors were made on pth, and we chased ONNX — the result was dispersed.
+3. ** Any signal processing (filters, normalization) should be entered only after
+   compare before/after on the same text **, otherwise it is easy to get "blank".
+4. **Objective metrics first** RMS/peak levels, spectral profile
+   against the author's samples - before giving to the human wiretaps.
+5. Sperches and license registry update on the same day as the engine: edits to
+   narrative-humor and asset-licences were introduced only with a rollback.
 
-## Технические последствия отката
+## Technical implications of rollback
 
-- `hero_remote/speech.py`: основной движок — `SileroSpeech` (v5_6_ru, 48 кГц,
-  SSML-разметка с prosody/break, ударения «+», акценты «*слово*»); `KokoroSpeech`
-  остаётся как неиспользуемый запасной путь.
-- Модель Silero — тот же файл `.bench/voices/v5_6_ru.pt` (bind-mount), torch в
-  speech-слое образа уже есть (CPU-индекс).
-- Требования к образу: torch (CPU), imageio-ffmpeg (Opus). RUAccent, misaki,
-  phonemizer, onnxruntime, kokoro — больше не нужны в образе.
+- `hero_remote/speech.py`: the main engine is `SileroSpeech` (v5_6_ru, 48 kHz,
+  SSML markup with prosody/break, accents "+", accents "*word*"; `KokoroSpeech`
+  It remains as an unused backup.
+- Silero model - the same file `.bench/voices/v5_6_ru.pt` (bind-mount), torch in the
+  The image speech layer is already there (CPU index).
+- Image requirements: torch (CPU), imageio-ffmpeg (Opus). RUAccent, misaki,
+  Phonemizer, onnxruntime, kokoro – no longer needed in the image.

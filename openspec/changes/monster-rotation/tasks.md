@@ -1,6 +1,6 @@
-## 1. Каталог и появление
+## 1. Catalogue and appearance
 
-- [x] Добавить региональные виды в каталог боя и подключить модели Blender в Godot.
-- [x] Сохранять ротацию наружных противников в общем состоянии мира.
-- [x] Менять состав обычных подземных групп между вылазками.
-- [x] Проверить ротацию после победы, загрузку и совпадение состояния у двух игроков.
+- [x] Add regional views to the battle catalog and connect Blender models to Godot.
+- [x] Keep the rotation of external opponents in the overall state of the world.
+- [x] Change the composition of ordinary underground groups between sorties.
+- [x] Check the rotation after the win, the loading and matching of the state of the two players.

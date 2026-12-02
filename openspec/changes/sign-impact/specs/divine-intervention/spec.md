@@ -1,76 +1,76 @@
-# Божественная прана: знак увиденный и осмысленный
+# Divine Prana: A Sign Seen and Meaningful
 
 ## ADDED Requirements
 
-### Requirement: Внешний вид знака
-Хороший знак SHALL показываться столбом тёплого света с кольцом на земле, плохой — тучкой с мультяшной молнией; эффект знака SHALL показываться вторым слоем своим цветом. Герой SHALL телесно реагировать: выпрямляться и смотреть вверх на хороший знак, вздрагивать на плохой. При «Меньше движения» вспышки молнии SHALL NOT быть.
+### Requirement: Appearance of the sign
+A good sign SHALL appear as a column of warm light with a ring on the ground. A bad sign SHALL appear as a cloud with cartoon lightning. The sign effect SHALL have a second layer in its own color. The hero SHALL straighten up and look skyward for a good sign and flinch for a bad sign. Lightning SHALL NOT flash in reduced-motion mode.
 
-#### Scenario: Хороший знак в деревне
-- **WHEN** игрок посылает хороший знак герою на площади
-- **THEN** на героя опускается столб света, по земле расходится кольцо, герой выпрямляется и смотрит вверх
+#### Scenario: A good sign in the village
+- **WHEN** player sends a good sign to the hero in the square
+- **THEN** A column of light falls on the hero, the ring spreads on the ground, the hero straightens up and looks up.
 
-#### Scenario: Плохой знак
-- **WHEN** игрок посылает плохой знак
-- **THEN** над героем появляется тучка с молнией, он вздрагивает и отряхивается
+#### Scenario: A bad sign
+- **WHEN** player sends a bad sign
+- **THEN** A cloud with lightning appears above the hero, he shudders and shakes off.
 
-### Requirement: Герой говорит после знака
-После каждого знака герой SHALL произносить фразу, уместную эффекту, ситуации и его характеру; фраза SHALL сохраняться в записи знака.
+### Requirement: Hero speaks after sign
+After each sign, the hero SHALL utter a phrase appropriate to the effect, the situation, and its character; the phrase must be retained in the sign record.
 
-#### Scenario: Лечение при низком здоровье
-- **WHEN** хороший знак лечит героя, у которого было меньше четверти здоровья
-- **THEN** герой благодарит словами о том, что уже прощался, и фраза остаётся в дневнике
+#### Scenario: Treatment for Low Health
+- **WHEN** A good sign treats a hero who had less than a quarter of his health.
+- **THEN** he thanked the man for saying goodbye, and the phrase remained in his diary.
 
-#### Scenario: Молния
-- **WHEN** герой получает плохой знак
-- **THEN** он признаёт, что делал неправильно, и это записано
+#### Scenario: Lightning
+- **WHEN** hero gets a bad sign
+- **THEN** he admits he did wrong, and it's written down.
 
-### Requirement: Любой знак будит
-Каждое вмешательство SHALL прерывать отдых и сон героя; недоиспользованная часть оплаченного отдыха SHALL возвращаться; толкование SHALL происходить как наяву.
+### Requirement: Any sign is a wake-up call
+Every intervention SHALL interrupt the hero’s rest and sleep; the underutilized portion of the paid rest must be returned; the interpretation must be done in reality.
 
-#### Scenario: Знак спящему
-- **WHEN** герой спит в комнате таверны и игрок посылает хороший знак с даром
-- **THEN** герой просыпается, говорит строку пробуждения, получает дар, а оплата возвращена за непроспанное время
+#### Scenario: A Sign to the Sleeper
+- **WHEN** hero sleeps in a tavern room and the player sends a good sign with a gift
+- **THEN** the hero wakes up, says the wake-up line, receives a gift, and the payment is returned in an unprompted time.
 
-### Requirement: Разбор знака мозгом
-Сразу после толкования сервер SHALL запросить у Jev анализ (причина вмешательства из закрытого списка, справедливость знака, необязательное правило) и у DeepSeek фразу героя до 100 знаков и личный вывод от первого лица до 80 знаков. Без моделей SHALL применяться авторские строка и вывод. Модели SHALL NOT менять числа знака.
+### Requirement: The Brain Signal
+Immediately after the interpretation, the server SHALL request Jev analysis (the reason for the interference from the closed list, the fairness of the mark, the optional rule) and DeepSeek's hero phrase to 100 characters and personal inference from the first person to 80 characters. Without models, author string and output should be applied. Models SHALL NOT change the number of the mark.
 
-#### Scenario: Герой не берёг здоровье
-- **WHEN** герой получил плохой знак, потеряв почти всё здоровье в бою
-- **THEN** анализ называет причину «не берёг здоровье», герой соглашается, что знак справедлив, и в дневнике появляется вывод
+#### Scenario: The hero did not take care of health
+- **WHEN** he received a bad sign, losing almost all health in battle.
+- **THEN** analysis calls the reason “not taking care of health”, the hero agrees that the sign is fair, and the conclusion appears in the diary.
 
-#### Scenario: Модели недоступны
-- **WHEN** ни Jev, ни DeepSeek не отвечают
-- **THEN** используются авторские фраза и вывод по эффекту, игра продолжается
+#### Scenario: Models are not available
+- **WHEN** neither Jev nor DeepSeek are responding.
+- **THEN** use of author's phrase and conclusion by effect, the game continues
 
-### Requirement: Вывод меняет поведение
-Правило из разбора SHALL подталкивать решения героя в свою сторону 24 игровых часа; одновременно SHALL действовать не более трёх правил. Правило SHALL сохраняться в памяти героя, в фактах последующих решений и в регистраторе эпизодов.
+### Requirement: Conclusion changes behavior
+The rule of parsing SHALL push the hero's decisions in his direction 24 game hours, at the same time must be valid no more than three rules, the rule should be stored in the memory of the hero, in the facts of subsequent decisions and in the recorder of episodes.
 
-#### Scenario: После «не берёг здоровье»
-- **WHEN** герой получил правило беречь здоровье и на следующий день в бою теряет половину здоровья
-- **THEN** он чаще выбирает защиту или отступление, чем до знака
+#### Scenario: After "not taking care of health"
+- **WHEN** the hero received the rule to protect health and the next day in battle loses half of his health.
+- **THEN** he chooses to defend or retreat more often than before the sign.
 
-#### Scenario: Вспомнил в разговоре
-- **WHEN** герой говорит с авантюристом о недавнем бое
-- **THEN** он может упомянуть вывод после знака по сохранённому факту
+#### Scenario: I remember in conversation
+- **WHEN** hero talks to adventurer about recent fight
+- **THEN** he can mention the conclusion after the sign on the saved fact.
 
-### Requirement: «Герой просит знака»
-На решении, меняющем день героя, герой SHALL замирать и ждать знака 60–90 секунд с видимым знаком ожидания; хороший знак ведёт к смелому варианту развилки, плохой — к осторожному, по толкованию героя. Без знака герой SHALL решить сам и запомнить это. Окно SHALL появляться не чаще 1–2 раз в игровой день и SHALL NOT возникать в бою, вселении и колебании у добычи.
+### Requirement: "The hero asks for a sign"
+On a decision that changes the hero's day, the hero SHALL freeze and wait for the 60–90 sign for seconds with a visible waiting sign; a good sign leads to a bold fork, a bad one to a cautious one, according to the hero's interpretation. Without the sign, the hero must decide for himself and remember it. The window must appear no more than 1–2 once a game day and SHALL NOT occur in combat, indwelling and hesitation at the prey.
 
-#### Scenario: Развилка у поручения
-- **WHEN** герой стоит перед незнакомым поручением с непонятным риском
-- **THEN** он замирает с значком ожидания, кнопки знаков подсвечены, и 75 секунд у игрока есть
+#### Scenario: Fork at the errand
+- **WHEN** the hero stands before an unfamiliar errand with an incomprehensible risk
+- **THEN** it freezes with the waiting icon, the sign buttons are highlighted, and the player has 75 seconds.
 
-#### Scenario: Решил сам
-- **WHEN** окно истекло без знака
-- **THEN** герой выбирает сам, в дневнике реплика «решил без тебя», уверенность чуть выросла
+#### Scenario: It's up to you
+- **WHEN** window expired without a sign
+- **THEN** the hero chooses himself, in the diary of the remark “decided without you”, confidence slightly increased
 
-#### Scenario: Не чаще двух
-- **WHEN** за игровой день окно уже было дважды
-- **THEN** новая развилка проходится без ожидания
+#### Scenario: No more than two
+- **WHEN** the window has been played twice in the past day.
+- **THEN** the new fork passes without waiting.
 
-### Requirement: Запись знака в дневнике
-Запись знака SHALL показывать эффект словами, занятие героя, его фразу и вывод — без служебных терминов.
+### Requirement: Recording a sign in a diary
+The recording of the sign SHALL show the effect with words, the occupation of the hero, his phrase and conclusion - without official terms.
 
-#### Scenario: Чтение дневника
-- **WHEN** игрок открывает запись знака
-- **THEN** он видит, что произошло, что герой делал, что сказал и какой сделал вывод
+#### Scenario: Reading a diary
+- **WHEN** player opens the sign record
+- **THEN** he sees what happened, what the hero did, what he said and what conclusion he made.

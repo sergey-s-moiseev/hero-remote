@@ -1,61 +1,61 @@
-# Связные разговоры — дизайн
+# Connected conversations - design
 
 ## Context
-Реплики пишет `Narrator` в `hero_remote/narrative.py`: `dialogue()` получает сцену (`conversation`: npc, seq, speaker, line) и историю показов `recent_lines`, `use_dialogue()` проверяет и запоминает показанное. Промпт в `openspec/changes/hero-remote-mvp/design.md` («Промпт для одной реплики в игре») передаёт факт, стадию, голос, разрешённую деталь, предыдущую реплику и недавние мотивы. Ночные разговоры героя — занятия `tavern_chat`, `guild_chat`, `tavern_drink` (`NIGHT_SOCIAL_LOCATIONS`, `hero_remote/campaign.py:181`); разговоры между авантюристами — в общем мире (`hero_remote/shared_world.py`). Память персонажа — `Mind.remember()` (`hero_remote/decisions.py`).
+Remarks writes `Narrator` into `hero_remote/narrative.py`: `dialogue()` receives the scene`conversation` : npc, seq, speaker, line) and screening history `recent_lines`, `use_dialogue()` he checks and remembers what he said. Prompt in `openspec/changes/hero-remote-mvp/design.md` ("Prompt for one line in a game") conveys fact, stage, voice, permitted detail, previous line, and recent motives. Night conversations of the hero - classes `tavern_chat`, `guild_chat`, `tavern_drink` (`NIGHT_SOCIAL_LOCATIONS`, `hero_remote/campaign.py:181`); Conversations between adventurers in a common world`hero_remote/shared_world.py`). Character memory. `Mind.remember()` (`hero_remote/decisions.py`).
 
 ## Goals / Non-Goals
 Goals:
-- разговор держит тему и помнит свои реплики;
-- сказанное не исчезает: персонажи помнят разговоры и напоминания уместны;
-- обещания бывают только те, что сервер может проверить.
+- The conversation keeps the topic and remembers its lines;
+- The words do not disappear: characters remember conversations and reminders are appropriate.
+- There are only promises that the server can verify.
 
 Non-Goals:
-- свободный чат игрока с персонажами (правило: игрок говорит только знаками);
-- длинные диалоги с деревом реплик;
-- рассказчик, который сам заводит новые темы или создаёт факты.
+- Free chat with characters (rule: the player speaks only with signs)
+- long dialogues with the replica tree;
+- A storyteller who creates new themes or facts.
 
 ## Decisions
 
-### 1. Разговор — объект
-`Conversation`: `id`, участники (2–4), место, `started_tick`, `topic`, `turns` (кто, текст, ссылка на факт), `promises`, `state` (`open`, `ended`), `summary`. Хранится в кампании (`conversations`, не более 200 последних) и в общем мире для встреч авантюристов. Итог пишет код шаблоном по теме и участникам: «Лада и Тая говорили о двери-щите; Тая обещала показать свою».
+### 1. Conversation is an object
+`Conversation`: `id` participants (art.2–4 ), place, `started_tick`, `topic`, `turns` (who, text, reference to fact), `promises`, `state` (`open`, `ended`), `summary`. Stored in the campaign (`conversations` nothing more 200 the latter) and in the general world for adventurers. The result writes the code with a template on the topic and participants: Lada and Taya talked about the door-shield; Taya promised to show her”.
 
-### 2. Тема из фактов
-Тему выбирает сервер из готовых фактов, по приоритету: свежее событие с участником (арена, след, находка, выздоровление) → поручение → погода → событие в мире (прибыл корабль, переправа закрыта) → нейтральные темы таверны (еда, счёт). Участники должны знать факт: он в их памяти или наблюдаем (погода, место). Разговор идёт по одной теме с одним переходом на связанную (находка → её след).
+### 2. Factual theme
+The topic is chosen by the server from ready-made facts, according to priority: a fresh event with the participant (arena, track, find, recovery) → order → weather → world event (ship has arrived, crossing is closed) → neutral topics of the tavern (food, count). Participants should know the fact: it is in their memory or observed (weather, place).
 
-### 3. Что получает рассказчик
-Промпт одной реплики дополняется: темой, итогом сказанного (до 60 слов, пишет код), последними шестью репликами нити, участниками с голосами и отношениями, местом и погодой, списком разрешённых имён и предметов. Правило связности: продолжать нить, можно ссылаться на реплики нити, новых фактов нет. Стоимость: до +80 входных токенов на реплику; число реплик рассказчика в одном разговоре — не более шести, остальные — авторские строки или тишина.
+### 3. What the narrator gets
+The prompt of one line is supplemented by the theme, the summation of what was said (before 60 words, writes code), the last six lines of thread, participants with voices and relationships, place and weather, a list of allowed names and objects. The rule of coherence: continue the thread, you can refer to thread replicas, there are no new facts. Cost: up to +80 input tokens per replica; the number of narrator's in one conversation is no more than six, the rest are author's lines or silence.
 
-### 4. Проверка связности
-Существующие проверки (язык, сюжет, пятисловные повторы) дополняются списком разрешённых упоминаний: имена персонажей и предметы, уже присутствующие в теме, нити или факте сцены. Имя или предмет вне списка — реплика отклоняется, показывается авторская.
+### 4. Connectivity check
+Existing checks (language, plot, five-word repetitions) are supplemented by a list of allowed references: the names of characters and objects already present in the topic, thread or fact of the scene. Name or object off the list - the replica is rejected, the author's is shown.
 
-### 5. Память о разговоре
-По завершении каждый участник запоминает `conversation:<id>` с тегами участников, темы и места; важным — если было обещание или тема касалась вещи, арены или следа. При следующей встрече тех же персонажей рассказчик получает итог прошлого разговора фактом; напоминание уместно не чаще одного на игровую неделю на пару.
+### 5. Memory of conversation
+At the end of the game, each participant remembers `conversation:<id>` with the tags of the participants, theme and place; important - if there was a promise or topic related to a thing, arena or trail. The next time the same characters meet, the narrator receives the summation of the previous conversation by fact; the reminder is appropriate no more than one per game week per pair.
 
-### 6. Обещания
-Три вида, каждый возникает из решения или события сервера, никогда из текста модели:
+### 6. Promises
+Three kinds, each originating from a solution or server event, never from the text of the model:
 
-| Вид | Когда возникает | Исполнение | Нарушение |
+| species | When it comes to | Enforcement | Violation |
 |---|---|---|---|
-| встретиться | приятный разговор (отношение выросло) в таверне или гильдии | оба свободны в тот же вечер следующего дня: занятие `meet` | отношение −3, реплика о неявке |
-| показать вещь | разговор о вещи, которой у собеседника нет | следующая встреча при надетой вещи: реплика с фактом | если вещь продана или сломана — реплика о потере, отношение без изменения |
-| угостить | помощь в общем бою (лечение, заслон) | следующее посещение таверны вместе: угощение за счёт обязанного (цена кружки) | отношение −2, реплика |
+| meet | pleasant conversation (attitude has grown) in a tavern or guild | Both are free the same evening the next day: `meet` | −3 attitude, a remark about the non-appearance |
+| show off | Talking about something the other person doesn’t have | Next meeting with the wearer: a remark with the fact | If a thing is sold or broken, a replica of the loss, an attitude without change |
+| treat | assistance in general combat (treatment, barrier) | next visit to the tavern together: a treat at the expense of the obliged (price of a mug) | ratio −2, replica |
 
-Исполнение и нарушение пишет сервер в дневник и в память обоих.
+Execution and violation write the server in the diary and in memory of both.
 
-### 7. Где происходят разговоры
-Ночные разговоры героя в таверне и гильдии, визиты на рабочее место, разговоры в отряде на маршруте (короткие нити до четырёх реплик, когда двое идут вместе дольше 30 секунд), встречи в таверне по расписанию NPC. Темп реплик — 6–10 секунд; показ только при открытой вкладке — как теперь.
+### 7. Where conversations are happening
+Night conversations of the hero in the tavern and guild, visits to the workplace, conversations in the squad on the route (short threads up to four lines when two go together longer than 30 seconds), meetings in the tavern on the NPC schedule. The tempo of replicas is 6–10 seconds; display only with an open tab - as now.
 
-### 8. Показ
-Лента сцены показывает нить: заголовок с темой («О дверном щите»), до четырёх последних реплик с именами, пометка обещания. Дневник хранит итог и реплики эпизодом. В 2D — та же разметка.
+### 8. Showdown
+The scene shows the thread: the title with the theme ("On the door shield"), up to the last four lines with names, the promise marking. The diary stores the summation and the lines with the episode. In 2D, the same markup.
 
 ## Risks / Trade-offs
-- Длинный контекст дороже: ограничено шестью репликами рассказчика на разговор.
-- Разговор может тянуться на пустой теме: темы без фактов не заводятся.
-- Обещания создают обязательства, которые нужно исполнять: три вида с явными проверками.
+- Long context is more expensive: limited to six narrator lines per conversation.
+- The conversation can be carried on an empty topic: topics without facts do not start.
+- Promises create obligations to be fulfilled: three kinds with explicit checks.
 
-## Принятые по умолчанию (спорные)
-- До 12 реплик на разговор, до шести от рассказчика.
-- До 200 разговоров в памяти кампании.
-- Напоминание о прошлом разговоре — не чаще одного на игровую неделю на пару персонажей.
-- Цена угощения — цена кружки; нарушение стоит дешевле, чем обещание показать вещь.
-- Темы без фактов («о погоде» при ясной погоде) не заводятся.
+## Default-accepted (controversial)
+- Up to 12, up to six from the narrator.
+- Before 200, conversations in campaign memory.
+- A reminder of a past conversation is no more than one per game week for a couple of characters.
+- The price of a treat is the price of a mug; a violation is cheaper than a promise to show the thing.
+- Themes without facts ("about the weather" in clear weather) are not started.

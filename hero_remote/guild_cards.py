@@ -135,13 +135,13 @@ def _play(host, first, second, action, bet, table):
         victor.world.apply_life_status("inspired", "cards_won")
         festival = festival_at(host._surface_tick())
         if festival and festival.id == "cards":
-            victor.world.hero.gold += 4
+            victor.world.change_gold(4, "festival")
             victor.world.apply_status("drink", "tipsy", "hero", reason="festival_cards")
             loser.world.apply_life_status("card_loss", "festival_cards")
             victor.world.record("festival_cards_won", "hero", gold=4)
         if action == "cards_gold":
-            loser.world.hero.gold -= bet
-            victor.world.hero.gold += bet
+            loser.world.change_gold(-bet, "cards")
+            victor.world.change_gold(bet, "cards")
         elif action == "cards_trophy":
             remove(loser.backpack, bet)
             add(victor.backpack, bet)

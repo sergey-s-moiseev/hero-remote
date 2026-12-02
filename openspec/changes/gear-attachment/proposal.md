@@ -1,15 +1,15 @@
-# Привязанность к вещам: память, вкус и выбор по уму
+# Attachment to things: memory, taste and choice by mind
 
 ## Why
-Сегодня герой выбирает вещь одним числом: `_gear_rating()` в `hero_remote/campaign.py` сравнивает рейтинг, и всё. Вещь не оставляет следа ни в памяти, ни в характере: герой не помнит, какая сковорода выручила, не предпочитает ничего и не грустит, продавая старую скалку. При этом владелец требует обратного порядка: персонажи привязываются, предпочитают типы вещей и вспоминают их — но не носят любимую сковороду 3-го ранга, имея эпичную вещь 5-го в инвентаре. Нужен механизм, при котором чувство видно и слышно, а решение остаётся за характеристиками, классом и стилем.
+Today, the hero chooses a thing with one number: `_gear_rating()` into `hero_remote/campaign.py` compares the ratings, that's all. The thing leaves no trace in memory or in character: the hero does not remember what pan he helped out, does not prefer anything and does not feel sad selling an old roller. In this case, the owner requires the reverse order: the characters are attached, prefer types of things and remember them – but do not wear their favorite pan. 3 - of the highest rank, having an epic thing. 5 - in the inventory. We need a mechanism where the feeling is visible and audible, and the decision is left to the characteristics, the class and the style.
 
 ## What Changes
-- **Выбор снаряжения.** Персонаж сам надевает вещь с максимальным рейтингом в текущих условиях. При равенстве учитывает качество, прочность, привязанность и вкус.
-- **Привязанность** к экземпляру вещи растёт от событий и падает от поломок. Она влияет на выбор при равной практической ценности вещей.
-- **Вкус** — веса по домену, материалу, происхождению и набору движений; стартуют от черт характера и жизненного приоритета, меняются от опыта.
-- **На память**: не более одной прежней вещи с привязанностью ≥ 15 остаётся в рюкзаке вместо продажи; надеть её поверх лучшей нельзя.
-- **Память и реплики**: события вещи записываются в разум персонажа; рассказчик получает факт вещи при уместном событии; есть авторские запасные реплики.
-- То же для всех авантюристов.
+- **Selection of equipment.** The character himself wears the thing with the maximum rating in the current conditions. Equality takes into account quality, strength, affection and taste.
+- **The attachment of** to an instance of a thing grows from events and falls from breakdowns. It influences choice when things are of equal practical value.
+- **Taste** - weights by domain, material, origin and set of movements; start from character traits and life priority, change from experience.
+- **Memory**: No more than one former attachment ≥ 15 remains in the backpack instead of selling; you can not wear it over the best one.
+- **Memory and replicas**: events of the thing are recorded in the mind of the character; the narrator receives the fact of the thing at the appropriate event; there are author's spare replicas.
+- Same for all adventurers.
 
 ## Impact
-Расширяет `agent-decisions` (самостоятельный выбор), `character-memory` (память, вкус, привязанность), `character-equipment` (экземпляры и вещи на память), `narrative-humor` (реплики о вещах). Зависит от [gear-constructor](../gear-constructor/proposal.md) (рецепты и оценка правил).
+Expands `agent-decisions` (selecting), `character-memory` (memory, taste, attachment), `character-equipment` (recipes and memory items), `narrative-humor` (replicas about things). Depends on [gear-constructor](../gear-constructor/proposal.md) (recipes and rule evaluation).

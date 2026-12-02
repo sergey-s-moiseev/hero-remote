@@ -1,8 +1,8 @@
-# Реестр лицензий — задачи
+# License register - tasks
 
-- [x] 1.1 Создать `LICENCES.md` в корне репозитория с таблицей из design.md (решение 2) и датой составления.
-- [x] 1.2 Добавить в `README.md` раздел «Перед продажами» со ссылкой на `LICENCES.md` и перечнем строк со статусом `проверить` и `нет`.
-- [x] 1.3 В задачах изменений `gear-constructor` (иконки) и `animation-library` (клипы) сослаться на правило пополнения реестра (решение 3).
-- [ ] 1.4 Сергей: пройти строки `проверить` и `нет`, проставить дату и результат в колонке «Действие до продаж».
+- [x] 1.1 Create `LICENCES.md` at the root of the repository with a table from design.md (2 solution) and a date of compilation.
+- [x] 1.2 Add to `README.md` a section entitled "Before Sales" with reference to `LICENCES.md` and a list of lines with the status of `verify` and `no`.
+- [x] 1.3 In the change tasks `gear-constructor` (icons) and `animation-library`(clips) refer to the registry replenishment rule (3 solution).
+- [ ] 1.4 Sergey: go through the lines `verify` and `no`, put the date and result in the column "Action before sales".
 
-Критерий выхода: `openspec validate asset-licence-register --strict` проходит; в `LICENCES.md` нет строки `проверить` без ссылки на условия; каждая строка `нет` содержит действие.
+Output criterion: `openspec validate asset-licence-register --strict` passes; `LICENCES.md` does not have a `verify` string without reference to conditions; each line of `no` contains an action.

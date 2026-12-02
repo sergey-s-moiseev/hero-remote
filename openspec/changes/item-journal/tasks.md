@@ -1,21 +1,21 @@
-# Момент находки, опись и выбор снаряжения — задачи
+# The moment of finding, inventory and choice of equipment - tasks
 
-## 1. Опись
-- [x] 1.1 `hero_remote/campaign.py`: поле `discovered`, запись при первом взятии вещи силуэта в руки (подбор, покупка, выигрыш, награда), событие `item_discovered`; чтение старых сохранений без поля.
-- [x] 1.2 Снимок: `item_journal` и `item_journal_total`.
-- [x] 1.3 `hero_remote/static/index.html`, `play.js`, `play.css`: вкладка «Опись», сетка, карточка записи, тёмные силуэты для ненайденных.
+## 1. Inventory
+- [x] 1.1 `hero_remote/campaign.py`: field `discovered`, record the first time you take a silhouette thing in your hands (selection, purchase, win, reward), event `item_discovered`; reading old saves without a field.
+- [x] 1.2 Include `item_journal` and `item_journal_total` in the snapshot
+- [x] 1.3 `hero_remote/static/index.html`, `play.js`, `play.css`: the Inspection tab, grid, record card, dark silhouettes for the unfound.
 
-## 2. Момент находки
-- [x] 2.1 Сервер: флаг `showcase` в событии `loot` по правилу design.md (решение 1), счётчик `loot_showcase`.
-- [x] 2.2 Клиент: показ находки по design.md (решение 2) — жест верхней половиной тела, вещь в поднятой руке, карточка, звук; в 2D-режиме карточка без жеста.
-- [x] 2.3 После изменения animation-library заменить временный жест клипами подъёма и показа из библиотеки (имена — в `clip-set.md` того изменения).
+## 2. Moment of discovery
+- [x] 2.1 Server: `showcase` flag in the `loot` event according to the design.md rule (1 solution), `loot_showcase` counter.
+- [x] 2.2 Client: display of the find by design.md (2 solution) - gesture of the upper half of the body, a thing in the raised hand, a card, sound; in 2D mode, a card without a gesture.
+- [x] 2.3 After changing the animation-library, replace the temporary gesture with clips of the lift and display from the library (names in `clip-set.md` of that change).
 
-## 3. Выбор снаряжения
-- [x] 3.1 Сразу надеть лучшую допустимую вещь или оставить надетую. При загрузке сохранения разрешить незавершённый выбор.
-- [x] 3.2 Убрать окно выбора из панели вмешательств. Показать решение в ленте и дневнике с причиной, цветом качества, пиктограммой и авторской репликой.
-- [x] 3.3 Проверить подбор, сохранение надетой вещи, обычный эффект знака и загрузку сохранения со старым окном.
+## 3. Choice of equipment
+- [x] 3.1 immediately put on the best allowable item or leave the wearable. When downloading the save, allow incomplete selection.
+- [x] 3.2 Remove the selection window from the intervention panel. Show the solution in the tape and diary with the cause, quality color, icon and author's cue.
+- [x] 3.3 Check selection, retention of the wearable, normal sign effect and download save with the old window.
 
-## 4. Приёмка
-- [ ] 4.1 На стенде: найти вещь «Необычное» — жест и карточка; открыть «Опись» — запись на месте, продать вещь — запись осталась; найти «Эпическое» и подтвердить немедленный выбор и строку ленты; приложить кадры 3D и 2D.
+## 4. Acceptance
+- [ ] 4.1 On the stand: find the item "Unusual" - gesture and card; open the "Inventory" - the entry on the spot, sell the thing - the record remained; find the "Epic" and confirm the immediate selection and line of tape; attach the 3D and 2D frames.
 
-Критерий выхода: `openspec validate item-journal --strict` проходит; unittest проходит; на стенде показаны все три сценария на кадрах.
+Output Criterion: `openspec validate item-journal --strict` passes; unittest passes; stand shows all three scenarios on frames.

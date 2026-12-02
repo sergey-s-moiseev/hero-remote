@@ -1,48 +1,48 @@
-# Петли удержания — задачи
+# Retention loops - tasks
 
-## 1. Дайджест отсутствия
-- [x] 1.1 `hero_remote/session.py`: `last_seen_at` на владельца; `hero_remote/digest.py`: сборка дайджеста из событий за окно отсутствия, авторские подписи и порядок по важности.
-- [x] 1.2 `play.js`, `play.css`, `index.html`: иллюстрированная панель «Вести Оракулова» с главной вестью, миниатюрами экипировки и открыткой события при наличии. Переходы к карточкам находок и связанным записям дневника. Та же панель в 2D.
-- [x] 1.2а Рисованный атлас из 16 ячеек подключён к строкам сводки. Источник и промпт записаны в [imagegen-retention.md](references/imagegen-retention.md).
-- [ ] 1.2б Вводка DeepSeek: один вызов на дайджест по факультативному промпту из design.md, авторская вводка как запасной путь; правило неповтора.
-- [ ] 1.2в Антислоп-валидатор подписей (восклицания, «неожиданно», «потрясающе», повтор заголовка) — в `tools/validate_gear_texts.py` или отдельной проверкой.
-- [x] 1.3 Тесты сводки: порог 6 ч, минимум три строки, приоритет и устранение дублей, показ после перезапуска. Проверки DeepSeek относятся к 1.2б и 1.2в.
+## 1. Digest of absence
+- [x] 1.1 `hero_remote/session.py`: `last_seen_at` per owner; `hero_remote/digest.py`: Digest assembly of events beyond the absence window, author signatures and order of importance.
+- [x] 1.2 `play.js`, `play.css`, `index.html`: The Orakulovo News illustrated panel with the main news, gear thumbnails and event card if available. Transitions to the find cards and related journal entries. Same 2D panel.
+- [x] 1.2a Drawn atlas from 16 cells is connected to the summary lines. Source and prompt recorded in [imagegen-retention.md](references/imagegen-retention.md).
+- [ ] 1.2b DeepSeek input: one digest call on an optional prompt from design.md, author input as a backup path; non-repeat rule.
+- [ ] 1.2c The Antislop Validator of signatures (exclamations, "unexpectedly", "terrifically", a repeat of the title) - in `tools/validate_gear_texts.py` or a separate check.
+- [x] 1.3 Test summary: threshold 6 h, at least three lines, priority and elimination of duplicates, display after restart. DeepSeek checks cover 1.2b and 1.2c.
 
-## 2. Сезонные праздники
-- [ ] 2.0 Задания для ImageGen — [imagegen-retention.md](references/imagegen-retention.md): 7 видов и 8 листов моделей (гирлянды, шатры, груз корабля, доски турнира и почёта, медальон, доска памяти, огонь маяка); сеты уже покрыты в [imagegen-gear-v2.md](../../gear-expansion/references/imagegen-gear-v2.md).
-- [x] 2.1 `hero_remote/seasons.py`: общие тики сезона, четыре праздника, поле `festival` в снимке мира.
-- [ ] 2.2 Расписание праздника для простого мозга NPC (с npc-life): занятия, гости, официанты; шатры и гирлянды — примитивные слоты; порт при корабле.
-- [ ] 2.3 Лавки и аукцион праздника: особые лоты ярмарки, двойные зелья урожая, городской сбор +10 %.
-- [ ] 2.4 Поручения праздника («урожай к сроку», «опись корабля», серия карточного турнира) — в пуле доски на время праздника.
-- [ ] 2.5 Состояния и реплики: бесплатная «Сытость» пирога, лёгкое «Весёлый» на турнире; авторский пул реплик по 8–12 строк на праздник + факты в DeepSeek.
-- [ ] 2.6 Тесты: календарь по тикам; изменения доски, лотов и цен только в окно праздника; след праздника в журнале.
+## 2. Seasonal holidays
+- [ ] 2.0 Tasks for ImageGen - [imagegen-retention.md](references/imagegen-retention.md): 7 species and 8 model sheets (garlands, tents, cargo ship, tournament and honor boards, medallion, memory board, lighthouse fire); the sets are already covered in [imagegen-gear-v2.md](../../gear-expansion/references/imagegen-gear-v2.md).
+- [x] 2.1 `hero_remote/seasons.py`: general tics of the season, four holidays, field `festival` in the world picture.
+- [ ] 2.2 Holiday schedule for the simple brain NPC (from npc-life): classes, guests, waiters; tents and garlands - primitive slots; port at the ship.
+- [ ] 2.3 Shops and auction of the holiday: special lots of the fair, double potions of the harvest, the city fee +10 %.
+- [ ] 2.4 Instructions of the holiday (“harvest by the deadline”, “inventory of the ship”, a series of card tournaments) – in the board pool for the holiday.
+- [ ] 2.5 Conditions and cues: free "Satiety" of the pie, easy "Jolly" at the tournament; author's pool of replicas on 8–12 lines for the holiday + facts in DeepSeek.
+- [ ] 2.6 Tests: calendar by ticks; board changes, lots and prices only in the holiday window; holiday trail in the magazine.
 
-На стенде включены четыре набора декораций, расписания жителей, турнир в гильдии, сезонные поручения, пирог и редкие лоты ярмарки со сбором. Автоматические проверки покрывают границы календаря, повтор поручения, пирог, лот и запись об итогах. Остались расширенный ассортимент Кудели, гость ярмарки, расширенные пулы реплик, контрабандисты и груз после отплытия.
+The stand features four sets of sets, residents' schedules, a guild tournament, seasonal errands, pie and rare fairground lots with a collection. Automatic checks cover the boundaries of the calendar, repeat orders, cake, lot and record of the results. Remained an expanded range of Kudeli, a guest of the fair, extended pools of replicas, smugglers and cargo after departure.
 
-## 3. Доска почёта гильдии
-- [x] 3.1 `hero_remote/seasons.py`, `hero_remote/shared_world.py`: сезонные очки героев и авантюристов, сброс, архив и передача доски при смене хозяина общего мира.
-- [ ] 3.2 `hero_remote/campaign.py`: итоги сезона в дневнике, отношение старшины, реплика соседа, приз золотом лидеру.
-- [x] 3.3 Вкладка «Почёт» в браузере показывает текущий и прошлый сезоны. Доска в кабинете старшины показывает текущие результаты в 3D.
-- [x] 3.4 Тесты проверяют очки, нормировку авантюристов, сброс и однократный приз после смены хозяина и перезапуска.
+## 3. Guild's honor board
+- [x] 3.1 `hero_remote/seasons.py`, `hero_remote/shared_world.py`: seasonal glasses of heroes and adventurers, reset, archive and transfer of the board when changing the master of the common world.
+- [ ] 3.2 `hero_remote/campaign.py`: the results of the season in the diary, the attitude of the petty officer, the neighbor's replica, the prize of the gold leader.
+- [x] 3.3 The Honor tab in the browser shows current and past seasons, and the whiteboard in the petty officer's office shows current results in 3D.
+- [x] 3.4 Tests check points, adventurer rationing, reset and single-time prize after a host change and restart.
 
-## 4. Сюжетные кварталы
-- [ ] 4.1 Формат контента `stories/`: стадии, условия продвижения, подсказки временем, следы города; поле `story` в сохранении.
-- [x] 4.2 Пилот «Погасший маяк»: четыре стадии, горящий маяк перевала и доска у дозора. Проверено автономное прохождение с перезагрузкой. Живая приёмка входит в 6.1.
-- [x] 4.3 Поручения меняют стадию, сводка показывает до двух этапов и отдаёт приоритет развязке.
-- [ ] 4.3а Связать стадии с доской почёта и принять реплики DeepSeek на стенде.
-- [x] 4.4 Тесты: этап сдвигается после подтверждения улики и сдачи, герой продолжает цепочку после загрузки, оба игрока видят результат, маяк сохраняется после смены владельца общего состояния.
+## 4. Story quarters
+- [ ] 4.1 Content Format `stories/`: stages, promotion conditions, time hints, city traces; `story` field in save.
+- [x] 4.2 Lighthouse Pilot: four stages, a burning pass beacon and a board at the watch. Autonomous reboot passage verified. Live reception is included in the 6.1.
+- [x] 4.3 Orders change stage, the summary shows up to two stages and gives priority to the denouement.
+- [ ] 4.3a Link the stages to the honor board and take DeepSeek cues on the stand.
+- [x] 4.4 Tests: stage shifts after confirmation of evidence and surrender, the hero continues the chain after download, both players see the result, the beacon is saved after the change of the owner of the general condition.
 
-Пилот использует четыре связанных местных поручения и общий `beacon_stage` в сохранении. Валя обсуждает найденные улики на Восточном дозоре. В истории задействованы существующие Каменный перевал и Лесной курган. Завершение видно в дневнике, на 2D-карте и в 3D. Дайджест называет участника и показывает до двух этапов, отдавая приоритет завершению. Приёмка полной цепочки в браузере и доска почёта остаются в работе.
+The pilot uses four related local assignments and a common `beacon_stage` in preservation. Valya discusses the evidence found on the Eastern Watch. The story involves the existing Stone Pass and Forest Mound. The completion is seen in the diary, on the 2D map and in 3D. The digest names the participant and shows up to two stages, prioritizing completion. Acceptance of the full chain in the browser and the honor board remain in operation.
 
-## 5. Мозги и память (design.md, решение 6)
-- [ ] 5.1 Праздник фактом в простом мозге NPC (расписания праздника) и в решениях авантюристов (вес застолья, ярмарки, турнира); связка `card_loss` турнира с life-effects.
-- [ ] 5.2 Гонка фактом решений: «догнать» при отставании ≤ 3 очков, отдых лидера; отношения NPC к лидеру сезона +2; проигранный сезон — важное воспоминание и тема разговора.
-- [ ] 5.3 Стадии историй в памяти NPC и авантюристов; выполнение стадий авантюристами автономно с показом в дайджесте; след истории — общая память для реплик.
-- [ ] 5.4 Счётчики видимости петель в решениях (не реже раза в игровой день сезона).
+## 5. Brains and Memory (design.md, 6 solution)
+- [ ] 5.1 Feast in the simple brain of the NPC (fest schedule) and in the decisions of adventurers (weight of the feast, fair, tournament); a bunch of `card_loss` tournament with life-effects.
+- [ ] 5.2 Race of decisions: “catch up” when lagging ≤ 3 points, rest of the leader; NPC’s relationship to the season leader +2; lost season is an important memory and topic of conversation.
+- [ ] 5.3 Stages of stories in the memory of NPCs and adventurers; the execution of stages by adventurers autonomously with display in the digest; the trace of history is a shared memory for replicas.
+- [ ] 5.4 Visibility counters of loops in solutions (at least once in the game day of the season).
 
-## 6. Приёмка
-- [ ] 6.1 На стенде: вход после 6 ч отсутствия — дайджест; праздник каждого сезона (ускоренно `?season=`) — площадь, доска, лоты, реплики; итоги доски в конце сезона; пилот истории от первой стадии до следа в городе. Запись в задачу.
-- [ ] 6.2 Счётчики: показы дайджеста, участие в праздниках, просмотр доски, завершённые стадии.
-- [ ] 6.3 `openspec validate retention-loops --strict`, полный unittest, lean-review по diff.
+## 6. Acceptance
+- [ ] 6.1 On the stand: entry after 6 h absence - digest; holiday of each season (accelerated by `?season=`) - square, board, lots, replicas; board results at the end of the season; pilot of the story from the first stage to the track in the city. Record in the task.
+- [ ] 6.2 Counters: digest shows, participation in holidays, viewing the board, completed stages.
+- [ ] 6.3 `openspec validate retention-loops --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; запись 6.1 приложена.
+Exit Criterion: Strict check passes; unittest passes; 6.1 entry is attached.

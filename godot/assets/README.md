@@ -1,30 +1,30 @@
-# Черновые ассеты героев
+# Black Assets of Heroes
 
-Основные модели построены в Blender. Скрипты генерации лежат в `tools/`. Модели противников и сундуков из Blender подключает `godot/encounter_model.gd`. Обстановку гильдии и подземелья создаёт `godot/place_details.gd`. Фоновая музыка из Suno находится в `hero_remote/static/music/` и подключается веб-клиентом.
+The main models are built in Blender. The generation scripts are in `tools/`. The opponent and chest models from Blender are connected by `godot/encounter_model.gd`. The guild and dungeon environment is created by `godot/place_details.gd`. The background music from Suno is in `hero_remote/static/music/` and is connected by a web client.
 
-| Ассет | Посадка и назначение |
+| Asset. | Landing and destination |
 |---|---|
-| `avatar_male.glb`, `avatar_female.glb` | Два базовых профиля без одежды и реквизита. Различаются плечами, бёдрами, линией груди, лицом и причёской. |
-| `outfit_male.glb`, `outfit_female.glb` | Рубаха, штаны, пояс и ботинки с раздельной посадкой. Узлы экипировки двигаются вместе с телом и имеют те же имена. |
-| `rolling_pin.glb`, `pot_lid.glb` | Общие для обоих профилей предметы правой и левой руки соответственно. |
-| `clerk.glb`, `innkeeper.glb`, `caretaker.glb`, `guard.glb` | Городские NPC с индивидуальной одеждой и реквизитом. |
-| `encounters/*.glb` | 45 типов противников и учебных целей, сундук с добычей, кошка, собака и курица. Модели и встроенные текстуры генерируются в Blender. Кабан, крыса и летучая мышь также появляются как приручённые спутники. |
-| `guild_registrar.glb`, `guild_instructor.glb`, `guild_ranker.glb` | Сотрудники гильдии. |
-| `environment/guild-hall*.glb`, `guild_*.glb` | Каменный корпус гильдии, съёмная шиферная крыша и модели помещений. |
-| `interiors/*.glb` | Внутренние сцены деревни, мебель и доска гильдии, реквизит и модули подземелий. Кузня включает горн, наковальню и мехи. Текстуры дерева, камня, ткани и металла запечены в GLB. |
-| `tavern/*.glb` | Модели Meshy для фасада и общего зала. Каменный очаг и длинная стойка с медной отделкой собраны в Blender. |
-| `village/*.glb` | Фасады Meshy. Каменный колодец на площади, деревья, лавка, бочки, навес и тележка собраны в Blender. Мощение с грунтовой кромкой создаёт `town.gd`, следуя границам зданий. |
-| `market/*.glb` | Пять торговых лавок с разным товаром, аукционный помост, причальный кран и рама для сетей. Дерево, ткань и товары используют текстуры, встроенные при экспорте Blender. |
-| `villager_*.glb` | Нейтральные прохожие стартового города. |
-| `environment/` | Дороги, мосты, растительность, заставы и модули погреба. Текстуры грунта, камня и водной ряби запекаются в Blender. |
-| `tavern_loop.wav` | Синтезированная петля из ранней сборки, 6,4 с. |
-| `hit.wav`, `heal.wav`, `lightning.wav` | Оригинальные короткие эффекты. |
+| `avatar_male.glb`, `avatar_female.glb` | Two basic profiles with no clothes and props, differing in shoulders, hips, chest line, face and hairstyle. |
+| `outfit_male.glb`, `outfit_female.glb` | Shirts, pants, belts and shoes with separate fits. The gear knots move with the body and have the same names. |
+| `rolling_pin.glb`, `pot_lid.glb` | Common for both profiles items of the right and left hand, respectively. |
+| `clerk.glb`, `innkeeper.glb`, `caretaker.glb`, `guard.glb` | City NPCs with customized clothing and props. |
+| `encounters/*.glb` | 45 types of opponents and training targets, a booty chest, a cat, a dog and a chicken. Models and embedded textures are generated in Blender. Boar, rat and bat also appear as tame satellites. |
+| `guild_registrar.glb`, `guild_instructor.glb`, `guild_ranker.glb` | Guild officers. |
+| `environment/guild-hall*.glb`, `guild_*.glb` | Stone guild building, removable slate roof and models of premises. |
+| `interiors/*.glb` | The village's interior scenes, guild furniture and board, props and dungeon modules.The forge includes a horn, anvil and furs. Textures of wood, stone, fabric and metal are baked in GLB. |
+| `tavern/*.glb` | Meshy models for the facade and common hall.The stone hearth and long rack with copper finishes are assembled at Blender. |
+| `village/*.glb` | The Meshy facades, the stone well in the square, the trees, the bench, the barrels, the canopy and the cart are assembled in Blender. The pavement with the dirt edge creates the `town.gd`, following the boundaries of the buildings. |
+| `market/*.glb` | Five different-loan retailers, an auction platform, a quay crane and a network frame.Tree, fabric and merchandise use textures built into Blender's export. |
+| `villager_*.glb` | Neutral passers-by of the launch city. |
+| `environment/` | Roads, bridges, vegetation, outposts and cellar modules, textures of soil, stone and water ripples baked at Blender. |
+| `tavern_loop.wav` | Synthesized loop from early assembly, 6,4 with. |
+| `hit.wav`, `heal.wav`, `lightning.wav` | Original short effects. |
 
-Обе модели имеют общие узлы `Torso`, `ArmR`, `ArmL`, `LegR` и `LegL`. Нейтральная поза имеет опущенные руки. Высота над землёй около 1,82 м. В Godot персонаж направлен по +Z, вертикаль +Y. `hero_avatar.gd` синхронизирует повороты отдельных частей тела и одежды и привязывает реквизит к рукам в локальных координатах.
+Both models share nodes `Torso`, `ArmR`, `ArmL`, `LegR` and `LegL`. Neutral pose has lowered arms. Height above the ground about 1,82 m. In Godot, the character is directed in +Z, vertical +Y. `hero_avatar.gd` synchronizes the rotations of individual body parts and clothing and binds props to the hands in local coordinates.
 
-У головы отдельные группы `HeadShape`, `FaceFeatures` и `HairStyle`. Godot применяет шесть вариантов формы по идентификаторам внешности из сохранения. Нулевые варианты соответствуют исходным профилям.
+The head has separate groups, `HeadShape`, `FaceFeatures` and `HairStyle`. Godot uses six shapes based on the identifiers of appearance from the preservation, and zero variants correspond to the original profiles.
 
-Черновой контракт использует шарнирное движение жёстких мешей. Весовой скелет, сетки маскировки, примерка вариантов экипировки и проход реального производства Meshy → Blender → Mixamo остаются отдельными задачами.
+The draft contract uses the hinge motion of rigid mesh. The weight skeleton, the cloaking nets, fitting outfit options and the passage of real-life Meshy → Blender → Mixamo remain separate tasks.
 
 ```sh
 blender --background --python-exit-code 2 --python tools/build_avatar_assets.py
@@ -40,31 +40,31 @@ python3 tools/build_audio_assets.py
 godot --headless --path godot --editor --import --quit
 ```
 
-У двуногих противников отдельные шарниры бёдер, коленей и стоп. Godot берёт повороты из `meshy_walk.json` (Mixamo Walking, In Place) для шага во время выпада. Замах, отдача, походка зверей, взмахи крыльев и крышки сундука и мимика управляются игровыми событиями. Генератор GLB работает с Blender. Исходный FBX нужен только при повторном запекании клипа.
+Bipedal opponents have separate hip, knee and foot hinges. Godot takes turns from `meshy_walk.json` (Mixamo Walking, In Place) to step during a dropout. Swing, recoil, animal gait, wing flapping and chest and facial expressions are controlled by game events. The GLB generator works with Blender. The original FBX is only needed when the clip is rebaked.
 
 ```sh
 blender --background --python-exit-code 2 --python tools/bake_mixamo_walk.py -- /path/to/Walking.fbx
 ```
 
-Команда повторяет экспорт моделей таверны из локальных исходников в `.bench/meshy-tavern`.
+The team repeats exporting the tavern models from local source to `.bench/meshy-tavern`.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_tavern_assets.py
 ```
 
-Лестница и меблировка второго этажа таверны экспортируются из исходника интерьеров Blender. Проём в настиле и ступени согласованы с `TAVERN_LAYOUT`.
+The staircase and second-floor furniture of the tavern are exported from the source of the Blender interiors, the opening in the flooring and steps are coordinated with `TAVERN_LAYOUT`.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_interior_assets.py -- tavern_stairs tavern_upper
 ```
 
-Перегородки, балки, фигурные планки и дощатые потолки собираются из текстурированных моделей Blender. Набор также содержит буфет таверны, три вида кладки подземелий и объёмный реквизит архива.
+Partitions, beams, curly slats and board ceilings are assembled from textured Blender models, and the set also contains a tavern buffet, three types of dungeon masonry and a volumetric archive prop.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_structural_interiors.py
 ```
 
-Фасады и декорации деревни собираются двумя командами. Первый скрипт читает исходные GLB из `.bench/meshy-village`. Второй создаёт мелкие объекты и очаг с запечёнными текстурами.
+The facades and scenery of the village are assembled in two teams: the first script reads the original GLB from `.bench/meshy-village`. The second creates small objects and a hearth with baked textures.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_village_assets.py
@@ -73,9 +73,9 @@ blender --background --python-exit-code 3 --python tools/build_environment_asset
 blender --background --python-exit-code 3 --python tools/build_guild_facade.py
 ```
 
-На macOS фоновые команды Blender 5.1.2 для этого проекта проверены в обычном сеансе с доступом к Metal. Если ограниченный процесс завершается в `supports_barycentric_whitelist`, запустить экспорт из обычного Terminal либо дать конкретной фоновой команде доступ вне песочницы. [Отчёт Blender о сбое Metal](https://projects.blender.org/blender/blender/issues/163272)
+On macOS, the Blender 5.1.2 background commands for this project are tested in a normal session with Metal access. If the limited process is completed in `supports_barycentric_whitelist`, start exporting from a regular Terminal or give a specific background command access outside the sandbox. [Blender's report on the failure of Metal](https://projects.blender.org/blender/blender/issues/163272)
 
-## Шаблон для будущей генерации тела в Meshy
+## A template for future body generation in Meshy
 
 ```text
 Original adult stylized fantasy adventurer base body, {male | female} fit profile.
@@ -87,11 +87,11 @@ with a smooth pelvis and chest, no detailed intimate anatomy.
 No clothing, footwear, armor, headwear, jewelry, backpack, weapons or props.
 ```
 
-После генерации в Blender следует проверить симметрию, масштаб, нейтральную позу и чистую геометрию. Скалка, крышка, рубаха, штаны и ботинки собираются отдельно с проверкой посадки каждого профиля.
+After generation in Blender, you should check the symmetry, scale, neutral posture and pure geometry. The cliff, lid, shirt, pants and boots are collected separately with the fit check of each profile.
 
-## Сцена для подготовки весового скелета
+## Scene for preparation of weight skeleton
 
-`prepare_avatar_rig.py` создаёт отдельную сцену Blender для каждого профиля. В ней есть один арматурный объект `HeroRig`, раздельные коллекции тела, костюма и предметов, а также точки крепления `MainHandSocket` и `OffHandSocket`. У черновых мешей веса заданы по отдельным жёстким деталям. Скрипт проверяет сумму весов каждой вершины, имена костей и движение обеих точек крепления при повороте рук.
+`prepare_avatar_rig.py` creates a separate Blender scene for each profile, and it has one `HeroRig` rebar, separate collections of body, suit and objects, and the `MainHandSocket` and `OffHandSocket` attachment points. The rough weights are given by the individual hard parts, and the script checks the sum of the weights of each top, the names of the bones, and the movement of both attachments when you turn your hands.
 
 ```sh
 blender --background --python-exit-code 2 --python tools/prepare_avatar_rig.py -- \
@@ -101,20 +101,20 @@ blender --background --python-exit-code 2 --python tools/prepare_avatar_rig.py -
   --profile male --source /tmp/meshy-body.glb --facing=-Y --output /tmp/hero-male.blend
 ```
 
-1. Выбрать направление лица в координатах Blender после импорта GLB. Скрипт приводит внешнюю модель к высоте 1,82 м, ставит стопы на Z=0 и разворачивает лицо в сторону −Y.
-2. В коллекции `IncomingBody` проверить контуры и расположение суставов. Подогнать кости к фактической позе и сохранить их имена. Назначить веса новому телу и сгладить переходы в плечах, локтях, бёдрах и коленях. Внешнему мешу веса назначаются вручную после проверки сетки.
-3. Подогнать одежду по выбранному профилю и перенести веса с тела. Удалить видимые пересечения и проверить заднюю сторону, хват, стопы и посадку пояса. Скалку и крышку разместить в соответствующих точках крепления.
-4. Примерить нейтральную позу, ходьбу, удар, блок, побег, зелье и поражение на каждом теле. В импортированном движении Mixamo сопоставить кости с утверждённым скелетом и проверить амплитуду плеч, локтей и длину шага. Прогнать браузерный импорт GLB для подтверждения фазы анимации и креплений.
+1. Select the direction of the face in Blender coordinates after importing GLB. The script leads the external model to the height of 1,82 m, puts the feet on Z=0 and turns the face towards −Y.
+2. In the `IncomingBody` collection, check the contours and positions of the joints, adjust the bones to the actual posture and keep their names, assign weights to the new body and smooth the transitions in the shoulders, elbows, hips and knees, and hand-delivered weights to the external mesh after checking the net.
+3. Fit the clothes to the chosen profile and transfer the weights from the body, remove the visible intersections and check the back, grip, feet and belt fitting, place the clap and cover at the appropriate attachment points.
+4. Try on neutral posture, walking, punch, block, escape, potion and lesion on each body. In Mixamo's imported motion, match bones to the approved skeleton and check the amplitude of the shoulders, elbows and stride length. Run GLB browser imports to confirm the animation phase and mounts.
 
-Проверено на исходных Blender-мешах обоих профилей. Ветка импорта и нормализации проверена на локальном GLB. Рабочие GLB и сцена Godot остаются отдельной сборкой.
+Checked on the original Blender bags of both profiles. Import and normalization branch checked on local GLB. The GLB workbags and Godot stage remain a separate build.
 
-Заголовки браузерного интерфейса и вывески в сцене Godot используют [PT Serif Bold от ParaType](https://github.com/google/fonts/tree/main/ofl/ptserif). Godot импортирует копию из `sign-serif-bold.ttf`. Лицензия SIL OFL хранится в [OFL-PTSerif.txt](../../hero_remote/static/fonts/OFL-PTSerif.txt).
+The browser interface headers and signage in the Godot scene use [PT Serif Bold from ParaType](https://github.com/google/fonts/tree/main/ofl/ptserif). Godot imports a copy from `sign-serif-bold.ttf`. The SIL OFL license is stored in [OFL-PTSerif.txt](../../hero_remote/static/fonts/OFL-PTSerif.txt).
 
-## Пилот редактора персонажа
+## The pilot of the character editor
 
-`avatar_meshy.glb` использует цельную сетку Meshy по фронтальному мужскому референсу. В Blender подготовлены материалы стартовой одежды, веса, варианты пропорций и лица, отдельные меши причёсок и три текстуры мимики. Godot использует эту модель как запасной вариант, если каталог отсутствует. Рендеры телосложения создаются из Blender-сцены. Для лица и волос используются [рисованные портреты](../../openspec/changes/hero-remote-mvp/references/visual/creator-portraits.md).
+`avatar_meshy.glb` uses Meshy's one-piece mesh over the frontal male reference. Blender has the starting garment, weights, proportions and faces, individual hairstyle mixes and three facial textures. Godot uses this model as a backup if no catalogue. The physique renders are created from the Blender scene. The face and hair uses [painted portraits of](../../openspec/changes/hero-remote-mvp/references/visual/creator-portraits.md).
 
-`avatar_meshy_female.glb` собран из отдельной текстурированной сетки Meshy по [новому референсу](../../openspec/changes/hero-remote-mvp/references/visual/base-bodies/heroine-meshy-input.webp). Blender сглаживает швы исходной сетки и готовит игровые суставы, веса, варианты лица, пропорций и причёсок. Godot меняет тон кожи, цвет волос и палитру экипировки. Те же риги используются для горожан и спутников с ролевыми наборами одежды и реквизита.
+`avatar_meshy_female.glb` is assembled from a separate textured Meshy grid by [new reference](../../openspec/changes/hero-remote-mvp/references/visual/base-bodies/heroine-meshy-input.webp). Blender smooths the seams of the original grid and prepares game joints, weights, facial variants, proportions and hairstyles. Godot changes skin tone, hair color and equipment palette. The same rigs are used for citizens and satellites with role-playing sets of clothing and props.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_meshy_hero.py -- \
@@ -124,19 +124,19 @@ blender --background --python-exit-code 3 --python tools/build_heroine.py -- \
   openspec/changes/hero-remote-mvp/references/visual/base-bodies/female-meshy-source-v2.glb --cards
 ```
 
-Для ног при ходьбе используется клип Walking из Mixamo, скачанный в режиме In Place и Without Skin. `tools/bake_mixamo_walk.py` запекает повороты для игрового рига. Остальные позы передаются из игры на весовой скелет.
+For the legs, walking uses a Walking clip from Mixamo, downloaded in In Place and Without Skin mode. `tools/bake_mixamo_walk.py` bakes turns for a game rig. The rest of the poses are transferred from the game to the weight skeleton.
 
-Игровые тела редактора по умолчанию используют библиотеку Mixamo с переходами между ходьбой, бытом и боем. Для сравнения в веб-клиенте доступен `?animation=legacy`. Скрипт `tools/hero_pair_preview/build.py` запекает мимику в четыре морфа лица. В Godot моргание и открытие рта также меняют нарисованные глаза и губы, а редактор показывает мимику крупным планом.
+The editor's game bodies use the Mixamo library by default, with transitions between walking, everyday life and combat. `?animation=legacy` is available for comparison in the web client. `tools/hero_pair_preview/build.py` script bakes facial expressions into four facial morphs. Godot blinks and opens the mouth also change painted eyes and lips, and the editor shows facial expressions in close-up.
 
-Круг, ограждение, скамьи, столик, ворота и флаги Сыпучего круга экспортируются из Blender с запечёнными текстурами.
+The circle, fence, benches, table, gate and Flags of the Blender are exported with baked textures.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_arena_assets.py
 ```
 
-Торговые лавки и помост подключает `landmark_ensemble.gd`. Ткань навесов колышется от ветра. Модели экспортируются в мировых размерах. Колодец сохраняет отдельную поверхность воды Godot.
+The store and the platform are connected by `landmark_ensemble.gd`, the fabric of the canopies wobbles with the wind, the models are exported in world size, the well retains a separate surface of Godot's water.
 
-Модели в `surface_props/` оформляют дороги, фасады, двор гильдии, дозорные стоянки и сезонные праздники. Материалы дерева, камня, металла и ткани запекаются в GLB. Сезонные флаги и тенты используют тот же шейдер ветра, что торговые лавки. Источники модели манекена хранятся в `build_encounter_assets.py`.
+Models in `surface_props/` decorate roads, facades, guild yards, patrols and seasonal holidays. Materials of wood, stone, metal and fabric are baked in the GLB. Seasonal flags and awnings use the same wind shader as retail shops. Model dummy sources are stored in `build_encounter_assets.py`.
 
 ```sh
 blender --background --python-exit-code 2 --python tools/build_surface_props.py
@@ -147,18 +147,18 @@ blender --background --python-exit-code 2 --python tools/build_encounter_assets.
 blender --background --python-exit-code 3 --python tools/build_market_port_assets.py
 ```
 
-Свободные края флагов, навесов, палаток и плащей деформируются в шейдере. Погодный ветер берётся из тех же данных, что и ветер для растительности. Гроза усиливает амплитуду и добавляет мелкую рябь. Сетка палаток, навеса заставы и крыши сигнальной башни экспортируется командой:
+The loose edges of flags, canopies, tents and cloaks are deformed in the shader. The weather wind is taken from the same data as the wind for vegetation. The storm amplifies the amplitude and adds small ripples. The grid of tents, the canopy of the outpost and the roof of the signal tower is exported by the team:
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_environment_assets.py -- camp-tent watch-post signal-tower
 ```
 
 
-## Каталог и одежда
+## Catalogue and clothing
 
-`./tools/export_web.sh` подготавливает каталог из исходных игровых скульптов, если готовой сборки ещё нет. Герой, гильдейские наёмники и горожане используют каталог в основной сцене. У противников отдельные модели и шарниры в `encounters/`.
+`./tools/export_web.sh` prepares a catalog from the original game sculpts, if the finished assembly is not yet available. The hero, guild mercenaries and townspeople use the catalogue in the main scene. The opponents have separate models and hinges in `encounters/`.
 
-В `wardrobe/` лежат шесть GLB по профилю и телосложению. Blender строит отдельные модели для десяти типов одежды из каталога и пяти нарядов горожан и гильдейцев, запекает фактуры и назначает веса костей. Латы имеют нагрудные и спинные пластины, подвижные наплечники и заклёпки. У кольчуги и бригантины собственные рельеф и рисунок. Godot меняет цвета ткани и отделки, сохраняя запечённый металл. Штаны и сапоги подогнаны из исходников стартовой экипировки.
+`wardrobe/` has six GLBs in profile and build. Blender builds separate models for ten clothing types from the catalog and five outfits of townspeople and guilds, bakes textures and assigns weights to bones. Lats have chest and back plates, movable shoulder pads and rivets. Mail and brigantines have their own relief and pattern. Godot changes the colors of fabric and finishes, preserving the baked metal. Pants and boots are fitted from the source of the launcher.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/hero_pair_preview/build_game_wardrobe.py -- \
@@ -166,43 +166,43 @@ blender --background --python-exit-code 3 --python tools/hero_pair_preview/build
 ```
 
 
-## Текстурированная экипировка
+## Textured equipment
 
-У ручных предметов в `gear/` начало координат находится в точке хвата. Пять щитов, три скалки, меч, кинжал и топор строятся из исходной геометрии Blender. Карты цвета с потёртой краской, древесными волокнами, царапинами и патиной хранятся внутри GLB. Лицевая сторона щита смотрит в сторону `+Z` в Godot. Godot использует эти модели на герое, в интерактивной карточке и при рендере миниатюр.
+In hand objects, the `gear/` originates at the grip point. Five shields, three rollers, a sword, a dagger and an axe are built from the original Blender geometry. Color maps with rubbed paint, wood fibres, scratches and patina are stored inside the GLB. The front side of the shield looks towards the `+Z` in Godot. Godot uses these models on the hero, in an interactive card and in a render of thumbnails.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_field_equipment.py
 ```
 
-Для остальных исходных моделей Blender сохраняет существующие развёртку и карты нормалей. Стрела, болт и камень для пращи моделируются и текстурируются в том же проходе.
+For the rest of the original models, Blender retains the existing sweep and normal maps, and the arrow, bolt and sling stone are modeled and textured in the same aisle.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/hero_pair_preview/fit_gear_props.py -- \
   godot/assets/gear .bench/meshy-gear .bench/meshy-starter-equipment
 ```
 
-При полной пересборке набора запускают `build_field_equipment.py` после импорта исходных пропсов.
+When the set is completely reassembled, `build_field_equipment.py` is started after importing the original props.
 
-У корыта три модели. У кулона уменьшенная выдолбленная чаша на шнуре, у щита и двуручной переделки свои рукояти. Во все три GLB запечены фактуры дерева и металлических накладок.
+The trough has three models. The pendant has a smaller hollowed bowl on the cord, the shield and the two-handed reworking have their handles, and all three GLBs have baked textures of wood and metallic linings.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_trough_gear.py
 ```
 
-Панели, инструменты, посуда и мелочи используют 37 отдельных моделей семейств с запечёнными фактурами. Переделки одного семейства могут использовать общий силуэт с цветами, клеймом и следами своего рецепта.
+Panels, tools, utensils and trivia use 37 separate models of baked-in-texture families, and reworks of a family can share a common silhouette with colors, markings and traces of their recipe.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_market_gear.py
 python tools/render_equipment_thumbnails.py
 ```
 
-Все 27 пар головных уборов имеют отдельные GLB из Blender. В карты цвета встроены потёртости металла, переплетение ткани и полосы гончарной формы. Шлем крепится к кости `head` и садится по линии бровей мужского или женского тела. Накидки крепятся к спине и драпируются от плеч. Материалы сохраняют цвет отделки из каталога. Заготовки общих силуэтов используются как запасные модели.
+All 27 headgear pairs have separate GLBs from Blender. The color cards are embedded with metal scuffs, fabric weaving, and pottery-shaped bands. The helmet is attached to the `head` bone and sits along the line of the eyebrows of a male or female body. The capes are attached to the back and draped from the shoulders. Materials retain the color of the trim from the catalog. The blanks of the common silhouettes are used as spare models.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_wearable_gear.py
 ```
 
-Рабочие инструменты, посуда и реквизит NPC в `assets/work/` используют размеры существующих хватов и напольных точек. Там же лежат модели монеты, бросаемого камня и постамента редактора. Текстуры дерева, ткани, металла и бумаги хранятся внутри GLB.
+The NPC tools, utensils and props in `assets/work/` use the size of existing grips and floor dots. There are models of coin, stone toss and editor pedestal. Textures of wood, fabric, metal and paper are stored inside the GLB.
 
 ```sh
 blender --background --python-exit-code 3 --python tools/build_work_props.py

@@ -1,15 +1,15 @@
-# Вещь выглядит как её качество
+# The thing looks like its quality.
 
 ## Why
-Сегодня качество вещи видно только цветом подписи в интерфейсе: на персонаже «Хлам» и «Легендарное» одного семейства выглядят одинаково, если совпадает ранг. Сергей хочет, чтобы снаряжение отличалось и визуально: серое и белое — меньше и блёклее, с поюзанными текстурами; чем выше редкость, тем чище и чётче текстуры; у эпических — лёгкие спецэффекты, у легендарных — слабое свечение и спецэффекты.
+Today, the quality of the thing is only visible in the color of the signature in the interface: on the character "Junk" and "Legendary" of the same family look the same if the rank matches. Sergey wants the equipment to differ visually: gray and white - smaller and fainter, with belted textures; the higher the rarity, the cleaner and clearer the textures; epic - light special effects, the legendary - weak glow and special effects.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-30; реализация не начата. Числа настраиваемые.
+Status: Speck. Approved by Sergey as 2026-11-30; no implementation started. Numbers are customizable.
 
 ## What Changes
-- Одна таблица вида по шести качествам: масштаб, насыщенность, яркость, износ, свечение, эффект.
-- «Хлам» и «Обычное» меньше в руке и блёклые, с потёртостями; «Необычное» — как сейчас; с «Редкого» текстуры чистые и резче; «Эпическое» — лёгкие искры; «Легендарное» — слабое свечение и искры по орбите.
-- Одна общая маска износа и один шейдер вместо новых текстур на каждое качество.
-- Правило действует на всех персонажах, на вещь в руке при моменте находки и на вещь-приз арены; в интерфейсе у карточек «Эпического» и «Легендарного» появляется свечение рамки.
+- One table of the view for six qualities: scale, saturation, brightness, wear, glow, effect.
+- "Junk" and "Ordinary" are smaller in hand and faded, with scuffs; "Unusual" - as it is now; with "Rare" the textures are cleaner and sharper; "Epic" - light sparks; "Legendary" - faint glow and sparks in orbit.
+- One common wear mask and one shader instead of new textures for each quality.
+- The rule applies to all characters, to the thing in the hand at the time of finding and to the thing-prize of the arena; in the interface of the cards “Epic” and “Legendary” there is a glow of the frame.
 
 ## Impact
-Расширяет `visual-direction`. Зависит от [gear-constructor](../gear-constructor/proposal.md) (модели с общими материалами и якорями) и [combat-presentation](../combat-presentation/proposal.md) (атлас эффектов, выключатель «Меньше движения»). Затрагивает `godot/equipment_visuals.gd`, `godot/assets/hero_avatar.gd`, новый `godot/assets/gear/gear_rarity.gdshader`, `godot/assets/gear/wear_mask.png`, `tools/build_gear_assets.py`, `hero_remote/static/play.css`. Сервер не меняется: качество вещи уже приходит в снимке.
+Expanding. `visual-direction`. Depends on [gear-constructor](../gear-constructor/proposal.md) (models with common materials and anchors) and [combat-presentation](../combat-presentation/proposal.md) (Atlas of effects, switch "Less movement"). Touching. `godot/equipment_visuals.gd`, `godot/assets/hero_avatar.gd` new `godot/assets/gear/gear_rarity.gdshader`, `godot/assets/gear/wear_mask.png`, `tools/build_gear_assets.py`, `hero_remote/static/play.css`. The server does not change: the quality of the thing is already in the picture.

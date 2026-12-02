@@ -1,12 +1,12 @@
-# Момент находки, «Опись находок» и выбор снаряжения
+# The moment of discovery, “Inventory of finds” and choice of equipment
 
 ## Why
-Снаряжение заслуживает своего момента в игре. Находки получают короткий показ и остаются в описи, а решения героя видны в ленте вместе с причиной.
+The gear deserves its moment in the game. The finds get a short display and remain in the inventory, and the hero's decisions are visible in the tape along with the cause.
 
 ## What Changes
-- **Момент находки.** Находка достойной вещью становится короткой сценой: герой поднимает вещь и держит её поднятым, рядом выходит карточка с названием, подписью, штампом происхождения, правилом и следами. Только показ, симуляцию не задерживает. В 2D-режиме — одна карточка.
-- **«Опись находок».** Пятая вкладка карточки героя: сетка всех силуэтов вещей (основа × переделка); найденные — с иконкой, местом и временем первой находки и собранными штампами; ненайденные — тёмные силуэты. Запись остаётся после продажи.
-- **Выбор снаряжения.** Герой сам выбирает лучшую подходящую вещь сразу. Лента и дневник показывают выбор, причину и короткую реплику, с пиктограммой вещи и цветом её качества.
+- **Moment of discovery.** Finding a worthy thing becomes a short scene: the hero picks up the thing and holds it up, next to the card with the name, signature, stamp of origin, rule and traces. Just showing, simulation doesn't hold up. In 2D mode, there is one card.
+- **"Findings inventory."** The fifth tab of the hero card: a grid of all the silhouettes of things (basis × alteration); found - with the icon, the place and time of the first find and collected stamps; The unfound are dark silhouettes. The record stays after the sale.
+- **Selection of equipment.** The hero himself chooses the best suitable thing at once. The tape and diary show the choice, the reason and the short line, with the pictogram of the thing and the color of its quality.
 
 ## Impact
-Расширяет `player-session` (вкладка и карточка, событие момента находки), `character-equipment` (хранение описи). Зависит от [gear-constructor](../gear-constructor/proposal.md) (идентификаторы рецептов, иконки, карточка), [gear-attachment](../gear-attachment/proposal.md) (рейтинг снаряжения в контексте) и [animation-library](../animation-library/proposal.md) (клип подъёма и жеста «показать»). Без готовых клипов и иконок изменение работает на нынешних позах и пиктограммах.
+Expanding. `player-session` (Installation and card, event of the moment of discovery), `character-equipment` (Inventory Storage) Depends on [gear-constructor](../gear-constructor/proposal.md) (recipe identifiers, icons, card), [gear-attachment](../gear-attachment/proposal.md) (Equipment rating in context) and [animation-library](../animation-library/proposal.md) (clip of the uplift and gesture "show"). Without finished clips and icons, the change works on current poses and pictograms.

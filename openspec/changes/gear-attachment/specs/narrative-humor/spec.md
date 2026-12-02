@@ -1,21 +1,21 @@
-# DeepSeek и юмор: реплики о вещах
+# DeepSeek and Humor: Remarks about Things
 
 ## ADDED Requirements
 
-### Requirement: Реплики о вещах
-Рассказчик SHALL получать событие вещи, короткое обиходное название, происхождение, следы и давность. В устной реплике SHALL использоваться обиходное название в подходящем падеже. Лента, дневник и карточка вещи SHALL использовать полное название. Рассказчик SHALL NOT добавлять фактов о вещи.
+### Requirement: Remarks about things
+The narrator SHALL have the event of the thing, the short common name, the origin, the traces and the pre-existence. The spoken word must use the common name in a suitable case. The tape, the diary and the card of the thing must use the full name. The narrator SHALL NOT add facts about the thing.
 
-#### Scenario: Ремонт у кузнеца
-- **WHEN** Семён чинит вещь со следом клыка
-- **THEN** рассказчик получает «ремонт», короткое название вещи и фразу следа. В реплике Семён может сказать «Куртку зашил», а запись о ремонте показывает полное название
+#### Scenario: Repairs at the blacksmith's
+- **WHEN** seeds fixing thing with a trace of fang
+- **THEN** the narrator gets the "repair," the short name of the thing, and the trace phrase, and in the line, Semyon can say, "Sewed up the jacket," and the record of the repair shows the full name.
 
-#### Scenario: Вещь только осмотрели
-- **WHEN** вещь найдена, но герой её ещё не применял
-- **THEN** реплика касается находки; история о прошлой победе с этой вещью недопустима
+#### Scenario: The thing just looked
+- **WHEN** it was found, but the hero has not yet used it.
+- **THEN** the remark is about the find; the story of a past victory with this thing is unacceptable.
 
-### Requirement: Запасные реплики о вещах
-Для каждого события вещи SHALL быть авторская запасная реплика из design.md; при отклонённом или пустом ответе показывается она.
+### Requirement: Spare lines about things
+For each event, the thing SHALL be the author's spare replica from design.md; when the answer is rejected or empty, it is shown.
 
-#### Scenario: Модель молчит
-- **WHEN** ответ рассказчика не прошёл проверку
-- **THEN** выводится запасная реплика с коротким названием вещи
+#### Scenario: Model is silent
+- **WHEN** the narrator's answer failed to pass the test
+- **THEN** A backup replica with a short name of the thing is displayed

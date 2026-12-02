@@ -358,7 +358,7 @@ class HeroInfluence:
         result = None
         if site in HIDDEN_CACHES and rng.randrange(100) < 15:
             gold = rng.randint(8, 15)
-            world.hero.gold += gold
+            world.change_gold(gold, "exploration")
             result = f"тайник, {gold} золота"
         elif rng.randrange(100) < chance:
             if site in OUTDOOR_FIND_SITES:
@@ -369,7 +369,7 @@ class HeroInfluence:
                 elif campaign._room_remaining(site) and (skill := campaign._impulse_elite_hint(site)):
                     result = skill
                 else:
-                    world.hero.gold += 3
+                    world.change_gold(3, "exploration")
                     result = "монеты у стены"
             elif PLACES[site].zone in SAFE_ZONES:
                 result = campaign._impulse_local_rumor(site)
@@ -397,10 +397,10 @@ class HeroInfluence:
             self.rest_sites.add(site)
             return "место для привала"
         if choice == 3:
-            hero.gold += 5
+            self.world.change_gold(5, "exploration")
             return "безделушка на пять золотых"
         gold = rng.randint(3, 8)
-        hero.gold += gold
+        self.world.change_gold(gold, "exploration")
         return f"монеты, {gold} золота"
 
     def _inspect(self, target):
@@ -420,14 +420,14 @@ class HeroInfluence:
         if activity == "skip_stone":
             details["hops"] = rng.randint(3, 5)
         elif activity == "wish":
-            world.hero.gold -= 1
+            world.change_gold(-1, "leisure")
             if rng.randrange(10) == 0:
                 activity = "missed_wish"
                 details.update(activity=activity, trust_change=-2)
             else:
                 self.day_luck = campaign._surface_tick() // DAY_CYCLE_TICKS
         elif activity == "tavern_song":
-            world.hero.gold -= campaign._impulse_drink_cost()
+            world.change_gold(-campaign._impulse_drink_cost(), "leisure")
         elif activity == "take_view":
             details["postcard"] = {"location": site, "position": list(point), "direction": list(forward)}
         details.update(label=f"Развеялся · {PLACES[site].label}", line=RECREATION_LINES[activity],

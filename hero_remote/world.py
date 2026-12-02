@@ -165,6 +165,7 @@ class World:
         self.events: list[Event] = []
         self.event_offset = 0
         self.event_clock = None
+        self.gold_changed = None
         self.archive_events = None
         self.season_event = None
         self.combat: Combat | None = None
@@ -819,7 +820,7 @@ class World:
                 self._victory(enemy, fight.reward_level_cap, fight.companions, fight.bounty, fight.reward_scale)
             if self.hero.hp == 0:
                 loss = self.hero.gold // 10
-                self.hero.gold -= loss
+                self.change_gold(-loss, "defeat")
                 self.recovery_end_tick = self.tick + RECOVERY_TICKS
                 self.return_to_town()
                 self.record("defeat", "hero", lost_gold=loss, destination=RECOVERY_DESTINATION)
@@ -882,14 +883,19 @@ class World:
         self.record("victory", "hero", enemy=enemy.actor_id, level=enemy.level,
                     max_hp=enemy.max_hp, attack=enemy.damage, **reward)
 
-    def distribute_rewards(self, xp, gold, companions):
+    def change_gold(self, amount, source):
+        self.hero.gold += amount
+        if amount and self.gold_changed is not None:
+            self.gold_changed(source, amount)
+
+    def distribute_rewards(self, xp, gold, companions, *, source="combat"):
         if companions:
             size = 1 + len(companions)
             xp, extra_xp = divmod(xp, size)
             gold, extra_gold = divmod(gold, size)
             shares = {member: {"xp": xp + int(index < extra_xp), "gold": gold + int(index < extra_gold)}
                       for index, member in enumerate(companions)}
-        self.hero.gold += gold
+        self.change_gold(gold, source)
         xp = self.award_xp(xp)
         return {"xp": xp, "gold": gold, **({"shares": shares} if companions else {})}
 
@@ -1037,9 +1043,9 @@ class World:
         elif effect == "lightning":
             hero.hp = max(1, hero.hp - scale_divine_effect(10, trust))
         elif effect == "gold_gain":
-            hero.gold += scale_divine_effect(5, trust)
+            self.change_gold(scale_divine_effect(5, trust), "divine")
         else:
-            hero.gold = max(0, hero.gold - scale_divine_effect(5, trust))
+            self.change_gold(-min(hero.gold, scale_divine_effect(5, trust)), "divine")
         self.prana -= 25
         self.sign_ready_tick = self.tick + SIGN_COOLDOWN_TICKS
         if self.combat:

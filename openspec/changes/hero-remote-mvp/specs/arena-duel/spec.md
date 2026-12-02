@@ -1,83 +1,83 @@
-# Вызов на арену
+# Challenge to the arena
 
 ## Purpose
-Автономный поединок с личными последствиями для героя, который игрок может вызвать при запасе от 75 праны.
+A standalone duel with personal consequences for the hero, which the player can cause when stocked with 75 Prana.
 
 ## ADDED Requirements
 
-### Requirement: Вызов и прерывание занятия
-Клиент SHALL показывать причину недоступности кнопки вызова. При запасе от 75 праны и завершившейся перезарядке сервер SHALL принять вызов из любой локации. Вызов SHALL сразу прервать занятие, путь, восстановление и участие в группе. Герой остаётся на месте до окончания четырёхсекундного поиска, затем переносится на арену. Вещи и прогресс поручений сохраняются. Текущее доверие не ограничивает вызов.
+### Requirement: Challenge and interruption of the class
+The client SHALL show the reason for the call button not being available. With 75 prana stock and the recharging completed, the server must take the call from any location. The call must immediately interrupt the activity, path, recovery and participation in the group. The hero stays in place until the end of the four-second search, then transferred to the arena. Things and the progress of the orders are saved. Current trust does not limit the call.
 
-#### Scenario: Праны меньше 75
-- **WHEN** игрок пытается вызвать героя на арену при запасе меньше 75 праны
-- **THEN** вызов отклоняется. Текущее занятие и ресурсы сохраняются
+#### Scenario: Prana smaller than 75
+- **WHEN** the player tries to summon the hero to the arena with a margin less than 75 Prana.
+- **THEN** challenge declines. Current occupation and resources are retained
 
-#### Scenario: Прерывание боя
-- **WHEN** игрок вызывает героя с 75 праны во время обычного боя
-- **THEN** обычный бой прекращается, герой остаётся на месте четыре секунды с эффектом поиска, затем появляется на арене
+#### Scenario: Interrupting the battle
+- **WHEN** the player calls up a hero with 75 Prana during a routine fight.
+- **THEN** the normal fight stops, the hero stays in place for four seconds with the search effect, then appears in the arena.
 
-### Requirement: Перезарядка вызова арены
-После победы, поражения или ничьей сервер SHALL запретить новый вызов каждого участвовавшего героя на три часа реального времени с момента завершения боя. Кнопка SHALL использовать тот же круговой индикатор, что и кнопки знаков, показывая свою оставшуюся долю перезарядки. Рядом с кнопкой SHALL отображаться оставшееся время.
+### Requirement: Recharging the arena call
+After a victory, defeat, or draw, the server SHALL ban each contestant from calling again for three hours in real time from the end of the fight. The button must use the same circular indicator as the sign buttons, showing its remaining share of recharging.
 
-#### Scenario: Новый вызов после завершённого боя
-- **WHEN** у героя снова есть 75 праны, но с окончания боя прошло меньше трёх часов
-- **THEN** кнопка отключена, сервер отклоняет новый вызов без списания. Через три часа кнопка снова доступна при достаточной пране
+#### Scenario: A new challenge after the battle
+- **WHEN** the hero again has 75 Prana, but less than three hours have passed since the end of the fight.
+- **THEN** the button is disabled, the server rejects the new call without debiting, and after three hours, the button is again available with sufficient prana.
 
-#### Scenario: Пауза, закрытие вкладки или перезапуск
-- **WHEN** игрок возвращается к герою после паузы, закрытия вкладки или перезапуска сервера
-- **THEN** перезарядка отсчитывается от исходного времени завершения боя
+#### Scenario: Pause, tab closure or restart
+- **WHEN** the player returns to the hero after a pause, closing the tab or restarting the server
+- **THEN** reloading is counted from the initial time of completion of the battle
 
-#### Scenario: Техническая отмена
-- **WHEN** матч отменён до фиксации результата
-- **THEN** отмена не запускает перезарядку
+#### Scenario: Technical cancellation
+- **WHEN** the match is cancelled before the result is fixed.
+- **THEN** cancellation does not trigger recharging
 
-### Requirement: Подбор и запуск
-Сервер SHALL создать матч, списать 75 праны и уменьшить доверие не более чем на 15 очков и не ниже нуля. В поиске соперником может стать другой герой или свободный подходящий авантюрист. При отсутствии кандидатов сервер SHALL предоставить отдельного спарринг-партнёра.
+### Requirement: Selection and Launch
+The server SHALL create a match, write off 75 Prana and reduce trust to no more than 15 points and no less than zero. In the search, another hero or a free suitable adventurer may become the opponent. In the absence of candidates, the server must provide a separate sparring partner.
 
-#### Scenario: Повтор вызова
-- **WHEN** запрос с тем же идентификатором приходит повторно, в том числе после обновления страницы
-- **THEN** сервер возвращает ту же квитанцию. Ресурсы списываются один раз
+#### Scenario: Re-calling
+- **WHEN** the request with the same identifier comes again, including after updating the page.
+- **THEN** the server returns the same receipt.
 
-### Requirement: Автономный поединок
-Симуляция SHALL проводить бой 1 на 1 с экипировкой и боевыми умениями участников. Спутники, питомцы и божественные знаки не участвуют. Для пилота снаряжение сохраняет прочность, личные расходники и имущество не переходят между участниками. Поражение останавливает бой до смерти. У матча есть предел длительности.
+### Requirement: Autonomous match
+The simulation SHALL be a 1 1 battle with the equipment and combat skills of the participants. Satellites, pets and divine signs are not involved. For the pilot, equipment is maintained, personal expenses and property do not pass between participants. Defeat stops the fight to death. The match has a limit of duration.
 
-#### Scenario: Знак во время боя
-- **WHEN** игрок пытается вмешаться в активный поединок
-- **THEN** сервер отклоняет знак без списания. Оба участника продолжают бой по общим правилам разрешения раунда
+#### Scenario: A sign during the fight
+- **WHEN** player tries to interfere in an active fight
+- **THEN** the server rejects the sign without writing off, and both sides continue to fight under the general rules of round resolution.
 
-#### Scenario: Никто не победил
-- **WHEN** оба участника достигли условия остановки в одном раунде либо истёк предел времени без победителя
-- **THEN** сервер фиксирует ничью, выдаёт результат без приза и освобождает обоих участников
+#### Scenario: No one won
+- **WHEN** both participants reached a stoppage condition in one round or the time limit expired without a winner.
+- **THEN** the server records a draw, gives a result without a prize and releases both participants.
 
-### Requirement: Итог и возвращение
-При завершении сервер SHALL один раз зафиксировать исход, награду, изменение доверия и возвращение участников. Победа даёт приз порядка обычного поручения и частично компенсирует штраф доверия. Поражение и ничья сохраняют штраф. Арена не выдаёт обычную боевую добычу, не продвигает поручения и не запускает расчёт доверия за обычный бой. После возвращения герой продолжает дело или восстанавливается.
+### Requirement: Arena outcome and return
+The server SHALL record the duel outcome, rewards, trust change, and participant return once. A win grants a reward comparable to a regular quest and partially offsets the trust penalty. Defeat and draws retain the penalty. The arena skips regular loot, quest progress, and ordinary combat trust calculations. On return, the hero resumes their activity or recovers.
 
-#### Scenario: Победа
-- **WHEN** герой выигрывает поединок
-- **THEN** он один раз получает приз от арены и часть потерянного доверия. Приз не списывается у соперника. При списании доверия его итоговое значение остаётся ниже уровня перед вызовом
+#### Scenario: Won
+- **WHEN** hero wins the fight
+- **THEN** he gets a prize once from the arena and a piece of lost trust, and the prize is not written off from the opponent, and when you write off the trust, the final value stays below the level before the call.
 
-#### Scenario: Поражение в середине кампании
-- **WHEN** герой проигрывает с активным поручением
-- **THEN** он возвращается в гильдию живым, с сохранёнными вещами и прогрессом поручения. При нулевом здоровье герой остаётся с 1 HP. Если нужно лечение, герой восстанавливается по обычной политике
+#### Scenario: Defeat mid-campaign
+- **WHEN** the hero loses with an active assignment
+- **THEN** he returns to the guild alive, with his belongings saved and the progress of the errand. With zero health, the hero stays with 1 HP. If he needs treatment, the hero recovers according to normal politics.
 
-### Requirement: Восстановление матча и праны
-Сервер SHALL сохранять участников, ход и итог поединка. Состояние восстанавливается с сохранённого раунда без повторной оплаты или награды. При необратимом техническом сбое без подтверждённого исхода отмена возвращает фактически списанную прану в пределах обычного максимума и освобождает участников. После матча пополнение праны подчиняется обычным правилам молитвы.
+### Requirement: Match and Prana Recovery
+The server SHALL save the participants, the course and the outcome of the fight. The state is restored from the saved round without repayment or reward. In case of an irreversible technical failure without a confirmed outcome, the cancellation returns the actually written off prana within the usual maximum and frees the participants. After the match, the replenishment of prana is subject to the usual rules of prayer.
 
-#### Scenario: Уход из игры или перезапуск
-- **WHEN** игрок закрывает вкладку либо сервер перезапускается после списания
-- **THEN** закрытие вкладки не отменяет бой. После перезапуска матч продолжается или показывает сохранённый итог. Техническая отмена не создаёт победу или награду
+#### Scenario: Leaving the game or restarting
+- **WHEN** the player closes the tab or the server restarts after writing off
+- **THEN** when the tab is closed, the game continues or shows the saved result, the technical cancellation does not create a win or a reward.
 
-#### Scenario: Повтор технической отмены
-- **WHEN** матч невозможно восстановить и сервер повторно обрабатывает отмену
-- **THEN** прана и фактически списанное доверие возвращаются один раз. Участники возвращаются в исходные локации. Успевшие прерваться занятия завершены
+#### Scenario: Repeat technical cancellation
+- **WHEN** the match cannot be restored and the server reprocesses the cancellation.
+- **THEN** prana and the trust that was actually written off return once, participants return to their original locations, interrupted classes are completed.
 
-#### Scenario: Восстановление праны между поединками
-- **WHEN** после арены герой самостоятельно выбирает молитву по личному мотиву
-- **THEN** прана начисляется по обычным правилам, в том числе если запас уже выше половины. Сам исход матча и недостающая прана не назначают герою визит в храм
+#### Scenario: Restoring Prana between fights
+- **WHEN** after the arena, the hero chooses a prayer for a personal motive.
+- **THEN** prana is awarded according to the usual rules, including if the reserve is already above half, the outcome of the match and the missing Prana do not assign the hero a visit to the temple.
 
-### Requirement: Поединок в дневнике
-Дневник SHALL связывать вызов, участников, ключевой момент боя, исход, награду и изменение доверия в один эпизод. Герой и местный соперник могут позднее вспомнить реальный исход. DeepSeek может оформлять реплику, а факты и последствия определяет сервер.
+### Requirement: A duel in the diary
+The diary SHALL link the call, the contestants, the key moment of the fight, the outcome, the reward and the change of trust in one episode. The hero and the local opponent can later remember the real outcome. DeepSeek can draw up a replica, and the facts and consequences are determined by the server.
 
-#### Scenario: Встреча после поединка
-- **WHEN** герой повторно встречает авантюриста, с которым недавно дрался на арене
-- **THEN** реплика может сослаться на подтверждённый ход или итог матча. Без рассказчика карточка эпизода остаётся читаемой
+#### Scenario: Meeting after the fight
+- **WHEN** the hero re-meets the adventurer with whom he recently fought in the arena
+- **THEN** the line may refer to the confirmed move or the outcome of the match. Without the narrator, the episode card remains readable.

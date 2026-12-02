@@ -1,103 +1,103 @@
-# Графическое направление Hero Remote
+# Graphic direction of The Wayward
 
-Документ связывает визуальные решения MVP с референсами. [Требования к игровому экрану](specs/visual-direction/spec.md) · [Производство тел и снаряжения](specs/character-equipment/spec.md)
+The document links MVP visual solutions with references. [Game screen requirements](specs/visual-direction/spec.md) · [Manufacture of bodies and equipment](specs/character-equipment/spec.md)
 
-## Основное направление
+## Mainstreaming
 
-Мультяшная пародийная 3D-RPG в духе настольной фэнтези-сатиры: персонажи относятся к своим нелепым подвигам серьёзно. Крупные носы и брови, небольшие коренастые фигуры, массивная обувь как отдельная экипировка, потёртый бытовой реквизит. Мир, NPC и интерфейс принадлежат одной стилистике. Вдохновение Munchkin относится к тону и карикатурности, а не к копированию конкретных персонажей, рисунков или логотипа.
+A cartoonish, tabletop fantasy-satire-style parody 3D-RPG: characters take their ridiculous feats seriously. Big noses and eyebrows, small stocky figures, massive shoes as stand-alone gear, worn-out household props. The world, NPC and interface all share the same stylistics. Munchkin's inspiration is about tone and caricature, not copying specific characters, drawings or logos.
 
-Матовые материалы с эффектом ручной покраски, крупные цветовые пятна, умеренная детализация и простое читаемое освещение. На крупном плане героев видны фактура кожи и ткани, форма век, блики глаз и отдельные пряди. Грязевые фототекстуры, драматический фотореализм и эпический рекламный кадр выходят за рамки направления. Лёгкий контур допустим, конкретная техника шейдера открыта. В палитре охра, каштановая кожа, кирпичные крыши, приглушённая бирюза, кремовый интерфейс и тёмно-коричневые буквы. Точные HEX и шрифты предстоит подобрать и проверить.
+Hand-painted mattes, large color spots, moderate detail, and simple readable lighting. The close-ups show the texture of the skin and fabric, the shape of the eyelids, the glare of the eyes, and the individual strands. Muddy phototextures, dramatic photorealism, and epic advertising shots go beyond the direction. The light outline, let's say, is the specific shader technique open. In the palette, chestnut leather, brick roofs, muted turquoise, cream interface, and dark-cored HEX fonts and letters are to be checked.
 
-## Актуальные изображения
+## Current images
 
-### Герой и героиня
+### Hero and heroine
 
-Оба взрослых авантюриста используют одну степень карикатурности. Крупная голова, округлый нос, выразительные брови и компактный силуэт читаются на обеих фигурах. Отдельные варианты внешности задают причёску, черты и выражение лица. [Актуальные портреты и полнофигурные прототипы](references/visual/hero-pair/README.md)
+Both adult adventurers use the same degree of caricature: a large head, a round nose, expressive eyebrows and a compact silhouette are read in both figures. Individual appearances are given by hairstyle, features and facial expression. [Actual portraits and full-figure prototypes](references/visual/hero-pair/README.md)
 
-В принятой примерке «Стройное», «Среднее» и «Крепкое» сравниваются в одном масштабе. У героя форма различается прежде всего в плечах, руках и торсе, у героини читается разница в объёме груди и контуре торса. Выбор лица, волос и цветов не меняет пропорции тела. [Примерочная на стенде](https://hero-remote.test/art/hero-pair-preview/index.html)
+In the accepted fitting, "Stroyny", "Mediocre" and "Strong" are compared on the same scale. The hero’s shape differs primarily in the shoulders, arms and torso, the heroine reads the difference in the volume of the chest and the contour of the torso. Choosing a face, hair, and flowers does not change the proportions of the body. [Stand fitting room](https://hero-remote.test/art/hero-pair-preview/index.html)
 
-Виды сзади и сверху на ранних листах помогают оценить читаемость силуэта и реквизита. Стартовый проверочный набор включает скалку и крышку кастрюли. [Ранний лист героя](references/visual/hero-male-concept.png) · [Ранний лист героини](references/visual/hero-female-concept.png)
+The back and top views on the early sheets help assess the readability of the silhouette and props. The starter test kit includes a roller and a pan lid. [Early sheet of the hero](references/visual/hero-male-concept.png) · [Early sheet of the heroine](references/visual/hero-female-concept.png)
 
-### Стартовый город — референс мира и камеры
+### Launch City – World Reference and Cameras
 
-![Стартовый город](references/visual/starter-town-gameplay.png)
+![Starting City](references/visual/starter-town-gameplay.png)
 
-Небольшая героиня в мире, камера сверху под углом, кривоватая архитектура и выразительные NPC. Таверна отмечена кружкой, ратуша — объявлениями, храм — божественным символом. Колодец, лавки, бочки и деревья поддерживают площадь, но не мешают движению. Сонный стражник, чиновник со свитком и житель с капустой — примеры бытового юмора, не навечно заданные состояния AI. Весь город использует стиль героев, без смешения с реалистичными ассетами.
+The little heroine in the world, the camera at the top at an angle, the crooked architecture and the expressive NPC. The tavern is marked with a mug, the town hall with announcements, the temple with a divine symbol. The well, the shops, the barrels and the trees support the square, but do not interfere with the movement. The sleepy guard, the official with the scroll and the resident with the cabbage are examples of everyday humor, not forever given states of AI. The whole city uses the style of heroes, without mixing with realistic assets.
 
-### Подземелье — референс мира и боя
+### The Dungeon - the reference of peace and battle
 
-![Подземелье](references/visual/dungeon-gameplay.png)
+![Underground](references/visual/dungeon-gameplay.png)
 
-Модульные комнаты, крупные каменные блоки, открытый обзор через срезанные стены, тёплые факелы. Героиня со скалкой и крышкой-щитом, нелепый скелет-вахтёр и слизень в кастрюле, сундук с узнаваемой добычей. Различимые силуэты, простые полоски здоровья и короткое число урона. Предметы не сливаются с телом и не заслоняют действие. Скелет и слизень — исходные образцы дизайна, а точные характеристики, названия и набор врагов задаёт каталог контента.
+Modular rooms, large stone blocks, open view through cut walls, warm torches, a heroine with a rolling-roll and a shield lid, a ridiculous skeleton-a scavenger and a slug in a pot, a chest with recognizable prey, discernible silhouettes, simple health strips and a short number of damage. Objects do not merge with the body and do not obscure the action. Skeleton and slug are the original design patterns, and the exact characteristics, the names and set of enemies set the content catalog.
 
-### Лес — два концепт-кадра HUD
+### Forest - two concept frames of HUD
 
-![Путь к развилке и бой с кабаном с раскрытым дневником](references/visual/hud-forest-concept.png)
+![Road to the fork and fight with a boar with an open diary](references/visual/hud-forest-concept.png)
 
-Слева показано направление по тропе, справа — здоровье противника в сцене и поднятый край дневника. Из кадров берём свободную сцену, бумажную мини-карту и компактные боевые подписи. В игровой версии цель размещается рядом с картой, блок знаков занимает только нужную ширину, а вместо чекбоксов у записей отображается время. Состояние героя и цена знака показываются по требованиям HUD. [Компоновка](specs/visual-direction/spec.md#requirement-игровая-сцена-и-накладной-hud) · [Дневник](specs/narrative-humor/spec.md)
+On the left is the direction along the trail, on the right is the health of the opponent in the scene and the raised edge of the diary. From the frames we take a free stage, a paper mini-map and compact combat signatures. In the game version, the target is placed next to the map, the block of characters occupies only the desired width, and instead of checkboxes, the records display time. The status of the hero and the price of the sign are shown according to HUD requirements. [Component](specs/visual-direction/spec.md#requirement-game-scene-and-overhead-hud) · [Diary](specs/narrative-humor/spec.md)
 
-## Камера, окружение и анимация
+## Camera, environment and animation
 
-- Наклон сверху около 45–55 градусов, перспектива, без требования точной изометрии. Главный герой занимает небольшую часть сцены, а не половину экрана.
-- Камера следует и позволяет осмотр. Управление камерой не становится приказом герою.
-- При вселении камера переходит на уровень глаз. Сон показывают закрывающиеся веки и плавные цветовые пятна. [Требования к вселению](specs/hero-possession/spec.md)
-- Крыши и стены, перекрывающие героя, скрываются или понижаются; физическая проходимость не меняется.
-- Поле и лес используют тот же язык форм: крупные упрощённые кроны, пятна травы и камни. Отдельный новый референс тренировочной зоны ещё не создан.
-- Mixamo-анимации адаптируются к карикатурным пропорциям и бытовому оружию в Blender. Поза отражает действительное состояние: уверенность, страх, усталость, радость, поражение. Не добавлять сложную процедурную мимику как скрытое требование MVP.
-- Комичность выражается реквизитом и движением без кровавого реализма. Замах и контакт должны быть понятны; эффект удара короткий и локальный.
-- Лечение, молния и находка должны быть заметными, но не превращать экран в световое шоу. Их точные эффекты предстоит создать и проверить.
+- Sloping from above near 45–55 degrees, perspective, without the requirement of exact isometry. The protagonist occupies a small part of the scene, not half the screen.
+- The camera follows and allows inspection, and the control of the camera does not become an order to the hero.
+- When you move, the camera goes to eye level. Sleep shows closing eyelids and smooth color spots. [Z Inhabitation requirements](specs/hero-possession/spec.md)
+- The roofs and walls that cover the hero are hidden or lowered; physical permeability does not change.
+- The field and the forest use the same form language: large simplified crowns, grass stains and stones. A separate new reference training area has not yet been created.
+- Mixamo animations adapt to the caricature proportions and household weapons in Blender. The pose reflects the real state: confidence, fear, fatigue, joy, defeat. Do not add complex procedural facial expressions as a hidden requirement of MVP.
+- Comic is a prop and a movement without bloody realism. Swing and contact must be clear; the impact is short and local.
+- The treatment, lightning and the finding should be visible, but not turn the screen into a light show, and their exact effects will have to be created and tested.
 
 ## HUD
 
-Сцена доходит до краёв игровой области. Сверху слева компактный фрейм героя с рисованным портретом, уровнем и текущим действием. Сверху справа круглая мини-карта с кнопками по краям. Названию места отведены две строки постоянной высоты. Под картой видны до двух актуальных поручений, готовые к сдаче показаны первыми. В нижней части экрана находятся лента, прана, доверие и два знака. Дневник раскрывается из ленты, карта из радара, карточка героя из портрета.
+The scene reaches the edges of the game area. On the top left, the character's compact frame with a painted portrait, a level and a current action. On the top right, there's a circular mini-map with buttons on the edges. The name of the place is given two lines of constant height. Under the map, you can see up to two current errands, ready to take the first one. At the bottom of the screen, there's a tape, a prana, a trust and two signs. The diary opens from the tape, a map from the radar, a hero card from the portrait.
 
-Визуальный мотив — походный журнал конторы, которая выдала герою пропуск. На мини-карте видны условные знаки, пункт назначения указан рядом с ней. Записи дневника используют ровные строки с временем и короткой сводкой. Кремовая бумага остаётся у карты и подробных записей. Штамп имеет смысл, когда поручение готово к сдаче или сдано. Солнце и молния читаются как простые отпечатки. Здоровье красное, прана приглушённо-бирюзовая. У каждого сигнала есть подпись или отличимая форма.
+The visual motif is the travel log of the office that gave the hero the pass. The mini-map shows the signs, the destination is indicated next to it. The diary records use straight lines with time and a short summary. The cream paper remains at the map and the detailed notes. The stamp makes sense when the errand is ready for delivery or handed over. The sun and lightning read like simple prints. Health is red, prana is muted turquoise. Each signal has a signature or a distinctive shape.
 
-Текст и значки собираются в интерфейсе. Плоские заливки, тонкие линии и редкая фактура бумаги поддерживают матовый мир. Металлический обод выделяет портрет, радар и кнопки вокруг карты. На фасадах названия размещаются на деревянных табличках с цветным полем и латунной окантовкой. PT Serif Bold используется в заголовках интерфейса и на вывесках. Длинная надпись подгоняется под ширину таблички.
+Text and icons are assembled in the interface. Flat casts, thin lines and rare texture of paper support a matte world. Metal rim highlights the portrait, radar and buttons around the map. On facades, names are placed on wooden tablets with a colored field and brass edging. PT Serif Bold is used in interface headers and on signs. A long inscription is adjusted to the width of the plate.
 
-Кнопки «Сделать хорошо», «Сделать плохо», «Отправить на арену» и «Вселиться» находятся в блоке вмешательств. Во время вселения блок сохраняет размер и обе полосы. Кнопки воздействий выключены, а кнопка вселения показывает пиктограмму выхода. Справа внизу четыре импульса окружают чуть более крупную красноватую кнопку с той же пиктограммой. Подсказки открываются над всей панелью импульсов. Герой сам выбирает действие. Нет текстового гласа, ручной атаки, WASD, панели навыков и прямого выбора экипировки. Кнопки ускорения из старых концептов не входят в MVP.
+The Do Good, Do Bad, Send to the Arena and Occupy buttons are in the intervention block. During the induction, the block retains size and both lanes. The action buttons are off, and the induction button shows the exit pictogram. On the bottom right, four pulses surround a slightly larger reddish button with the same pictogram. The clues open over the entire pulse panel. The hero chooses the action. No text voice, manual attack, SD, skills, and direct selection of the MVPs are not included in the old concept.
 
-Принципы компоновки и навигации взяты из официальных материалов. [WoW Dragonflight — HUD и обзор мира](https://worldofwarcraft.blizzard.com/en-gb/news/23841481/world-of-warcraft-dragonflight-hud-and-ui-revamp) · [Final Fantasy XIV — HUD, боевые сигналы и журнал](https://na.finalfantasyxiv.com/game_manual/view/) · [Xenoblade Chronicles 3 — путь на местности](https://www.nintendo.com/au/news-and-articles/10-spoiler-free-tips-for-xenoblade-chronicles-3-beginners/)
+Principles of layout and navigation are taken from official materials. [WoW Dragonflight – HUD and World Review](https://worldofwarcraft.blizzard.com/en-gb/news/23841481/world-of-warcraft-dragonflight-hud-and-ui-revamp) · [Final Fantasy XIV – HUD, War Signals and Magazine](https://na.finalfantasyxiv.com/game_manual/view/) · [Xenoblade Chronicles 3 - the way](https://www.nintendo.com/au/news-and-articles/10-spoiler-free-tips-for-xenoblade-chronicles-3-beginners/)
 
-## Производственные ограничения
+## Production restrictions
 
-**Все задания Meshy на базовое тело: без одежды, обуви, головных уборов, оружия, рюкзаков и аксессуаров.** Нейтральные тела подготавливаются отдельно; [первые фронтальные и боковые референсы базовых тел](references/visual/base-bodies/README.md) подготовлены; согласование геометрии, пропорций и позы в Blender ещё предстоит. Нельзя выдавать приложенные одетые листы за готовые производственные референсы для единого меша.
+**All Meshy basic body tasks: no clothes, shoes, hats, weapons, backpacks and accessories.** Neutral bodies are prepared separately; [first front and side references of the base tel](references/visual/base-bodies/README.md) are prepared; coordination of geometry, proportions and postures in Blender is yet to be done. You can not pass the attached clothed sheets for ready-made production references for a single mix.
 
-Blender используется для очистки, подгонки и подготовки сменных частей. Два базовых профиля служат эталонами. Для каждого готовятся десять торсов, десять пар рук, десять пар ног, десять голов, десять причёсок и десять лиц. Варианты торса и конечностей различаются пропорциями внутри границ посадки. Головы различаются черепом и челюстью, лица — носом, бровями, глазами и другими чертами. Причёски читаются по силуэту. Стартовая одежда, скалка и крышка проверяются на обеих базах и на крайних сборках. [Проверка совместимости](specs/character-equipment/spec.md)
+Blender is used for cleaning, fitting and preparation of replaceable parts. The two basic profiles serve as benchmarks. For each, ten torsos, ten pairs of hands, ten pair of legs, ten heads, ten hairstyles and ten faces are prepared. Variants of the torso and limbs differ in proportions within the boundaries of landing. Heads differ in skull and jaw, faces - nose, eyebrows, eyes and other features. Hairstyles are read by silhouette. Starting clothes, roller coaster and lid are checked at both bases and at the extreme assemblies. [Verification of compatibility](specs/character-equipment/spec.md)
 
-В серийной партии лицо `0` и причёска `2` сохраняют утверждённые образы. Остальные лица различаются формой носа, век, бровей, рта или щёк, а причёски читаются по контуру спереди и в три четверти. Палитра кожи и волос сохраняет черты, фактуру и посадку. [Каталог внешности](specs/character-equipment/spec.md)
+In the series, the face of the `0` and the hairstyle of the `2` retain the approved images. The other faces differ in the shape of the nose, eyelids, eyebrows, mouth or cheeks, and the hairstyles are read in the contour in the front and in three quarters. The skin and hair palette retains the features, texture and fit. [Appearance Catalog](specs/character-equipment/spec.md)
 
-## Приоритет решений и неутверждённые детали
+## Priority of decisions and unapproved details
 
-1. Письменные требования и актуальное серверное состояние.
-2. Мультяшные референсы города и подземелья для мира и камеры. Компоновку HUD задаёт текущая спецификация.
-3. Листы героев как ориентиры форм и материалов.
+1. Written requirements and current server state.
+2. Cartoon references of the city and the dungeon for the world and the camera. The HUD is set by the current specification.
+3. Heroes as landmarks of forms and materials.
 
-Ранний эпический промо-арт, более реалистичные лес/таверна/подземелье, тёмный HUD и промежуточное направление Unity заменены текущим стилем и Godot. Они не входят в актуальный набор референсов.
+Early epic promo art, more realistic forest/tavern/dungeon, dark HUD and the midway Unity style are replaced by the current style and Godot.
 
-Имена «Рыжуля» и «Бестолк», уровни, здоровье, золото, числа урона, количество видимых предметов и 8 слотов рюкзака на картинке — демонстрационные данные. Фактическая вместимость определяется балансом, а UI адаптируется. Еда в нарисованном рюкзаке не вводит систему голода. Картинки не утверждают точную карту, коллизии, фирменный логотип, шрифт, HEX-коды или все тексты шуток. Нет требования буквального воспроизведения ошибок генерации, поз и несовпадающих ракурсов.
+The names "Red" and "Bestolk," levels, health, gold, damage numbers, the number of visible objects and the 8 slots of the backpack in the picture are demonstration data. Actual capacity is determined by balance, and the UI adapts. Food in the painted backpack does not introduce a starvation system. Pictures do not assert an exact map, collisions, corporate logo, font, HEX codes or all joke lyrics. There is no requirement for literal reproduction of generation errors, poses and mismatches.
 
-## Приёмка
+## Acceptance
 
-Для проверки движения посмотреть один непрерывный проход обоих профилей. Герой начинает движение, пересекает открытую площадку вне дороги, обходит препятствие, поворачивает и останавливается у цели. Оценить сцепление шага с землёй, разворот корпуса и переход к стойке с игровой камеры.
+To test the movement, see one continuous passage of both profiles, the hero starts, crosses an open area off the road, bypasses an obstacle, turns and stops at the target, assess the grip of the step to the ground, turn the body and transition to the rack from the game camera.
 
-Сравнить реальные Godot web-кадры города и подземелья с референсами по стилю, масштабу, читаемости, палитре, композиции и юмору. Проверить оба тела, смену одежды, скалку и крышку, полный набор поз из character-equipment, скрытие стен, доступность маршрутов и соответствие HUD состоянию. Визуальная проверка дополняет измерение производительности, но не заменяется им. Эти PNG — сгенерированные концепты, не свидетельство готовой реализации.
+Compare the real Godot web frames of the city and the dungeon with references for style, scale, readability, palette, composition and humor. Check both bodies, change of clothes, roller-coaster and lid, full set of character-equipment poses, hidden walls, route availability and HUD status. Visual validation complements the performance measurement, but is not replaced by it. These PNGs are generated concepts, not evidence of a ready-made implementation.
 
-### Приёмка HUD
+### HUD acceptance
 
-| Сцена | Что проверить на игровой сборке |
+| The scene. | What to check on the game assembly |
 |---|---|
-| Лес и развилка | При первом взгляде понятно, куда идёт герой, что произошло последним и доступен ли знак. При смене маршрута меняется подпись пункта назначения. Дорога остаётся видимой на местности. |
-| Подземелье и бой | Видны цель, здоровье, предупреждение и помощь спутников. Реплика и HUD оставляют читаемыми бой и добычу. После победы или побега подпись исчезает. На карте остаются сведения, известные герою. |
-| Город, поручения и вещи | Читаются текущая цель и готовность к сдаче. Доступны история, сведения о группе и питомцах, полный или пустой рюкзак, свойства и прочность вещей, ассортимент кузнеца и настройки звука. |
-| Знак и сессия | Проверить стоимость, недостаток праны, ожидание решения, общий перерыв, повторный клик, паузу и возврат после разрыва связи. Надписи у кнопок соответствуют результату сервера. Проверить ограничение только отрицательного знака. |
-| Дневник | В компактном виде показаны целые записи. Проверить длинную реплику, фильтр без совпадений на первой странице, ошибку подгрузки, старое событие без времени, поступление свежей записи и уточнение старой во время чтения. |
-| Размеры и управление | Проверить широкий и низкий десктоп, узкий портрет, 2D-режим, увеличение масштаба браузера, клавиатуру и касание. Проверить длинные имена, видимый фокус, возврат фокуса, отсутствие горизонтальной прокрутки и доступность знаков при раскрытом разделе. |
+| Forest and fork | At first glance, you can see where the hero is going, what happened last, and if the sign is available, and when you change the route, the signature of the destination changes, the road remains visible on the ground. |
+| Dungeons and combat | You see the target, the health, the warning and the help of the satellites. The replica and the HUD leave the combat and the prey readable. After winning or escaping, the signature disappears. The information that the hero knows is left on the map. |
+| City, errands and things | The current goal and readiness for surrender are read: history, group and pet information, full or empty backpack, properties and strength of things, blacksmith range and sound settings are available. |
+| Sign and session | Check the cost, lack of prana, waiting for a decision, general break, re-click, pause and return after the communication is broken. The labels at the buttons correspond to the result of the server. Check the restriction of only negative sign. |
+| Diary. | In compact form, you can see the entire recordings, check the long replica, the unmatched filter on the first page, the loading error, the old event without time, the fresh entry and the old one being refined while reading. |
+| Size and management | Check wide and low desktop, narrow portrait, 2D mode, zoom in, keyboard and touch. Check long names, visible focus, return focus, no horizontal scrolling, and open partition signs. |
 
-## Первые референсы базовых тел
+## First references of base bodies
 
-[Мужское и женское тела — v1](references/visual/base-bodies/README.md). Эти листы дополняют четыре стилевых концепта. Они не являются проверенными проекциями одного меша; совместимость скелета, одежды и ракурсов остаётся задачей производства.
+The [male and female bodies are v1](references/visual/base-bodies/README.md). These sheets complement four style concepts. They are not proven projections of a single mesh; the compatibility of skeleton, clothing and angles remains a production challenge.
 
-## Стартовая одежда и экипировка — v1
+## Starting clothes and equipment - v1
 
-[Пять отдельных листов и производственные примечания](references/visual/starter-equipment/README.md): рубаха, штаны, ботинки, скалка и крышка-щит. Для ткани показаны два варианта посадки; совместимость проверяется на базовых телах в Blender. Референсы не заменяют примерку и проверку анимаций.
+[Five individual sheets and production notes](references/visual/starter-equipment/README.md): shirt, pants, shoes, roller-pin and shield cover. For fabric, two landing options are shown; compatibility is tested on base bodies in Blender. References are not a substitute for fitting and checking animations.

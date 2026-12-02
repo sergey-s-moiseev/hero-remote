@@ -1,18 +1,18 @@
-# Самостоятельный выбор снаряжения
+# Independent choice of equipment
 
 ## ADDED Requirements
 
-### Requirement: Выбор лучшей доступной вещи
-Персонаж SHALL выбирать вещь с наибольшим рейтингом в текущих условиях среди допустимых вещей. Допустимая вещь подходит классу и хвату, имеет прочность и боеприпасы при необходимости. При равном рейтинге SHALL учитываться качество, остаток прочности, привязанность к экземпляру и вкус по этому порядку. При полном равенстве персонаж SHALL сохранять надетую вещь.
+### Requirement: Choosing the Best Available Item
+The character SHALL choose the best-rated item in the current environment among the acceptable items. The acceptable item fits the class and grip, has strength and ammunition when necessary. The equal rating has to take into account the quality, the balance of strength, attachment to the specimen and taste in this order.
 
-#### Scenario: Привычная вещь с меньшим рейтингом
-- **WHEN** герой получает допустимую вещь с более высоким рейтингом
-- **THEN** он надевает её сразу даже при максимальной привязанности к прежней
+#### Scenario: The usual thing with a lower rating
+- **WHEN** the hero gets an acceptable thing with a higher rating
+- **THEN** he wears it immediately, even when he is most attached to the former.
 
-#### Scenario: Ночное правило
-- **WHEN** ночной бонус делает запасную вещь сильнее надетой
-- **THEN** герой переодевается и указывает действующий бонус как причину
+#### Scenario: The Night Rule
+- **WHEN** night bonus makes the spare thing stronger than the worn
+- **THEN** the hero changes clothes and indicates the current bonus as the reason
 
-#### Scenario: Полное равенство
-- **WHEN** новый предмет по всем критериям равен надетому
-- **THEN** герой оставляет надетый предмет
+#### Scenario: Full equality
+- **WHEN** the new item is equal to the wearable in all criteria
+- **THEN** hero leaves behind an object

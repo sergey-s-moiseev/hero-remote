@@ -1,40 +1,40 @@
-# DeepSeek и юмор: разговор как нить
+# DeepSeek and Humor: Conversation as a Thread
 
 ## ADDED Requirements
 
-### Requirement: Разговор как нить
-Разговор SHALL быть объектом сервера: участники, место, тема из подтверждённых фактов, реплики по очереди, обещания, итог. Рассказчик SHALL получать тему, итог сказанного, последние шесть реплик нити, участников с голосами и отношениями, место, погоду и список разрешённых упоминаний, и SHALL продолжать нить, не добавляя фактов.
+### Requirement: Conversation is like a thread
+The conversation SHALL be the object of the server: the participants, the place, the topic of confirmed facts, the lines in turn, the promises, the sum total. The narrator must receive the topic, the summation of what was said, the last six lines of thread, the participants with voices and relationships, the place, the weather and the list of allowed mentions, and must continue the thread without adding facts.
 
-#### Scenario: Ночной разговор в таверне
-- **WHEN** Лада и Тая говорят о найденной двери-щите
-- **THEN** каждая следующая реплика отвечает на предыдущую и держится темы, а не начинает новую
+#### Scenario: Night talk in a tavern
+- **WHEN** lada and Tai talk about finding a shield door
+- **THEN** each next line responds to the previous one and sticks to the topic rather than starting a new one.
 
-#### Scenario: Тема без факта
-- **WHEN** у участников нет общего факта для темы
-- **THEN** для беседы за столом допускается бытовая тема. Реплики о событиях требуют подтверждённого факта
+#### Scenario: A Theme Without Fact
+- **WHEN** the participants do not have a common fact about the topic
+- **THEN** you can have a conversation at the table, and you can have a conversation at the table, and you can have a conversation about events.
 
-#### Scenario: Несколько авантюристов в таверне
-- **WHEN** герой заводит новую беседу и в таверне присутствуют несколько доступных авантюристов
-- **THEN** герой предпочитает того, с кем давно не разговаривал. Состав авантюристов, предпочитающих таверну, меняется по ночам
+#### Scenario: Several adventurers in a tavern
+- **WHEN** the hero starts a new conversation and there are several available adventurers in the tavern.
+- **THEN** he prefers someone he hasn't spoken to in a long time, and the tavern-adventurers change at night.
 
-#### Scenario: Разговор о находке
-- **WHEN** после прошлого разговора герой нашёл снаряжение и предыдущая тема была другой
-- **THEN** собеседники могут обсудить конкретную названную вещь. Хлам и зелья не открывают тему о находке. Уже обсуждавшееся событие не повторяется в следующей беседе
+#### Scenario: Talking about the find
+- **WHEN** after the last conversation, the hero found the equipment and the previous topic was different.
+- **THEN** the stuff and potions don't open up the subject of the find. The event that's already been discussed doesn't repeat itself in the next conversation.
 
-### Requirement: Проверка связности
-Реплика SHALL отклоняться, если называет имя или предмет, которых нет в теме, нити и факте сцены. Отклонённая реплика SHALL заменяться авторской строкой.
+### Requirement: Connectivity check
+A replica SHALL be rejected if it names a name or object that is not in the subject, thread or fact of the scene. The rejected replica should be replaced by the author's line.
 
-#### Scenario: Чужое имя
-- **WHEN** ответ рассказчика упоминает Клима, которого нет в разговоре и в факте сцены
-- **THEN** показывается авторская строка без этого имени
+#### Scenario: Alien name
+- **WHEN** the narrator's answer mentions Klim, who is not in conversation and in the fact of the scene.
+- **THEN** the author's line is shown without this name.
 
-#### Scenario: Своё имя
-- **WHEN** ответ ссылается на Таю, которая уже говорила в этой нити
-- **THEN** реплика допускается
+#### Scenario: His name
+- **WHEN** the answer refers to Taia, who has already spoken in this thread.
+- **THEN** quipment allowed
 
-### Requirement: Лимиты рассказчика
-На один разговор SHALL приходиться не более 12 реплик, из них не более шести от рассказчика; остальные — авторские строки или тишина. Прирост входных токенов на реплику SHALL не превышать 100.
+### Requirement: The narrator's limits
+No more than 12 lines SHALL be used per conversation, no more than six of them from the narrator; the rest are author's lines or silence. The increment of input tokens per replica should not exceed 100.
 
-#### Scenario: Седьмая реплика
-- **WHEN** рассказчик уже написал шесть реплик в разговоре
-- **THEN** дальше идут только авторские строки или паузы
+#### Scenario: The seventh line
+- **WHEN** the narrator has already written six lines in conversation.
+- **THEN** only the author's lines or pauses follow.

@@ -1,136 +1,136 @@
-# Визуальное оформление карты, поверхностей и подземелий
+# Visual design of maps, surfaces and dungeons
 
 ## ADDED Requirements
 
-### Requirement: Пиктограммы карты и вещей
-Карта SHALL различать основные типы ориентиров рисованными пиктограммами. Карточка героя и опись SHALL показывать иконки, соответствующие типу предмета. В описи цвет качества SHALL быть виден в оформлении значка и его рамки.
+### Requirement: Pictograms of maps and things
+The map SHALL distinguish between the main types of landmarks with drawn pictograms. The hero card and the inventory should show the icons corresponding to the type of object. In the description, the color of the quality should be visible in the design of the icon and its frame.
 
-#### Scenario: Ориентиры на общем плане
-- **WHEN** на карте видны Гильдия, лес, подземелье и переправа
-- **THEN** у каждого типа ориентира свой силуэт
+#### Scenario: Guidelines on the General Plan
+- **WHEN** on the map you can see the Guild, forest, dungeon and crossing
+- **THEN** each type of landmark has its own silhouette
 
-#### Scenario: Вещи в рюкзаке
-- **WHEN** рядом лежат щит, лук и зелье
-- **THEN** у каждой вещи видна соответствующая пиктограмма
+#### Scenario: Things in the backpack
+- **WHEN** next to them lie a shield, a bow and a potion.
+- **THEN** each item has a corresponding pictogram.
 
-#### Scenario: Находки разного качества
-- **WHEN** в описи рядом видны найденные вещи разного качества
-- **THEN** их значки различаются цветом качества, а силуэты читаются на цветном фоне
+#### Scenario: Finds of different quality
+- **WHEN** in the inventory, you can see things of different quality found nearby.
+- **THEN** their icons differ in color quality, and silhouettes are read on a colored background
 
-### Requirement: Читаемая миникарта
-Миникарта SHALL рисовать окрестность героя в разрешении своего видимого размера. Рельеф SHALL использовать мягкие тона, дороги и вода SHALL различаться по цвету. Герой, путь и доступные ориентиры SHALL читаться поверх рельефа. Присутствие авантюристов и спутников SHALL обозначаться маркерами без именного списка.
+### Requirement: Readable minicard
+The minicard SHALL draw the neighborhood of the hero in the resolution of its apparent size. The relief should use soft colors, roads and water should vary in color. The hero, path and accessible landmarks should be read over the relief. The presence of adventurers and satellites should be marked with markers without a name list.
 
-#### Scenario: Ориентирование на малом масштабе
-- **WHEN** герой идёт по дороге к переправе
-- **THEN** на миникарте видны его положение, дорога и пересечение с водой
+#### Scenario: Small-scale orientation
+- **WHEN** hero walks on the way to the crossing
+- **THEN** the minimap shows its position, road and intersection with water.
 
-#### Scenario: Погода и время суток
-- **WHEN** игрок наводит указатель или переводит фокус на пиктограмму погоды
-- **THEN** подсказка показывает текущую погоду на поверхности и название идущего события при наличии. Знак ясной погоды отличается от часов, а подсказки не перекрывают кнопки.
+#### Scenario: Weather and time of day
+- **WHEN** the player hovers or focuses on the weather pictogram
+- **THEN** the clue shows the current weather on the surface and the name of the event, if any, the clear weather sign is different from the clock, and the clues do not overlap the buttons.
 
-#### Scenario: Карточка события
-- **WHEN** игрок нажимает пиктограмму погоды во время события
-- **THEN** открывается карточка с иллюстрацией, историей, местом, игровыми эффектами и доступным поручением с уровнем допуска.
+#### Scenario: Event card
+- **WHEN** player presses the weather pictogram during the event
+- **THEN** opens a card with an illustration, history, place, game effects and an accessible assignment with a level of tolerance.
 
-#### Scenario: Обычная погода между событиями
-- **WHEN** активного события нет
-- **THEN** возле пиктограммы доступна подсказка о текущей погоде. Нажатие не открывает карточку. Если событие закончилось при открытой карточке, она закрывается.
+#### Scenario: Normal weather between events
+- **WHEN** no active event
+- **THEN** the pictogram is where the current weather is displayed, and the click does not open the card, and if the event ends with the card open, it closes.
 
-#### Scenario: Закрытие карточки события
-- **WHEN** игрок открывает карточку события
-- **THEN** в углу иллюстрации виден контрастный крестик. Маркер карты стоит только рядом с названием места. Строка поручения читается отдельно.
+#### Scenario: Closing the event card
+- **WHEN** player opens the event card
+- **THEN** in the corner of the illustration, you can see a contrasting cross, the map marker is just next to the name of the place, and the order line is read separately.
 
-### Requirement: Поверхность дороги
-Карта SHALL рисовать дорогу непрерывным силуэтом с отдельной текстурой грунта. В сцене Godot дорога SHALL использовать повторяемую текстуру без направленных полос и с mip-фильтрацией.
+### Requirement: The surface of the road
+The map SHALL paint the road in a continuous silhouette with a separate texture of the ground. In the Godot scene, the road should use a repeatable texture without directional stripes and with mip filtering.
 
-#### Scenario: Движение вдоль дороги
-- **WHEN** камера следует за героем по дороге
-- **THEN** рисунок грунта остаётся ровным на ближнем и дальнем плане, а дорога читается отдельно от прилегающей земли
+#### Scenario: Traffic along the road
+- **WHEN** camera follows hero on the way
+- **THEN** the drawing of the soil remains flat in the near and far plane, and the road is read separately from the adjacent land
 
-### Requirement: Поверхность песка
-Песок на берегах и арене SHALL использовать отдельную текстуру с mip-фильтрацией и без направленных полос.
+### Requirement: Surface of the sand
+Sand on the banks and arena SHALL use a separate texture with mip filtering and without directional stripes.
 
-#### Scenario: Герой проходит берег
-- **WHEN** песчаный берег движется в кадре вслед за камерой
-- **THEN** на песке видна мягкая неоднородность без повторяющихся диагональных линий
+#### Scenario: The hero passes the shore
+- **WHEN** sandbank moves in frame after camera
+- **THEN** in the sand, there is a soft heterogeneity without repeated diagonal lines.
 
-### Requirement: Мелкий рисунок поверхностей
-Земля, материалы строений и полы подземелий SHALL использовать текстуры без регулярных диагональных полос. Повторяемые текстуры и слои атласов SHALL фильтроваться при удалении камеры. Стыки досок, плит и черепицы SHALL оставаться различимыми.
+### Requirement: A small drawing of surfaces
+The earth, building materials and dungeon floors SHALL use textures without regular diagonal stripes; the repeatable textures and layers of atlases should be filtered when the camera is removed; the joints of boards, plates and shingles should remain distinguishable.
 
-#### Scenario: Дальний лесной кордон
-- **WHEN** камера движется над травой у Дальнего лесного кордона
-- **THEN** на земле видны естественные пятна грунта, а регулярные диагональные полосы отсутствуют
+#### Scenario: The Far Forest Cordon
+- **WHEN** the camera moves over the grass at the far forest cordon
+- **THEN** natural soil spots are visible on the ground, and regular diagonal stripes are absent.
 
-### Requirement: Мелкие лужи в погребе
-Мелкие лужи в погребе SHALL показывать пол через полупрозрачную воду. Береговая кромка SHALL быть неровной и мягкой, а поверхность SHALL показывать блики.
+### Requirement: Small puddles in the cellar
+Small puddles in the cellar SHALL show the floor through translucent water. The shore edge should be uneven and soft, and the surface should show glare.
 
-#### Scenario: Сырой свод
-- **WHEN** герой проходит через Сырой свод
-- **THEN** под лужей читается каменный пол, а её граница постепенно растворяется на камне
+#### Scenario: Raw vault
+- **WHEN** hero passes through the Raw Vault
+- **THEN** under the puddle reads the stone floor, and its border gradually dissolves on the stone.
 
-### Requirement: Дождевые лужи на поверхности
-Дождевые лужи SHALL иметь неровный мягкий край, полупрозрачную воду и локальные блики. Рисунок дороги SHALL читаться под водой.
+### Requirement: Rain puddles on the surface
+Rain puddles SHALL have an uneven soft edge, translucent water and local glare. The road pattern should be read underwater.
 
-#### Scenario: Мокрая дорога
-- **WHEN** во время дождя на дороге появляются лужи
-- **THEN** лужи выглядят частью мокрого грунта и различаются по форме
+#### Scenario: Wet road
+- **WHEN** during the rain, puddles appear on the road.
+- **THEN** the puddles look like part of the wet ground and differ in shape
 
-### Requirement: Вода в затопленных комнатах Погреба
-В двух нижних комнатах Погреба вода SHALL показывать под собой плиты пола. Оттенок и прозрачность воды SHALL меняться по площади. Блики и рябь SHALL показывать поверхность воды. Движение SHALL учитывать настройку «Меньше движения».
+### Requirement: Water in the flooded rooms of the cellar
+In the two lower rooms of the cellar, the water SHALL show floor slabs below it. The shade and transparency of the water should vary in area. The glare and ripples should show the surface of the water. The movement should take into account the "Less Motion" setting.
 
-#### Scenario: Вода по щиколотку
-- **WHEN** герой входит в затопленную комнату
-- **THEN** под водой видны плиты, а блики и рябь различаются на её поверхности
+#### Scenario: Water up to the ankle
+- **WHEN** hero enters a flooded room
+- **THEN** the water is covered with water, and the water is stained with water.
 
-### Requirement: Обстановка на подходе к комнате
-Обстановка открытой комнаты подземелья SHALL появляться вместе с её видимой геометрией и отображаться на подходе. Вода, лужи и реквизит SHALL оставаться видимыми после выхода из комнаты, пока она в поле зрения. Видимость SHALL учитывать туман и исследованную область.
+### Requirement: The environment on the way to the room
+The environment of the open dungeon room SHALL appear with its visible geometry and be displayed on the approach. Water, puddles and props should remain visible after leaving the room while it is in view. Visibility should take into account the fog and the area studied.
 
-#### Scenario: Подход к затопленной комнате
-- **WHEN** герой идёт по коридору к уже открытой затопленной комнате
-- **THEN** вода и обстановка видны из коридора до входа героя
+#### Scenario: Approach to a flooded room
+- **WHEN** the hero walks down the corridor to an already opened flooded room.
+- **THEN** water and environment are visible from the corridor to the entrance of the hero
 
-### Requirement: Следы Архива
-В комнатах Архива SHALL быть паутина и бумажный реквизит из рисованных спрайтов. Книги, свитки и страницы SHALL размещаться на полу, паутина SHALL размещаться по краям стен. Реквизит SHALL сохранять проходимость.
+### Requirement: Traces of the Archive
+The Archive rooms SHALL have a web and paper props of drawn sprites, books, scrolls and pages on the floor, a web on the edges of the walls, props should be kept permeable.
 
-#### Scenario: Осмотр комнаты Архива
-- **WHEN** герой входит в комнату Архива
-- **THEN** по краям комнаты видны следы заброшенного архива, а герой проходит по обычному маршруту
+#### Scenario: Inspection of the Archives Room
+- **WHEN** hero enters the Archives room
+- **THEN** at the edges of the room are visible traces of an abandoned archive, and the hero passes along the usual route.
 
-### Requirement: Отличимый пол Архива
-Пол Архива SHALL отличаться от стен более тёплым тоном и вариацией оттенков плит. Стыки плит SHALL читаться при свете факелов. Рисунок пола SHALL сохранять различимость по краям комнаты.
+### Requirement: Distinct gender of the Archive
+The floor of the Archive SHALL be different from the walls in a warmer tone and variation in the shades of the plates. The joints of the plates should be read by the light of the torches. The floor pattern should maintain its distinctiveness at the edges of the room.
 
-#### Scenario: Комната при свете факела
-- **WHEN** игрок смотрит в комнату Архива с обзорной камеры
-- **THEN** он различает пол и стены по тону, а на полу видны отдельные плиты разных оттенков
+#### Scenario: A room in the light of a torch
+- **WHEN** player looks into Archive room from surveillance camera
+- **THEN** it distinguishes the floor and walls in tone, and on the floor you can see individual plates of different shades.
 
-### Requirement: Тени от локальных светильников
-Лампы и факелы в подземельях, интерьерах и у входных ориентиров SHALL освещать поверхность с плавным спадом яркости. Тени от обстановки и персонажей SHALL сохранять читаемость материала в затенённой области. Корпус светильника и пламя SHALL исключаться из расчёта теней.
+### Requirement: Shadows from Local Lighting
+Lamps and torches in dungeons, interiors and at the entrance landmarks SHALL illuminate the surface with a smooth decline in brightness. Shadows from the setting and characters should preserve the readability of the material in the shaded area. The lamp body and flame should be excluded from the calculation of shadows.
 
-#### Scenario: Герой проходит между факелом и стеной
-- **WHEN** герой пересекает свет факела
-- **THEN** тень движется вместе с героем, а фактура затенённой стены остаётся видимой
+#### Scenario: Hero passes between torch and wall
+- **WHEN** hero crosses the torchlight
+- **THEN** the shadow moves with the hero, and the texture of the shaded wall remains visible.
 
-### Requirement: Деревья за пределами зданий
-Деревья SHALL размещаться с учётом габаритов зданий и размеров крон. Декоративная растительность SHALL оставлять интерьер свободным.
+### Requirement: Trees outside buildings
+Trees SHALL be placed according to the size of the buildings and the size of the crowns, and decorative vegetation should leave the interior free.
 
-#### Scenario: Открытое здание
-- **WHEN** в режиме наблюдения виден интерьер городского здания
-- **THEN** стволы и кроны находятся за его стенами
+#### Scenario: Open Building
+- **WHEN** in the observation mode, the interior of the city building is visible
+- **THEN** the trunks and crowns are located outside its walls.
 
-### Requirement: Работники в таверне и кузне
-Обзорная сцена SHALL показывать трактирщицу и кузнеца на рабочем месте с именной подписью, когда соответствующий интерьер открыт и работник присутствует по снимку мира. Во время разговора камера SHALL удерживать героя и работника в кадре. В узком окне камера SHALL кадрировать их рабочую зону и вне разговора.
+### Requirement: Workers in tavern and forge
+The viewing scene SHALL show the innkeeper and the blacksmith in the workplace with a name-name signature, when the corresponding interior is open and the employee is present from the picture of the world. During the conversation, the camera should hold the hero and the worker in the frame. In a narrow window, the camera should frame their work area and out of conversation.
 
-#### Scenario: Разговор за прилавком
-- **WHEN** герой обращается к работающей трактирщице или кузнецу
-- **THEN** оба персонажа видны с обзорной камеры, включая узкое окно
+#### Scenario: The conversation behind the counter
+- **WHEN** hero addresses working innkeeper or blacksmith
+- **THEN** both characters are visible from the camera, including a narrow window.
 
-### Requirement: Метки состояний на кольце героя
-В режиме наблюдения метки активных усилений и ослаблений SHALL медленно двигаться по кольцу выбора под героем. Цвет и форма SHALL различать виды эффектов. С настройкой «Меньше движения» метки SHALL оставаться на неподвижных точках кольца.
+### Requirement: State tags on the hero's ring
+In observation mode, the active amplification and weakening tag SHALL move slowly along the selection ring under the hero. Color and shape should distinguish between the types of effects. With the "Less Motion" setting, the tag should remain on the fixed points of the ring.
 
-#### Scenario: Усиление и ослабление одновременно
-- **WHEN** у героя есть усиление и ослабление
-- **THEN** наблюдатель видит различимые метки на кольце у ног героя
+#### Scenario: Strengthen and weaken at the same time
+- **WHEN** the hero has a strengthening and a weakening
+- **THEN** the observer sees the distinguishable marks on the ring at the feet of the hero
 
-#### Scenario: Сниженное движение
-- **WHEN** игрок включает «Меньше движения» с активным эффектом
-- **THEN** метка остаётся на кольце без вращения
+#### Scenario: Reduced traffic
+- **WHEN** player includes “Less Motion” with active effect
+- **THEN** tag remains on the ring without rotation

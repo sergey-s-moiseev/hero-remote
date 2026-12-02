@@ -1,39 +1,39 @@
-# Визуальный стиль и игровой экран: дуга солнца
+# Visual Style and Game Screen: The Sun's Arc
 
 ## ADDED Requirements
 
-### Requirement: Непрерывное движение солнца и теней
-Солнце, небо и направленный свет SHALL пересчитываться каждый кадр по непрерывному времени суток. На рассвете и закате направление света SHALL меняться не более чем на 0,05° за кадр.
+### Requirement: The Continuous Movement of the Sun and Shadows
+The sun, sky and directional light SHALL be counted in a continuous time of day at dawn and sunset, and the direction of the light should change no more than 0,05° per frame.
 
-#### Scenario: Рассвет
-- **WHEN** исполнитель снимает подряд идущие кадры рассвета
-- **THEN** тени двигаются плавно, без скачков раз в секунду
+#### Scenario: Dawn
+- **WHEN** performer captures consecutive dawn footage
+- **THEN** the shadows move smoothly, without jumping once per second.
 
-#### Scenario: Полдень
-- **WHEN** наступает полдень
-- **THEN** тени короткие и движутся так же непрерывно
+#### Scenario: Noon
+- **WHEN** midday
+- **THEN** the shadows are short and move as continuously.
 
-### Requirement: Настоящая дуга
-Солнце SHALL восходить в 5 часов, подниматься до 64° и садиться в 23 часа; диск SHALL пересекать горизонт. Направленный свет SHALL держать минимальную высоту 6° и SHALL переходить к ночному направлению за 20 секунд после заката.
+### Requirement: A real arc
+The sun SHALL rise at 5 hours, rise to 64° and set at 23 hours; the disk must cross the horizon. Directed light must hold a minimum height of 6° and must move to the night direction for 20 seconds after sunset.
 
-#### Scenario: Закат
-- **WHEN** проходит 23-й час
-- **THEN** диск солнца опускается за горизонт, тени вытягиваются до предела и свет плавно сменяется ночным
+#### Scenario: Sunset
+- **WHEN** it's the 23 hour.
+- **THEN** the disk of the sun falls over the horizon, the shadows stretch to the limit and the light is smoothly replaced by the night
 
-### Requirement: Цвета восхода и заката
-Цвет света SHALL плавно меняться по высоте солнца: белый выше 30°, золотой к 10°, красный у горизонта, синий ночью. Красные отблески на горизонте, солнце и облаках SHALL показываться только при ясной погоде и SHALL гаснуть при сплошной облачности.
+### Requirement: Sunrise and Sunset Colors
+The color of the light SHALL change smoothly in the height of the sun: white above 30°, gold to 10°, red near the horizon, blue at night. Red glows on the horizon, the sun and clouds should only appear in clear weather and should fade in solid clouds.
 
-#### Scenario: Ясный закат
-- **WHEN** солнце опускается к горизонту при ясной погоде
-- **THEN** небо у горизонта красно-оранжевое, свет красноватый, облака подсвечены снизу
+#### Scenario: Clear sunset
+- **WHEN** the sun is on the horizon when the weather is clear.
+- **THEN** the sky is red-orange, the light is reddish, the clouds are illuminated from below.
 
-#### Scenario: Облачный закат
-- **WHEN** солнце опускается к горизонту при сплошной облачности
-- **THEN** небо и свет остаются серыми, красных отблесков нет
+#### Scenario: Cloud sunset
+- **WHEN** the sun is on the horizon when it is cloudy.
+- **THEN** the sky and light remain gray, there are no red reflections.
 
-### Requirement: Стоимость
-Изменение SHALL добавлять не более 0,3 мс к времени кадра на поверхности и SHALL NOT влиять на интерьеры и подземелья.
+### Requirement: Cost
+The change SHALL add no more than 0,3 ms to the frame time on the surface and SHALL NOT affect the interiors and dungeons.
 
-#### Scenario: Замер
-- **WHEN** исполнитель сравнивает время кадра на поверхности до и после
-- **THEN** разница не превышает 0,3 мс
+#### Scenario: Measuring
+- **WHEN** the performer compares the frame time on the surface before and after
+- **THEN** the difference is not greater than 0,3 ms

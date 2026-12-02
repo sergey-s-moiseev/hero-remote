@@ -1,58 +1,58 @@
-# Занятость персонажей: расписание NPC
+# Character Employment: NPC Schedule
 
 ## ADDED Requirements
 
-### Requirement: Простой мозг NPC
-Занятие каждого NPC SHALL определяться детерминированными правилами на сервере без обращения к модели: по игровому часу, роли, общительности, погоде, присутствию посетителя и потребностям. Провайдер по рутине SHALL NOT вызываться.
+### Requirement: Simple brain NPC
+Each NPC SHALL be defined by deterministic rules on the server without reference to the model: game hour, role, sociability, weather, visitor presence and needs. The provider on a routine SHALL NOT be called.
 
-#### Scenario: Расход на рутину
-- **WHEN** исполнитель читает счётчик обращений к провайдеру за игровой день
-- **THEN** обращений с ситуацией «routine» ноль
+#### Scenario: Spending on routine
+- **WHEN** the performer reads the counter of appeals to the provider for the game day
+- **THEN** related to the “routine” situation zero
 
-#### Scenario: Тот же день того же мира
-- **WHEN** мир с тем же seed проживает тот же игровой день
-- **THEN** каждый NPC выбирает те же вечерние занятия
+#### Scenario: The same day in the same world
+- **WHEN** the same seed lives on the same day.
+- **THEN** every NPC chooses the same evening classes
 
-### Requirement: Расписание
-Днём с 8 до 18 NPC SHALL работать с одним перерывом. В три назначенных вечера из семи именные NPC со сменным графиком SHALL выбирать между таверной и домом по общительности, потребности в компании, настроению и усталости. Ночью один из трёх дозорных SHALL патрулировать по очереди. Ночью с 23 до 7 остальные NPC спят дома, если их роль не требует дежурства или постоянной работы.
+### Requirement: Schedule
+During the day, from 8 to 18, the NPC SHALL work with one break. On three designated evenings out of seven, the registered NPC with a shift schedule must choose between the tavern and the house due to sociability, company needs, mood and fatigue. At night, one of the three watchmen must patrol in turn. At night, from 23 to 7, the remaining NPCs sleep at home unless their role requires on duty or constant work.
 
-#### Scenario: Вечер в таверне
-- **WHEN** наступает 19 часов, у писаря выпал таверный вечер и потребность в компании перевешивает усталость
-- **THEN** его занятие — таверна, и он идёт туда пешком
+#### Scenario: Evening at the Tavern
+- **WHEN** 19 hours, the clerk had a tavern evening and the need for company outweighs fatigue.
+- **THEN** his occupation is a tavern, and he walks there.
 
-#### Scenario: Полночь
-- **WHEN** наступает 23 часа
-- **THEN** не дежурные NPC спят дома, а деревня пустеет, кроме ночного дозорного
+#### Scenario: Midnight
+- **WHEN** 23 is coming in an hour
+- **THEN** NPCs do not sleep at home, and the village is empty, except for the night watchman.
 
-### Requirement: Постоянная работа в таверне и гильдии
-Трактирщица, официантка таверны и официант гильдии SHALL круглосуточно оставаться на своих рабочих местах. Часы, погода и усталость не меняют их занятие.
+### Requirement: Permanent work in the tavern and guild
+The innkeeper, the tavern waitress and the guild waiter SHALL stay around the clock at their workplaces, hours, weather and fatigue do not change their occupation.
 
-#### Scenario: Таверна и гильдия ночью
-- **WHEN** герой приходит ночью или загружается сохранение со старым расписанием
-- **THEN** трактирщица и официантка работают в таверне, официант гильдии работает в зале у доски поручений
+#### Scenario: Tavern and Guild at Night
+- **WHEN** hero arrives at night or loads save with old schedule
+- **THEN** the innkeeper and the waitress work in the tavern, the guild waiter works in the hall at the errand board
 
-### Requirement: Реакции на обстоятельства
-В дождь, туман и грозу перерыв SHALL проходить дома. При усталости 90 NPC со сменным графиком SHALL уходить спать вне расписания. NPC в пути SHALL NOT считаться на рабочем месте.
+### Requirement: Reactions to circumstances
+In rain, fog and thunderstorms, the break SHALL take place at home. If fatigued, the 90 NPC with shift schedules should go to bed off schedule. NPC on the way SHALL NOT be counted in the workplace.
 
-#### Scenario: Дождь в перерыв
-- **WHEN** у кузнеца перерыв и идёт дождь
-- **THEN** перерыв проходит дома, а не на улице
+#### Scenario: Rain at half-time
+- **WHEN** the blacksmith takes a break and it rains.
+- **THEN** the break is at home, not on the street.
 
-#### Scenario: Писарь идёт домой
-- **WHEN** писарь идёт с работы домой
-- **THEN** сдать поручение ему нельзя, пока он не дойдёт и не займёт место
+#### Scenario: The scribe goes home
+- **WHEN** clerk comes home from work
+- **THEN** you can't give him an order until he gets there and takes his place.
 
-#### Scenario: Вне расписания
-- **WHEN** уставший NPC не спал дольше суток
-- **THEN** он засыпает при усталости 90 в любом часе
+#### Scenario: Off schedule
+- **WHEN** NPCs have not slept for more than a day
+- **THEN** he falls asleep at 90 fatigue at any time.
 
-### Requirement: Вход в дом перед сном
-Жители SHALL идти по доступному маршруту к своему дому, в том числе к общему дому для нескольких жителей. Клиент SHALL показывать ходьбу до порога, скрывать NPC внутри на время сна и показывать его при выходе за порог.
+### Requirement: Entering the house before bedtime
+Residents SHALL take an accessible route to their home, including a shared home for multiple residents, and the client must show walking to the doorstep, hide the NPC inside while they sleep, and show it when they go outside.
 
-#### Scenario: Житель заканчивает работу на улице
-- **WHEN** житель переключается на сон вдали от своего дома
-- **THEN** он идёт к дому, проходит через дверь и скрывается внутри
+#### Scenario: Resident finishes work on the street
+- **WHEN** resident switches to sleep away from home
+- **THEN** he goes to the house, he goes through the door, he hides inside.
 
-#### Scenario: Житель просыпается
-- **WHEN** житель отправляется из дома на работу
-- **THEN** он появляется снаружи, пересекая порог пешком
+#### Scenario: Resident wakes up
+- **WHEN** resident
+- **THEN** he appears outside, crossing the threshold on foot.

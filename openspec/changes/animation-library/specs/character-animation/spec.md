@@ -1,227 +1,227 @@
-# Анимация персонажей — миксер, состояния и приёмка
+# Character animation - mixer, state and acceptance
 
 ## ADDED Requirements
 
-### Requirement: Один писатель позы
-В режиме `mixamo` скелет персонажа SHALL писать только `PoseMixer` (`AnimationTree` в ручном режиме, `advance()` из `HeroAvatar._process()`); в режиме `legacy` код позы SHALL остаться прежним. Персонаж без каталогного тела или без библиотеки SHALL оставаться на прежнем писателе позы.
+### Requirement: One Pose Writer
+In `mixamo` mode, the character's skeleton SHALL write only `PoseMixer` (`AnimationTree` manually, `advance()` from `HeroAvatar._process()`); in `legacy` mode, the pose code must remain the same. The character without a catalog body or without a library must remain on the former pose writer.
 
-#### Scenario: Прежний режим
-- **WHEN** сцена запущена с `animation=legacy`
-- **THEN** позы героя, спутников и NPC считаются `HeroAvatar.animate()` и `MeshyHero.pose()` как до изменения
+#### Scenario: The former regime
+- **WHEN** scene launched with `animation=legacy`
+- **THEN** hero, Satellite and NPC poses are considered `HeroAvatar.animate()` and `MeshyHero.pose()` before the change
 
-#### Scenario: Новый режим
-- **WHEN** сцена запущена с `animation=mixamo`
-- **THEN** ни один персонаж на каталогном теле не вызывают `MeshyHero.pose()`, скелет пишет миксер
+#### Scenario: The New Regime
+- **WHEN** scene launched with `animation=mixamo`
+- **THEN** no character on the catalog body is called `MeshyHero.pose()`, the skeleton writes the mixer
 
-### Requirement: Четыре слоя
-Миксер SHALL смешивать не более четырёх клипов: стойку `idle`, вторую стойку (`aim`, `sit_idle`, `write`, `type`, `cards`, `sleep`, `lay`, `kneel_pray`), походку (`walk`, `run`, `injured_walk`, `carry_walk`), одну вариацию и один оверлей. Оверлей SHALL иметь приоритет: приём боя выше разговора, разговор выше работы; низший возобновляется после высшего.
+### Requirement: Four layers
+The mixer SHALL mix no more than four clips: the `idle` stand, the second stand (`aim`, `sit_idle`, `write`, `type`, `cards`, `sleep`, `lay`, `kneel_pray`), the second stand (`walk`, `run`, `injured_walk`, `carry_walk`), one variation and one overlay. Overlay should have priority in the above conversation; the conversation resumes after the above.
 
-#### Scenario: Разговор прерывает работу
-- **WHEN** Семён машет молотом и произносит реплику
-- **THEN** на время реплики играет `talk_a`, после неё молот возвращается с плавным входом
+#### Scenario: Talk interrupts work
+- **WHEN** seeds wave hammer and say a line
+- **THEN** `talk_a` plays during the replica, after which the hammer returns with a smooth entrance.
 
-#### Scenario: Сидя с напитком
-- **WHEN** герой пьёт за столом таверны
-- **THEN** вторая стойка `sit_idle` держит таз и ноги, оверлей `drink` маской «верх» двигает только торс, голову и руки
+#### Scenario: Sitting with a drink
+- **WHEN** hero drinks at the tavern table
+- **THEN** the second `sit_idle` strut holds the pelvis and legs, the overlay `drink` mask "top" moves only the torso, head and hands
 
-### Requirement: Вариации простоя
-Стоящий без дела персонаж SHALL раз в 8–18 с проигрывать одну вариацию (`look_around`, `search_pockets`, `stretch`, `yawn`), интервал и клип выбираются по seed из id персонажа. Ночью `yawn` SHALL встречаться вдвое чаще. В бою, во второй стойке кроме `sit_idle` и при занятом оверлее вариации SHALL NOT играть.
+### Requirement: Variations of downtime
+Standing idle character SHALL once in 8–18 with play one variation (`look_around`, `search_pockets`, `stretch`, `yawn`), the interval and clip are selected by seed from the id of the character. At night, `yawn` should occur twice as often. In combat, in the second rack except for `sit_idle` and when the overlay is occupied, the variation SHALL NOT be played.
 
-#### Scenario: Два NPC рядом
-- **WHEN** Ульяна и Ефим стоят рядом без дела
-- **THEN** они оглядываются и потягиваются в разные моменты
+#### Scenario: Two NPCs Next to You
+- **WHEN** ulyana and Efim are standing next to each other.
+- **THEN** they look around and stretch at different times.
 
-#### Scenario: В бою нет вариаций
-- **WHEN** герой дерётся
-- **THEN** вариации не запускаются до конца боя
+#### Scenario: There is no variation in combat
+- **WHEN** hero
+- **THEN** variations do not start until the end of the battle.
 
-### Requirement: Времена переходов
-Веса слоёв SHALL меняться линейно за время из таблицы E дизайна: походка 0,25 с; вторая стойка — 0,45 с на вход и 0,35 с на выход; `aim` 0,25 с; оверлей-цикл 0,20 с и 0,30 с; приём 0,06 с и 0,18 с; вариация 0,40 с и 0,40 с. Все числа настраиваемые.
+### Requirement: Transition times
+The weight of the layers SHALL change linearly over time from the design table E: gait 0,25 s; second pillar. 0,45 (c) Input 0,35 exit; `aim` 0,25 s; overlay 0,20 c 0,30 s; reception 0,06 c 0,18 s; variation 0,40 c 0,40 c. All numbers are customizable.
 
-#### Scenario: Сесть и встать
-- **WHEN** спутник садится за стол, а через минуту встаёт
-- **THEN** посадка доходит за 0,45 с, подъём за 0,35 с, без скачка таза
+#### Scenario: Sit down and get up
+- **WHEN** the satellite sits at the table, and in a minute stands up.
+- **THEN** landing comes after 0,45 with, lifting beyond 0,35 with, without pelvic jump
 
-### Requirement: Поправки
-После смешивания миксер SHALL применять поправку rest-позы для тел, отличных от `male`; поворот свободных кистей `HAND_ROLL = 1,10` рад; замены поз из констант прежнего писателя — щит, лук, двуручное оружие, поднос — с весами из дизайна. Выравнивание щита, хваты `GripL`/`GripR` и цепочка у ворота SHALL остаться прежними.
+### Requirement: Amendments
+After mixing, the mixer SHALL apply rest posture correction for bodies other than `male`; turn the free brushes `HAND_ROLL = 1,10` rad; replace the poses from the previous writer's constants - shield, bow, two-handed weapon, tray - with scales from the design. Shield alignment, `GripL`/`GripR` grips and the chain at the gate must remain the same.
 
-#### Scenario: Щит в левой руке
-- **WHEN** героиня со щитом идёт по улице
-- **THEN** левая рука держит щит у корпуса, правая шагает из клипа, щит развёрнут наружу
+#### Scenario: Shield in left hand
+- **WHEN** shielded heroine walking down the street
+- **THEN** left hand holds the shield at the body, right walks out of the clip, the shield is deployed outwards
 
-#### Scenario: Двуручный топор
-- **WHEN** герой с двуручным топором стоит и наносит удар
-- **THEN** обе руки лежат на древке, во время удара хват смягчается до веса 0,6
+#### Scenario: Two-handed axe
+- **WHEN** the hero with a two-handed axe stands and strikes
+- **THEN** both hands are on the pole, during the impact the grip softens to the weight of 0,6
 
-### Requirement: Хват предметов
-Поворот кисти SHALL применяться только к свободной руке; кисть с предметом SHALL получать разворот через гнездо (`grip_roll` из файла посадки). Форма хвата `GripL`/`GripR` SHALL ограничиваться диапазоном от 0 до 1.
+### Requirement: Grab of items
+The hand SHALL be rotated only to the free hand; the hand with the object should receive a turn through the socket (`grip_roll` from the landing file). The grip shape of `GripL`/`GripR` should be limited to the range from 0 to 1.
 
-#### Scenario: Меч в руке
-- **WHEN** герой держит меч
-- **THEN** пальцы обхватывают рукоять, ладонь не вывернута, оружие лежит в руке, а не на её тыльной стороне
+#### Scenario: Sword in hand
+- **WHEN** hero
+- **THEN** fingers wrap around the handle, the palm is not turned, the weapon is in the hand, not on its back side
 
-#### Scenario: Свободная рука
-- **WHEN** рука без предмета
-- **THEN** кисть повёрнута ладонью к корпусу, как в A-позе тела
+#### Scenario: Free hand
+- **WHEN** objectless
+- **THEN** the hand is turned palm to body, as in the A-position of the body
 
-### Requirement: Переноска двуручного оружия
-Двуручное оружие SHALL стоять в правом гнезде своей локальной осью, как одноручное; левая кисть SHALL доводиться к точке хвата на 0,35–0,45 м ниже правой вдоль древка. Переноска SHALL быть диагональной: пятка древка у бедра, голова вверх-вперёд мимо плеча, локти согнуты, кисти одна под другой; направление «по линии между гнёздами» SHALL NOT использоваться.
+### Requirement: Carrying two-handed weapons
+The two-handed weapon SHALL be placed in the right nest with its local axis, as a one-handed one; the left hand should reach the grip point at 0,35–0, 45 m below the right along the shaft. The carry-on should be diagonal: the heel of the pole at the thigh, the head up and forward past the shoulder, the elbows bent, the hands under each other; the direction “line between the nests” SHALL NOT be used.
 
-#### Scenario: Вилы на ходу
-- **WHEN** герой несёт вилы по улице вне боя
-- **THEN** вилы лежат по диагонали остриём назад-вверх, обе кисти на древке одна под другой, локти согнуты
+#### Scenario: Forks on the go
+- **WHEN** hero carries pitchforks on the street outside the battle
+- **THEN** the pitchforks are diagonally pointing back and up, both hands on the shaft one under the other, the elbows are bent.
 
-#### Scenario: Секира в стойке
-- **WHEN** герой с секирой стоит в боевой стойке
-- **THEN** секира направлена головой вверх-вперёд, руки не вытянуты вперёд параллельно земле
+#### Scenario: Sequira in the rack
+- **WHEN** hero with a sequira stands in a battle stand
+- **THEN** the axe is pointed head up and forth, the arms are not stretched forward parallel to the ground.
 
-#### Scenario: Раунд боя
-- **WHEN** герой наносит удар двуручным оружием
-- **THEN** замах и удар идут из клипа двуручного приёма, а левая кисть остаётся на древке
+#### Scenario: The battle round
+- **WHEN** hero strikes with two-handed weapon
+- **THEN** swing and punch come from the clip of the two-handed reception, and the left hand remains on the shaft.
 
-### Requirement: Шаг в такт
-Скорость клипа походки SHALL равняться отношению скорости мира к длине шага клипа с пределами 0,7 и 1,6: `clamp(скорость_мира / (distance · масштаб · 24 / кадры), 0.7, 1.6)`.
+### Requirement: Step in time
+The speed of the gait clip SHALL be equal to the ratio of the speed of the world to the length of the clip with the limits of 0,7 and 1,6: `clamp(world_speed / (distance · scale · 24 / frame_count), 0.7, 1.6)`.
 
-#### Scenario**:** Шаг по дороге
-- **WHEN** герой идёт со скоростью 1,5 м/с
-- **THEN** стопы не скользят по земле, цикл шага ускоряется ровно настолько, насколько нужно
+#### Scenario**:** Step on the road
+- **WHEN** the hero is walking at a speed of 1,5 m / s
+- **THEN** the feet do not slide on the ground, the step cycle accelerates exactly as much as necessary.
 
-### Requirement: Состояния героя
-Клиент SHALL выбирать клипы героя по полю `activity` снимка по таблице A дизайна: вторая стойка (`sit_idle`, `cards`, `sleep`, `lay`, `kneel_pray`, `aim`), походка и оверлей (`drink`, `talk_a`, `talk_b`, `scan_horizon`, `inspect`). Хромота `injured_walk` SHALL включаться при здоровье героя ниже половины.
+### Requirement: The Hero's Conditions
+The client SHALL choose the clips of the hero on the field `activity` picture on the table A of design: the second rack (`sit_idle`, `cards`, `sleep`, `lay`, `kneel_pray`, `aim` ), gait and overlay`drink`, `talk_a`, `talk_b`, `scan_horizon`, `inspect`). Lameness `injured_walk` it should be included in the health of the hero below half.
 
-#### Scenario: Ночлег
-- **WHEN** герой снял комнату и спит
-- **THEN** он лежит на кровати клипом `sleep`, таз на матрасе
+#### Scenario: Overnight
+- **WHEN** he rents a room and sleeps
+- **THEN** he's lying on the bed with a clip of `sleep`, a pelvis on the mattress.
 
-#### Scenario: Молитва
-- **WHEN** герой молится в храме
-- **THEN** он стоит на коленях клипом `kneel_pray` лицом к алтарю и встаёт по окончании
+#### Scenario: Prayer
+- **WHEN** hero prays in the temple
+- **THEN** he kneels with a clip of `kneel_pray` facing the altar and gets up at the end.
 
-#### Scenario**:** Хромота
-- **WHEN** у героя меньше половины здоровья и он идёт по дороге
-- **THEN** играется `injured_walk`
+#### Scenario**:** Lameness
+- **WHEN** he has less than half his health and he's walking along the road.
+- **THEN** played by `injured_walk`
 
-### Requirement: Раунды боя
-Действие раунда SHALL запускать одиночный клип по таблице D: `attack` — `slash` или `slash_alt`, без оружия `punch`; `strike` — `strike_down`; `magic` — `cast`; `shoot` — `shoot`; `defend` — `guard` на длину раунда; `potion` — `drink`; `first_aid` и `assist_heal` — `heal`; `distract` — `inspect`; `flee` — `startle`. Совпадение контакта с показом урона SHALL обеспечиваться обрезкой клипа.
+### Requirement: Battle Rounds
+The action of the round SHALL run a single clip on Table D: `attack` — `slash` or `slash_alt` unarmed `punch`; `strike` — `strike_down`; `magic` — `cast`; `shoot` — `shoot`; `defend` — `guard` round-long; `potion` — `drink`; `first_aid` and `assist_heal` — `heal`; `distract` — `inspect`; `flee` — `startle`. Coincidence of contact with the display of damage should be ensured by cropping the clip.
 
-#### Scenario: Удар в такт цифре
-- **WHEN** в раунде герой атакует
-- **THEN** рука выпрямляется в кадр, когда появляется цифра урона у противника
+#### Scenario: Hitting in the stroke of the number
+- **WHEN** round-off
+- **THEN** the hand is straightened into the frame when the enemy's damage figure appears
 
-#### Scenario: Выстрел спутника
-- **WHEN** спутник с луком помогает выстрелом
-- **THEN** играется `shoot`, стрела появляется на спуске тетивы
+#### Scenario: Satellite Shot
+- **WHEN** bow-satellite helps with shot
+- **THEN** played by `shoot`, the arrow appears on the bowstring
 
-#### Scenario: Бегство
-- **WHEN** герой выбирает бегство
-- **THEN** он отпрянул с руками у головы (`startle`), пока раунд не закончился
+#### Scenario: Escape
+- **WHEN** hero chooses to flee
+- **THEN** he recoiled with his hands at his head (`startle`) until the round was over.
 
-### Requirement: Авантюристы
-Спутники SHALL следовать за героем: `combat` в бою, `walk` в пути, `sit` за столом с вариациями маской «верх», помощь по `performance.assistance`. Одиночные авантюристы и гости мира SHALL использовать таблицу A со своим `activity`, включая молитву `pray`; их фоновый бой SHALL показывать приём раз в 1,5 с по классу.
+### Requirement: Adventurers
+Satellites SHALL follow the hero: `combat` in combat, `walk` in transit, `sit` at the table with variations of the mask "top", help by `performance.assistance`. Solo adventurers and guests of the world must use table A with their `activity`, including the prayer `pray`; their background combat should show reception once in 1,5 with class.
 
-#### Scenario: Разговор в гильдии
-- **WHEN** два авантюриста беседуют за столом у доски
-- **THEN** говорящий играет `sit_talk`, слушатель — жесты `agree`, `no`, `shrug`
+#### Scenario: Conversation in the Guild
+- **WHEN** two adventurers talking at a table at the board
+- **THEN** speaker plays `sit_talk`, listener - gestures `agree`, `no`, `shrug`
 
-#### Scenario: Фоновый бой
-- **WHEN** одиночный авантюрист дерётся на лесной меже без героя
-- **THEN** рыцарь машет `slash`, маг — `cast`, лекарь — `heal` каждые 1,5 с
+#### Scenario: Background combat
+- **WHEN** A solo adventurer fights on a forest line without a hero
+- **THEN** knight waving `slash`, magician `cast`, physician `heal` every 1,5
 
-### Requirement: NPC на рабочих местах
-Клиент SHALL играть NPC петлю по `activity` из таблицы C: клип, вид (стойка или оверлей) и реквизит. Одиночные движения SHALL повторяться каждые 4–6 с; фазы чередует сервер, повторы внутри фазы считает клиент по `render_tick`. Положение, поворот и опора каната SHALL браться из таблицы `STATIONS`.
+### Requirement: NPCs in the workplace
+The client SHALL play the NPC loop on `activity` from table C: clip, view (stand or overlay) and props. Single movements must be repeated every 4–6 s; phases alternate server, repeats within phases the client considers `render_tick`. Position, rotation and support of the rope must be taken from the table `STATIONS`.
 
-#### Scenario: Кузнец
-- **WHEN** Семён на работе в кузнице
-- **THEN** он бьёт молотом по наковальне циклом `hammer`, каждый четвёртый цикл рассматривает работу (`inspect`)
+#### Scenario: Blacksmith
+- **WHEN** seeds at work at the forge
+- **THEN** he hits the anvil with a `hammer` cycle, every fourth cycle is considered work (`inspect`).
 
-#### Scenario: Писари
-- **WHEN** Савва в ратуше и Фрол в приёмной на работе
-- **THEN** оба сидят за столом с книгой, пишут пером в правой руке (`write`); Ермолай строчит (`type`)
+#### Scenario: Pisari
+- **WHEN** savva in town hall and Frol in the waiting room at work
+- **THEN** both sit at a table with a book, writing with a pen in their right hand (`write`); Yermolaj scribbling (`type`)
 
-#### Scenario: Трактирщица
-- **WHEN** Агата за стойкой
-- **THEN** она то наливает (`bartend`), то вытирает стол махом с тряпкой (`sweep`) по фазе такта
+#### Scenario: The innkeeper
+- **WHEN** agatha at the counter
+- **THEN** she then pours (`bartend`), then wipes the table with a rag (`sweep`) in the phase of the stroke.
 
-#### Scenario**:** Смотрительница переправы
-- **WHEN** Рада на работе
-- **THEN** она тянет канат, натянутый от ладоней к опоре (`pull`), и манит (`beckon`)
+#### Scenario**:** Crossing guard
+- **WHEN** nice to work.
+- **THEN** it pulls a rope stretched from the palms to the support (`pull`), and beckons (`beckon`)
 
-### Requirement: Реквизит NPC
-`NpcProps` SHALL крепить реквизит тремя способами: в руку через гнездо ладони, на место у станции и канатом между ладонями и опорой. Идентификаторы (`hammer`, `axe`, `shovel`, `chisel`, `flag`, `rope`, `mooring_pole`, `ledger`, `quill`, `lectern`, `mug`, `cloth`, `broom`, `bandage`, `training_weapon`, `tray`) SHALL быть стабильны; до готовности `gear-constructor` SHALL работать заглушки.
+### Requirement: NPC prop
+`NpcProps` the prop SHALL be fastened in three ways: in the hand through the socket of the palm, in place at the station and with a rope between the palms and the support. Identifiers (`hammer`, `axe`, `shovel`, `chisel`, `flag`, `rope`, `mooring_pole`, `ledger`, `quill`, `lectern`, `mug`, `cloth`, `broom`, `bandage`, `training_weapon`, `tray` ) must be stable; ready `gear-constructor` the plugs have to work.
 
-#### Scenario: Перо в руке
-- **WHEN** Глеб пишет в конторе каменоломни
-- **THEN** перо следует за правой кистью, книга лежит на столе перед ним
+#### Scenario: Feather in hand
+- **WHEN** gleb writes in the quarry office
+- **THEN** the pen follows the right brush, the book lies on the table in front of it.
 
-#### Scenario: Канат
-- **WHEN** Степан тянет канат
-- **THEN** канат натянут от обеих ладоней к причальной тумбе и меняет наклон с движением рук
+#### Scenario: The rope
+- **WHEN** stepan pulls the rope
+- **THEN** rope stretched from both palms to the mooring stand and changes the slope with the movement of the hands
 
-### Requirement: Якоря таза
-Сидячие и лежачие состояния SHALL ставиться по якорю клипа: таз попадает в точку опоры по формуле решения 12 дизайна, сдвиг подаётся через `HeroAvatar.present()`. Высота сиденья SHALL быть 0,635 м; кровати — таблица `BEDS` в `godot/town.gd`. `sleep` без кровати в комнате SHALL скрывать NPC, `recover` без кровати SHALL показывать `sit_idle`.
+### Requirement: Pelvic anchors
+Sedentary and recumbent states SHALL be placed at the anchor of the clip: the pelvis falls to the point of support according to the solution formula 12 design, the shift is fed through `HeroAvatar.present()`. The height of the seat shall be 0,635 ?; beds - table `BEDS` into `godot/town.gd`. `sleep` no bed in the room should hide the NPC. `recover` without a bed to show `sit_idle`.
 
-#### Scenario: Табурет таверны
-- **WHEN** герой садится пить за стол таверны
-- **THEN** таз лежит на табурете, стопы на полу, лицо обращено к столу
+#### Scenario: Tavern stool
+- **WHEN** hero sits down to drink at the tavern table
+- **THEN** pelvis lies on a stool, feet on the floor, face facing the table
 
-#### Scenario: Дом ночью
-- **WHEN** герой ночью входит в дом, где спит NPC
-- **THEN** NPC лежит на кровати из `BEDS`; если у комнаты нет кровати, NPC не показывается
+#### Scenario: Home at night
+- **WHEN** hero enters the house where the NPC sleeps at night.
+- **THEN** NPC lies on a bed of `BEDS`; if a room has no bed, NPC is not shown
 
-### Requirement: Жители улиц и официанты
-Жители улиц SHALL идти по кольцам `street_life.gd` без изменения этого файла: `walk` в движении, `idle` на остановке. Официант с подносом SHALL идти клипом `carry_walk` с поправкой подноса, на остановке стоять в `idle`, после полного круга маршрута — `bartend` 6 с на первой точке.
+### Requirement: Street residents and waiters
+Street residents SHALL walk on the `street_life.gd` rings without changing this file: `walk` in motion, `idle` at the stop. The waiter with the tray must walk with the `carry_walk` clip with the tray correction, at the stop stand in `idle`, after the full circle of the route - `bartend` 6 with the first point.
 
-#### Scenario: Официантка
-- **WHEN** Мира обошла маршрут таверны
-- **THEN** она останавливается у стойки и 6 с работает за баром, затем идёт дальше с подносом
+#### Scenario: The waitress
+- **WHEN** the world bypassed the tavern route
+- **THEN** she stops at the counter and 6 works behind the bar, then goes on with the tray.
 
-### Requirement: Флаг в клиенте
-Сцена SHALL читать режим `legacy` или `mixamo` из `window.heroRemoteAnimation` (в web) или аргумента `--animation` при запуске; режим SHALL быть общим для аватаров сцены. При выборе `legacy` или если библиотека недоступна сцена SHALL использовать прежние позы тела.
+### Requirement: Flag in the client
+The scene SHALL read the `legacy` or `mixamo` mode from `window.heroRemoteAnimation` (on the web) or the `--animation` argument at launch; the mode must be common to scene avatars. When selecting `legacy` or if the library is not available, the scene must use the previous body postures.
 
-#### Scenario: Режим по умолчанию
-- **WHEN** страница открыта без параметра и флаг сервера не задан
-- **THEN** сцена использует `mixamo` для совместимых аватаров
+#### Scenario: Default mode
+- **WHEN** the page is open without a setting and the server flag is not set.
+- **THEN** the scene uses `mixamo` for compatible avatars.
 
-#### Scenario: Нет библиотеки
-- **WHEN** ресурс `animation_library.res` не загрузился
-- **THEN** персонажи анимированы прежним писателем, в журнале сцены запись об ошибке
+#### Scenario: No library
+- **WHEN** `animation_library.res` resource is not loaded
+- **THEN** characters animated by a former writer, in the scene log an error record
 
-### Requirement: Бюджет кадра
-На контрольной сцене (герой, четыре спутника, 20 NPC, раунд боя) время кадра в `mixamo` SHALL превышать `legacy` не больше чем на 1,5 мс. При превышении персонажи дальше 14 м от фокуса камеры SHALL обновляться через кадр; бюджет SHALL NOT подниматься.
+### Requirement: The frame budget
+On the control scene (hero, four satellites, 20 NPC, combat round), the frame time in `mixamo` SHALL NOT exceed `legacy` more than at 1,5 ms. If the characters are exceeded, the 14 m from the camera focus should be updated through the frame; the budget should not be raised.
 
-#### Scenario: Замер прошёл
-- **WHEN** медиана шести прогонов даёт рост 0,9 мс
-- **THEN** изменение считается уложившимся, числа кладутся в задачу
+#### Scenario: Measuring passed
+- **WHEN** the median of six runs gives rise to 0,9 ms
+- **THEN** change is considered to be met, numbers are put into the task.
 
-#### Scenario: Замер не прошёл
-- **WHEN** рост равен 2,1 мс
-- **THEN** включается обновление через кадр для дальних персонажей, замер повторяется до результата не больше 1,5 мс
+#### Scenario: Measuring didn't pass
+- **WHEN** growth equal to 2,1 ms
+- **THEN** update is included through the frame for distant characters, the measurement is repeated until the result is no more than 1,5 ms.
 
-### Requirement: Стенд замера
-Параметр адреса `?animation=bench` SHALL собирать контрольную сцену: сетка 5 × 5 из героя, четырёх спутников и 20 NPC перед камерой площади, раунд боя каждые 0,95 с, поверх — средние `TIME_PROCESS` и `get_frame_setup_time_cpu()` за 600 кадров после 120 кадров разогрева и частота кадров. `bench-legacy` SHALL давать ту же сцену в прежнем режиме.
+### Requirement: Measurement stand
+The `?animation=bench` address setting SHALL collect the control scene: a 5 × 5 grid of hero, four satellites and 20 NPC in front of the square camera, a fight round every 0,95 with, on top of the average `TIME_PROCESS` and `get_frame_setup_time_cpu()` per 600 frames after the 120 frame heating and frame rate. `bench-legacy` should give the same scene in the previous mode.
 
-#### Scenario: Сравнение
-- **WHEN** исполнитель открывает стенд шесть раз, чередуя `bench` и `bench-legacy`
-- **THEN** подпись показывает средние для каждого прогона, из них берутся медианы
+#### Scenario: Comparison
+- **WHEN** the artist opens the stand six times, alternating `bench` and `bench-legacy`
+- **THEN** the average for each run is the average, and the median is taken from them.
 
-### Requirement: Приёмка в живом клиенте
-Изменение SHALL приниматься в живом Godot-клиенте на стенде по чек-листу примерочной: стойка, шаг, атака, удар, магия, выстрел, защита, разговор, зелье, бегство, сидя за столом, молитва. Сцены `godot/hero_fitting.gd` и `godot/equipment_fit.gd` SHALL NOT быть точками входа. К задаче SHALL прикладываться скриншоты по списку решения 16.
+### Requirement: Acceptance in a live client
+The change SHALL be made in a live Godot client on the booth, on the checklist of the fitting room: stand, step, attack, hit, magic, shot, defense, conversation, potion, flight, sitting at the table, prayer. The scenes of `godot/hero_fitting.gd` and `godot/equipment_fit.gd` SHALL NOT be entry points. The task should be accompanied by screenshots from the 16 solution list.
 
-#### Scenario: Двенадцать поз
-- **WHEN** исполнитель открывает игру с `?animation=mixamo&pose=атака` и остальными одиннадцатью значениями
-- **THEN** каждая поза показана на живой модели, скриншоты приложены
+#### Scenario: Twelve Poses
+- **WHEN** the player opens the game with `?animation=mixamo&pose=attack` and the remaining eleven values
+- **THEN** each pose is shown on a live model, screenshots are attached
 
-#### Scenario: Шесть тел
-- **WHEN** сняты тела `female`, `male-slim`, `male-fuller`, `female-slim`, `female-fuller` в стойке, походке и сидя
-- **THEN** стопы стоят на полу, кисти не вывернуты, одежда без заломов сверх сегодняшних
+#### Scenario: Six bodies
+- **WHEN** the bodies of `female`, `male-slim`, `male-fuller`, `female-slim`, `female-fuller` in stand, gait and sitting were removed.
+- **THEN** foot on the floor, hands not turned, clothes without creases beyond today
 
-#### Scenario: Прежний вид сохранён
-- **WHEN** снята одна сцена в `legacy` и в `mixamo`
-- **THEN** позы тела в `legacy` совпадают с позами до изменения
+#### Scenario: The former species preserved
+- **WHEN** one scene in `legacy` and `mixamo`
+- **THEN** body postures in `legacy` match the postures before the change
 
-### Requirement: Независимая мимика персонажа
-Аватары каталога SHALL моргать и менять мимику по речи и игровым событиям. Движение SHALL сохранять выбранные черты лица. Редактор SHALL показывать мимику крупным планом.
+### Requirement: Independent facial expressions of the character
+The catalogue avatars SHALL blink and change facial expressions in speech and game events. The movement has to preserve the selected facial features. The editor has to show the facial expressions close-up.
 
-#### Scenario: Реплика в сцене
-- **WHEN** персонаж произносит реплику
-- **THEN** губы и брови движутся, после реплики лицо возвращается к спокойному выражению
+#### Scenario: Remark in the scene
+- **WHEN** character
+- **THEN** lips and eyebrows move, after the replica the face returns to a calm expression

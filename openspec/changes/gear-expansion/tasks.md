@@ -1,39 +1,39 @@
-# Шесть слотов и широкий каталог — задачи
+# Six slots and a wide catalogue - tasks
 
-## 1. Слоты и переделки
-- [x] 1.1 `hero_remote/gear_content.json` (версия 2): переделки `hood`, `cap`, `helm`, `cloak` с power, skill и классами по design.md (решение 2).
-- [x] 1.2 `hero_remote/inventory.py`: `MAX_DURABILITY` для `head` (36) и `back` (44); `REPLACEMENTS` не меняются.
-- [x] 1.3 `hero_remote/campaign.py`: `SMITH_ACTIONS` + `upgrade_head`, `upgrade_back`; стартовое снаряжение без изменений; проверить добычу — новые слоты выбираются наравне с прочими.
-- [x] 1.4 `hero_remote/equipment_fit.py`: `ITEM_KEY` допускает `head` и `back`.
+## 1. Slots and alterations
+- [x] 1.1 `hero_remote/gear_content.json` (version 2): reworkings of `hood`, `cap`, `helm`, `cloak` with power, skill and design.md classes (solution 2).
+- [x] 1.2 `hero_remote/inventory.py`: `MAX_DURABILITY` for `head` (36) and `back` (44); `REPLACEMENTS` is unchanged.
+- [x] 1.3 `hero_remote/campaign.py`: `SMITH_ACTIONS` + `upgrade_head`, `upgrade_back`; starter gear unchanged; check the production - new slots are selected along with others.
+- [x] 1.4 `hero_remote/equipment_fit.py`: `ITEM_KEY` allows for `head` and `back`.
 
-## 2. Контент
-- [ ] 2.1 Довести [content-v2-seed.md](references/content-v2-seed.md) до полных таблиц: падежи имён, все пары; авторский проход сразу с иконками и пулами (design.md, решения 3–4).
-- [ ] 2.2 Расширить остальные слоты до целей: `main_hand` 72, `off_hand` 44, `outfit` 46, `accessory` 48, всего ≥ 248 пар.
-- [ ] 2.3 Прогнать [text-validation.md](../gear-constructor/references/text-validation.md) на всех новых текстах; отчёт в изменение gear-constructor.
-- [ ] 2.4 Иконки: листы D и E для головы и спины; строки для остальных новых пар — тем же авторским проходом.
+## 2. Content.
+- [ ] 2.1 Bring [content-v2-seed.md](references/content-v2-seed.md) to full tables: case names, all pairs; author pass immediately with icons and pools (design.md, solutions 3–4).
+- [ ] 2.2 Extend the remaining slots to the targets: `main_hand` 72, `off_hand` 44, `outfit` 46, `accessory` 48, total ≥ 248 pair.
+- [ ] 2.3 Run [text-validation.md](../gear-constructor/references/text-validation.md) on all new texts; report to change gear-constructor.
+- [ ] 2.4 Icons: sheets D and E for the head and back; lines for the rest of the new pairs - the same author's passage.
 
-## 3. Клиент
-- [x] 3.1 `godot/equipment_visuals.gd`: якорь головы (кость `head`, скрытие волос по правилам MVP-спеки) и спины (кость `spine`, знамя — с древком).
-- [x] 3.2 `hero_remote/static/play.js`, `index.html`: шесть строк снаряжения, запасные иконки `helmet` и `cape` в `sheet-icons.svg`.
-- [x] 3.3 Совместимость с [gear-rarity-look](../gear-rarity-look/proposal.md): вид по качеству действует и на новые слоты; одежда-плащ не масштабируется.
+## 3. Client
+- [x] 3.1 `godot/equipment_visuals.gd`: head anchor (`head` bone, MVP hair hiding rules) and back (`spine` bone, flag - with a pole).
+- [x] 3.2 `hero_remote/static/play.js`, `index.html`: six lines of gear, spare icons `helmet` and `cape` in `sheet-icons.svg`.
+- [x] 3.3 Compatible with [gear-rarity-look](../gear-rarity-look/proposal.md): the quality of the view is valid for new slots; the cloak clothes are not scaled.
 
-## 4. Сеты (design.md, решение 7)
-- [x] 4.1 `hero_remote/gear_content.json`: таблица `sets` — пять сетов по шесть пар из [content-v2-seed.md](references/content-v2-seed.md), бонусы 2/4/6, классовые особенности.
-- [x] 4.2 `hero_remote/gear_rules.py`: подсчёт надетых предметов сета и его бонусов (навык, броня, классовая особенность через существующие характеристики).
-- [ ] 4.3 Выдача: всегда ранг 5 и «Легендарное» от элиты, боссов и сундуков с взвешиванием по классу героя (60/40); босс крепости — гарантированный предмет сета класса героя; редкий лот торговца на аукционе; «Легендарный» приз арены — предмет сета класса героя; в кузнице сетов нет; с уровня героя 50 — малые шансы «Легендарного» (элита 5 %, сундук 10 %, босс 15 %) и 10 % к награде поручений 50+; из них 10 % — предмет сета, 90 % — вещь вне сета (design.md, решение «Легендарное на высоких уровнях»).
-- [x] 4.4 `gear_choice`: прогресс сета в фактах решения; причина `set_bonus` в закрытом списке причин (дополнение gear-attachment).
-- [ ] 4.5 Карточка: имя сета и прогресс «3/6» у каждой вещи сета; бонусы в подсказке; атлас штампов +5 ячеек эмблем сетов, в первом проходе — общий цвет отделки.
-- [ ] 4.6 Тесты: подсчёт предметов и бонусов на 2/4/6; снятие предмета снимает бонус; взвешивание добычи по классу; гарантия босса крепости; сет в рейтинге не выводит вещь за полосу доминирования; предмет сета не слабее любой вещи того же слота вне сета (потолок силы); малые шансы 50+ не действуют до 50-го уровня, детерминированы по seed и дают сет в 10 % случаев; уровень 60 — потолок.
+## 4. Sets (design.md, 7 solution)
+- [x] 4.1 `hero_remote/gear_content.json`: `sets` table - five sets of six pairs from [content-v2-seed.md](references/content-v2-seed.md), 2/4/6 bonuses, class features.
+- [x] 4.2 `hero_remote/gear_rules.py`: counting the items worn and its bonuses (skill, armor, class feature through existing characteristics).
+- [ ] 4.3 Ranking: always rank 5 and "Legendary" from the elite, bosses and chests weighed by hero class (60/40); Fortress boss - guaranteed subject of the hero class set; auctioneer; Arena's 'legendary' prize - the subject of a hero class set; set-forge; hero-level 50 Small chances of the "Legendary" (elite) 5 %, chest 10 %, boss 15 per cent and 10 Percentage of commission reward 50+; of 10 % is the subject of the set, 90 % - the thing outside the set (design.md, the solution "Legendary at high levels").
+- [x] 4.4 `gear_choice`: progress of the set in the facts of the decision; cause of `set_bonus` in the closed list of causes (addition gear-attachment).
+- [ ] 4.5 Card: Set name and progress "3/6" at each item of the set; bonuses in the hint; Atlas of +5 stamps of cells with emblems of sets, in the first pass - the overall color of the finish.
+- [ ] 4.6 Tests: counting items and bonuses on 2/4/6; removal of the item removes the bonus; class-weight; fortress-boss; The set in the ranking does not take the thing out of the dominance strip; the subject of the set is no weaker than any thing of the same slot outside the set (the ceiling of power); low-probability 50 + do not apply until 50 level, determined by seed and given in 10 percentage; level 60 - ceiling.
 
-- [ ] 4.7 Иконки листов D–G по [imagegen-gear-v2.md](references/imagegen-gear-v2.md) (38 новых слотов + 30 сетов) и листы моделей сетов для Meshy — генерирует Сергей; сборка атласа и моделей по конвейеру gear-constructor.
-- [ ] 4.8 Эскалация сета в клиенте по [gear-rarity-look](../gear-rarity-look/design.md), решение 3а: ступени 1/2/4/6, классовые картины, вспышка и столб света при сборе полного сета, учёт «Меньше движения»; замер бюджета (+2 вызова, +0,5 мс).
+- [ ] 4.7 Icons of D-G sheets on [imagegen-gear-v2.md](references/imagegen-gear-v2.md) (38 new slots + 30 sets) and sheets of sets models for Meshy – Sergey generates; assembly of satin and models by conveyor-constructor.
+- [ ] 4.8 Set escalation in the client by [gear-rarity-look](../gear-rarity-look/design.md), solution 3a: stages 1/2/4/6, class pictures, flash and a column of light when collecting a full set, accounting for "Less Motion"; budget measurement (+2 call, +0,5 ms).
 
-- [x] 4.9 Потолок уровней: `MAX_HERO_LEVEL` 100 → 60 в `hero_remote/progression.py` и «до 60-го» в `mvp-rules.md`; на 60-м `next_level_xp` — `None`, существующие миры старше 60-го уровня ограничиваются при загрузке.
+- [x] 4.9 Level Ceiling: `MAX_HERO_LEVEL` 100 → 60 in `hero_remote/progression.py` and “up to 60-th” in `mvp-rules.md`; on 60-m `next_level_xp` – `None`, existing worlds older than the 60-th level are limited to boot.
 
-## 5. Приёмка
-- [x] 5.1 Тесты: слотов шесть; добыча и кузнец работают с головой и спиной; каталог ≥ 278 пар и раскрывается из контента; ключи посадки принимают новые слоты.
-- [ ] 5.2 Длинные прогоны: броня и доход в полосах ±10 %; скорость заполнения шести слотов и сборка полного сета измерены и записаны.
-- [ ] 5.3 Живой клиент: кастрюля-шлем на всех причёсках (волосы скрыты по правилам), скатерть-плащ на шести телах, знамя с древком; шесть строк в карточке; опись показывает новые силуэты; у вещей сета — имя сета и прогресс «3/6», при четырёх — бонус в подсказке. Скриншоты в задачу.
-- [ ] 5.4 `openspec validate gear-expansion --strict`, полный unittest, lean-review по diff.
+## 5. Acceptance
+- [x] 5.1 Tests: slots six; mining and blacksmith work with head and back; catalog ≥ 278 pairs and is revealed from content; landing keys accept new slots.
+- [ ] 5.2 Long runs: Armour and revenue in ±10 bands %; six slots filling rate and full set assembly measured and recorded.
+- [ ] 5.3 Live client: pan-helmet on all hairstyles (hair hidden by the rules), tablecloth-coat on six bodies, flag with a pole; six lines in the card; inventory shows new silhouettes; Set items have the name of the set and progress "3/6", with four - a bonus in the hint. Screenshots to the task.
+- [ ] 5.4 `openspec validate gear-expansion --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; каталог ≥ 278 пар; кадры 5.3 приложены; прогоны 5.2 в полосах.
+Exit criteria: Strict check passes; unittest passes; catalog ≥ 278 pair; 5.3 frames attached; 5.2 runs in bands.

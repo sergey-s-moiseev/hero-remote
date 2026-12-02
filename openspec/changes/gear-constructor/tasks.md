@@ -1,66 +1,66 @@
-# Конструктор вещей — задачи
+# The constructor of things -- tasks
 
-Фазы идут по порядку. Ссылки на строки — по design.md; имена функций обязательны, номера сдвигаются.
+The phases go in order. Links to the strings go to design.md; function names are required, numbers move.
 
-## 0. Дерево
-- [ ] 0.1 Найти коммит «Add equipment fitting room» и отложить его на время работы: `git revert --no-commit` этого коммита с коммитом «Set aside equipment fitting room until gear rework» в рабочей ветке; вернуться к нему в фазе 10 (design.md, решение 20).
+## 0. Tree.
+- [ ] 0.1 Find the "Add Equipment Fitting Room" and postpone it for the duration of work: `git revert --no-commit` set aside equipment fitting room until gear rework; return to his phase 10 (design.md, decision) 20).
 
-## 1. Контент и справочники
-- [ ] 1.1 Скопировать `references/content-v1.json` в `hero_remote/gear_content.json` без изменений.
-- [ ] 1.2 `hero_remote/equipment.py`: чтение JSON при импорте, справочники, `recipe_id(base, conversion, origin, tier)`, раскрытие каталога 72 × 9 × 5 (решение 2); стартовые вещи с устаревшими идентификаторами.
-- [ ] 1.3 `hero_remote/inventory.py`: `gear_allowed()` по классам переделки, `occupies_both_hands()` и боеприпасы от рецепта (решение 4), `sell_price` по рангу (решение 5), `Stack.scars` и `campaign.equipment_scars` (решение 3). Удалить читателей `gear_types`, `LIGHT_ARMOR`, `FIGHTER_ARMOR`, `AMMUNITION_BY_SHAPE`, `item_id()`.
-- [ ] 1.4 Имена: `item_name(item, case)`, `item_full_name(item, scars, case)`; убрать обрамление кавычками из шаблонов `narrative.py` (решение 14).
+## 1. Content and handbooks
+- [ ] 1.1 Copy `references/content-v1.json` to `hero_remote/gear_content.json` unchanged.
+- [ ] 1.2 `hero_remote/equipment.py`: reading JSON when importing, reference books, `recipe_id(base, conversion, origin, tier)`, disclosure of the catalog 72 × 9 × 5 (solution 2); start things with outdated identifiers.
+- [ ] 1.3 `hero_remote/inventory.py`: `gear_allowed()` in the alteration classes, `occupies_both_hands()` and prescription ammunition (solution) 4), `sell_price` by rank (decision) 5), `Stack.scars` and `campaign.equipment_scars` (decision) 3). Remove readers `gear_types`, `LIGHT_ARMOR`, `FIGHTER_ARMOR`, `AMMUNITION_BY_SHAPE`, `item_id()`.
+- [ ] 1.4 Names: `item_name(item, case)`, `item_full_name(item, scars, case)`; remove the quotation marks from the `narrative.py` templates (14 solution).
 
-## 2. Правила и теги
-- [ ] 2.1 `hero_remote/enemy_tags.py`: `ENEMY_TAGS` для всех 19 видов, `TAG_NAMES` (решение 8).
-- [ ] 2.2 `hero_remote/gear_rules.py`: таблица семи типов, `RULE_VALUES`, `rule_bonus(item, context)` (решение 7).
-- [ ] 2.3 `Campaign.advance()`: ключ контекста и пересинхронизация при его смене; `_sync_equipment_bonuses()` кладёт `world.gear` (`GearModifiers`); `World.attack_damage(..., guarding=)` и `_healing_gain()` читают его (решение 7).
-- [ ] 2.4 `max_durability(item)` и ремонт `sturdy` во всех читателях `MAX_DURABILITY` (решение 6).
+## 2. Rules and tags
+- [ ] 2.1 `hero_remote/enemy_tags.py`: `ENEMY_TAGS` for all 19 species, `TAG_NAMES` (solution 8).
+- [ ] 2.2 `hero_remote/gear_rules.py`: table of seven types, `RULE_VALUES`, `rule_bonus(item, context)` (solution 7).
+- [ ] 2.3 `Campaign.advance()`: Context Key and Re-Sync when it is changed; `_sync_equipment_bonuses()` puts `world.gear` (`GearModifiers`); `World.attack_damage(..., guarding=)` and `_healing_gain()` read it (7 solution).
+- [ ] 2.4 `max_durability(item)` and repair `sturdy` in all readers of `MAX_DURABILITY` (solution 6).
 
-## 3. Добыча, магазин, находки
-- [ ] 3.1 `_drop_loot()`: пространство имён `equipment-v2:`, происхождение по месту, выбор пары из пула (решение 9).
-- [ ] 3.2 Первые находки: поля `scripted_finds` и `archive_find`, сценарий по решению 10; гарантия на учебном поле по счётчику.
-- [ ] 3.3 `_smith_stock()`: `smith-v2:`, городские происхождения (решение 11).
-- [ ] 3.4 Дар свыше: `gift-v2:`, след `gift_ribbon`; стартовый комплект авантюристов по таблице `adventurers` (решение 12).
-- [ ] 3.5 Следы: `add_scars(campaign, events)` из `Campaign.advance()`, передача в карточной партии, таблица событий (решение 13).
+## 3. Mining, shop, finds
+- [ ] 3.1 `_drop_loot()`: `equipment-v2:` namespace, origin by place, selection of pairs from pool (9 solution).
+- [ ] 3.2 First finds: `scripted_finds` and `archive_find` fields, scenario by solution 10; warranty on the training field by counter.
+- [ ] 3.3 `_smith_stock()`: `smith-v2:`, urban origin (11 solution).
+- [ ] 3.4 Gift from above: `gift-v2:`, trail `gift_ribbon`; starter set of adventurers on the table `adventurers` (solution 12).
+- [ ] 3.5 Traces: `add_scars(campaign, events)` from `Campaign.advance()`, transfer in the card lot, event table (solution 13).
 
-## 4. Вайп и версии
-- [ ] 4.1 `tools/wipe_worlds.py`: резервная копия `SessionStore.backup()`, сверка числа миров, `SessionStore.wipe()` (решение 15).
-- [ ] 4.2 `SCHEMA_VERSION = 2`, `CATALOG_VERSION = 2` в `hero_remote/store.py`; старый мир не загружается.
-- [ ] 4.3 Выполнить вайп на стенде по инструкции из tasks: остановить сервер, команда, запустить. Резервную копию сохранить вне репозитория.
+## 4. Wipe and versions
+- [ ] 4.1 `tools/wipe_worlds.py`: backup of `SessionStore.backup()`, world number reconciliation, `SessionStore.wipe()` (15 solution).
+- [ ] 4.2 `SCHEMA_VERSION = 2`, `CATALOG_VERSION = 2` in `hero_remote/store.py`; the old world does not load.
+- [ ] 4.3 Wipe on the stand according to the instructions from the tasks: stop the server, command, start. Backup save out of the repository.
 
-## 5. Тесты
-- [ ] 5.1 Перевести фикстуры с идентификаторами каталога на рецепты с теми же числами; устаревшие `fine_*`, `ironbound_*`, `guard_outfit` убрать.
-- [ ] 5.2 Новые тесты на критические пути: оценка семи правил, добыча по seed и месту, первые находки, прочность и ремонт `sturdy`, вайп, совместимость с классом.
-- [ ] 5.3 Прогнать длинные многодельные прогоны (не менее 8 семян, ≥ 6 часов игрового времени) до и после; перевыставить ожидания тестов, зависящих от последовательностей (`tests/test_fortress.py` и найденные прогоном). Ни один тест не отключать; изменения ожиданий показать Сергею.
+## 5. Tests
+- [ ] 5.1 Translate fixtures with catalog identifiers to recipes with the same numbers; obsolete `fine_*`, `ironbound_*`, `guard_outfit` to be removed.
+- [ ] 5.2 New tests for critical paths: evaluation of seven rules, mining by seed and place, first finds, strength and repair of `sturdy`, vape, class compatibility.
+- [ ] 5.3 Run long multi-work runs (at least 8 seeds, ≥ 6 hours of game time) before and after; outstrip expectations of sequence-dependent tests (`tests/test_fortress.py` and found by run). No test to disable; change expectations to show Sergey.
 
-## 6. Модели
-- [ ] 6.1 `tools/build_gear_assets.py`: 59 жёстких моделей пар, 13 силуэтов одежды на шесть тел (`wardrobe/gear_<profile><suffix>.glb`), 10 снарядов, реквизит по [models-v1.md](references/models-v1.md); якоря `StampAnchor`, `ScarAnchor`, `FastenerAnchor`; восемь текстур `gear/materials/*.tres`.
-- [ ] 6.2 `tools/verify_gear.gd`: каждая пара каталога имеет модель, материалы общие, размер папки `godot/assets/gear/` не больше 7,4 МБ.
-- [ ] 6.3 Старые `godot/assets/gear/*.glb` Meshy и модели устаревших вещей удалить.
+## 6. Models.
+- [ ] 6.1 `tools/build_gear_assets.py`: 59 rigid pair models, 13 silhouettes of six-body clothing (`wardrobe/gear_<profile><suffix>.glb`), 10 shells, props for [Zmodels-v1.md](references/models-v1.md); anchors `StampAnchor`, `ScarAnchor`, `FastenerAnchor`; eight textures of `gear/materials/*.tres`.
+- [ ] 6.2 `tools/verify_gear.gd`: Each directory pair has a model, materials are common, the folder size of `godot/assets/gear/` is not larger than 7,4 MB.
+- [ ] 6.3 Old `godot/assets/gear/*.glb` Meshy and models of obsolete things to remove.
 
-## 7. Клиент
-- [ ] 7.1 `godot/equipment_visuals.gd`: загрузка по `visual.asset`, списки форм и процедурные построители удалить; штамп, руна и следы в якорях (решения 16–17).
-- [ ] 7.2 `HeroAvatar` и `CatalogHero`: визуальный словарь сервера, хваты `bow`, `upright`, `shaft`, одежда из второго гардероба.
-- [ ] 7.3 Карточка вещи: поля происхождения, списка `special_properties`, следов и подписи в `sheetRow()`; иконки из атласа с запасной пиктограммой ([icons.md](references/icons.md)).
-- [ ] 7.4 `play.js` и `play.css`: пиктограммы `gearIcons` заменить атласом; 2D-режим показывает те же поля.
+## 7. Client
+- [ ] 7.1 `godot/equipment_visuals.gd`: download by `visual.asset`, form lists and procedural builders remove; stamp, rune and traces in anchors (solutions 16–17).
+- [ ] 7.2 `HeroAvatar` and `CatalogHero`: visual dictionary of the server, grips `bow`, `upright`, `shaft`, clothes from the second wardrobe.
+- [ ] 7.3 Item Card: Origin fields, `special_properties` list, footprints and signatures in `sheetRow()`; Atlas icons with spare pictogram ([icons.md](references/icons.md)).
+- [ ] 7.4 `play.js` and `play.css`: `gearIcons` pictograms are replaced with atlas; 2D mode shows the same fields.
 
-## 8. Иконки
-- [ ] 8.1 Рендер-референсы моделей для пилотных 15 силуэтов и подготовить лист заданий ImageGen ([icons.md](references/icons.md), раздел «Пилот»).
-- [ ] 8.2 Сергей: сгенерировать иконки; исполнитель собирает атлас `gear-icons.webp` и манифест `gear-icons.json`, сверяет по критериям приёмки.
-- [ ] 8.3 При добавлении иконок указать их фактические источники по [правилу пополнения реестра](../../../LICENCES.md#пополнение-реестра).
+## 8. Icons
+- [ ] 8.1 render reference models for pilot 15 silhouettes and prepare the task list ImageGen ([icons.md](references/icons.md), section "Pilot").
+- [ ] 8.2 Sergey: generate icons; performer collects the `gear-icons.webp` atlas and the `gear-icons.json` manifesto, checks by acceptance criteria.
+- [ ] 8.3 When adding icons, specify their actual sources according to [to replenish the registry](../../../LICENCES.md#updating-the-register).
 
-## 9. Тексты
-- [ ] 9.1 `tools/validate_gear_texts.py`: структурная проверка, редактор DeepSeek, отчёт в `openspec/changes/gear-constructor/reports/` ([text-validation.md](references/text-validation.md)).
-- [ ] 9.2 Прогнать на `gear_content.json`; правки внести в JSON и перегенерировать `content-v1.md`; отклонённые правки — только с подтверждением Сергея.
+## 9. Texts
+- [ ] 9.1 `tools/validate_gear_texts.py`: Structural Verification, DeepSeek Editor, report in `openspec/changes/gear-constructor/reports/` ([text-validation.md](references/text-validation.md)).
+- [ ] 9.2 Run to `gear_content.json`; edit to JSON and regenerate `content-v1.md`; Rejected edits - only with Sergey's confirmation.
 
-## 10. Примерочная
-- [ ] 10.1 Вернуть коммит «Add equipment fitting room» через `git revert` откатного коммита фазы 0; перевести каталог примерочной на базы и пары (`equipment_fit.catalog()`); ключи не меняются (решение 20).
-- [ ] 10.2 Проверить посадку в примерочной и в игре по списку поз; сохранить базовые записи в `hero_remote/equipment_fit.json`.
+## 10. Approximate
+- [ ] 10.1 Return the "Add equipment fitting room" commit via `git revert` rollback commit of 0 phase; transfer the fitting room directory to bases and pairs (`equipment_fit.catalog()`); keys do not change (solution 20).
+- [ ] 10.2 Check the landing in the fitting room and in the game by the list of poses; save the basic entries in `hero_remote/equipment_fit.json`.
 
-## 11. Документация и приёмка
-- [ ] 11.1 Обновить требование «Процедурный каталог экипировки» в `openspec/changes/hero-remote-mvp/specs/character-equipment/spec.md` (перечитать перед правкой).
-- [ ] 11.2 На стенде после вайпа: первые три находки по сценарию, «Запасной выход» из первого сундука Архива, карточки с происхождением и следами, кузнец с шестью происхождениями, вещи на героях обоих полов и трёх телосложений; приложить кадры.
-- [ ] 11.3 `openspec validate gear-constructor --strict`, полный unittest, lean-review по diff.
+## 11. Documentation and acceptance
+- [ ] 11.1 Update the requirement for “Procedural Equipment Catalogue” in `openspec/changes/hero-remote-mvp/specs/character-equipment/spec.md` (re-read before editing).
+- [ ] 11.2 On the post-wipe stand: the first three finds from the script, "Spare exit" from the first chest of the Archive, cards with origin and traces, a blacksmith with six origins, things on the heroes of both sexes and three physiques; attach footage.
+- [ ] 11.3 `openspec validate gear-constructor --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; вайп выполнен с резервной копией; папка моделей не тяжелее 7,4 МБ; отчёт о текстах с отпечатком контента приложен; кадры стенда приложены.
+Exit criteria: strict check passes; unittest passes; Wipe made with backup; folder models no heavier than 7,4 MB; report on texts with a content print is attached; frames of the stand are attached.

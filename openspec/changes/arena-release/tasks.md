@@ -1,33 +1,33 @@
-# Арена в этом релизе — задачи
+# The arena in this release - the tasks
 
-## 1. Сервер
-- [x] 1.1 `hero_remote/arena.py`: состояние матча (участники, раунд, выборы, здоровье, исход), проверка права на вызов, атомарный запуск с резервом соперника, прерывание занятий при вызове (design.md, решения 2–3, 6).
-- [x] 1.2 Бой 1 на 1 обычным разрешением раунда с классами и умениями обоих; решения мозга героя и мозга авантюриста; предел 12 раундов; остановка при 1 здоровье.
-- [x] 1.3 Итог: золото, вещь-приз с шансами 0,15 и 0,02, след `arena_mark` (добавить в контент конструктора), доверие, освобождение соперника, возвращение героя к гильдии; запись в сохранение и восстановление после перезапуска по базовой спеке.
-- [x] 1.4 Точка карты `arena` около `(66, 0)`: `Place` в безопасной зоне, связь с узлами `(59, 3.3)` и `(71, 4.6)`, маршрутник (design.md, решение 4).
-- [x] 1.5 Маршруты: проверка права на вызов, вызов (идемпотентный по `request_id`), состояние матча в снимке; события `arena_called`, `arena_round`, `arena_finished`.
-- [x] 1.6 Зрители: до двенадцати свободных NPC и жителей с занятием `arena` на время матча; судья у столика без матча (решение 5) — после изменения `npc-life`.
-- [x] 1.7 Память и дневник: эпизод арены, важное воспоминание у героя и соперника (решение 8).
-- [x] 1.8 Телепортация: матч в состоянии «поиск», `arena_transfer_tick` через 16 тиков; каждый матч в собственном экземпляре арены (граница видимости, как у подземелий), без занятия общей площадки (design.md, решения 4а, 4б).
-- [x] 1.9 Спаривание: чужой вызов героя во время поиска при уровнях в пределах ±3 — соперники друг друга, резерв авантюриста освобождается; настройка `arena_pair_heroes`; бой обоих участников обычным путём решения, без обращений к провайдеру.
-- [x] 1.10 Тесты на критический путь: право на вызов и причины отказа, атомарность списания и повторы запроса, выбор соперника, вещь-приз по seed (оба шанса), ничья и предел раундов, восстановление матча, повторный вызов при восстановленной пране, точка карты в маршрутнике, пятьдесят одновременных вызовов без отказов, спаривание и его отключение, невидимость чужого экземпляра, ноль дополнительных обращений к провайдеру.
+## 1. server
+- [x] 1.1 `hero_remote/arena.py`: match state (participants, round, elections, health, outcome), call right check, atomic launch with reserve of the opponent, interruption of classes when called (design.md, solutions 2–3, 6).
+- [x] 1.2 Fight 1 on 1 with the usual round resolution with classes and skills of both; decisions of the hero's brain and the adventurer's brain; limit 12 rounds; stop at 1 health.
+- [x] 1.3 Outcome: gold, prize thing with chances 0,15 and 0,02, trace `arena_mark` (add to the content of the designer), trust, release of the opponent, return of the hero to the guild; record in preservation and recovery after restarting on the baseline.
+- [x] 1.4 Card Point `arena` near `(66, 0)`: `Place` in the safe zone, communication with nodes `(59, 3.3)` and `(71, 4.6)`, router (design.md, solution 4).
+- [x] 1.5 Routes: check the right to call, call (identified by `request_id` ), match condition in picture; events `arena_called`, `arena_round`, `arena_finished`.
+- [x] 1.6 Spectators: Up to twelve free NPCs and residents with `arena` occupation for the duration of the match; referee at the table without a match (5 decision) - after the `npc-life` change.
+- [x] 1.7 Memory and Diary: an episode of the arena, an important memory in the hero and opponent (solution 8).
+- [x] 1.8 Teleportation: match in search state, `arena_transfer_tick` via 16 ticks; each match in its own instance of the arena (the border of visibility, as in dungeons), without occupying the common ground (design.md, decisions 4a, 4b).
+- [x] 1.9 Mating: someone else's challenge of the hero during the search at levels within ±3 - rivals to each other, the reserve of the adventurer is released; setting up `arena_pair_heroes`; combat of both participants by the usual solution, without contacting the provider.
+- [x] 1.10 Tests on the critical path: the right to call and reasons for refusal, atomicity of write-off and repetition of the request, the choice of an opponent, the prize thing by seed (both chances), draw and round limit, match recovery, re-call at the restored prana, the map point in the router, fifty simultaneous calls without failures, pairing and disconnecting it, the invisibility of someone else's instance, zero additional calls to the provider.
 
-## 2. Модели
-- [x] 2.1 Модели круга, ограды, скамьи, столика, ворот и четырёх флагов собраны в Blender и загружаются в Godot. Приёмка в живом клиенте входит в 4.1.
-- [x] 2.2 `godot/terrain_view.gd`, `godot/view.gd`: сборка площадки в точке `arena` — круг, забор, четыре столба с флагами, две скамьи, столик судьи, ворота; отдельная камера с открытым обзором бойцов.
-- [ ] 2.3 Экземпляр арены в клиенте (отдельная сцена, как подземелья, с той же геометрией); зрители-копии на скамьях по занятию `arena`; аплодисменты и смех при попадании; на общей карте — пустая площадка с флагами, судья у столика без матча и жители вечером.
-- [x] 2.4 Эффект телепортации: поиск кольцом и искрами вокруг героя, вспышка, перенос, обратный эффект на арене, звук `portal.wav`, учёт «Меньше движения», строки в 2D (design.md, решение 4а).
-- [x] 2.5 Показ боя через подачу боя; надпись исхода; возврат камеры к гильдии; блокировка вселения и знаков на время матча.
+## 2. Models.
+- [x] 2.1 Circle models, fences, benches, table, gate and four flags are assembled in Blender and uploaded to Godot. Reception in a live client is included in 4.1.
+- [x] 2.2 `godot/terrain_view.gd`, `godot/view.gd`: site assembly at `arena` point – circle, fence, four flag posts, two benches, referee table, gate; separate camera with an open view of fighters.
+- [ ] 2.3 is an arena sample in a client (a separate stage, like dungeons, with the same geometry); audience-copies on the benches for the `arena` lesson; applause and laughter when hit; on the common map - an empty area with flags, the judge at the table without a match and residents in the evening.
+- [x] 2.4 Teleportation effect: search ring and sparks around the hero, flash, transfer, reverse effect in the arena, sound `portal.wav`, account for "Less movement", lines in 2D (design.md, solution 4a).
+- [x] 2.5 Showing battle through the submission of the battle; the inscription of the outcome; return of the camera to the guild; blocking the installation and signs during the match.
 
-## 3. Интерфейс
-- [x] 3.1 `index.html`, `play.css`: кнопка `#arena` после «Вселиться» в блоке вмешательств; ширина блока и фрейма не меняются (решение 7).
-- [x] 3.2 `play.js`: отключение кнопки при запасе меньше 75 праны, причина недоступности и прямой вызов; раунды и исход в ленте (2D).
-- [x] 3.3 Строка в `LICENCES.md` для новых моделей арены (собственные, Blender).
+## 3. Interface.
+- [x] 3.1 `index.html`, `play.css`: button `#arena` after "Occupy" in the intervention block; block width and frame do not change (solution 7).
+- [x] 3.2 `play.js`: Disabling the button when the stock is less than 75 Prana, cause of inaccessibility and direct call; Rounds and outcome in the tape (2D).
+- [x] 3.3 Line in `LICENCES.md` for new arena models (own, Blender).
 
-## 4. Приёмка
-- [ ] 4.1 На стенде при 1280×720 и 1920×1080: ширина фрейма сцены до и после кнопки совпадает; кнопка доступна при запасе от 75 праны; при вызове текущее занятие прерывается; эффект телепортации у героя и появление на арене; матч до победы с вещью-призом (подобрать seed), до поражения и до ничьей; два одновременных вызова (Ый и Ыя) — спаривание в одном экземпляре; пятьдесят одновременных вызовов без отказов; зрители приходят и реагируют; возвращение героя; эпизод в дневнике; арена на карте выше гильдии. Приложить кадры 3D и 2D.
-- [ ] 4.2 Замер кадра сцены с двенадцатью зрителями и боем: не выше бюджета подачи боя.
-- [ ] 4.3 Счётчики: вызовы, исходы, вещь-приз по редкостям, среднее число раундов.
-- [ ] 4.4 `openspec validate arena-release --strict`, полный unittest, lean-review по diff.
+## 4. Acceptance
+- [ ] 4.1 On the stand at 1280×720 and 1920×1080: the width of the scene frame before and after the button coincides; the button is available with a stock of 75 Prana; when calling the current occupation is interrupted; the effect of teleportation at the hero and appearance in the arena; the match before winning with the prize thing (to pick up), before the defeat and to a draw; two simultaneous calls (Yi and Oy) - pairing in one copy; fifty simultaneous calls without failures; viewers come and react in the episode 3D; When the hero returns in the map; see and the 3D episode on the map.
+- [ ] 4.2 Scene Measurement with twelve spectators and fight: no higher than the budget of the submission of the fight.
+- [ ] 4.3 Counters: challenges, outcomes, prize-thing in rarity, average number of rounds.
+- [ ] 4.4 `openspec validate arena-release --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; ширина фрейма не изменилась (замер приложен); кадры всех исходов и площадки приложены.
+Exit criterion: strict check passes; unittest passes; frame width has not changed (measurement is attached); frames of all outcomes and sites are attached.

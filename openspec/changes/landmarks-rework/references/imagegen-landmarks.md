@@ -1,10 +1,10 @@
-# Задания для ImageGen: площадь, гильдия, заставы и порт
+# Tasks for ImageGen: square, guild, outposts and port
 
-Тексты готовы для вставки; генерирует Сергей. Сначала виды — по ним подтверждается направление, потом листы-референсы моделей для Meshy.
+Texts are ready to be inserted; Sergey generates. First the views - they confirm the direction, then the reference sheets of models for Meshy.
 
-## 1. Виды «как должно стать» — 14 картинок
+## 1. Types of “How to Become” – 14
 
-Преамбула:
+Preamble:
 
 ~~~text
 Stylized hand-painted concept art for a chunky cartoon parody 3D RPG village and its
@@ -13,7 +13,7 @@ palette with muted turquoise accents, no lettering on any sign, no text, no peop
 the foreground; elevated three-quarter view like a game camera.
 ~~~
 
-| Идентификатор | Задание (после преамбулы) |
+| Identifier | Mission (after the preamble) |
 |---|---|
 | `preview_market_day` | The market square at midday: an auction podium with a canopy, a bell and a blank lot board, five awning stalls with herbs, arrows, fish, clay pots and cabbages, big scales on a post, benches, lantern posts, a small crowd of villagers. |
 | `preview_market_evening` | The same market square at dusk: stalls closed with wooden shutters, lanterns lit, the auction bell silent, benches empty. |
@@ -30,11 +30,11 @@ the foreground; elevated three-quarter view like a game camera.
 | `preview_port_night` | The same port at night: a striped beacon tower with a light, lanterns at the office, the crane and crates lit by lantern light. |
 | `preview_archive_lodge` | The Archive lodge at the dungeon entrance: a stone lodge with a sealed door, two lanterns, a stand with blank forms, a scroll emblem without letters. |
 
-Формат: 1536×1024 или близкий, альбомный.
+Format: 1536×1024 or close, album.
 
-## 2. Листы-референсы моделей — 20 заданий
+## 2. Model reference sheets - 20 tasks
 
-Общая преамбула для листа модели:
+General preamble for model sheet:
 
 ~~~text
 Technical game asset reference sheet for original humorous cartoon 3D fantasy RPG Hero
@@ -46,7 +46,7 @@ quarter view. Soft studio light, full object in frame with margins, no dimension
 Useful as Meshy and Blender modeling reference, not a finished mesh.
 ~~~
 
-| Идентификатор | Объект (после преамбулы) |
+| Identifier | Object (after the preamble) |
 |---|---|
 | `auction_podium` | A wooden auction podium: a raised platform with steps, a tall speaker stand, a brass bell on a stand, a blank chalkboard on an easel, a small open box for paid goods, a striped canopy on four posts. |
 | `market_stall` | A market stall: a wooden counter with a sloped awning, crates and baskets on the counter, a back shelf with jars, two hanging lanterns; neutral so it can be dressed for herbs, arrows, fish, pots or vegetables. |
@@ -69,4 +69,4 @@ Useful as Meshy and Blender modeling reference, not a finished mesh.
 | `port_beacon` | A striped beacon tower: a round tapered tower with red and white bands, a lantern room with glass on top, a small door. |
 | `signpost` | A crossroads signpost: a stout post with four blank arrow boards pointing different ways, each with a small carved emblem ( guild seal, anchor, mountain, tree ), a tiny shrine niche with a candle at the base. |
 
-Формат листа: 1536×1024 или близкий, альбомный. Не прошедшие стилем листы перегенерируются с добавлением `match the approved concept art style`.
+The sheet format is 1536×1024 or close, album, and unstyled sheets are regenerated with the addition of `match the approved concept art style`.

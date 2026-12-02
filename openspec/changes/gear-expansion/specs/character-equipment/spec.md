@@ -1,94 +1,94 @@
-# Модульные персонажи и пародийная экипировка: шесть слотов и широкий каталог
+# Modular characters and parody equipment: six slots and a wide catalog
 
 ## ADDED Requirements
 
-### Requirement: Слоты головы и спины
-Каталог SHALL поддерживать шесть слотов: правая рука, вторая рука, одежда, аксессуар, голова и спина. Головной убор SHALL крепиться к кости головы и скрывать волосы по правилам посадки; предметы спины SHALL крепиться к позвоночнику за торсом. Стартовый набор SHALL остаться в трёх прежних слотах.
+### Requirement: Slots of the head and back
+The catalog SHALL support six slots: right hand, second hand, clothing, accessory, head and back. The headgear should be attached to the head bone and hide the hair according to the rules of fitting; objects of the back should be attached to the spine behind the torso. The starter set should remain in the three previous slots.
 
-#### Scenario: Пустые новые слоты
-- **WHEN** создаётся новый герой
-- **THEN** голова и спина свободны, а карточка показывает шесть строк
+#### Scenario: Empty new slots
+- **WHEN** A new hero is being created.
+- **THEN** the head and back are free, and the card shows six lines.
 
-#### Scenario: Первый головной убор
-- **WHEN** герой находит кастрюлю-шлем
-- **THEN** она надета на голове, волосы скрыты по правилам, а в карточке строка головы заполнена
+#### Scenario: The first headdress
+- **WHEN** hero finds a pot-helmet
+- **THEN** it's on the head, the hair is hidden by the rules, and the card has a line of head filled.
 
-### Requirement: Переделки головы и спины
-Каталог SHALL содержать переделки `hood` (power 0, магия, маг и лекарь), `cap` (power 1, защита, специалист и охотник), `helm` (power 2, защита, рыцарь) и `cloak` (power 0, лечение, все классы). Бонус навыка `+1` на ранге 4 и выше SHALL действовать и для них.
+### Requirement: Reworking the head and back
+The catalogue SHALL contain alterations `hood` (power 0 , magic, magic and healer, `cap` (power 1 protection, specialist and hunter, `helm` (power 2 , protection, knight, and `cloak` (power 0 , treatment, all classes. Skill bonus. `+1` rank 4 and above, it should also work for them.
 
-#### Scenario: Колдователь в колпаке
-- **WHEN** маг надевает колпак переделки `hood` четвёртого ранга
-- **THEN** его магия получает +1, а рыцарь этот колпак надеть не может
+#### Scenario: The Sorcerer in the Cap
+- **WHEN** the magician wears a fourth-ranked `hood` rework cap
+- **THEN** his magic gets a +1, and the knight can't wear it.
 
-#### Scenario: Плащ для всех
-- **WHEN** любой персонаж надевает скатерть-плащ
-- **THEN** лечение героя получает бонус по рангу, а класс значения не имеет
+#### Scenario: The cloak for all
+- **WHEN** any character wears a cloak-cloak tablecloth
+- **THEN** hero treatment gets a rank bonus, and class doesn't matter
 
-#### Scenario: Посадка накидки
-- **WHEN** персонаж надевает накидку поверх одежды или брони
-- **THEN** верхняя часть накидки ложится поверх плеч и закрывает спину
-- **AND** крепления следуют за корпусом. Свободный край колышется на ветру
+#### Scenario: Cloak landing
+- **WHEN** the character wears a cape over his clothes or armor.
+- **THEN** the upper part of the cape lies over the shoulders and covers the back
+- **AND** the free edge wobbles in the wind.
 
-### Requirement: Размер каталога
-Каталог v2 SHALL содержать не менее 278 пар «основа × переделка» с распределением по слотам не меньше: правая рука 72, вторая рука 44, одежда 46, аксессуар 48, голова 22, спина 16, сеты 30. Все тексты SHALL проходить существующую проверку.
+### Requirement: Catalog size
+The v2 directory SHALL contain at least 278 pairs "base × rework" with distribution by slots at least: right hand 72, second hand 44, clothing 46, accessory 48, head 22, spin 16, sets 30. All texts must pass the existing check.
 
-#### Scenario: Опись
-- **WHEN** игрок открывает «Опись находок»
-- **THEN** счётчик силуэтов не меньше 278, и среди них есть голова и спина
+#### Scenario: Inventory
+- **WHEN** player opens "Findings"
+- **THEN** silhouette counter is no smaller than 278, and among them there is a head and back
 
-#### Scenario: Разнообразие добычи
-- **WHEN** исполнитель прогоняет восемь миров по шесть часов
-- **THEN** в добыче встречаются пары всех шести слотов, и ни одна пара не превышает 2 % выпадений
+#### Scenario: Diversity of mining
+- **WHEN** the performer drives eight worlds for six hours
+- **THEN** in mining, there are pairs of all six slots, and no pair exceeds 2% of dropouts.
 
-### Requirement: Классовые сеты
-Каталог SHALL содержать пять сетов — по одному на класс, шесть предметов в каждом, по одному на слот; предметы сетов SHALL быть всегда ранга 5 и качества «Легендарное». Сервер SHALL считать надетые предметы сета и давать бонусы: 2 — +1 к навыку сета, 4 — ещё +1 к навыку и +1 брони, 6 — классовая особенность.
+### Requirement: Class sets
+The catalog SHALL contain five sets — one per class, six items each, one per slot; the items of the sets should always be 5 rank and quality "Legendary." The server should count the items of the set and give bonuses: 2 — +1 to the skill set, 4 — also +1 to the skill and +1 armor, 6 — class feature.
 
-#### Scenario: Потолок силы
-- **WHEN** исполнитель сравнивает предмет сета с любой вещью того же слота вне сета
-- **THEN** рейтинг вещи сета не ниже, а с бонусом сета — выше; вещей сильнее сетовых в игре нет
+#### Scenario: The Ceiling of Power
+- **WHEN** the performer compares the subject of the set to any thing of the same slot outside the set
+- **THEN** the rating of the thing set is not lower, and with the bonus set - higher; things stronger set in the game there are no
 
-#### Scenario: Два предмета
-- **WHEN** маг надевает посох и колбу «Лабораторного регламента»
-- **THEN** его магия получает +1, а в карточках у обеих вещей видны имя сета и прогресс «2/6»
+#### Scenario: Two objects
+- **WHEN** the magician puts on a staff and flask of the "Laboratory Regulations"
+- **THEN** his magic gets +1, and the cards show the name of the set and the progression of 2/6.
 
-#### Scenario: Полный сет
-- **WHEN** лекарь собирает все шесть предметов «Санитарного минимума»
-- **THEN** его регенерация составляет 2 % в минуту, а бонус показан в подсказке
+#### Scenario: The full set
+- **WHEN** the doctor collects all six items of the "Sanitary minimum"
+- **THEN** its regeneration is 2% per minute, and the bonus is shown in the hint
 
-#### Scenario: Снятие предмета
-- **WHEN** рыцарь в полном «Наряде по форме» снимает плащ
-- **THEN** классовая особенность гаснет, бонусы двух и четырёх предметов остаются
+#### Scenario: Removal of subject matter
+- **WHEN** knight in full "Dress in uniform" removes the cloak
+- **THEN** class features fade, bonuses of two and four items remain
 
-### Requirement: Добыча сетов
-Предметы сетов SHALL выпадать от элиты, боссов и сундуков с взвешиванием по классу героя (60 % его класс); босс крепости SHALL гарантировать предмет сета класса героя; «Легендарный» приз арены SHALL быть предметом сета класса героя. В магазине кузнеца сетов SHALL NOT быть.
+### Requirement: Set mining
+Set items SHALL drop from elite enemies, bosses, and chests, with a 60% weight for the hero's class. The fortress boss SHALL guarantee a set item for the hero's class. A Legendary arena prize SHALL be a set item for the hero's class. The blacksmith's shop SHALL NOT sell set items.
 
-#### Scenario: Гарантия босса
-- **WHEN** герой впервые побеждает босса крепости
-- **THEN** среди наград есть предмет сета его класса ранга 5 качества «Легендарное»
+#### Scenario: Boss guarantee
+- **WHEN** hero defeats the fortress boss for the first time
+- **THEN** among the awards is the subject of his set class rank 5 quality "Legendary"
 
-#### Scenario: Легендарный приз арены
-- **WHEN** розыгрыш приза арены выпал на «Легендарную» вещь
-- **THEN** герой получает предмет сета своего класса
+#### Scenario: The Legendary Arena Prize
+- **WHEN** arena prize draw fell on "Legendary" thing
+- **THEN** hero gets the subject of his class set
 
-#### Scenario: Причина выбора
-- **WHEN** герой берёт вещь сета, потому что она добирает бонус
-- **THEN** журнал показывает причину «добирает сет», и выбор не выходит за полосу доминирования
+#### Scenario: Reason for Choice
+- **WHEN** hero takes the thing of the set because it gets the bonus
+- **THEN** the magazine shows the reason for "getting the set" and the choice doesn't go beyond the dominance strip
 
-### Requirement: «Легендарное» на высоких уровнях
-С уровня героя 50 элита, боссы и сундуки SHALL с малым шансом давать «Легендарную» вещь ранга 5 (элита 5 %, сундук 10 %, босс 15 %), а поручения уровня 50+ SHALL с шансом 10 % добавлять такую вещь к награде. Вещь вне сета SHALL выпадать в 90 % случаев и быть допустимой классу героя; предмет сета — в 10 %. До 50-го уровня эти источники SHALL NOT действовать. Максимальный уровень персонажей SHALL быть 60.
+### Requirement: "Legendary" at high levels
+From hero level. 50 the elite, bosses and chests SHALL give a "legendary" thing of rank with little chance. 5 (elite) 5 %, chest 10 %, boss 15 %) and level assignments 50 + should have a chance. 10 Percent to add such a thing to the reward. The thing outside the set should fall into 90 Percentage of cases and be allowed a hero class; set-piece 10 %. Do. 50 These sources SHALL NOT work at all. The maximum level of the characters should be 60.
 
-#### Scenario: Босс на пятидесятом
-- **WHEN** герой 55-го уровня побеждает босса и розыгрыш выпал
-- **THEN** он получает «Легендарную» вещь ранга 5 — в девяти случаях из десяти вне сета, в одном — сетовую
+#### Scenario: Boss at the fifties
+- **WHEN** 55 hero defeats boss and draw is dropped
+- **THEN** he gets a "Legendary" thing of the rank of 5 - nine times out of ten out of set, one - a set.
 
-#### Scenario: Награда за поручение
-- **WHEN** герой 50+ сдаёт повторяемое поручение повышенной сложности и розыгрыш выпал
-- **THEN** к награде добавлена «Легендарная» вещь по тем же правилам
+#### Scenario: Commission reward
+- **WHEN** 50+ hero surrenders a repeated order of increased complexity and the draw fell out
+- **THEN** the award is supplemented with a “legendary” item under the same rules.
 
-#### Scenario: До пятидесятого
-- **WHEN** герой 40-го уровня побеждает того же босса
-- **THEN** малые шансы не действуют, добыча идёт по прежней таблице редкостей
+#### Scenario: Until the fiftieth
+- **WHEN** 40 level hero defeats same boss
+- **THEN** small chances do not work, the extraction is on the previous table of rarities
 
-#### Scenario: Шестидесятый уровень
-- **WHEN** герой достигает 60-го уровня
-- **THEN** опыт больше не начисляется, а герой продолжает жить и работать
+#### Scenario: Level sixties
+- **WHEN** hero reaches the 60 level.
+- **THEN** experience is no longer accrued, and the hero continues to live and work.

@@ -1,60 +1,60 @@
-# Жизнь NPC — дизайн
+# The Life of NPC - Design
 
 ## Context
-`NPCS` в `hero_remote/campaign.py` перечисляет двадцать именных: имя, место работы, дом. `npc_jobs[actor]` хранит `work` или `take_break`; `_npc_routines()` каждые `NPC_SHIFT_TICKS = 120` строит наблюдение «routine / manage_duties» и спрашивает провайдера (`_routine_observation`, `campaign.py` около 1948–1970). Место NPC — работа или дом (`_npc_location(actor, shop, home)`); клиент сажает их по должностям внутри зданий (`NPC_INTERIOR_POSTS`, `godot/town.gd`). Жители с корзинами и травами, кот, пёс и курица — `godot/street_life.gd`: маршруты и привычки на клиенте, по петлям `STREET_LOOPS` (`hero_remote/terrain.py:89`). Игровой час — 25 секунд реального времени.
+`NPCS` into `hero_remote/campaign.py` it lists twenty names: name, place of work, house. `npc_jobs[actor]` keeper `work` or `take_break`; `_npc_routines()` every `NPC_SHIFT_TICKS = 120` builds a “routine/manage_duties” surveillance and asks the provider.`_routine_observation`, `campaign.py` near 1948–1970). NPC Place: Work or Home (Place of NPC)`_npc_location(actor, shop, home)`); The client places them in positions inside the buildings.`NPC_INTERIOR_POSTS`, `godot/town.gd`). Residents with baskets and herbs, a cat, a dog and a chicken. `godot/street_life.gd` : routes and habits on the client, on loops `STREET_LOOPS` (`hero_remote/terrain.py:89`). Game hour. 25 real-time seconds.
 
 ## Goals / Non-Goals
 Goals:
-- у каждого NPC понятный распорядок без затрат на модель;
-- деревня живая и днём, и вечером, и ночью;
-- то, что игрок видит во вселении, совпадает с тем, что знает сервер.
+- Each NPC has a clear schedule without cost of modeling.
+- The village is alive day and night and night.
+- What the player sees in the universe is the same as what the server knows.
 
 Non-Goals:
-- задания от жителей, торговля с ними, их имена и биографии;
-- мозг для животных;
-- отказ от памяти и модели у именных NPC: они остаются для заметных решений.
+- assignments from residents, trade with them, their names and biographies;
+- animal brains;
+- Removal of memory and model from NPCs: These remain for notable solutions.
 
 ## Decisions
 
-### 1. Простой мозг — правила без модели
-`hero_remote/npc_brain.py`: `decide(npc, context) → activity`. Входы: игровой час, роль, общительность (`Outlook.sociability`, уже есть у каждого NPC), погода, присутствие посетителя на рабочем месте, свои потребности (усталость и общительность растут и падают по времени суток). Выход — одно из `work`, `break`, `meal`, `walk`, `tavern`, `home`, `sleep`, `patrol`. Функция детерминированная: вечерний выбор разыгрывает `Random(f"npc-brain:{seed}:{actor}:{day}")`. Альтернатива — оставить провайдера: около 6 % обращений к Jev уходило на рутину, а расписанию модель не нужна.
+### 1. Simple brains: rules without models
+`hero_remote/npc_brain.py`: `decide(npc, context) → activity`. Entrances: game hour, role, sociability (`Outlook.sociability` Every NPC already has its own needs, the weather, the presence of the visitor in the workplace, and its own needs (fatigue and sociability rise and fall with the time of day). The way out is one of `work`, `break`, `meal`, `walk`, `tavern`, `home`, `sleep`, `patrol`. Function deterministic: the evening choice plays out `Random(f"npc-brain:{seed}:{actor}:{day}")`. The alternative is to leave the provider: about 6 The percentage of Jev calls went to routine, and the schedule model is not needed.
 
-### 2. Расписание
-| Время | Основные роли | Служба таверны (Агата, Мира, Тимон) | Дозор (Ульяна, Ефим, Валя) |
+### 2. Schedule
+| Time. | Main roles | Tavern Service (Agata, Mira, Timon) | Watch (Ulyana, Efim, Valya) |
 |---|---|---|---|
-| 7–8 | обед дома, путь на работу | работа | смена: ночной сменяется |
-| 8–18 | работа; один перерыв 20 игровых минут, если нет посетителя | работа | работа на посту |
-| 18–23 | таверна для общительных (общительность ≥ 50) три вечера из семи, иначе дом | работа | один из трёх патрулирует по очереди, остальные свободны как основные |
-| 23–7 | сон дома | сон дома | ночной патруль у одного, сон у остальных |
+| 7–8 | lunch at home, way to work | job | shift |
+| 8–18 | work; one break of 20 minutes of play if no visitor | job | job |
+| 18–23 | tavern for sociable (sociable ≥ 50) three evenings out of seven, otherwise house | job | One of the three patrols takes turns, the others are free as main patrols. |
+| 23–7 | sleep | sleep | Night patrol for one, sleep for the rest |
 
-Днём в дождь, туман и грозу перерыв проходит дома, а не на улице. Лекарь Домна и смотритель храма Лука — «дежурные»: ночью дома, но при событии госпиталя или молитвы считаются на месте. Расписание настраиваемое таблицей.
+During the day, in the rain, fog and thunderstorm, the break takes place at home, not on the street. The doctor Domna and the caretaker of Luke Temple are on duty: at night at home, but at the event of the hospital or prayers are counted on the spot.
 
-### 3. Потребности
-Усталость растёт на 1 за игровой час бодрствования, падает во сне до нуля; при усталости 90 NPC уходит спать вне расписания. Общительность растёт в одиночестве и падает в таверне; высокая общительность повышает шанс таверны, низкая — дома. Значения хранятся в сохранении.
+### 3. Needs
+Fatigue grows on 1 during the game hour, falls to zero in sleep; when 90 is tired, NPC goes to sleep off schedule; sociality grows alone and falls in the tavern; high sociability increases the chance of a tavern, low at home. Values are stored in preservation.
 
-### 4. Переходы пешком
-Между домом, работой, таверной и постом NPC идёт пешком: `activity = walk` с `from`, `to` и прогрессом; путь длится по прямой дистанции между точками, скорость та же, что у героя. Клиент ведёт модель по петлям улиц. Пока NPC в пути, он не «на рабочем месте»: `_npc_at_office()` возвращает ложь.
+### 4. Walking
+Between home, work, tavern and post, the NPC walks: `activity = walk` with `from`, `to` and progress; the path is a straight distance between the points, the speed is the same as the hero. The client drives the model through the street loops. While the NPC is on the way, he is not "in the workplace": `_npc_at_office()` returns the lie.
 
-### 5. Жители
-`VILLAGERS` — десять жителей без поручений: `villager_1…10`, внешность из `street_looks(seed)`, роль `villager`. Днём — дела по деревне (колодец, рынок, пристань, двор): чередуют `walk` и `break` в точках по своему seed; вечером половина в таверне, остальные дома; ночью сон. В снимке — `extras` (внешность, `activity`, место, переход). Клиент перестаёт вести жителей по своим маршрутам и показывает позиции сервера. Реплики жителей — авторские, до шестнадцати строк, по одной при проходе героя рядом (2 м) не чаще раза в игровой час на жителя; решений героя они не запускают.
+### 5. Residents
+`VILLAGERS` - ten residents without assignments: `villager_1…10` appearance `street_looks(seed)` role `villager`. During the day - business in the village (well, market, pier, yard): alternate `walk` and `break` point-by-point; In the evening, half in the tavern, the rest of the houses.; Sleep at night. In the picture. `extras` (appearance, `activity` , the place, the transition. The client stops leading residents along its routes and shows the server positions. Replicas of residents - author's, up to sixteen lines, one at a time when the hero passes nearby (2 (m) not more than once per hour of play per inhabitant; Hero decisions are not triggered.
 
-### 6. Животные
-Кот, пёс и курица остаются функциональной логикой клиента. Добавляются реакции на факты снимка: ночью спят в фиксированных точках (крыльцо, будка, курятник), в дождь и грозу прячутся, днём гуляют как сейчас. Питомцы охотника — без изменений.
+### 6. Animals
+The cat, the dog and the chicken remain the client's functional logic, and the responses to the facts of the image are added: they sleep at fixed points at night (porch, booth, chicken coop), they hide in rain and thunderstorms, they walk in the day like now, the hunter's pets - unchanged.
 
-### 7. Где это видно
-Поле `activity` для NPC и жителей расширяет список изменения `animation-library`; клиент показывает сон, ходьбу, сидение в таверне и рабочие петли. Ночью в таверне заняты свободные места за столами вместе с героем и авантюристами; при нехватке мест житель стоит у стойки.
+### 7. Where you can see it.
+The `activity` field for NPC and residents expands the `animation-library` change list; the client shows sleep, walking, sitting in a tavern and work loops. At night, the tavern is occupied with free seats at tables with the hero and adventurers; when there are shortages of seats, the resident stands at the counter.
 
-### 8. Модель — только для заметного
-Именные NPC сохраняют разум, память и обращение к провайдеру в существующих точках: разговоры о поручениях, реакция на посетителя, оценка знака. `_npc_routines()` удаляется.
+### 8. The model is only for the noticeable
+Named NPCs retain the mind, memory and call to the provider at existing points: conversations about errands, reaction to the visitor, mark score. `_npc_routines()` is removed.
 
 ## Risks / Trade-offs
-- NPC в пути не на месте: поручение, которое нельзя сдать, потому что писарь идёт домой, — это поведение, а не ошибка; окно 18–23 вечера уже сделало это возможным.
-- Больше персонажей в снимке: тридцать записей по несколько полей.
-- Жители без имён могут выглядеть безликими: их читают по внешности, роду занятий и репликам.
+- The NPC is not on the way: an errand that cannot be handed over because the clerk is going home is a behavior, not a mistake; the 18–23 window of the evening has already made that possible.
+- More characters in the picture: thirty records in several fields.
+- Residents without names can look faceless: they are read by appearance, occupation and lines.
 
-## Принятые по умолчанию (спорные)
-- Десять жителей; вечер в таверне три из семи для общительных.
-- Порог общительности 50; усталость 90 для сна вне расписания.
-- Ночной патруль одного дозорного по очереди.
-- Домна и Лука — дежурные, а не круглосуточные.
-- Реплики жителей авторские, без DeepSeek.
+## Default-accepted (controversial)
+- Ten residents; evening in the tavern three out of seven for sociables.
+- 50 social threshold; 90 fatigue for off-scheduled sleep.
+- Night patrol one watchman in turn.
+- Domna and Luka are on duty, not round-the-clock.
+- The replicas of the residents are author's, without DeepSeek.

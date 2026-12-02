@@ -1,12 +1,12 @@
-# Задания для ImageGen: экипировка v2 — голова, спина и сеты
+# Tasks for ImageGen: v2 equipment - head, back and sets
 
-Готовые тексты; генерирует Сергей. Иконки — листы D–G по конвейеру [icons.md](../../gear-constructor/references/icons.md); листы моделей сетов — для Meshy, как листы моделей в landmarks-rework. Промпты остальных ~140 пар расширения пишутся тем же авторским проходом, что и контент (`content-v2.json`); шапки здесь — окончательные.
+Icons are D-G sheets on the [icons.md](../../gear-constructor/references/icons.md); set model sheets are for Meshy, like model sheets in landmarks-rework. Prompts of the other ~140 pairs of expansions are written in the same author's passage as the content (`content-v2.json`); caps here are final.
 
-## 1. Шапка листов иконок D и E (голова и спина, 38 ячеек)
+## 1. Cap of the sheets of icons D and E (head and back, 38 cells)
 
-Общая шапка — из [icons-prompts.md](../../gear-constructor/references/icons-prompts.md), без изменений.
+The common cap is from [icons-prompts.md](../../gear-constructor/references/icons-prompts.md), unchanged.
 
-### Лист D — 25 иконок
+### List D - 25 icons
 
 ~~~text
 Row 1, column 1: baker hood — tall pointed bakers hood of cream linen, slightly dusty with flour; stitched brim, small cloth button on top.
@@ -36,7 +36,7 @@ Row 5, column 4: sack cloak — burlap sack cloak with a factory stamp patch, on
 Row 5, column 5: sacking cloak — loose rough-woven cape of sackcloth, hooded, dusty.
 ~~~
 
-### Лист E — 13 иконок
+### E-sheet - 13 icons
 
 ~~~text
 Row 1, column 1: banner cloak — guild banner worn as a cloak on a short pole, turquoise and ochre field with a blank emblem.
@@ -55,13 +55,13 @@ Row 3, column 3: oilcloth cloak — waxed cloth cloak, matte shine, big wooden t
 Rows 3–5, remaining columns: backdrop.
 ~~~
 
-## 2. Листы иконок сетов F и G (30 ячеек, «Легендарные»)
+## 2. Icons of sets F and G (30 cells, "Legendary")
 
-Шапка та же, с двумя заменами в двух строках: `no magic glow` → `a soft restrained golden glow on the gilded parts`; после `Treat each object with respect:` добавить `these are legendary parade pieces: ornate but clean, gilded edges, polished surfaces`.
+The cap is the same, with two replacements in two lines: `no magic glow` → `a soft restrained golden glow on the gilded parts`; after `Treat each object with respect:` add `these are legendary parade pieces: ornate but clean, gilded edges, polished surfaces`.
 
-Каждый предмет несёт общий знак сета — маленькая геральдическая бляшка цвета сета (золото/бирюза — рыцарь; синий/латунь — маг; белый/зелёный — лекарь; серый/графит с бирюзовой подкладкой — специалист; зелёный/кожа — охотник).
+Each object carries a common set sign - a small heraldic plaque of the color of the set (gold / turquoise - knight; blue / brass - magician; white / green - healer; gray / graphite with turquoise lining - specialist; green / skin - hunter).
 
-### Лист F — 25 иконок
+### F-sheet - 25 icons
 
 ~~~text
 Row 1, column 1: parade sword — ornate ceremonial longsword, gilded guard with a ribbon, mirror-polished blade; knight set plaque in gold and turquoise.
@@ -91,7 +91,7 @@ Row 5, column 4: lockpick charm — thin pick on a teal cord, tiny key bow.
 Row 5, column 5: boar spear — hunting spear with a leaf blade and a crossbar, green wrap on the shaft.
 ~~~
 
-### Лист G — 5 иконок
+### G-sheet - 5 icons
 
 ~~~text
 Row 1, column 1: game call — small horn-and-wood game call on a leather cord.
@@ -102,20 +102,20 @@ Row 1, column 5: track charm — wooden footprint medallion on a leather cord.
 Rows 1–5, remaining columns: backdrop.
 ~~~
 
-## 3. Листы моделей для Meshy: 30 предметов сетов
+## 3. Model sheets for Meshy: 30 Set Items
 
-Префамбула — как у листов моделей в [imagegen-landmarks.md](../../landmarks-rework/references/imagegen-landmarks.md). Каждый предмет — отдельный лист `FRONT / SIDE / TOP + три четверти`. Общая строка для всех сетов: `The object belongs to one ornate legendary parade set: clean chunky stylized form, gilded edges, polished matte materials, a small round enamel plaque with the set emblem, no lettering.`
+Prefambula - like the model sheets in [imagegen-landmarks.md](../../landmarks-rework/references/imagegen-landmarks.md). Each item is a separate sheet of `FRONT / SIDE / TOP + THREE-QUARTER`. The common line for all sets is `The object belongs to one ornate legendary parade set: clean chunky stylized form, gilded edges, polished matte materials, a small round enamel plaque with the set emblem, no lettering.`
 
-**«Наряд по форме» (золото и бирюза):** `ceremonial longsword with a gilded guard and turquoise ribbon`; `round parade shield, gold-rimmed turquoise field`; `ceremonial tunic with gilded buttons and a turquoise sash`; `polished helm with a gilded crest and turquoise plume`; `turquoise parade cloak with gold hem and shoulder cords`; `heavy gold breast badge with a ribbon`.
+**"Outfit in shape" (gold and turquoise):** `ceremonial longsword with a gilded guard and turquoise ribbon`; `round parade shield, gold-rimmed turquoise field`; `ceremonial tunic with gilded buttons and a turquoise sash`; `polished helm with a gilded crest and turquoise plume`; `turquoise parade cloak with gold hem and shoulder cords`; `heavy gold breast badge with a ribbon`.
 
-**«Лабораторный регламент» (синий и латунь):** `dark wood staff with brass measuring marks and a hanging brass weight`; `round glass flask in a brass frame with glowing sediment`; `pale lab coat with brass buttons`; `stiff dark blue funnel-shaped hood with a brass rim`; `deep blue patchwork cloak with stitched runes`; `brass and blue enamel signet ring`.
+**Laboratory Regulations (blue and brass):** `dark wood staff with brass measuring marks and a hanging brass weight`; `round glass flask in a brass frame with glowing sediment`; `pale lab coat with brass buttons`; `stiff dark blue funnel-shaped hood with a brass rim`; `deep blue patchwork cloak with stitched runes`; `brass and blue enamel signet ring`.
 
-**«Санитарный минимум» (белый и зелёный):** `staff with a small hanging brass scale`; `polished rectangular tray with engraved circle`; `white robe with pale green trim`; `white fitted hood with a green band`; `short white cape with green ties`; `white enamel badge with green border`.
+**"Sanitary minimum" (white and green):** `staff with a small hanging brass scale`; `polished rectangular tray with engraved circle`; `white robe with pale green trim`; `white fitted hood with a green band`; `short white cape with green ties`; `white enamel badge with green border`.
 
-**«Рабочая незаметность» (серый с бирюзовой подкладкой):** `slim grey stiletto with teal cord grip`; `folding fan of dark grey paper with teal inner face`; `plain grey jacket with teal lining`; `flat grey cap with low brim`; `hooded grey cloak with hem dissolving into shadow`; `thin lockpick with a key bow on a teal cord`.
+**"Working stealth" (gray with turquoise lining):** `slim grey stiletto with teal cord grip`; `folding fan of dark grey paper with teal inner face`; `plain grey jacket with teal lining`; `flat grey cap with low brim`; `hooded grey cloak with hem dissolving into shadow`; `thin lockpick with a key bow on a teal cord`.
 
-**«Полевая форма» (зелёный и кожа):** `hunting spear with leaf blade and crossbar`; `wood-and-horn game call`; `hooded leafy camouflage coat`; `cloth hood with fine net`; `layered hide cloak with bone clasps`; `wooden footprint medallion on a leather cord`.
+**Field form (green and leather):** `hunting spear with leaf blade and crossbar`; `wood-and-horn game call`; `hooded leafy camouflage coat`; `cloth hood with fine net`; `layered hide cloak with bone clasps`; `wooden footprint medallion on a leather cord`.
 
-## 4. Остальные пары расширения
+## 4. Other expansion pairs
 
-Промпты ~140 пар расширения существующих слотов пишутся в один авторский проход с `content-v2.json` (design.md gear-expansion, решение 4): та же шапка листов, строка ячейки — из названия, крупной формы и детали основы. Здесь шапки и шаблон строки зафиксированы окончательно.
+The ~140 extension pairs of existing slots are written in the same author's pass with `content-v2.json` (design.md gear-expansion, 4 solution): the same sheet cap, the cell string is from the name, large shape and base detail. Here the caps and the string pattern are fixed definitively.

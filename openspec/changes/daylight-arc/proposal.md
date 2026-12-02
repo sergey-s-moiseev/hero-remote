@@ -1,16 +1,16 @@
-# Плавная дуга солнца: восход и закат без рывков
+# Smooth arc of the sun: sunrise and sunset without jerks
 
 ## Why
-Солнце и тени обновляются не каждый кадр, а раз в секунду: `update_surface()` в `godot/surface_atmosphere.gd` берёт `sample = floorf(tick / 4)` и выходит, пока тот не изменился. При этом на рассвете и закате высота солнца меняется быстрее всего, а тени от низкого солнца длинные — и каждый шаг даёт заметный скачок. Сергей видит это как рваную анимацию солнца и теней утром и вечером и просит плавный восход и закат с красными отблесками, если нет туч.
+The sun and shadows are not updated every frame, but once per second: `update_surface()` in `godot/surface_atmosphere.gd` takes `sample = floorf(tick / 4)` and comes out until it changes, while at dawn and sunset the height of the sun changes the fastest, and the shadows from the low sun are long — and each step gives a noticeable leap. Sergey sees this as a ripped animation of the sun and shadows in the morning and evening and asks for a smooth sunrise and sunset with red glows if there are no clouds.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-30; реализация не начата. Числа настраиваемые.
+Status: Speck. Approved by Sergey as 2026-11-30; no implementation started. Numbers are customizable.
 
 ## What Changes
-- Солнце, небо и свет пересчитываются каждый кадр по непрерывному времени суток.
-- Солнце идёт настоящей дугой: восходит в 5 часов, поднимается до 64°, садится в 23 часа; диск пересекает горизонт, а не останавливается над ним.
-- Цвета меняются плавно по высоте солнца: белый день → золотой → красный закат → синяя ночь. Красные отблески у горизонта, на солнце и на облаках гаснут с облачностью.
-- Тени: свет держит минимальную высоту 6°, чтобы тени не растягивались бесконечно; настройки теней подобраны против мерцания на низких углах.
-- Отладочный параметр адреса `?time=` ставит время суток для проверки.
+- The sun, sky and light are counted each frame according to the continuous time of day.
+- The sun is a real arc: rises in the 5 hours, rises to 64°, sets in the 23 hour; the disk crosses the horizon, not stops above it.
+- The colors change smoothly in the height of the sun: white day → golden → red sunset → blue night. Red glows at the horizon, in the sun and on the clouds go out with cloudiness.
+- Shadows: The light keeps the minimum height of 6° so that the shadows do not stretch indefinitely; the shadow settings are matched against flickering at low angles.
+- The debugging setting of the `?time=` address sets the time of day for verification.
 
 ## Impact
-Расширяет `visual-direction`. Связано с [weather](../weather/proposal.md): после него облачность приходит с сервера, до него используется нынешняя. Затрагивает `godot/surface_atmosphere.gd`, `godot/surface_sky.gdshader`, `godot/view.gd` (`_update_lighting`, настройки света). Сервер не меняется: время суток уже приходит в снимке (`tick`, `phase_tick`, `day_cycle_ticks`, `daylight_ticks`).
+Expanding. `visual-direction`. Related to [weather](../weather/proposal.md) : After it, cloudiness comes from the server, the current one is used before it. Touching. `godot/surface_atmosphere.gd`, `godot/surface_sky.gdshader`, `godot/view.gd` (`_update_lighting` , light settings. The server does not change: the time of day is already in the picture.`tick`, `phase_tick`, `day_cycle_ticks`, `daylight_ticks`).

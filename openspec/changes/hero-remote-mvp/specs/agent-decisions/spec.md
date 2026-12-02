@@ -1,179 +1,179 @@
-# DecisionProvider и привычки
+# DecisionProvider and Habits
 
 ## Purpose
-Событийное автономное принятие решений всеми персонажами с продолжением планов и повторением личного опыта.
+Event autonomous decision-making by all characters with the continuation of plans and repetition of personal experience.
 
 ## ADDED Requirements
 
-### Requirement: Распределение решений
-Все действующие персонажи SHALL использовать DecisionProvider для новых значимых выборов, личные привычки для допустимых повторений и код для исполнения. Система не запрашивает AI для каждого шага или кадра.
+### Requirement: Distribution of decisions
+All acting characters SHALL use DecisionProvider for new meaningful choices, personal habits for valid repetitions, and code for execution. The system does not ask for AI for each step or frame.
 
-#### Scenario: Движение
-- **WHEN** персонаж уже выбрал поход в таверну и условия не изменились
-- **THEN** исполняется маршрут без новых запросов о каждом шаге
+#### Scenario: Movement
+- **WHEN** the character has already chosen to go to the tavern and the conditions have not changed.
+- **THEN** the route is executed without new requests for each step.
 
-#### Scenario: Решения на локальном стенде
-- **WHEN** сервер запущен без внешнего бюджета решений
-- **THEN** Python выбирает действия героя, именных NPC, спутников и противников по локальным правилам. Фоновые прохожие и животные используют визуальные маршруты Godot
+#### Scenario: Solutions at the local stand
+- **WHEN** server is running without an external budget
+- **THEN** Python selects hero, NPC, satellite, and adversary actions according to local rules. Background bystanders and animals use Godot's visual routes.
 
-#### Scenario: Мирный выбор через Jev
-- **WHEN** включён бюджет мирных решений и персонажу доступны несколько действий
-- **THEN** Jev может выбирать поручение, молитву, сделку, размер группы, участие спутника, занятие между вылазками, смену городского NPC или направление на развилке. Запрос содержит черты и релевантные наблюдения конкретного персонажа
+#### Scenario: Peaceful Choice through Jev
+- **WHEN** peace budget included and multiple actions available to the character
+- **THEN** Jev can choose an errand, a prayer, a deal, a group size, a satellite participation, a class between sorties, a change in an urban NPC, or a direction at a fork. The query contains traits and relevant observations of a particular character.
 
-#### Scenario: НПЦ подбирает поручение получателю
-- **WHEN** гильдия, трактирщица или писарь выбирают из нескольких допустимых поручений для героя или самостоятельного авантюриста
-- **THEN** запрос от лица квестодателя содержит получателя, его уровень, класс, ранг, недавние поручения и доступные варианты. Симуляция выдаёт выбранное поручение по правилам мира
+#### Scenario: SPC selects an assignment to the recipient
+- **WHEN** guild, innkeeper or scribe choose from several permissible assignments for the hero or independent adventurer.
+- **THEN** the query on behalf of the queryer contains the recipient, his level, class, rank, recent assignments and available options.
 
-#### Scenario: Резерв при подборе поручения
-- **WHEN** Jev недоступен или его лимит исчерпан и остаются время и бюджет DeepSeek
-- **THEN** DeepSeek может выбрать один из тех же вариантов. Запрос учитывается в лимите DeepSeek, общем с повествованием. При отсутствии своевременного пригодного ответа используется локальный вариант
+#### Scenario: Reserve when selecting an assignment
+- **WHEN** Jev is unavailable or its limit is exhausted and DeepSeek’s time and budget remain
+- **THEN** deepSeek can choose from one of the same options, and the query is included in the DeepSeek limit, which is shared with the narrative, and if there is no timely, suitable response, the local version is used.
 
-#### Scenario: Одно действие или знакомый маршрут
-- **WHEN** доступно единственное действие или маршрут уже покрыт применимой привычкой
-- **THEN** сервер продолжает по локальным правилам без нового внешнего запроса
+#### Scenario: One action or a familiar route
+- **WHEN** A single action or route is already covered by the applicable habit
+- **THEN** the server continues to follow local rules without a new external request.
 
-### Requirement: Ограниченный выбор
-DecisionProvider SHALL получать наблюдаемое состояние, черты, жизненный приоритет, темперамент, личную память, относящиеся к сцене отношения и явно допустимые действия. Сервер проверяет результат и вычисляет последствия. Локальная политика использует соответствующие параметры при тех же ограничениях мира.
+### Requirement: Limited selection
+DecisionProvider SHALL obtain observable status, traits, life priority, temperament, personal memory, scene-related relationships, and clearly permissible actions. The server checks the outcome and calculates the consequences. Local policy uses appropriate parameters under the same constraints of the world.
 
-#### Scenario: Устаревший ответ
-- **WHEN** пока ожидался ответ, цель исчезла
-- **THEN** сервер отбрасывает или пересматривает результат без исполнения недопустимого действия
+#### Scenario: An outdated answer
+- **WHEN** while the answer was expected, the target disappeared.
+- **THEN** the server discards or revises the result without performing an unacceptable action.
 
-#### Scenario: Подготовка к редкому поручению
-- **WHEN** у героя есть эпическое или легендарное поручение и он собирает группу
-- **THEN** сервер предлагает набор спутников и выбирает свободных кандидатов с учётом роли героя. Приоритет получают недостающие танк, лекарь и боец. В бою доступные действия спутника зависят от его роли
+#### Scenario: Preparing for a Rare Task
+- **WHEN** he has an epic or legendary errand and he assembles a band.
+- **THEN** the server offers a set of satellites and selects the available candidates based on the role of the hero, prioritizes the missing tank, the healer and the fighter, in combat, the available actions of the satellite depend on its role.
 
-#### Scenario: Повторный найм
-- **WHEN** подходят несколько свободных спутников одной роли
-- **THEN** герой раньше рассматривает спутника, к которому у него выше отношение. Ответ на приглашение использует характер, состояние и опыт самого наёмника
+#### Scenario: Rehiring
+- **WHEN** several free satellites of the same role
+- **THEN** he's a hero who looks at a satellite that he's more likely to be, and the answer to the invitation uses the character, the condition, and the experience of the mercenary himself.
 
-#### Scenario: Решение о смене
-- **WHEN** мобильный городской NPC выбирает работу или перерыв
-- **THEN** выбор может учитывать страх и отношение к знакомому посетителю на рабочем месте. Результат предварительного запроса применяется, если условия смены и отношения в контексте остались актуальными
+#### Scenario: The decision to change
+- **WHEN** mobile City NPC Chooses Work or Break
+- **THEN** the choice may take into account fear and attitude towards a familiar visitor in the workplace, the result of the prior request applies if the terms of the shift and the relationship in the context remain relevant.
 
-### Requirement: Прерываемый план
-План SHALL иметь цель, действия, условия завершения и прерывания. Новая угроза, недоступность цели, важное вмешательство или существенное изменение ресурсов инициируют пересмотр.
+### Requirement: Interrupted plan
+A plan SHALL have a purpose, an action, a condition of completion and interruption, and a new threat, an unavailability of the target, an important intervention, or a significant change in resources will initiate a review.
 
-#### Scenario: Угроза в пути
-- **WHEN** во время мирного перемещения возникает опасность
-- **THEN** маршрут больше не исполняется слепо; персонаж выбирает реакцию
+#### Scenario: Threat on the way
+- **WHEN** during peaceful displacement, there is a danger
+- **THEN** the route is no longer blindly executed; the character chooses the reaction.
 
-### Requirement: Выбор цели вылазки
-После отдыха, сдачи поручения или значимой зацепки герой SHALL сравнивать выполнимые цели из известных ему контрактов, местных дел, разведки и городских занятий. Симуляция проверяет условия, маршрут, ресурсы и угрозы. Оценка учитывает расстояние, риск, награду, характер и опыт. Недавние визиты снижают привлекательность места. Незавершённые дела, открытые услуги и знакомые NPC дают повод вернуться.
+### Requirement: Selecting the purpose of the sortie
+After resting, passing an errand, or a meaningful lead, the hero SHALL compare the achievable goals from known contracts, local affairs, intelligence, and city occupations. The simulation tests conditions, routes, resources, and threats. The evaluation takes into account distance, risk, reward, character, and experience. Recent visits reduce the attractiveness of the place. Unfinished business, open services, and familiar NPCs give reason to return.
 
-#### Scenario: Значимые варианты
-- **WHEN** у героя есть два или три существенно разных и выполнимых варианта
-- **THEN** симуляция может один раз запросить Jev для этого выбора цели в рамках действующих лимитов
+#### Scenario: Significant options
+- **WHEN** the hero has two or three substantially different and feasible options.
+- **THEN** the simulation may request Jev once for this target selection within the current limits.
 
-#### Scenario: Выбор при выключенном Jev
-- **WHEN** герой отдохнул, знает о нескольких выполнимых делах и Jev недоступен
-- **THEN** локальная политика выбирает цель с учётом характера, здоровья, состояния дел и посещений. Та же политика применяется при отказе провайдера или истечении срока запроса
+#### Scenario: Choices when Jev is off
+- **WHEN** he is rested, knows about several things that can be done and Jev is unavailable.
+- **THEN** local policy selects the target based on the nature, health, state of affairs and visits, and the same policy applies when the provider refuses or the request expires.
 
-### Requirement: Продолжение цели вылазки
-Выбранная цель SHALL сохраняться между промежуточными узлами и при загрузке. Переходы между узлами следуют плану. Герой пересматривает цель при значимом изменении обстоятельств, включая ранение, закрытие пути или новую находку.
+### Requirement: Continuing the purpose of the raid
+The target selected SHALL be maintained between the intermediate nodes and when loaded. The transitions between nodes follow the plan. The hero revisits the target when there is a significant change in circumstances, including a wound, a path closure or a new find.
 
-#### Scenario: По дороге к озеру
-- **WHEN** герой выбрал встречу с лодочницей и дошёл до развилки у дороги в подземелье
-- **THEN** герой продолжает путь к озеру, пока цель и маршрут остаются доступны
+#### Scenario: On the way to the lake
+- **WHEN** the hero chose a meeting with a boatwoman and reached a fork near the road in the dungeon
+- **THEN** the hero continues to the lake while the target and route remain available.
 
-#### Scenario: Следующая цель в групповой вылазке
-- **WHEN** группа днём встречает следующего противника в Архивах
-- **THEN** герой может использовать зелье при 60% здоровья или ниже, если лечение доступно. Перед вступлением в бой симуляция проверяет пригодность снаряжения и возможность сохранить запас здоровья для отступления после ожидаемого урона. Выполнение цели поручения само по себе не прерывает вылазку.
+#### Scenario: The Next Target in a Group Fork
+- **WHEN** the group meets the next enemy in the Archives.
+- **THEN** the hero can use the potion at 60% health or below if treatment is available. Before entering the battle, the simulation checks the suitability of the equipment and the ability to maintain a margin of health for retreat after the expected damage.
 
-#### Scenario: Дневной бой остаётся посильным
-- **WHEN** в групповом бою в Архивах есть боеспособный спутник, пригодное снаряжение и хватает здоровья на оставшийся бой и запас для отхода
-- **THEN** герой продолжает бой. При росте угрозы или наступлении ночи бегство снова доступно.
+#### Scenario: Day fight remains feasible
+- **WHEN** in group combat in the Archives there is a combat-ready satellite, suitable equipment and enough health for the remaining battle and a reserve for withdrawal.
+- **THEN** as the threat grows or night falls, escape is available again.
 
-### Requirement: Личная привычка
-Привычка SHALL хранить условия применимости, действие из разрешённого каталога, происхождение от решения DecisionProvider, наблюдаемые результаты и условия пересмотра. Система проверяет её условия при каждом применении.
+### Requirement: Personal habit
+The habit SHALL store the applicability conditions, the action from the authorized directory, the origin of the DecisionProvider solution, the observed results and the revision conditions, and the system checks its conditions with each application.
 
-#### Scenario: Привычная продажа
-- **WHEN** герой вернулся с обычным хламом без новых обстоятельств
-- **THEN** может повторить свою продажу без DecisionProvider
+#### Scenario: Habitual Selling
+- **WHEN** hero returns with normal rubbish without new circumstances
+- **THEN** can repeat the sale without DecisionProvider
 
-#### Scenario: Ценный предмет
-- **WHEN** в рюкзаке появился неизвестный потенциально полезный предмет
-- **THEN** привычка продажи хлама не продаёт его автоматически
+#### Scenario: A Valuable Item
+- **WHEN** in the backpack appeared unknown potentially useful object
+- **THEN** the habit of selling junk doesn’t automatically sell it.
 
-### Requirement: Пересмотр привычек
-Система SHALL ослаблять или отменять применимость привычки при неожиданном исходе, изменении способностей, важной памяти или связанном вмешательстве. Любознательность может вызвать редкий пересмотр знакомой безопасной ситуации один раз на эпизод.
+### Requirement: Rethinking habits
+The system SHALL weaken or reverse the applicability of a habit in the event of an unexpected outcome, change in abilities, an important memory, or a related intervention. Curiosity can cause a rare re-examination of a familiar safe situation once per episode.
 
-#### Scenario: Неожиданный исход
-- **WHEN** привычная тактика дважды не достигает ожидаемого результата
-- **THEN** система инициирует пересмотр и не повторяет её бесконечно
+#### Scenario: An unexpected outcome
+- **WHEN** the usual tactics fail to achieve the expected result twice.
+- **THEN** the system initiates revision and does not repeat it indefinitely.
 
-### Requirement: Важные выборы
-Первый выбор класса, первое столкновение с боссом и значимое божественное вмешательство SHALL проходить новое решение DecisionProvider, а не только кеш привычек.
+### Requirement: Important Elections
+The first class choice, the first boss encounter, and meaningful divine intervention SHALL pass through the new DecisionProvider solution, not just the cache of habits.
 
-#### Scenario: Выбор класса
-- **WHEN** выполнены условия специализации
-- **THEN** вызывается DecisionProvider; экономия на привычках не подменяет этот выбор
+#### Scenario: Class selection
+- **WHEN** conditions of specialization
+- **THEN** decisionProvider is called; saving on habits does not replace this choice
 
-### Requirement: Отказы и бюджеты
-Backend SHALL ограничивать повторы, обнаруживать циклы, иметь таймауты и бюджеты. При недоступности DecisionProvider исполняется допустимый старый план или безопасное временное действие; необратимая веха откладывается.
+### Requirement: Refusals and budgets
+Backend SHALL limit repetitions, detect cycles, have timeouts and budgets. When DecisionProvider is unavailable, an acceptable old plan or safe temporary action is executed; an irreversible milestone is postponed.
 
-#### Scenario: Сервис недоступен
-- **WHEN** DecisionProvider возвращает ошибку
-- **THEN** нет бесконечных повторов, телепортаций или случайной смены класса; фиксируется причина деградации
+#### Scenario: Service not available
+- **WHEN** decisionProvider returns the error
+- **THEN** no endless repetitions, teleportations, or accidental class changes; the cause of degradation is fixed
 
-### Requirement: Независимый от модели контракт
-Боевой DecisionProvider SHALL использовать Jev как основной адаптер и DeepSeek Flash как резерв при техническом отказе. Оба выбирают из одинакового конечного каталога. Для мирных решений используется Jev с локальным запасным вариантом. Jev выбирает option_id, однозначно связанный с action_id, reason_code и при необходимости interpretation_id. DeepSeek в боевом режиме возвращает нормализованную структуру в JSON с отключённым thinking. Рассказчик получает отдельный контекст и бюджет.
+### Requirement: Model-independent contract
+The DecisionProvider combat SHALL use Jev as the primary adapter and DeepSeek Flash as a backup for technical failure. Both choose from the same end catalog. Jev is used for peaceful solutions with a local backup option. Jev chooses option_id, uniquely associated with action_id, reason_code and, if necessary, interpretation_id. DeepSeek in combat mode returns the normalized structure to JSON with the disabled. The narrator receives a separate context and budget.
 
-#### Scenario: Резерв при отказе Jev
-- **WHEN** Jev недоступен и остаются общий deadline и резерв бюджета
-- **THEN** выполняется не более одного резервного вызова DeepSeek; применяется только один валидный ответ текущего decision_id
+#### Scenario: Reserve in case of Jev abandonment
+- **WHEN** Jev is not available and the total deadline and budget reserve remain
+- **THEN** no more than one DeepSeek backup call is executed; only one valid current decision_id response is applied
 
-### Requirement: Наблюдение за боем
-Симуляция SHALL исполнять локальные боевые решения. Jev может предложить действие за игрового героя в фоне. Событие сравнения содержит исходный раунд, ревизию и оба действия. Завершение раунда от ответа не зависит.
+### Requirement: Watching the fight
+The simulation SHALL execute local combat decisions. Jev can suggest action for the player in the background. The comparison event contains the initial round, revision and both actions. The completion of the round is independent of the response.
 
-#### Scenario: Знакомая тактика
-- **WHEN** одна тактика дала результат в сопоставимых раундах трёх разных боёв
-- **THEN** сопоставимые раунды больше не требуют запроса. Изменение вида противника, здоровья, экипировки или известных приёмов открывает новый контекст.
+#### Scenario: Familiar tactics
+- **WHEN** one tactic yielded results in comparable rounds of three different fights.
+- **THEN** and so, in comparable rounds, you don't need to ask anymore, and changing the appearance of the opponent, the health, the equipment, the known techniques, opens up a new context.
 
-### Requirement: Срок и бюджет мирных решений
-Сервер SHALL ждать мирного решения до 2,5 секунды суммарно, включая резервный вызов при подборе поручения. Мирные и боевые запросы учитываются в постоянном журнале бюджета.
-Подтверждённые расходы и незакрытые резервы SHALL суммироваться по провайдеру. Новые запросы останавливаются на 95% от $5 для Jev и $10 для DeepSeek. Для сопоставимого мирного решения после трёх совпадений локального выбора с ответом провайдера в разных эпизодах используется локальная политика.
+### Requirement: Time and Budget for Peaceful Solutions
+The server SHALL wait for a peaceful solution up to 2,5 seconds in total, including a backup call when selecting an order.
+Confirmed costs and unclosed reserves SHALL be summed up by provider. New requests stop at 95% from $5 for Jev and $10 for DeepSeek. Local policy is used in different episodes for a comparable peaceful solution after three local choice matches with the provider's response.
 
-#### Scenario: Запасное мирное решение
-- **WHEN** срок истёк, ответ непригоден или лимит исчерпан
-- **THEN** персонаж продолжает по локальной политике
+#### Scenario: A Reservation Peaceful Solution
+- **WHEN** the deadline expires, the answer is unsuitable or the limit is exhausted
+- **THEN** the character continues on local politics
 
-### Requirement: Смена политики решений
-При смене decision-policy система SHALL перепроверять активные планы и отключать привычки прежней политики до нового подтверждения. Личность и память сохраняются. Ответы проигравшей попытки одного decision_id не применяются повторно.
+### Requirement: Changing policy decisions
+When a decision-policy change is made, the system SHALL recheck active plans and disable habits of the old policy until further confirmation. Personality and memory are retained. The responses of the loser of one decision_id do not apply again.
 
-#### Scenario: Поздний основной ответ
-- **WHEN** резерв уже завершил выбор, а основной ответ пришёл позднее
-- **THEN** поздний ответ не применяется и не меняет память; затраты обоих запросов учитываются
+#### Scenario: The Late Main Response
+- **WHEN** the reserve has already completed the selection, and the main answer came later.
+- **THEN** late response does not apply or change memory; costs of both requests are taken into account
 
 
-### Requirement: Валидация ответа
-Запрос SHALL содержать decision_id, actor_id, наблюдение, коды мотивов и конечный набор вариантов. Нормализованный ответ адаптера содержит только action_id и reason_code; для знака — ещё interpretation_id из совместимых вариантов. Неизвестные поля нормализованной структуры, неверные типы, пустой/обрезанный JSON и недоступное действие отклоняются. Числа результата определяет код. Текстовая самооценка confidence не используется как вероятность.
+### Requirement: Validation of response
+The query SHALL contain decision_id, actor_id, observation, motive codes, and a finite set of options. The normalized adapter response contains only action_id and reason_code; for the sign, another interpretation_id of compatible variants. Unknown fields of normalized structure, incorrect types, empty/cut JSON and inaccessible action are rejected. The number of the result is determined by the code. Textual self-assesstion confidence is not used as probability.
 
-#### Scenario: Неверный JSON
-- **WHEN** модель вернула неизвестное действие или пустой ответ
-- **THEN** ответ не меняет мир; применяется ограниченный режим отказа
+#### Scenario: Infidel JSON
+- **WHEN** the model returned an unknown action or an empty response.
+- **THEN** the answer does not change the world; a limited waiver regime applies.
 
-### Requirement: Срок и актуальность выбора
-Для одного персонажа SHALL существовать не более одного незавершённого логического выбора. Предусловия включают цель, состояние персонажа, наблюдаемые угрозы, версию правил и плана. Изменение несвязанного NPC не инвалидирует ответ. Повтор допустим один раз для транспортного отказа/невалидного ответа в пределах общего срока; автоматические повторы SDK ограничиваются тем же бюджетом.
+### Requirement: Time and relevance of choice
+For a single character, there SHALL be no more than one incomplete logical choice. Preconditions include goal, character state, observed threats, version of rules and plan. Changing an unrelated NPC does not invalidate the response. Repeat is permissible once for a transport failure/failure response within the general term; automatic SDK replays are limited to the same budget.
 
-#### Scenario: Несвязанное событие
-- **WHEN** трактирщик изменил занятие, пока герой выбирал действие в лесу
-- **THEN** валидный ответ героя принимается, если его предусловия не изменились
+#### Scenario: An Unrelated Event
+- **WHEN** the innkeeper changed his occupation while the hero chose action in the forest
+- **THEN** A valid response is accepted if the preconditions have not changed.
 
-### Requirement: Формирование привычки
-Привычка SHALL закрепляться после трёх завершённых успешных применений одинакового действия, подтверждённых DecisionProvider в разных эпизодах с одним ключом. Ключ: семейство ситуации, тип цели, уровень угрозы, диапазон здоровья, доступность выхода/зелья, цель, версии экипировки и правил. Точные предусловия проверяются дополнительно. Два неожиданных исхода подряд отключают привычку до нового выбора; новый знак отключает связанную привычку сразу.
+### Requirement: Forming a habit
+The habit SHALL be established after three completed successful applications of the same action, confirmed by DecisionProvider in different episodes with one key. Key: situation family, type of target, threat level, range of health, availability of exit/potion, goal, versions of equipment and rules. Precise preconditions are tested additionally. Two unexpected outcomes in a row turn off the habit until a new choice; the new sign disables the associated habit immediately.
 
-#### Scenario: Новая угроза
-- **WHEN** ключ похож, но появился дополнительный враг
-- **THEN** точная проверка запрещает привычку и инициирует новый выбор
+#### Scenario: A new threat
+- **WHEN** the key is similar, but there is an additional enemy.
+- **THEN** accurate testing prohibits the habit and initiates new choices.
 
-### Requirement: Защита от бездействия
-Три повтора пары цель/действие без прогресса за 60 активных секунд SHALL прекращать план, блокировать эту пару на 30 активных секунд и создавать один новый выбор с доступными альтернативами. При полном отказе провайдера герой ждёт в безопасности или защищается по правилам боя; такой исход отмечается fallback и не обучает привычку.
+### Requirement: Protection from inaction
+Three repetitions of the goal/action pair without progress in the 60 active seconds SHALL terminate the plan, block this pair on the 30 active seconds and create one new choice with available alternatives. If the provider fails completely, the hero waits in safety or defends according to the rules of combat; this outcome is marked by a fallback and does not teach the habit.
 
-#### Scenario: Петля
-- **WHEN** герой повторяет попытку пройти закрытую дверь
-- **THEN** план прекращается, а повторы API не растут бесконечно
+#### Scenario: Loop
+- **WHEN** he repeated the attempt to pass through the closed door.
+- **THEN** the plan stops and the API repeats don’t grow indefinitely.
 
-#### Scenario: Ослабленный противник
-- **WHEN** атакой можно добить противника и герой выдержит наиболее сильный ответный удар
-- **THEN** герой выбирает из доступных завершающих атак. При смертельной угрозе отступление остаётся допустимым
+#### Scenario: Weakened opponent
+- **WHEN** attack can finish off the enemy and the hero will withstand the strongest retaliatory blow
+- **THEN** hero chooses from the available final attacks. In a mortal threat, retreat remains permissible.

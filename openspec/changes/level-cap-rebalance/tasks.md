@@ -1,26 +1,26 @@
-# Баланс под потолок 60 — задачи
+# Balance under the ceiling 60 - tasks
 
-## 1. Кривая
-- [x] 1.1 `hero_remote/progression.py`: кусочная `LEVEL_XP` с изломами 20/30/45 (×1,5 / ×1,12 / ×1,06 / ×1,03) под годовой темп (design.md, решение 1); `MAX_HERO_LEVEL = 60` (задача gear-expansion); пересчитать пороговые константы тестов.
-- [x] 1.2 Тест: сумма активных часов до 60-го по кривой с множителями полос входит в ≈ 5 150 ± 25 % (модельно, до прогонов); порог монотонно растёт; порог монотонно растёт, на 60-м `next_level_xp` — `None`; существующий мир 60+ ограничивается при загрузке.
+## 1. Curve
+- [x] 1.1 `hero_remote/progression.py`: `LEVEL_XP` piece with 20/30/45 fractures (×1,5 / ×1,12 / ×1,06 / ×1,03) at an annual pace (design.md, solution 1); `MAX_HERO_LEVEL = 60` (gagear-expansion problem); recalculate the threshold constants of tests.
+- [x] 1.2 Test: the sum of active hours to 60-th along the curve with the band multipliers is included in ≈ 5 150 ± 25 % (model, before runs); the threshold monotonically increases; the threshold monotonically increases, on 60-m `next_level_xp` - `None`; the existing world of 60+ is limited at boot.
 
-## 2. Полосы и враги
+## 2. Stripes and enemies
 - [x] 2.1 `hero_remote/local_quests.py`: `CELLAR_MIN_LEVEL = 3`, `CELLAR_MAX_LEVEL = 8`; `FORTRESS_MAX_LEVEL = 60`.
-- [x] 2.2 `hero_remote/campaign.py`: этажи крепости как полосы 30–40/40–50/50–60. Переход требует победы над предыдущим стражем и достижения нижней границы следующей полосы. На третьем этаже в группах есть дополнительные элитные враги. Погреб доступен на уровнях 3–8. Счётчик охот влияет на выбор маршрута.
-- [x] 2.3 Устаревание: превышение верхней границы полосы более чем на 5 уровней гасит опыт, лут и зачёт поручений. Нижние этажи крепости остаются проходными. Третий этаж доступен на 60-м.
+- [x] 2.2 `hero_remote/campaign.py`: The floors of the fortress as the 30–40/40–50/50–60 band. The transition requires defeating the previous guard and reaching the lower boundary of the next lane. On the third floor, there are additional elite enemies in groups. The cellar is available at the 3–8 levels. The counter affects the choice of route.
+- [x] 2.3 Obsolescence: Exceeding the upper lane boundary at more than 5 levels extinguishes experience, loot and errands. The lower floors of the fortress remain passable. The third floor is accessible at 60-m.
 
-## 3. Награды
-- [x] 3.1 `hero_remote/local_quests.py`, `campaign.py`: множители полосы на опыт и золото поручений. Высокоуровневые повторяемые поручения используют базовую формулу по уровню без надбавки.
-- [x] 3.2 `hero_remote/world.py`: опыт за врага и босса × множитель полосы.
-- [x] 3.4 Награда местного поручения записывается на героя, который получает опыт и золото. Квестодатель передаётся отдельно. Тест проверяет запись и фактическую прибавку.
-- [x] 3.3 Тесты проверяют награды, предел устаревания, полосы данжей и неизменное окно предложений ±3.
+## 3. Awards
+- [x] 3.1 `hero_remote/local_quests.py`, `campaign.py`: experience and order gold band multipliers. High-level repeatable orders use the basic level formula without a premium.
+- [x] 3.2 `hero_remote/world.py`: Experience for enemy and boss x band multiplier.
+- [x] 3.4 The local commission award is written for the hero who gains experience and gold, the Questor is passed separately, the test checks the record and the actual raise.
+- [x] 3.3 Tests check rewards, limit obsolescence, dangue stripes and the immutable ±3 offer window.
 
-## 4. Замеры и приёмка
-- [x] 4.1 Перевыставить Sequence-зависимые тесты по новым замерам; `tests/test_fortress.py` — первым; ни один тест не отключён.
-- [ ] 4.2 Прогоны по протоколу решения 6: 8 семян × полосу; таблица часов на уровень, золота и опыта на час; сравнение с целями ±25 % и правка множителей.
-- [ ] 4.3 На стенде: герой проходит 1→8 без простоя; 25→30 за контракты поверхности без жмыха Архива; крепость открывает этажи по полосам; на 60-м опыт замирает. Запись в задачу.
-- [ ] 4.4 `openspec validate level-cap-rebalance --strict`, полный unittest, lean-review по diff.
+## 4. Measurement and acceptance
+- [x] 4.1 Re-expose Sequence-dependent tests for new measurements; `tests/test_fortress.py` - first; no test is disabled.
+- [ ] 4.2 Runs by the protocol of the solution 6: 8 seeds × strip; table of hours per level, gold and experience per hour; comparison with the goals of ±25 % and multiplier adjustment.
+- [ ] 4.3 On the stand: the hero passes 1→8 without downtime; 25→30 for surface contracts without the press of the Archive; the fortress opens floors in stripes; on the 60-m experience freezes.
+- [ ] 4.4 `openspec validate level-cap-rebalance --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; таблица замеров в полосах ±25 % приложена; запись 4.3 приложена.
+Exit criteria: Strict check passes; unittest passes; ±25 % band table is attached; 4.3 record is attached.
 
-Контрольный сценарий крепости с seed 42 прошёл три этажа и два восстановления сохранения. Сбор ключа занял 9 636 секунд мира, из них 7 236 секунд дневного времени. В сценарии герой получает уровни 40 и 50 после зачистки предыдущего этажа, чтобы проверить доступ и переходы. Замер годового темпа и доли побед проводится отдельно по пункту 4.2.
+The fortress control scenario with seed 42 went through three floors and two save recovery. The key was collected by 9 636 seconds of peace, of which 7 236 seconds of daytime. In the scenario, the hero receives levels 40 and 50 after cleaning the previous floor to check access and transitions. The annual pace and win share are measured separately at 4.2.

@@ -1,15 +1,15 @@
-# Посадка экипировки и примерочная (equipment-fit)
+# Landing equipment and fitting room (equipment-fit)
 
 ## Why
-Вся посадка экипировки зашита константами в GDScript: масштабы кинжала и щитов и точка аксессуара в `godot/equipment_visuals.gd`, хват в руке, позиция за спиной и повороты щита и двуручного оружия в `godot/assets/hero_avatar.gd`, точки хвата в `godot/assets/meshy_hero.gd`, габарит фигуры в `godot/assets/catalog_hero.gd`. Одежда собирается в Blender по таблицам `STYLES` и `FITS` (`tools/hero_pair_preview/`). Любая правка — «щит врезается в руку», «куртка сидит низко», «скалка провалилась в ладонь» — означает правку кода или таблицы и пересборку. Нужна примерочная в админке: выбрать персонажа, позу и экипировку, поправить посадку глазами и сохранить так, чтобы игра это подхватила.
+The entire landing of the equipment is sewn up with constants in GDScript: the scale of the dagger and shields and the accessory point in the `godot/equipment_visuals.gd` , grip in hand, position behind the back and turns of the shield and two-handed weapons in `godot/assets/hero_avatar.gd` snatch points in `godot/assets/meshy_hero.gd` , the size of the figures in `godot/assets/catalog_hero.gd`. Clothing collected in Blender by tables `STYLES` and `FITS` (`tools/hero_pair_preview/`). Any edit - "shield hits the hand", "jacket sits low", "skeleton fell in the palm" - means editing a code or table and reassembly. You need a fitting room in the admin: choose a character, pose and equipment, correct the landing with your eyes and save it so that the game picks up.
 
 ## What Changes
-- Файл посадки `hero_remote/equipment_fit.json`: правки по ключам «пол / слот / форма», «пол × телосложение / garment», «пол / ладонь» и «пол / фигура». Пустой файл — игра выглядит как сейчас.
-- Клиент Godot применяет записи поверх текущей посадки: предметы — смещением, поворотом и масштабом относительно базового трансформа; одежда — поправкой в пространстве привязки до деформации костями; фигура — масштабом корня модели и костей.
-- Сервер отдаёт файл в `/api/view`, проверяет и атомарно сохраняет его через `/api/admin/fit`, отдаёт каталог предметов для примерки.
-- Страница `/admin/fitting`: внешность как в редакторе, позы из игры, любая экипировка из каталога, перетаскивание цели, числовые поля, сохранение и скачивание JSON.
+- `hero_remote/equipment_fit.json` landing file: edits to the keys "floor/slot/shape", "floor × physique/garment", "floor/hand" and "floor/figure". Empty file - game looks like it's now.
+- Godot client applies recordings on top of the current landing: objects - by displacement, rotation and scale relative to the basic transform; clothing - by correction in the binding space before deformation by bones; figure - by the scale of the root of the model and bones.
+- The server gives the file to `/api/view`, checks and atomically saves it through `/api/admin/fit`, gives a catalog of items for fitting.
+- `/admin/fitting` page: appearance as in the editor, poses from the game, any equipment from the catalog, dragging the target, numerical fields, saving and downloading JSON.
 
-Статус: решения зафиксированы Сергеем 2026-11-29 — хранение файлом в репозитории; правятся обзор персонажа, точки хвата и пропорции (общий размер, торс, руки и ноги); пропорции действуют на всех персонажей пола; одежду тоже нужно двигать.
+Status: solutions are fixed by Sergey 2026-11-29 - file storage in the repository; the review of the character, grip points and proportions (total size, torso, arms and legs) is corrected; proportions act on all gender characters; clothes also need to be moved.
 
 ## Impact
-Новая капабилити `equipment-fit`. Затрагивает `hero_remote/game_server.py` (два административных маршрута, страница, поле в `/api/view`), `hero_remote/static/play.js` (передача файла сцене), `godot/view.gd` (режим `?fitting`) и сборку предметов в `hero_avatar.gd`, `meshy_hero.gd`, `catalog_hero.gd`. Частично закрывает незакрытые задачи 2.8 и 8.6 плана MVP: точки крепления с метаданными и варианты посадки. Правки посадки не зависят от позы и не меняют веса одежды: локальные пересечения в суставах остаются работой в Blender.
+The new capability `equipment-fit`. Touching. `hero_remote/game_server.py` (Two administrative routes, page, field in the `/api/view`), `hero_remote/static/play.js` (file transfer to scene), `godot/view.gd` (mode) `?fitting` ) and assembly of items in `hero_avatar.gd`, `meshy_hero.gd`, `catalog_hero.gd`. Partially closes unclosed tasks 2.8 and 8.6 mVP plan: Metadata mounting points and landing options. Planting adjustments do not depend on the pose and do not change the weight of clothing: local intersections in the joints remain work in Blender.

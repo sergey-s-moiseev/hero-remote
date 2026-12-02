@@ -1,25 +1,25 @@
-# Погода
+# Weather.
 
 ## ADDED Requirements
 
-### Requirement: Погода — факт сервера
-Сервер SHALL определять погоду детерминированно от seed мира по слотам в четыре игровых часа: ясно, облачно, дождь, туман или гроза. Снимок SHALL содержать поле `weather` с видом и временем смены. В подземельях и интерьерах погода SHALL быть «нет».
+### Requirement: Weather is a fact of the server
+The server SHALL determine the weather deterministically from the seed world by slots of four game hours: clear, cloudy, rain, fog or thunderstorm. The image must contain a `weather` field with a view and change time. In dungeons and interiors, the weather should be “no”.
 
-#### Scenario: Одинаковая погода у всех зрителей
-- **WHEN** два зрителя открывают один мир в один момент
-- **THEN** оба видят один и тот же вид погоды и одно время смены
+#### Scenario: The same weather for all viewers
+- **WHEN** two viewers discover the same world at once.
+- **THEN** both see the same weather and the same shift time.
 
-#### Scenario: В Архиве
-- **WHEN** герой находится в Архиве
-- **THEN** снимок показывает погоду «нет», а после выхода на поверхность — текущий вид мирового прогноза
+#### Scenario: In the Archive
+- **WHEN** hero is in the Archives
+- **THEN** the image shows the weather “no”, and after the surface – the current view of the world forecast.
 
-### Requirement: Смена погоды
-Сервер SHALL записывать событие `weather_changed` при смене вида. Вид SHALL сохраняться в следующем слоте с вероятностью 60 %, иначе разыгрываться с вероятностями: ясно 0,45, облачно 0,25, дождь 0,18, туман 0,08, гроза 0,04.
+### Requirement: Change of weather
+The server SHALL record the `weather_changed` event when the view changes. The view must be saved in the next slot with a probability of 60%, otherwise it will play out with probabilities: clearly 0,45, cloud 0,25, rain 0,18, fog 0,08, thunderstorm 0,04.
 
-#### Scenario: Тот же seed
-- **WHEN** два мира с одним seed доходят до одного слота
-- **THEN** погода в них совпадает
+#### Scenario: Same seed
+- **WHEN** two worlds with one seed reach one slot
+- **THEN** weather coincides
 
-#### Scenario: Первое время в мире
-- **WHEN** мир создан и первый слот ещё не сменился
-- **THEN** погода ясная или облачная
+#### Scenario: The First Time in the World
+- **WHEN** the world is created and the first slot has not changed yet.
+- **THEN** clear-cloud

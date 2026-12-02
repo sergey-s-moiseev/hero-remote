@@ -574,11 +574,11 @@ class SharedWorld:
         self._record_expedition(expedition, "shared_expedition_outcome", outcome=outcome)
         self.end(expedition, outcome)
 
-    def credit(self, actor, share):
+    def credit(self, actor, share, source):
         if session := self.players.get(actor):
             world = session.campaign.world
             share["xp"] = world.award_xp(share["xp"])
-            world.hero.gold += share["gold"]
+            world.change_gold(share["gold"], source)
             session.dirty = True
             return True
         return False

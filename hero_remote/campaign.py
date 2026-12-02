@@ -43,7 +43,8 @@ from .inventory import (BUY_PRICE, GEAR, ITEM_NAMES, MAX_DURABILITY, RARITY_RANK
                         Stack, acceptable, add, can_add, contextual_rating, count, describe_item, equipment_rating,
                         equipment_stats, gear_allowed, gear_price, gear_properties, item_bonuses,
                         item_rarity, max_durability,
-                        occupies_both_hands, property_skills, remove, roll_properties, roll_rarity, shop_price, take_equipment)
+                        occupies_both_hands, property_skills, remove, repair_price, roll_properties, roll_rarity,
+                        shop_price, take_equipment)
 from .item_journal import journal_catalog, silhouette_for
 from .learning import LearningState
 from .life_effects import (COUNTERACTIONS, LIFE_REVIEWS, RESPONSE_LINES, VOICE_LINES, advance_environment, counter_weight,
@@ -1012,7 +1013,7 @@ class Campaign:
         if self.rest_until > world.tick:
             duration = self.rest_duration or ceil(world.balance.tavern_rest_seconds / TICK_SECONDS)
             refund = self.rest_paid * min(duration, self.rest_until - world.tick) // max(1, duration)
-            world.hero.gold += refund
+            world.change_gold(refund, "rest")
             world.record("rest_interrupted", "hero", refund=refund, location=self.location)
         self.rest_until = self.rest_paid = self.rest_duration = self.prayer_until = self.sign_wait_until = 0
         world.pending_sign = self.sign_analysis = None
@@ -1144,7 +1145,7 @@ class Campaign:
                 converted = 3 * gear_price(Stack(item, rarity=rarity))
                 gold += converted
                 prize["converted_gold"] = converted
-        hero.gold += gold
+        self.world.change_gold(gold, "arena")
         return gold, prize
 
     def _finish_arena(self, match):
@@ -2274,7 +2275,7 @@ class Campaign:
             elif nearby and self.location == "tavern" and self._npc_at_office("tavern_server", "tavern"):
                 paid = self.world.hero.gold >= TAVERN_DRINK_COST
                 if paid:
-                    self.world.hero.gold -= TAVERN_DRINK_COST
+                    self.world.change_gold(-TAVERN_DRINK_COST, "leisure")
                 self._promise_result(thread, promise, "fulfilled" if paid else "broken")
 
     def _seek_conversation_meeting(self):
@@ -2587,7 +2588,7 @@ class Campaign:
                 duration = self.rest_duration or int(world.balance.tavern_rest_seconds / TICK_SECONDS)
                 remaining = min(duration, self.rest_until - world.tick)
                 refund = self.rest_paid * remaining // max(1, duration)
-                world.hero.gold += refund
+                world.change_gold(refund, "rest")
                 event.details["wakeup_line"] = "Ты?.. Во сне?"
                 world.record("rest_interrupted", "hero", sign_seq=event.seq, refund=refund, location=self.location)
                 self.rest_until = self.rest_paid = self.rest_duration = 0
@@ -3664,7 +3665,7 @@ class Campaign:
         healed = world.restore_health(world.hero)
         if not healed and not allow_full:
             return False
-        world.hero.gold -= HOSPITAL_TREATMENT_COST
+        world.change_gold(-HOSPITAL_TREATMENT_COST, "healing")
         world.remove_status("drink", reason="hospital", effects={"hangover"})
         world.apply_life_status("treated", "hospital")
         world.record("hospital_treatment", "physician", healed=healed, cost=HOSPITAL_TREATMENT_COST,
@@ -4545,7 +4546,7 @@ class Campaign:
                 self._drop_loot(supplies, level, source=None if tamed else kind)
                 if self.pastime and self.pastime.get("hire_fund") and self.location == self.pastime["target"]:
                     bounty = self._hire_fee() + 12
-                    world.hero.gold += bounty
+                    world.change_gold(bounty, "combat")
                     world.record("hire_hunt_paid", "hero", gold=bounty, location=self.location)
             if (self.quest and self.quest.template == self.location and self.location != "forest"
                     and self.location not in RECOVERY_QUESTS and kind != "mimic"
@@ -4636,7 +4637,7 @@ class Campaign:
         gold = base_gold + skill_rank(hero.skill_experience.get("hidden_stash", 0))
         if not self._learn_skill(event, "hidden_stash", (self.location,), success=True):
             return
-        hero.gold += gold
+        self.world.change_gold(gold, "exploration")
         self.world.record("hidden_stash", "hero", gold=gold, location=self.location,
                           source="chest" if event.kind == "chest_opened" else "victory")
 
@@ -5416,7 +5417,7 @@ class Campaign:
             companions = next((event.details.get("companions", ()) for event in reversed(world.events)
                                if event.kind == "fortress_patrol_cleared" and event.details["target"] == key), ())
         xp, gold = self._local_quest_rewards(key, level)
-        reward = self._party_reward(xp, gold, companions)
+        reward = self._party_reward(xp, gold, companions, source="quest")
         supplies = key == "quarry_log" and not hero.potions and add(self.backpack, "potion")
         if supplies:
             hero.potions += 1
@@ -5595,13 +5596,13 @@ class Campaign:
                     or not world.drink_tavern_beer()):
                 self.pastime = None
                 return False
-            hero.gold -= TAVERN_DRINK_COST
+            world.change_gold(-TAVERN_DRINK_COST, "leisure")
             event = world.record(action, "hero", cost=TAVERN_DRINK_COST)
         elif action == "tavern_meal":
             if hero.gold < 3:
                 self.pastime = None
                 return False
-            hero.gold -= 3
+            world.change_gold(-3, "leisure")
             world.apply_life_status("full", "tavern_meal")
             event = world.record(action, "hero", location="tavern", cost=3)
         elif action == "tavern_chat":
@@ -5854,7 +5855,7 @@ class Campaign:
         lesson = self._next_spell_lesson()
         if lesson is None:
             return False
-        world.hero.gold -= lesson.cost
+        world.change_gold(-lesson.cost, "training")
         world.hero.learned_spells.append(lesson.id)
         event = world.record("spell_learned", "hero", spell=lesson.id, skill=lesson.name, cost=lesson.cost)
         self.minds["hero"].remember(f"spell:{self._shared_event_id(event)}", "spell_learned",
@@ -5892,7 +5893,7 @@ class Campaign:
         if cost is None:
             return
         hero = self.world.hero
-        hero.gold -= cost
+        self.world.change_gold(-cost, "training")
         hero.pet_rank += 1
         hero.pet_training_trip = hero.trips
         event = self.world.record("pet_trained", "hero", owner="hero", kind_of_pet=hero.pet, payer="hero",
@@ -6233,7 +6234,7 @@ class Campaign:
         if hero.last_respec_at is not None and now < hero.last_respec_at + RESPEC_SECONDS:
             return False
         previous = hero.specialization
-        hero.gold -= RESPEC_COST
+        self.world.change_gold(-RESPEC_COST, "training")
         hero.last_respec_at = now
         hero.aptitudes = aptitudes.copy()
         hero.specialization = specialization
@@ -6381,7 +6382,7 @@ class Campaign:
             add(self.backpack, "potion")
             hero.potions += 1
         direction = 1 if action == "sell_to_peer" else -1
-        hero.gold += direction * price
+        self.world.change_gold(direction * price, "trade")
         stock["gold"] -= direction * price
         if action == "sell_to_peer":
             details = {"items": [{"item": stack.item, "rarity": item_rarity(stack.item, stack.rarity),
@@ -6483,7 +6484,7 @@ class Campaign:
             return required
         self.occupancies["party_checked"] = "checked"
         cost = fee * len(members)
-        self.world.hero.gold -= cost
+        self.world.change_gold(-cost, "hiring")
         for member in members:
             stock = self.adventurer_stock[member]
             stock["gold"] += fee
@@ -6674,22 +6675,22 @@ class Campaign:
         self.completed_quests += 1
         self.quest_history.append(quest)
         self.quest_history = self.quest_history[-5:]
-        reward = self._party_reward(self._quest_xp(quest), self._quest_gold(quest), quest.companions)
+        reward = self._party_reward(self._quest_xp(quest), self._quest_gold(quest), quest.companions, source="quest")
         event = world.record("quest_reward", "hero", quest_id=quest.quest_id, target=quest.template,
                              location="guild_reception", **reward)
         self._mind("guild_registrar").remember(self._shared_event_id(event), "rewarded_quest",
                                               (self._surface_actor, "guild_reception"))
         return event
 
-    def _party_reward(self, xp, gold, companions):
-        reward = self.world.distribute_rewards(xp, gold, companions)
-        self._credit_companions(reward)
+    def _party_reward(self, xp, gold, companions, *, source="combat"):
+        reward = self.world.distribute_rewards(xp, gold, companions, source=source)
+        self._credit_companions(reward, source=source)
         return reward
 
-    def _credit_companions(self, reward):
+    def _credit_companions(self, reward, *, source="combat"):
         for member, share in reward.get("shares", {}).items():
             if self.shared_world and member not in ADVENTURERS:
-                self.shared_world.credit(member, share)
+                self.shared_world.credit(member, share, source)
                 continue
             solo = self.solo_worlds.get(member)
             if solo:
@@ -6882,7 +6883,7 @@ class Campaign:
         self.rest_bed = bed
         self.rest_paid = cost
         self.rest_duration = duration
-        hero.gold -= self.rest_paid
+        world.change_gold(-self.rest_paid, "rest")
         self.rest_until = world.tick + duration
         leisure["booked"] = True
         if self.pastime and self.pastime["action"] == "tavern_sleep":
@@ -6954,7 +6955,7 @@ class Campaign:
             if (hero.gold < offer["price"] + max(15, hero.level)
                     or count(self.backpack, item) or not add(self.backpack, item)):
                 continue
-            hero.gold -= offer["price"]
+            self.world.change_gold(-offer["price"], "trade")
             self.world.record("tonic_bought", "hero", item=item, seller=offer["seller"],
                               price=offer["price"], location=self.location)
             return True
@@ -7024,7 +7025,7 @@ class Campaign:
             take_equipment(self.backpack, stack)
         price = sum(row["price"] for row in items)
         hero = self.world.hero
-        hero.gold += price
+        self.world.change_gold(price, "gear")
         event = self.world.record("smith_trade", "hero", action="sell_gear", items=items, price=price, gold=hero.gold)
         for stack in spares:
             self._item_episode(stack, "item_sold", event=event, source="blacksmith")
@@ -7040,7 +7041,7 @@ class Campaign:
             cost = min(hero.gold, full_cost)
             restored = min(missing, int(cost * 2 / factor))
             scar_repair = self.durability[slot] * 4 < self._max_worn_durability(slot)
-            hero.gold -= cost
+            self.world.change_gold(-cost, "gear")
             self._set_durability(slot, self.durability[slot] + restored)
             items.append({"item": self.equipment[slot], "rarity": self.equipment_rarity[slot],
                           "cost": cost, "restored": restored, "slot": slot, "scar_repair": scar_repair})
@@ -7056,7 +7057,7 @@ class Campaign:
         sturdy = any(prop["rule"] == "sturdy" for prop in self._worn_properties(slot))
         factor = 1 - RULE_VALUES["sturdy"]["repair_discount"] if sturdy else 1
         factor *= (100 + self.world.effect_modifier("price")) / 100
-        return missing, factor, ceil(missing * factor / 2)
+        return missing, factor, repair_price(missing, factor)
 
     def _shop_price(self, item):
         return round(shop_price(item) * (100 + self.world.effect_modifier("price")) / 100)
@@ -7106,12 +7107,12 @@ class Campaign:
                 remove(self.backpack, "potion")
             hero.potions -= surplus
             price = surplus * SELL_PRICE["potion"]
-            hero.gold += price
+            self.world.change_gold(price, "trade")
             details = {"quantity": surplus, "price": price}
         else:
             add(self.backpack, "potion")
             hero.potions += 1
-            hero.gold -= BUY_PRICE["potion"]
+            self.world.change_gold(-BUY_PRICE["potion"], "trade")
             details = {"price": BUY_PRICE["potion"]}
         event = self.world.record("trade", "hero", action=action, item="potion", gold=hero.gold, **details)
         self._mind("innkeeper").remember(self._shared_event_id(event), "trade", (self._surface_actor, "potion"))
@@ -7144,7 +7145,7 @@ class Campaign:
         price = quantity * SELL_PRICE["junk"]
         self.backpack[:] = [stack for stack in self.backpack if stack.item != "junk"]
         self.trophies_returned = False
-        self.world.hero.gold += price
+        self.world.change_gold(price, "trade")
         self.world.record("smith_trade", "hero", action="sell", item="junk", quantity=quantity, price=price,
                           gold=self.world.hero.gold)
 
@@ -7165,7 +7166,7 @@ class Campaign:
         remove(stock, "potion")
         add(self.backpack, "potion")
         hero.potions += 1
-        hero.gold -= price
+        self.world.change_gold(-price, "trade")
         market.trader_gold["herbalist"] += price
         self.world.record("market_trade", "hero", action="buy_potion", seller="herbalist", item="potion",
                           quantity=1, price=price)
@@ -7257,13 +7258,13 @@ class Campaign:
         elif action == "replace_gear":
             item, price = REPLACEMENTS[replacement_slot]
             cost = min(hero.gold, price)
-            hero.gold -= cost
+            self.world.change_gold(-cost, "gear")
             self._equip_acquired_gear(item, acquisition="buy")
             self.world.record("gear_replaced", "hero", item=item, rarity=item_rarity(item), cost=cost)
         else:
             item = upgrades[action]
             price = self._shop_price(item)
-            hero.gold -= price
+            self.world.change_gold(-price, "gear")
             self._equip_acquired_gear(item, acquisition="buy")
             self.world.record("smith_trade", "hero", action=action, item=item,
                               rarity=item_rarity(item), gold=hero.gold, price=price)
@@ -7340,7 +7341,7 @@ class Campaign:
         product = AMMUNITION[ammo]
         if self.world.hero.gold < product.price:
             return False
-        self.world.hero.gold -= product.price
+        self.world.change_gold(-product.price, "trade")
         self.ammunition[ammo] += product.pack_size
         if merchant:
             self._surface_host.market_auction.trader_gold[merchant] += product.price
@@ -7965,7 +7966,7 @@ class Campaign:
         if actor in self.market_auction.trader_gold:
             self.market_auction.trader_gold[actor] += value
             return
-        campaign.world.hero.gold += value
+        campaign.world.change_gold(value, "auction")
         if campaign.solo_adventurer and actor in self.adventurer_stock:
             self.adventurer_stock[actor]["gold"] = campaign.world.hero.gold
         elif self.shared_world and actor in self.shared_world.players:
@@ -8738,7 +8739,7 @@ class Campaign:
                 stack = self.backpack.pop(discard)
                 if stack.uid is not None and stack.uid == self.keepsake_uid:
                     price = gear_price(stack)
-                    self.world.hero.gold += price
+                    self.world.change_gold(price, "gear")
                     sold = self.world.record("keepsake_sold", "hero", item=stack.item, uid=stack.uid, price=price)
                     self._item_episode(stack, "item_sold", event=sold, reason="keepsake_sold")
                 else:

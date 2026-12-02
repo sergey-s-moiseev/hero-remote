@@ -1,42 +1,42 @@
-# Шесть слотов и широкий каталог — дизайн
+# Six slots and a wide catalog - design
 
 ## Context
-Каталог: `hero_remote/gear_content.json` версии 1 — 64 основы, 14 переделок, 72 пары (32 `main_hand`, 17 `off_hand`, 13 `outfit`, 10 `accessory`). Слоты: `main_hand`, `off_hand`, `outfit`, `accessory` (`inventory.py:22` `MAX_DURABILITY`, `campaign.py:432` стартовый набор). Ключи посадки допускают только три слота в регулярном выражении `ITEM_KEY` (`equipment_fit.py:24`). Аксессуар носится в трёх точках (`neck`, `belt`, `chest`). В карточке героя четыре строки снаряжения (`equipmentSlots`, `play.js:503`). Правила скрытия волос под головным убором уже есть в MVP-спеке (`character-equipment`, «Отображение косметики парикмахерской»).
+Catalogue: `hero_remote/gear_content.json` version 1 — 64 basics 14 alteration, 72 pairs32 `main_hand`, 17 `off_hand`, 13 `outfit`, 10 `accessory`). Slots: `main_hand`, `off_hand`, `outfit`, `accessory` (`inventory.py:22` `MAX_DURABILITY`, `campaign.py:432` starter kit. Landing keys allow only three slots in regular expression `ITEM_KEY` (`equipment_fit.py:24`). The accessory is worn in three points (`neck`, `belt`, `chest`). The hero card has four lines of equipment (`equipmentSlots`, `play.js:503`). The rules for hiding hair under the headdress are already in MVP-speak.`character-equipment` "The display of hairdresser's cosmetics".
 
 ## Goals / Non-Goals
 Goals:
-- шесть слотов, каждый со своим силуэтом на персонаже и своей ролью в цифрах;
-- не менее 250 пар в каталоге с тем же конвейером текстов и иконок;
-- рост каталога без новых механик: те же переделки-классы, происхождения, ранги.
+- six slots, each with its own silhouette on the character and its own role in the numbers;
+- at least 250 pairs in the catalog with the same conveyor of texts and icons;
+- growth of the catalog without new mechanics: the same alterations of classes, origin, rank.
 
 Non-Goals:
-- смена стартового набора и слотов замены (`REPLACEMENTS` остаются для трёх слотов);
-- отдельный вайп: чистка миров уже запланирована gear-constructor, схема сохранений не меняется;
-- новые типы правил происхождений и новые характеристики.
+- Change of the starting set and replacement slots (`REPLACEMENTS` remain for three slots);
+- separate wip: cleaning of worlds is already planned gear-constructor, the scheme of saving does not change;
+- New types of rules of origin and new characteristics.
 
 ## Decisions
 
-### 1. Слоты: голова и спина
-- **`head` (голова).** Самый читаемый силуэт: кастрюля-шлем видна с любой камеры. Правила скрытия волос уже в спеке; убора крепится к кости `head` через BoneAttachment.
-- **`back` (спина).** Плащи и накидки дают самое большое изменение силуэта и лучший источник пародий: скатерть-плащ, знамя гильдии, мешок. Крепится к `spine` за торсом, знамя — с древком.
+### 1. Slots: head and back
+- **`head` (head).** The most readable silhouette: a pan-helmet can be seen from any camera. The rules of hiding hair are already in the brew; bone-lock `head` via BoneAttachment.
+- **`back` (back).** Cloaks and capes give the biggest change in silhouette and the best source of parodies: cloak tablecloth, guild banner, sack. Fastening to `spine` behind the torso, the flag with a pole.
 
-Отклонено: **пояс** — пересекается с точкой ношения аксессуара `belt` и не даёт нового силуэта; **обувь** — сапоги уже основа слота одежды; **кольца** — не читаются с игровой камеры.
+Rejected: **belt** - intersects with the point of wearing the accessory `belt` and does not give a new silhouette;**shoes** - boots are already the basis of the slot of clothing;**rings** - not read from the gaming camera.
 
-### 2. Переделки
-Продолжают логику «броня по слоям» слота одежды:
+### 2. Reworking.
+Continue the logic of "armor layers" of the slot of clothing:
 
-| Переделка | Слот | power | skill | Классы |
+| Remaking. | Slot | power | skill | Classes |
 |---|---|---|---|---|
-| `hood` | head | 0 | magic | маг, лекарь (капюшоны, колпаки) |
-| `cap` | head | 1 | defend | специалист, охотник (каски, треухи, повязки) |
-| `helm` | head | 2 | defend | рыцарь (шлемы, кастрюли, тазы) |
-| `cloak` | back | 0 | healing | все (плащи, накидки, знамёна, мешки) |
+| `hood` | head | 0 | magic | magician, healer (hoods, caps) |
+| `cap` | head | 1 | defend | specialist, hunter (helmets, trouts, bandages) |
+| `helm` | head | 2 | defend | knight (helmets, pots, pelvis) |
+| `cloak` | back | 0 | healing | All (coats, capes, banners, bags) |
 
-Бонус навыка `+1` на ранге ≥ 4 и цены по рангу — как у остальных. Прочность: `head` 36, `back` 44.
+Bonus `+1` skill at the rank ≥ 4 and price by rank - like the others. Strength: `head` 36, `back` 44.
 
-### 3. Цели каталога: ≥ 250 пар
+### 3. Catalogue objectives: ≥ 250 pairs
 
-| Слот | Сейчас | Цель | Добавить |
+| Slot | Now. | Purpose | Add |
 |---|---|---|---|
 | `main_hand` | 32 | 72 | 40 |
 | `off_hand` | 17 | 44 | 27 |
@@ -44,75 +44,75 @@ Non-Goals:
 | `accessory` | 10 | 48 | 38 |
 | `head` | — | 22 | 22 (hood 8, cap 7, helm 7) |
 | `back` | — | 16 | 16 |
-| сеты (5 × 6 предметов) | — | 30 | 30 |
-| **Всего** | **72** | **278** | **206** |
+| Sets (5 × 6 items) | — | 30 | 30 |
+| **All-** |**72**|**278**|**206** |
 
-Новые основы (~44): голова — кастрюля, таз, ведро, колпак, каска, треух, платок, шляпа, подшлемник, корона бутафорская; спина — скатерть, мешок, мешковина, знамя, овчина, попона, парусина, крылья бутафорские (редкая шутка); руки — цеп, серп, багор, ухват, пест, лопата-совок, весло короткое, гармонь, балалайка; вторая рука — крышка люка, поддон, бадья, веер, икона-киот?; одежда — тулуп, роба кузнечная, юбка-фартук, безрукавка, жилет со значками; аксессуары — перстень-печатка, серьга, платок носовой, лапка кролика, свисток, зеркальце, кошелёк, лента, зуб зверя, пуговица. Итоговый список основ и пар фиксируется в `content-v2.json`; именование и подписи — по правилам раздела 4.
+New foundations (~)44 ): head - pan, pelvis, bucket, hat, helmet, treuche, handkerchief, hat, hat, cap, crown of a fake; back - tablecloth, sack, bag, banner, sheepskin, poon, sail, fake wings (a rare joke); hands - chain, sickle, bugor, grip, peste, shovel-scoop, paddle short, harmonic, balalaika; the second hand - hatch cover, pallet, badya, fan, icon-kiot?; clothing - toe loop, robe forge, skirt-fart, sleeveless, vest with badges; accessories - a seal ring, an earring, a handkerchief, a rabbit's foot, a whistle, a mirror, a purse, a ribbon, a tooth of the beast, a button. The final list of bases and pairs is fixed in `content-v2.json`; name and signatures - according to the rules of the section 4.
 
-### 4. Конвейер контента без роста токенов при реализации
-- Один авторский проход готовит сразу три артефакта: строки `content-v2.json` (название в падежах, подпись), строки иконок в `icons-prompts` (та же шапка листа) и привязку к пулам происхождений. Проверка текстов — существующим инструментом [text-validation.md](../gear-constructor/references/text-validation.md).
-- Задел новых слотов — в [content-v2-seed.md](references/content-v2-seed.md): все 38 пар головы и спины с названиями и подписями, готовые к переносу в JSON, и списки идей расширения остальных слотов.
-- Правила имени: существительное предмета + подпись в кавычках; юмор из быта и учреждений, без повторов мотивов; для головы приветствуется игра «что видно издалека» (кастрюля с крышкой на макушке), для спины — «во что завернулся» (скатерть с бахромой).
+### 4. Conveyor of content without token growth during implementation
+- One author's pass prepares three artifacts: strings `content-v2.json` (name in cases, signature), lines of icons in `icons-prompts` (the same sheet cap) and binding to pools of origin. Text check with the existing tool [text-validation.md](../gear-constructor/references/text-validation.md).
+- The new slots are backed up in [content-v2-seed.md](references/content-v2-seed.md): all 38 head and back pairs with names and signatures ready to be transferred to JSON, and lists of expansion ideas for other slots.
+- Rules of the name: noun of the subject + signature in quotation marks; humor from everyday life and institutions, without repetitions of motives; for the head, the game “what can be seen from afar” is welcome (a pot with a lid on the top), for the back – “what I wrapped up in” (a tablecloth with a fringe).
 
-### 5. Интеграция
-- `MAX_DURABILITY`: `head: 36`, `back: 44`. `REPLACEMENTS` (аварийная замена) не расширяются: новых слотов в старте нет.
-- Добыча уже выбирает среди всех слотов (`tuple(self.equipment)`) — пустые голова и спина начнут заполняться сразу; кузнец получает два действия обновления (`SMITH_ACTIONS`: `upgrade_head`, `upgrade_back`).
-- `ITEM_KEY`: в список слотов добавляются `head` и `back`; гардероб одежды не меняется. Якоря: голова — кость `head` (убор скрывает волосы по правилам MVP-спеки, знамя на спине — древко к `spine`).
-- Карточка героя: шесть строк; запасные иконки — `helmet` и `cape` в `sheet-icons.svg`.
-- Опись находок и «Опись» растут автоматически; колода иконок — листы D и E по 25 (см. seed).
+### 5. Integration
+- `MAX_DURABILITY`: `head: 36`, `back: 44`. `REPLACEMENTS` (emergency replacement) does not expand: there are no new slots at the start.
+- The mining already selects among all slots (`tuple(self.equipment)`) - empty head and back will begin to fill immediately; the blacksmith receives two update actions (`SMITH_ACTIONS`: `upgrade_head`, `upgrade_back`).
+- `ITEM_KEY`: `head` and `back` are added to the slots list; the clothing wardrobe is unchanged. Anchors: head - bone `head` (cleaning hides hair according to the rules of MVP-specks, the banner on the back - pole to `spine`).
+- Hero Card: six lines; spare icons - `helmet` and `cape` in `sheet-icons.svg`.
+- The inventory of finds and the "Inscription" grow automatically; the deck of icons - sheets D and E according to 25 (see seed).
 
-### 6. Баланс
-Полная броня растёт максимум на 2 (голова) и 1 (плащ ранга 1) — броне-слой становится шестью вместо четырёх, средняя броня персонажа к среднему уровню растёт примерно на треть. Компенсация не вводится: полосы те же, что в life-effects (доход и опыт ±10 %), длинные прогоны обязательны; при выходе за полосы первыми правятся power переделок (helm 2 → 1 при перегибе).
+### 6. Balance
+Full armour grows to maximum 2 (head) and 1 (cloak of rank) 1 ) - Armor layer becomes six instead of four, the average armor of the character to the average level increases by about a third. No compensation: the bands are the same as in life-effects (income and experience) ±10 %), long runs are mandatory; The first to be left behind is power alterations (helm). 2 → 1 at inflection).
 
-### 7. Классовые сеты высоких уровней (решение Сергея 2026-11-30)
-Пять сетов — по одному на класс, шесть предметов в каждом (по одному на слот): полный сет закрывает всё обмундирование. Сет — коллекция пар в контенте (`sets`: id, имя, класс, шесть пар, бонусы по числу надетых), а не новая механика каталога.
+### 7. High-level class sets (Sergei 2026-11-30 solution)
+Five sets, one per class, six items each (one per slot): a full set covers all uniforms. The set is a collection of pairs in content (`sets`: id, name, class, six pairs, bonuses by number of people worn), not a new catalog mechanics.
 
-**Бонусы по числу предметов** (считает сервер по надетым парам с id сета; числа настраиваемые):
+**Bonuses by number of items** (counts the server by pairs worn from the id set; numbers are configurable):
 
-| Предметов | Бонус |
+| Objects | Bonus |
 |---|---|
-| 2 | +1 к навыку сета |
-| 4 | ещё +1 к навыку сета и +1 брони |
-| 6 | классовая особенность ниже |
+| 2 | +1 to Set Skill |
+| 4 | +1 to Set Skill and +1 Armor |
+| 6 | class-specificity |
 
-Классовые особенности (только существующие характеристики):
+Class characteristics (only existing characteristics):
 
-| Класс | Сет | Особенность за 6 |
+| Class class | Seth. | Feature behind 6 |
 |---|---|---|
-| рыцарь | «Наряд по форме» | входящий урон −1 всегда |
-| маг | «Лабораторный регламент» | магия +2 |
-| лекарь | «Санитарный минимум» | регенерация 2 % в минуту |
-| специалист | «Рабочая незаметность» | побег +15 п. п. |
-| охотник | «Полевая форма» | находчивость +10, урон зверям +2 |
+| knight | "Outfit in uniform" | Incoming damage to −1 always |
+| magician | "Laboratory regulations" | +2 magic |
+| physician | "Sanitary minimum" | 2 regeneration % per minute |
+| specialist | "Working invisibility" | Escape of +15 p. p. |
+| hunter | "Field form" | +10, damage to +2 animals |
 
-**Выдача.** Предметы сетов — всегда ранг 5 и всегда качество «Легендарное» (роллы ранга и качества не разыгрываются); падают с элиты, боссов и сундуков; подбор взвешен по классу героя (60 % его класс, 40 % любой). Босс крепости гарантированно даёт предмет сета класса героя. На аукционе редкий лот торговца может быть предметом сета (связь с landmarks-rework). «Легендарный» приз арены (шанс 0,02) — предмет сета класса героя. В магазин кузнеца сеты не попадают.
+**Extradition.** Set items are always rank 5 and always quality "Legendary" (rolls of rank and quality are not played); fall from the elite, bosses and chests; selection weighted by hero class (60 % of his class, 40 % of any. The boss of the fortress is guaranteed to give the subject of the hero class set. At auction, a rare merchant lot may be the subject of a set (link to landmarks-rework). 0,02 ) is the subject of a hero class set. The blacksmith's shop doesn't get sets.
 
-**«Легендарное» на высоких уровнях (решение Сергея 2026-11-30).** С уровня героя 50 «Легендарные» вещи достаются и вне сетов — небольшим шансом, добычей и наградой:
+**"Legendary" at high levels (solution of Sergey 2026-11-30).** From the level of the hero 50 "Legendary" things get out of sets - a small chance, loot and reward:
 
-- **Добыча:** при уровне героя ≥ 50 элита, боссы и сундуки с малым шансом дают «Легендарную» вещь ранга 5 — элита 5 %, сундук 10 %, босс 15 % (настраиваемые). В 10 % случаев это предмет сета (правило 60/40 класса героя), в 90 % — вещь вне сета: случайная пара допустимого для класса слота, ранг 5, «Легендарное». Сет выбивается очень сложно и долго: даже босс на 50+ даёт сетовую вещь в среднем раз за ~13 легендарных дропов, гарантированные пути — только босс крепости и «Легендарный» приз арены.
-- **Награда за поручение:** поручения уровня 50+ (повторяемые повышенной сложности из изменения guild-contract-board) с шансом 10 % добавляют к награде «Легендарную» вещь — сетовую или нет, по тем же правилам.
-- Розыгрыш детерминирован боевым генератором мира; до 50-го уровня эти источники не действуют, прежняя таблица редкостей не меняется.
+- **Mining:** at hero level ≥ 50 elite, bosses and chests with a small chance give the "legendary" thing of rank 5 - elite 5 %, chest 10 %, boss 15 % (configurable). V. 10 % of cases is the subject of the set (rule) 60/40 hero class, in 90 % - thing outside the set: a random pair of acceptable slot class, rank 5 "Legendary." Set is very difficult and long: even the boss on the 50 + gives a net thing on average once per ~13 the legendary drops, guaranteed paths - only the boss of the fortress and the "Legendary" arena prize.
+- **Orders** level orders 50+ (repeated with increased difficulty from the change of guild-contract-board) with a chance 10% add to the award "Legendary" thing - network or not, according to the same rules.
+- The draw is determined by the combat generator of the world; up to the 50 level these sources do not work, the previous table of rarities does not change.
 
-**Потолок уровней — 60 (решение Сергея 2026-11-30).** Максимальный уровень персонажей — 60 (`hero_remote/progression.py:19`, `MAX_HERO_LEVEL` 100 → 60; строка «Герой развивается до 100-го уровня» в `mvp-rules.md` — до 60-го). Полоса 50+ становится финальной: 50–60 — эпоха легендарных вещей и повторяемых поручений повышенной сложности; на 60-м опыт перестаёт начисляться, порог `next_level_xp` возвращает `None`, герои продолжают жить и работать.
+**The level ceiling. 60 (Sergei's decision) 2026-11-30).** The maximum level of characters. 60 (`hero_remote/progression.py:19`, `MAX_HERO_LEVEL` 100 → 60; The line "The hero develops to the 100 -level" in" `mvp-rules.md` before 60 -go. The stripe 50 + becomes final: 50–60 An era of legendary things and repeated assignments of increased complexity; on 60 - I'm not getting any experience, threshold. `next_level_xp` return `None` Heroes continue to live and work.
 
-**Потолок силы (решение Сергея 2026-11-30: «круче чем сетовая вещь — вещи в игре нет»).** Предмет сета — сильнейшая вещь своего слота в игре. Вещь вне сета может сравняться с ним базовыми числами (тот же ранг 5 и «Легендарное» качество), но не превзойти; бонусов сета у неё не бывает. Классовая особенность за 6 предметов — сильнейший эффект экипировки в игре. Правка баланса при выходе за полосы прогонов трогает бонусы сета последними, после power обычных переделок.
+**The Power Ceiling (Sergei's Decision) 2026-11-30 “Cooler than a set thing, there is no thing in the game.”** The subject of the set is the strongest thing of its slot in the game. A thing outside the set can be equal to it by base numbers (same rank) 5 "Legendary" quality, but not to surpass it.; She doesn't have set bonuses. Class Characteristics for 6 objects - the strongest effect of equipment in the game. Adjusting the balance when going beyond the run strips touches the bonuses of the set last, after the power of the usual alterations.
 
-**Вид сета — «максимально красиво» с нарастающими эффектами** (решение Сергея 2026-11-30): предметы сета орнаментованы, с общим цветом отделки и эмблемой; эффекты усиливаются по числу надетых предметов — таблица в [gear-rarity-look](../gear-rarity-look/design.md), решение «Эскалация сета». Задания на иконки и модели сетов — в [imagegen-gear-v2.md](references/imagegen-gear-v2.md).
+**The view of the set is “maximum beautiful” with increasing effects** (Sergei's decision) 2026-11-30 ): the objects of the set are ornamented, with the common finishing color and emblem; effects are enhanced by the number of items worn - table in [gear-rarity-look](../gear-rarity-look/design.md) , the "Escalation of the Set" decision. Tasks for icons and sets models - in [imagegen-gear-v2.md](references/imagegen-gear-v2.md).
 
-**Ум и сет.** Бонус сета входит в рейтинг вещи в контексте: добрать сет — законная причина выбора, мозг видит прогресс сета в фактах решения (`gear_choice`), а причина `set_bonus` показывается в журнале (дополнение к закрытому списку причин в gear-attachment).
+**Mind and set.** The set bonus is included in the ranking of things in context: finishing a set is a legitimate reason for choosing, the brain sees the progress of the set in the facts of the decision.`gear_choice` and the cause `set_bonus` it is shown in the journal (addition to the closed list of reasons in gear-attachment).
 
-**Вид.** Все предметы сета несут общий цвет отделки и эмблему набора в узле `StampAnchor` (переиспользуется механизм штампов, атлас пополняется пятью ячейками). В первом проходе без ассетов — только общий цвет отделки.
+**View.** All items in the set carry the overall finish color and the set emblem in the `StampAnchor` node (reuses the stamp mechanism, the atlas is replenished with five cells). In the first pass without assets, only the overall finish color.
 
-Составы сетов с названиями и подписями — раздел 7 [content-v2-seed.md](references/content-v2-seed.md); формы основ сетов переиспользуют существующие (меч, щит, халат, колпак, плащ, знак), новых моделей не требуется.
+Set compositions with names and signatures - section 7 [content-v2-seed.md](references/content-v2-seed.md); the forms of the sets bases reuse existing (sword, shield, robe, cap, cloak, sign), new models are not required.
 
 ## Risks / Trade-offs
-- Шесть слотов замедляют полный комплект: добыча выбирает слот случайно, пустых слотов больше — первые головные уборы придут позже. Приемлемо: это и есть желание «больше экипировок в мире».
-- Головные уборы конфликтуют с причёсками: правила скрытия уже в спеке, проверяются на всех причёсках в живом клиенте.
-- 250+ пар — большой авторский проход: он делается один раз, до реализации, вместе с иконками.
+- Six slots slow down the full set: mining picks the slot randomly, empty slots more - the first hats will come later. Acceptable: this is the desire for "more gear in the world."
+- Headgear conflicts with hairstyles: the rules of concealment are already in the brink, checked on all hairstyles in a live client.
+- 250+ pair is a large author pass: it is done once, before implementation, together with icons.
 
-## Принятые по умолчанию (спорные)
-- Слоты — голова и спина; альтернатива «пояс» отклонена.
-- Четыре переделки с power 0/0/1/2; `cloak` один на весь слот (прецедент — `trinket`).
-- Цель 248 пар с распределением из таблицы; «в 3–4 раза» = 216–288, цель в середине.
-- Прочность 36 и 44; кузнец обновляет все шесть слотов.
-- Баланс компенсируется только прогонами и правкой power, без новых механик.
+## Default-accepted (controversial)
+- Slots are head and back; the alternative belt is rejected.
+- Four reworks with power 0/0/1/2; `cloak` one for the entire slot (precedent - `trinket`).
+- The goal of 248 pairs with distribution from the table; "3–4 times" = 216–288, the goal in the middle.
+- The strength of the 36 and 44; the blacksmith upgrades all six slots.
+- The balance is compensated only by running and editing power, without new mechanics.

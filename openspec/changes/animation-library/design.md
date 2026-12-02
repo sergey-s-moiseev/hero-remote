@@ -1,326 +1,326 @@
-# Библиотека анимаций — дизайн
+# Animation Library - Design
 
 ## Context
-Номера строк — рабочее дерево на 2026-11-29 с незакоммиченными правками `equipment-fit`; рядом стоит имя функции, потому что строки сдвигаются.
+Line numbers are a working tree on 2026-11-29 with uncommitted edits to `equipment-fit`; next to it is the function name because the lines are shifted.
 
-Клиент.
+Client.
 
-- Цепочка позы: `HeroAvatar.animate()` (`godot/assets/hero_avatar.gd:492`) считает фазу шага из пройденного пути (`:496`) и вес походки из скорости (`:497`), ставит углы четырём шарнирам тела-прототипа; `HeroAvatar._process()` (`:220`) раз в кадр вызывает `MeshyHero.pose()` (`godot/assets/meshy_hero.gd:187`), та через `_rotate()` (`:168`) переносит 13 костей на скелет и приставляет гнёзда ладоней к кистям (`:209–218`).
-- Скелет — 15 костей (`tools/prepare_avatar_rig.py:61`, `make_rig`). `MeshyHero.pose()` не двигает `hips` и `head`: `hips` есть в `DRIVEN` (`meshy_hero.gd:28`), но `_rotate("hips", …)` не вызывается, а `head` не входит в `bones`. Сдвиги тела делает положением узла `HeroAvatar.present()` (`hero_avatar.gd:576`).
-- Тела: шесть сборок каталога `godot/hero_catalog/{male,female}[-slim|-fuller].glb` собирает `tools/export_web.sh:5–14`, в git их нет. Разбор GLB 2026-11-29: rest-позы различаются. Голень 0,213 у `male` и 0,168 у `female`; rest-поворот стопы 65,6° и 55,4°; кисти 11,4° у `male` и 33,9° у `male-slim`; плечо 178,8° у `male` и 172,9° у `female`. Порядок костей одинаковый во всех шести. В каждом GLB лежат три клипа — `Idle`, `Walk`, `Wave`; в игре их играет только редактор героя (`godot/hero_creator.gd:137`, `:203` через `CatalogHero.play_idle()`, `godot/assets/catalog_hero.gd:192`).
-- Все персонажи web-сборки на каталоге: `actor_appearance._appearance()` (`hero_remote/actor_appearance.py:69`) ставит `"model": "catalog"`, `MeshyHero.configure()` (`meshy_hero.gd:51`) выбирает каталог, когда `CatalogHero.available()` (`catalog_hero.gd:34`). Пилотные тела Meshy — запасной путь без каталога.
-- Бой: `godot/actor_performance.gd` держит `ROUND_TIME = 0.95`, `HERO_CONTACT = 0.28`, `ENEMY_CONTACT = 0.62` (`:9–11`); `play_round()` (`:89`) берёт действие героя из `details.choices["hero"]`; `animate_round()` (`:144`) делает выпад корпусом и показывает урон, когда `round_age` пересекает `HERO_CONTACT` (`:169–172`).
-- Стол, сон, молитва: `_pose_at_table()` (`godot/view.gd:1575`), отдых на кровати (`view.gd:1674–1677`, координата кровати — константа), посадка спутников (`view.gd:903–910`, `_update_adventurers`), молитва героя (`view.gd:1697–1705`). Табурет таверны высотой 0,42 (`godot/town.gd:450`, `_ale_table`); сегодня сидящий персонаж опущен на 0,31 (`sit_at_table`, `hero_avatar.gd:418`).
-- NPC: `position_npcs()` (`view.gd:599`) ставит 20 персонажей по `npc.location`; стоячих анимирует цикл `view.gd:1661–1666` (`animate(…, "idle", 1.0)` и покачивание `rotation.z`), официантов — `_update_table_service()` (`:661`) с подносом (`carry_tray`, `hero_avatar.gd:458`). Жителей улиц ведёт `StreetLife.Walker.advance()` (`godot/street_life.gd:45`, вызов `animate` на `:62–64`).
-- Снимок: `SessionStore._snapshot()` (`hero_remote/session.py:416`) собирает `campaign.snapshot()` (`hero_remote/campaign.py:398`) и отдаёт через `/api/world` и `/api/heartbeat` (`hero_remote/game_server.py:525`, `:564`). `play.js` кладёт его в `window.heroRemoteSnapshot` (`hero_remote/static/play.js:1661`, `render`), сцена читает каждый кадр (`view.gd:1588–1593`). `/api/view` (`game_server.py:294`) отдаёт только служебные поля (`godot`, `scene_url`, `neural_speech`, `sound_effects`, `fit`); его читает `start()` (`play.js:2600`).
-- Экспорт: `tools/export_web.sh` (сборка каталога, импорт, проверка, экспорт в `.bench/godot/`); версия сцены — `CLIENT_VERSION` (`session.py:25`); `godot/export_presets.cfg:7` явно включает `assets/meshy_walk.json` — дорожки походки пилотной пары (`tools/bake_mixamo_walk.py:22`).
+- Pose chain: `HeroAvatar.animate()` (`godot/assets/hero_avatar.gd:492` ) considers the step phase from the traversed path (`:496` ) and gait weight from speed (`:497` ), puts the angles with four hinges of the prototype body; `HeroAvatar._process()` (`:220` ) once framed calls `MeshyHero.pose()` (`godot/assets/meshy_hero.gd:187` ), that through `_rotate()` (`:168` transferring 13 the bones are on the skeleton and puts the nests of the palms to the hands.`:209–218`).
+- Skeleton. 15 bones`tools/prepare_avatar_rig.py:61`, `make_rig`). `MeshyHero.pose()` flattened `hips` and `head`: `hips` eat `DRIVEN` (`meshy_hero.gd:28` but `_rotate("hips", …)` it's not called. `head` not included `bones`. Shifts of the body make the position of the node `HeroAvatar.present()` (`hero_avatar.gd:576`).
+- Bodies: six catalog assemblies `godot/hero_catalog/{male,female}[-slim|-fuller].glb` collector `tools/export_web.sh:5–14` , git doesn't have them. GLB breakdown 2026-11-29 :rest postures are different. Tain. 0,213 at `male` and 0,168 at `female`; rest-turn 65,6 oh 55,4°; brushwork 11,4 oh `male` and 33,9 oh `male-slim`; shoulder 178,8 oh `male` and 172,9 oh `female`. The order of the bones is the same in all six. There are three clips in each GLB. `Idle`, `Walk`, `Wave`; In the game they are played only by the hero's editor.`godot/hero_creator.gd:137`, `:203` through `CatalogHero.play_idle()`, `godot/assets/catalog_hero.gd:192`).
+- All web-build characters in the catalog: `actor_appearance._appearance()` (`hero_remote/actor_appearance.py:69`) puts `"model": "catalog"`, `MeshyHero.configure()` (`meshy_hero.gd:51`) selects the catalog when `CatalogHero.available()` (`catalog_hero.gd:34`).
+- Fight: `godot/actor_performance.gd` keeper `ROUND_TIME = 0.95`, `HERO_CONTACT = 0.28`, `ENEMY_CONTACT = 0.62` (`:9–11`); `play_round()` (`:89` ) takes the action of the hero from `details.choices["hero"]`; `animate_round()` (`:144` ) protrudes the body and shows the damage when `round_age` cross `HERO_CONTACT` (`:169–172`).
+- Table, sleep, prayer: `_pose_at_table()` (`godot/view.gd:1575` ), rest on the bed (`view.gd:1674–1677` coordinate of the bed - constant, landing of satellites`view.gd:903–910`, `_update_adventurers` ), the hero's prayer (`view.gd:1697–1705`). Tavern stool 0,42 (`godot/town.gd:450`, `_ale_table`); Today, the sitting character is lowered to 0,31 (`sit_at_table`, `hero_avatar.gd:418`).
+- NPC: `position_npcs()` (`view.gd:599` puts 20 characterize `npc.location`; stand-up `view.gd:1661–1666` (`animate(…, "idle", 1.0)` wobbling `rotation.z` ), waiters, `_update_table_service()` (`:661` ) with a tray (`carry_tray`, `hero_avatar.gd:458`). Street people lead `StreetLife.Walker.advance()` (`godot/street_life.gd:45` challenge `animate` on `:62–64`).
+- Photo: `SessionStore._snapshot()` (`hero_remote/session.py:416` collects `campaign.snapshot()` (`hero_remote/campaign.py:398` ) and gives through `/api/world` and `/api/heartbeat` (`hero_remote/game_server.py:525`, `:564`). `play.js` put it in `window.heroRemoteSnapshot` (`hero_remote/static/play.js:1661`, `render` The scene reads each frame ()`view.gd:1588–1593`). `/api/view` (`game_server.py:294` ) gives only service fields (`godot`, `scene_url`, `neural_speech`, `sound_effects`, `fit`); reads `start()` (`play.js:2600`).
+- Export: `tools/export_web.sh` (catalog assembly, import, check, export to `.bench/godot/`); stage version - `CLIENT_VERSION` (`session.py:25`); `godot/export_presets.cfg:7` explicitly includes `assets/meshy_walk.json` - the gait track of the pilot pair (`tools/bake_mixamo_walk.py:22`).
 
-Сервер.
+Server.
 
-- Герой: `snapshot()` знает бой (`combat`, `campaign.py:488`), выздоровление (`recovery_end_tick`, `:511`), молитву (`praying`, `:446`), отдых (`rest_until`, `:510`), сундук (`chest_visit`, `:458`), путь (`travel`, `:426`) и занятие (`pastime`, `:438`). Действия `pastime`: `tavern_drink`, `tavern_chat`, `guild_chat`, `guild_cards`, `tavern_sleep`, `practice_ability`, `pray` и охоты из `HUNT_ACTIONS` (`:174`; `_run_pastime`, `:3330`). Такт — 0,25 с (`TICK_SECONDS`, `hero_remote/world.py:14`).
-- NPC: `NPCS` (`campaign.py:46–70`) — имя, место работы, дом; `_npc_job()` (`:924`) даёт `work` или `take_break`; `_npc_location()` (`:938`) — работа, дом или госпиталь после нападения; ранение хранит окна `attacked → flee → until` (`_attack_exposed_civilians`, `:867–888`); говорящего находит `_conversation()` (`:1004`).
-- Авантюристы: `outing_snapshot()` (`hero_remote/solo_adventures.py:205`) даёт место, путь, `pastime`, `fighting`, `praying`; `_adventurer()` (`campaign.py:608`) собирает карточку; гости мира приходят из `SharedWorld.public_presence()` (`hero_remote/shared_world.py:525`).
-- Внешность жителей улиц отдаёт `street_looks()` (`actor_appearance.py:98`); сервер ничего не знает об их движении — кольца и остановки ведёт клиент.
+- Hero: `snapshot()` knows the fight`combat`, `campaign.py:488` ), recovery (`recovery_end_tick`, `:511` ), prayer (`praying`, `:446` ), rest (`rest_until`, `:510` ), chest (`chest_visit`, `:458` ), path (`travel`, `:426` ) and occupation (`pastime`, `:438`). Actions `pastime`: `tavern_drink`, `tavern_chat`, `guild_chat`, `guild_cards`, `tavern_sleep`, `practice_ability`, `pray` and hunting `HUNT_ACTIONS` (`:174`; `_run_pastime`, `:3330`). Tact-- 0,25 c`TICK_SECONDS`, `hero_remote/world.py:14`).
+- NPC: `NPCS` (`campaign.py:46–70` ) - name, place of work, house; `_npc_job()` (`:924` gives `work` or `take_break`; `_npc_location()` (`:938` Work, home or hospital after an attack; wound preserves windows `attacked → flee → until` (`_attack_exposed_civilians`, `:867–888`); speaker `_conversation()` (`:1004`).
+- Adventurers: `outing_snapshot()` (`hero_remote/solo_adventures.py:205`) gives place, path, `pastime`, `fighting`, `praying`; `_adventurer()` (`campaign.py:608`) collects a card; guests of the world come from `SharedWorld.public_presence()` (`hero_remote/shared_world.py:525`).
+- The appearance of street residents gives `street_looks()` (`actor_appearance.py:98`); the server does not know anything about their movement - the rings and stops are led by the client.
 
 ## Goals / Non-Goals
 Goals:
-- клипы Mixamo ложатся на скелет конвейером, который любой исполнитель повторяет одной командой, а результат проходит бюджет 1,0 МБ;
-- один писатель позы: стойка, походка, вариации простоя, один оверлей и процедурные поправки — для героя, авантюристов и всех NPC;
-- сервер называет занятость каждого видимого персонажа, клиент только выбирает клип;
-- прежний вид возвращается одним флагом без пересборки.
+- Mixamo clips are laid on the skeleton by a conveyor, which any performer repeats with one team, and the result passes the budget of 1,0 MB;
+- one writer of poses: stand, walk, downtime variations, one overlay and procedural corrections - for the hero, adventurers and all NPCs;
+- The server calls the employment of each visible character, the client only selects the clip.
+- The former look is returned with one flag without reassembly.
 
 Non-Goals:
-- менять скелет, тела, одежду и гардероб; добавлять шею, ключицы или пальцы;
-- наборы движений вещей, снаряды заклинаний, эффекты, звук и тряска — `combat-presentation`; реакции на попадание, падение и подъём — туда же;
-- модели реквизита NPC — `gear-constructor`; здесь только крепление и заглушки до его готовности;
-- животные (кошка, собака, курица, питомцы), редактор героя (`?creator`) и примерочная (`godot/hero_fitting.gd`, `godot/equipment_fit.gd`) — не точки входа;
-- удалять старый писатель позы, `meshy_walk.json` и клипы внутри GLB: старый путь остаётся рабочим откатом.
+- Change the skeleton, bodies, clothes and wardrobe; add neck, collarbone or fingers;
+- sets of movements of things, projectiles of spells, effects, sound and shaking - `combat-presentation`; reactions to hit, fall and rise - there too;
+- NPC prop models - `gear-constructor`; here only the mounting and plugs until it is ready;
+- Animals (cat, dog, chicken, pets), hero editor (`?creator`) and fitting room (`godot/hero_fitting.gd`, `godot/equipment_fit.gd`) are not entry points.
+- remove the old posture writer, `meshy_walk.json` and clips inside the GLB: the old way remains a working rollback.
 
 ## Decisions
 
-### 1. Один писатель позы — `AnimationTree` с ручным тактом
-В режиме `mixamo` скелет пишет только `PoseMixer` (`godot/assets/pose_mixer.gd`): `AnimationTree` в режиме `ANIMATION_CALLBACK_MODE_PROCESS_MANUAL`, `advance(delta)` раз в кадр из `HeroAvatar._process()` там, где сегодня стоит `meshy.pose()`. Библиотека подключается именованной секцией `mix` к `AnimationPlayer` тела (`CatalogHero.animation`, `catalog_hero.gd:78`), `root_node` — корень модели тела. Дорожки отбирает и смешивает движок; на GDScript остаются веса и поправки.
+### 1. One Pose Writer – `AnimationTree` with Hand Tactics
+In `mixamo` mode, the skeleton writes only `PoseMixer` (`godot/assets/pose_mixer.gd`): `AnimationTree` in `ANIMATION_CALLBACK_MODE_PROCESS_MANUAL` mode, `advance(delta)` once per frame from `HeroAvatar._process()` where `meshy.pose()` stands today. The library is connected by the named section of `mix` to the `AnimationPlayer` of the body (`CatalogHero.animation`, `catalog_hero.gd:78`), `root_node` - the root of the body model. The tracks are selected and mixed with the engine; the GDS is corrected and the engine remains.
 
-Отвергнуто: выборка дорожек в GDScript (`Animation.rotation_track_interpolate`) с кватернионной арифметикой на 15 костей и четыре клипа — около сотни вызовов на персонажа за кадр, на web бюджет 1,5 мс не удержать; кроссфейды `AnimationPlayer.play()` — не умеют слой поверх походки.
+Rejected: a selection of tracks in GDScript (`Animation.rotation_track_interpolate`) with quaternion arithmetic on 15 bones and four clips - about a hundred calls per character per frame, on the web budget 1,5 ms can not hold; cross-fabs `AnimationPlayer.play()` - do not know how to layer on top of the gait.
 
-Запасной механизм тот же: если в Godot 4.6.3 `AnimationTree` не даст менять клип узла на лету, слои смешиваются вручную той же выборкой дорожек — таблицы, веса и тайминги не меняются.
+The spare mechanism is the same: if in Godot 4.6.3 `AnimationTree` will not allow you to change the clip of the node on the fly, the layers are mixed manually by the same sample of tracks - tables, weights and timings do not change.
 
-### 2. Четыре слоя, не больше
+### 2. Four layers, no more.
 ```
 output
- ← OneShot «overlay»    вход — слой ниже; выстрел — клип оверлея
- ← OneShot «variation»  вход — слой ниже; выстрел — клип вариации
- ← Blend2  «gait»       вес походки; входы: слой ниже и TimeScale «walk_rate» ← клип походки
- ← Blend2  «stance»     вес второй стойки; входы: клип `idle` и клип второй стойки
+ ← OneShot «overlay»    input: lower layer. Trigger: overlay clip
+ ← OneShot «variation»  input: lower layer. Trigger: variation clip
+ ← Blend2  «gait»       gait weight. Inputs: lower layer and TimeScale «walk_rate» ← gait clip
+ ← Blend2  «stance»     second stance weight. Inputs: `idle` and the second stance clip
 ```
-- Первая стойка — всегда `idle`. Вторая стойка (слот `stance`, вес 1, когда она нужна): `aim`, `sit_idle`, `write`, `type`, `sleep`, `lay`, `kneel_pray`; эти клипы взаимно исключают друг друга, поэтому меняются только через вес. Раздача карт использует `sit_idle` с оверлеем `cards` на верх тела.
-- Походка: `walk`, `run`, `injured_walk`, `carry_walk`.
-- Вариация — одиночный клип простоя из списка состояния; оверлей — работа, разговор или приём.
+- The first stand is always `idle`. Second rack (slot) `stance` weight 1 When you need it: `aim`, `sit_idle`, `write`, `type`, `sleep`, `lay`, `kneel_pray`; These clips are mutually exclusive, so they only change through weight. Card distribution uses `sit_idle` overlay `cards` to the top of the body.
+- Gait: `walk`, `run`, `injured_walk`, `carry_walk`.
+- Variation is a single clip of downtime from a status list; overlay is work, conversation, or reception.
 
-Одновременно смешиваются не более четырёх клипов: два локомоции и два поверх. Времена входа и выхода — свойства узлов `OneShot` (`fadein_time`, `fadeout_time`), задаются при запуске; маска «верх» — фильтры узла по дорожкам (`filter_enabled`, `set_filter_path`): торс, голова и руки. Оверлей имеет приоритет: приём боя (3) выше разговора (2) выше работы (1); низший возобновляется после высшего.
+At the same time, no more than four clips are mixed: two locomotions and two overhead. Entry and exit times – properties of nodes `OneShot` (`fadein_time`, `fadeout_time` ), set at launch; mask "top" - filters of the node along the tracks (`filter_enabled`, `set_filter_path` ): torso, head and hands. Overlay has priority: Reception of the fight (3 above the conversation (2 above the work (1); The lower resumes after the higher.
 
-### 3. Треки референсного тела, остальные тела поправляются по rest-позам
-Запечка хранит для каждого кадра мировой поворот кости относительно её собственной rest-позы (в осях Godot) и смещение таза. Пакер переводит их в локальные повороты позы для тела `male`:
-`G(b) = D(b) · R0m(b)`, `L(b) = G(parent)⁻¹ · G(b)`, где `R0m` — глобальный rest-поворот кости `male`. Такие дорожки — обычные дорожки `Animation`, их показывает редактор Godot.
+### 3. Reference body tracks, the rest of the body recovers in rest-poses
+The bake stores for each frame the world rotation of the bone relative to its own rest posture (in the Godot axes) and the displacement of the pelvis. Packer translates them into local turns of the posture for the body of the `male`:
+`G(b) = D(b) · R0m(b)`, `L(b) = G(parent)⁻¹ · G(b)`, where `R0m` is the global rest-turn of the bone `male`. These tracks are the usual tracks `Animation`, shown by the editor Godot.
 
-Локальный поворот зависит от rest-позы тела, а тела различаются (Context). Поэтому на остальных пяти сборках миксер после смешивания правит каждую кость:
-`L'(b) = E(parent)⁻¹ · L(b) · E(b)`, где `E(b) = R0m(b)⁻¹ · R0(b)`, `R0` — глобальный rest-поворот кости этого тела. В результате каждая кость любого тела получает мировой поворот `D(b) · R0(b)`: то же движение поверх собственного покоя. Поправка линейна по смешиванию, поэтому «смешать, потом поправить» равно «поправить, потом смешать». Кости с `E(b) = E(parent) = I` (различие меньше 0,5°, настраиваемое) пропускаются; для `male` поправка пуста. Смещение таза умножается на отношение длины ноги этого тела к `male`.
+Local rotation depends on the rest posture of the body, and the bodies differ (Context), so on the other five assemblies, the mixer, after mixing, rules each bone:
+`L'(b) = E(parent)⁻¹ · L(b) · E(b)` where `E(b) = R0m(b)⁻¹ · R0(b)`, `R0` - The global rest-turn of the bone of this body. As a result, every bone of any body gets a world turn. `D(b) · R0(b)` The same movement over your own rest. The correction is linear in mixing, so "mix, then correct" equals "correct, then mix." Bones from `E(b) = E(parent) = I` (difference less) 0,5 °, adjustable) are passed; for `male` the amendment is empty. The displacement of the pelvis is multiplied by the ratio of the leg length of this body to `male`.
 
-Отвергнуто: хранить мировые дельты и считать локальные повороты в GDScript каждый кадр — стоимость из решения 1; шесть библиотек в сборке — 1,3 МБ только на одну; одна библиотека без поправки — стопы героини стоят под 10°, кисти стройного тела под 22°.
+Rejected: store the world deltas and count local turns in GDScript each frame - the cost of the solution 1; six libraries in the Assembly - 1,3 MB only for one; one library without correction - the heroine's feet are under 10°, brushes of a slender body under 22°.
 
-### 4. Поправки трёх видов
-Все поправки применяются к локальному повороту после смешивания, с весом `w` от 0 до 1.
-- **Rest-поза** (решение 3): автоматически для каждого тела, `w = 1`.
-- **Смещение**: `L' = L · Q^w`, ось в собственной системе кости. Для кистей каталога `Q` — поворот на `HAND_ROLL = 1,10` рад вокруг местной оси UP, знак по стороне, как в `MeshyHero.pose()` (`meshy_hero.gd:199–202`): гнездо ладони сохраняет сегодняшнее положение относительно предплечья, значит снаряжение в руках остаётся в привычной ориентации.
-- **Замена**: `L' = R0(parent)⁻¹ · slerp(R0(parent) · L · R0(b)⁻¹, D, w) · R0(b)`, где `D` — поза в конвенции старого `_rotate()` (поворот вокруг осей арматуры в системе родителя). Так старые позы переноски воспроизводятся точно поверх любого клипа.
+### 4. Three kinds of amendments
+All amendments apply to local rotation after mixing, with a weight of `w` from 0 to 1.
+- **Rest-pose** (3 solution): automatically for each body, `w = 1`.
+- **Shift**: `L' = L · Q^w`, axis in its own bone system. For the hands of the `Q` catalog, turning on `HAND_ROLL = 1,10` rad around the local UP axis, sign on the side, as in `MeshyHero.pose()` (`meshy_hero.gd:199–202`): the socket of the palm retains its current position relative to the forearm, so the equipment in the hands remains in its usual orientation.
+- **Replacement**: `L' = R0(parent)⁻¹ · slerp(R0(parent) · L · R0(b)⁻¹, D, w) · R0(b)`, where `D` is the convention posture of the old `_rotate()` (rotating around the axes of the rebar in the parent system) so that the old carry poses are reproduced exactly on top of any clip.
 
-| Замена | Условие | `D` upper_arm | `D` forearm |
+| Replacement | Conditions | `D` upper_arm | `D` forearm |
 |---|---|---|---|
-| щит | `carrying_shield`, персонаж не сидит | L: `(−0,324; 0; −0,23)` | L: `(−0,2595; 0; 0)` |
-| лук | `holding_bow`, персонаж не сидит | L: `(−0,4248; 0; −0,23)` | L: `(−0,3029; 0; 0)` |
-| двуручное | `holding_two_handed_melee`, персонаж не сидит | R: `(a·0,72; 0; 0,66)`, L: `((a−0,13)·0,72; 0; −0,66)`, `a = −0,97` при `torso = 2`, иначе `−1,13` | R: `(−0,12 − max(0, −a)·0,31; 0; 0)`, L: то же с `a−0,13` |
-| поднос | `service_tray` виден | L: `(−0,90; 0; −0,23)` | L: `(−0,5075; 0; 0)` |
+| shield | `carrying_shield`, the character is not sitting | L: `(−0,324; 0; −0,23)` | L: `(−0,2595; 0; 0)` |
+| bow | `holding_bow`, the character is not sitting | L: `(−0,4248; 0; −0,23)` | L: `(−0,3029; 0; 0)` |
+| double-handed | `holding_two_handed_melee`, the character is not sitting | R: `(a·0,72; 0; 0,66)`, L: `((a−0,13)·0,72; 0; −0,66)`, `a = −0,97` at `torso = 2`, otherwise `−1,13` | R: `(−0,12 − max(0, −a)·0,31; 0; 0)`, L: Same with `a−0,13` |
+| tray | `service_tray` visible | L: `(−0,90; 0; −0,23)` | L: `(−0,5075; 0; 0)` |
 
-Тройки — углы Эйлера `Vector3(x, y, z)` для `Quaternion.from_euler`. Вес `w = 1` в стойке и походке; `0`, пока идёт приём, которому нужна эта рука (`shoot` для лука, любой приём для щита); для двуручного оружия `0,6` во время приёма. Выравнивание щита и двуручного оружия каждый кадр (`_align_shield`, `_align_two_handed_weapon`, `hero_avatar.gd:236`, `:249`), цепочка у ворота и хваты `GripL`/`GripR` (`_update_hand_visibility`, `:262`) остаются как есть.
+Troikas are Euler's corners `Vector3(x, y, z)` for `Quaternion.from_euler`. Weight `w = 1` struttingly; `0` While there is a reception that needs this hand.`shoot` for the bow, any shielding technique.; double-handed `0,6` during the appointment. Alignment of the shield and two-handed weapons each frame (`_align_shield`, `_align_two_handed_weapon`, `hero_avatar.gd:236`, `:249` ), gate chain and grips `GripL`/`GripR` (`_update_hand_visibility`, `:262` ) remain as is.
 
-Отвергнуто: делать переноску отдельными клипами — у Mixamo нет клипов «щит у корпуса» и «обе руки на древке», а константы уже проверены в живом клиенте.
+Rejected: make the carry-on individual clips - Mixamo has no clips "shield at the case" and "both hands on the shaft", and the constants are already checked in a live client.
 
-### 5. Инструмент запечки — `tools/bake_animation.py`
-Одноразовая проба `references/retarget_probe.py` становится инструментом; таблицы `SOURCE`, `ALIGN`, `ORDER` и формулы переносятся без изменений.
+### 5. The tool of the bake - `tools/bake_animation.py`
+The single `references/retarget_probe.py` test becomes a tool; the `SOURCE`, `ALIGN`, `ORDER` tables and formulas are transferred unchanged.
 ```
 blender -b --python-exit-code 2 --python tools/bake_animation.py -- \
     --body godot/hero_catalog/male.glb --clips .bench/mixamo-library/clips \
     --clip-set tools/animation_clips.tsv --out .bench/animation-bake [--ids a,b] [--frames 8]
 ```
-- Вход: тело-референс, папка с FBX, клип-сет (TSV с колонками из [clip-set.md](references/clip-set.md): `id`, `source`, `start`, `end`, `loop`, `moving`, `mask`, `contact_frame`, `ground`, `anchor_from`, `anchor_to`), выход — папка.
-- На клип: импорт FBX, скелет `mixamorig`, обрезка по `start`–`end`, выравнивание A-поза → T-поза для рук, масштаб по длине ноги, передискретизация в 24 fps. Границы TSV переводятся с 30 Гц во временную шкалу FBX. Пустой `end` берёт фактический последний кадр.
-- Две необязательные колонки TSV действуют при запечке. `bake_rate` уменьшает скорость движения, для боевого клипа только после кадра контакта. `return_frames` добавляет циклу плавный возврат в начальную позу, длительность задаётся в кадрах 30 Гц. Допуски скорости, опоры о пол и стыка действуют и на подготовленную траекторию.
-- Выход: `<id>.json` с `frames` (кадры 24 fps), по кадру `hips_t` и 15 кватернионов `[x, y, z, w]` в осях Godot (6 знаков), плюс `index.json` с метаданными: `id`, `source`, `start`, `end`, `loop`, `distance`, `travel`, `yaw_removed`, `scale`, `contact` (секунды от начала), `anchor` (среднее `hips_t` по диапазону якоря).
-- Контактный лист `sheets/<id>.png`: восемь равномерных кадров, вид в три четверти, как в пробе; для циклов рядом первый кадр и кадр, следующий за последним.
-- Отказы — код выхода 2 и сообщение с именем клипа: нет FBX; нет скелета; нет нужной кости `mixamorig`; диапазон вне клипа; разрыв цикла (угол между позами первого и следующего за последним кадра больше 8°, настраиваемое); тело ниже земли больше 2 см в кадре, кроме клипов с `ground`; скачок кости больше 900°/с между соседними кадрами; кватернион не нормируется.
+- Entrance: body-reference, folder with FBX, clip set (TSV with columns from [clip-set.md](references/clip-set.md): `id`, `source`, `start`, `end`, `loop`, `moving`, `mask`, `contact_frame`, `ground`, `anchor_from`, `anchor_to` ), the exit is a folder.
+- On the clip: import FBX, skeleton `mixamorig`, cropping `start`-`end`, alignment of A-pose → T-position for hands, scale length of the leg, resampling in 24 fps. TSV borders translated from 30 Hz to timeline FBX. Empty `end` takes the actual last frame.
+- Two optional TSV speakers are used when baked. `bake_rate` reduces the speed of movement, for a combat clip only after the contact frame. `return_frames` adds a smooth return to the starting position to the cycle, the duration is specified in the frames 30 Hz. The tolerances of speed, supports on the floor and the junction are also applied to the prepared trajectory.
+- Exit: `<id>.json` s `frames` (frames) 24 fps), by frame `hips_t` and 15 quaternion `[x, y, z, w]` in the Godot axes (6 signs plus `index.json` with metadata: `id`, `source`, `start`, `end`, `loop`, `distance`, `travel`, `yaw_removed`, `scale`, `contact` (seconds from start), `anchor` (medium) `hips_t` in anchor range.
+- Contact sheet `sheets/<id>.png`: eight uniform frames, a view of three-quarters, as in the sample; for cycles next to the first frame and the frame next to the last.
+- Failures - output code 2 and message with the name of the clip: no FBX; no skeleton; no desired bone `mixamorig`; range outside the clip; break cycle (angularity between the poses of the first and the next frame is more 8°, adjustable); body below the ground is larger than 2 cm in the frame, except for clips with `ground`; jump bone greater than 900° / s between adjacent frames; quaternion is not normalized.
 
-### 6. «На месте» и шаг в такт
-- Горизонтальная координата таза на начале обрезки и линейный сдвиг за клип вычитаются. Для клипов с `moving` длина сдвига пишется в `distance` (модельные единицы за клип); для остальных — в отчёт `travel`.
-- Поворот таза вокруг вертикали вычитается из всех костей. При наклоне таза от 25° до 35° поправка плавно уходит к нулю. При большем наклоне и в лежачих позах поворот сохраняется.
-- Вертикальный ход таза остаётся в дорожке: присед, покачивание, высота посадки.
-- Скорость клипа походки в клиенте: `rate = clamp(скорость_мира / (distance · масштаб · 24 / кадры), 0.7, 1.6)`, оба предела настраиваемые; `масштаб` — масштаб модели персонажа, `24 / кадры` — число циклов в секунду. Стопа не скользит, пока скорость мира укладывается в пределы.
+### 6. "In place" and step in time
+- The horizontal position of the pelvis at the beginning of the clipping and the linear shift per clip are subtracted. For clips with `moving`, the shift length is written in `distance` (model units per clip); for the rest, in the `travel` report.
+- The pelvic rotation around the vertical is subtracted from all bones. When the pelvis is tilted from 25° to 35°, the correction smoothly goes to zero. When the tilt is higher and in recumbent positions, the rotation is maintained.
+- The vertical course of the pelvis remains in the track: squat, swaying, landing height.
+- The speed of the gait clip in the client: `rate = clamp(world_speed / (distance · scale · 24 / frame_count), 0.7, 1.6)`, both limits are customizable; `scale` is the scale of the character model; `24 / frame count` is the number of cycles per second. The foot does not slide as long as the speed of the world falls within the limits.
 
-### 7. Пакер, формат и бюджет
+### 7. Packer, format and budget
 `tools/pack_animation_library.gd` — headless Godot:
 ```
 godot --headless --path godot --script ../tools/pack_animation_library.gd -- \
     --in ../.bench/animation-bake --out res://assets/animations/animation_library.res
 ```
-- Референс: загружает `res://hero_catalog/male.glb`, читает `get_bone_global_rest()` 15 костей и путь узла `Skeleton3D` внутри сцены; дорожки пишутся с этим путём (`<узел скелета>:<кость>`).
-- На клип — `Animation`: `length = кадры / 24`, `LOOP_LINEAR` для циклов и `LOOP_NONE` для одиночных; 15 дорожек `TYPE_ROTATION_3D` и одна `TYPE_POSITION_3D` (таз: rest-положение плюс `hips_t`); соседние кватернионы в одной полусфере; затем `optimize(0.01, 0.0087, 3)` (угловая ошибка 0,5°, отбрасывает ключи неподвижных костей) и `compress()`.
-- Мета клипа: `id`, `loop`, `distance`, `contact`, `anchor`, `source`, `start`, `end`. Имена — id из клип-сета.
-- Все клипы — один `AnimationLibrary`, записанный `ResourceSaver` в `godot/assets/animations/animation_library.res`. Это единственный файл библиотеки в git; FBX и JSON — вне git.
-- Бюджет: `LIBRARY_BUDGET = 1 048 576` байт. Пакер останавливается с кодом 1 и таблицей «клип → байты», пока файл больше; сокращение — по порядку из [clip-set.md](references/clip-set.md). Рост `index.pck` после экспорта — не больше 1 048 576 байт.
-- Одна команда `tools/build_animation_library.sh`: собирает каталог, если его нет (тот же шаг, что `tools/export_web.sh:5–14`), запекает, пакует, запускает проверку. Blender и Godot запускаются по одному (правило нагрузки).
-- `tools/check_animation_library.gd` (headless): у каждого клипа 15 + 1 дорожка, длина и цикл совпадают с клип-сетом, контакт боевых клипов в окне; на `male` поза после миксера совпадает с дорожками; на `female`, `male-slim`, `male-fuller`, `female-slim`, `female-fuller` мировой поворот каждой кости после поправки отличается от `D · R0` не больше чем на 0,5°.
+- Reference: loads `res://hero_catalog/male.glb`, reads `get_bone_global_rest()` 15 bones and the path of the `Skeleton3D` node inside the scene; tracks are written with this method (`<skeleton node>:<bone>`).
+- For the clip, `Animation`: `length = frame_count / 24`, `LOOP_LINEAR` for cycles and `LOOP_NONE` single-handed; 15 path `TYPE_ROTATION_3D` single `TYPE_POSITION_3D` (pelvis: rest-position plus) `hips_t`); neighbouring quaternions in the same hemisphere; later `optimize(0.01, 0.0087, 3)` (angular error) 0,5 (a) throws away the keys of the fixed bones, and `compress()`.
+- Meta clip: `id`, `loop`, `distance`, `contact`, `anchor`, `source`, `start`, `end`. Names - id from the clip set.
+- All clips are one `AnimationLibrary` recorded by `ResourceSaver` in `godot/assets/animations/animation_library.res`. This is the only library file in git; FBX and JSON are outside git.
+- Budget: `LIBRARY_BUDGET = 1 048 576` byte. Packer stops with the 1 code and the Clip → Byte table while the file is larger; abbreviation in order of [clip-set.md](references/clip-set.md). `index.pck` growth after export is no larger than 1 048 576 byte.
+- One `tools/build_animation_library.sh` command: Collects a directory if it's not there (the same step as `tools/export_web.sh:5–14`), bakes, packs, runs a check. Blender and Godot run one by one (load rule).
+- `tools/check_animation_library.gd` (headless): every single clip 15 + 1 track, length and cycle coincide with the clip set, contact combat clips in the window; on `male` posture after mixer coincides with tracks; on `female`, `male-slim`, `male-fuller`, `female-slim`, `female-fuller` the world rotation of each bone after correction is different from the `D · R0` no more than 0,5°.
 
-### 8. Контакт приёма — в такт раунду
-Урон показывается в `HERO_CONTACT = 0,28` с от начала раунда (`animate_round`, `actor_performance.gd:169`); стрела появляется через 0,18 с (`_show_projectile`, `view.gd:1278`). Обрезки боевых клипов в клип-сете выбраны так, чтобы кадр контакта приходился на 0,24 с (запас на вход 0,06 с), для выстрела — на 0,18 с. Пакер не пропускает клип с `contact` вне ±0,03 с от этих значений. Длина одиночного приёма не ограничена: новый раунд перезапускает клип. Замедления и растяжения времени в клиенте нет.
+### 8. Reception contact - in time of the round
+Damage shows up in `HERO_CONTACT = 0,28` (c) from the beginning of the round (`animate_round`, `actor_performance.gd:169`); the arrow appears through 0,18 c`_show_projectile`, `view.gd:1278`). Trimmings of combat clips in the clip set are selected so that the frame of the contact falls on the video 0,24 (c) (inlet reserve) 0,06 (c), for the purpose of firing, on 0,18 c. Packer doesn't miss the clip with `contact` outside ±0,03 c from these values. The length of the single reception is unlimited: the new round restarts the clip. There is no slowing down or stretching of time in the client.
 
-### 9. Сервер владеет `activity`
-Новый модуль `hero_remote/activities.py`; поля добавляются в снимок без изменения симуляции и сохранений.
+### 9. The server owns `activity`
+New `hero_remote/activities.py` module; fields are added to the image without changing the simulation and saves.
 
-| Поле снимка | Кто | Источник |
+| Field of image | Whoa | Source |
 |---|---|---|
-| `activity` | герой | `hero_activity(campaign)`, вызов в `snapshot()` |
-| `npcs[i].activity` | 20 NPC | `npc_activity()` в `_npc_snapshot()` (`campaign.py:591`) |
-| `party[i].activity` | спутники | `party_activity()` в `_adventurer()` (`:608`) |
-| `guild_adventurers[i].activity` | одиночные выходки | `hero_activity(solo)` там же; для нанятого другим игроком — `party_activity(leader, member)` |
-| `shared_actors[i].activity` | гости мира | `hero_activity(peer.campaign)` в `public_presence()` (`shared_world.py:525`) |
-| `street_looks[k].activity` | жители улиц | константа `errand` в `street_looks()` (`actor_appearance.py:98`) |
+| `activity` | hero | `hero_activity(campaign)`, call to `snapshot()` |
+| `npcs[i].activity` | 20 NPC | `npc_activity()` in `_npc_snapshot()` (`campaign.py:591`) |
+| `party[i].activity` | satellite | `party_activity()` in `_adventurer()` (`:608`) |
+| `guild_adventurers[i].activity` | single-handedness | `hero_activity(solo)` is also available; for another player, `party_activity(leader, member)` is available. |
+| `shared_actors[i].activity` | guest | `hero_activity(peer.campaign)` in `public_presence()` (`shared_world.py:525`) |
+| `street_looks[k].activity` | street-dwellers | `errand` constant in `street_looks()` (`actor_appearance.py:98`) |
 
-Закрытый список (34 значения):
-- общие: `idle`, `walk`, `run`, `combat`, `hunt`, `chest`, `pray`, `sleep`, `recover`, `sit`, `drink`, `cards`, `talk`, `listen`, `social`, `cower`, `serve`, `errand`;
-- рабочие движения: `hammer`, `sweep`, `tend_bar`, `write`, `pull`, `point`, `scan`, `salute`, `wave`, `beckon`, `dig`, `chop`, `harvest`, `pet`, `inspect`, `drill`.
+Closed list (34 values):
+- general: `idle`, `walk`, `run`, `combat`, `hunt`, `chest`, `pray`, `sleep`, `recover`, `sit`, `drink`, `cards`, `talk`, `listen`, `social`, `cower`, `serve`, `errand`;
+- workers' movements: `hammer`, `sweep`, `tend_bar`, `write`, `pull`, `point`, `scan`, `salute`, `wave`, `beckon`, `dig`, `chop`, `harvest`, `pet`, `inspect`, `drill`.
 
-Правило героя — первое сработавшее: `combat`; `recover`; `pray`; `sleep`; `chest`; `walk`, а при `travel.reason == "night_escape"` — `run`; `hunt` (действие `pastime` входит в `HUNT_ACTIONS`, `target` равен месту, боя нет); `drink` или `cards`; `talk` или `listen` (беседа за столом: говорящий меняется каждые 6 с); `talk`, если `_conversation()` называет говорящим героя; иначе `idle`. Для авантюриста в одиночной выходке правило то же — у него те же поля.
+The hero's rule is the first thing that worked: `combat`; `recover`; `pray`; `sleep`; `chest`; `walk` and `travel.reason == "night_escape"` — `run`; `hunt` (action) `pastime` enter `HUNT_ACTIONS`, `target` equal to place, no fight); `drink` or `cards`; `talk` or `listen` (Table Talk: The Speaker Changes Every Time) 6 (c); `talk` if `_conversation()` phrase; otherwise `idle`. For an adventurer in a single-player antics, the rule is the same - he has the same fields.
 
-Правило NPC — первое сработавшее: `cower` (`attacked ≤ tick < flee`); `recover` (`flee ≤ tick < until`); `talk` (`_conversation()` называет говорящим этого NPC); `sleep` (ночь и персонаж не на дежурстве — дома или живёт на работе); рабочее движение (`job == "work"`); `social` (`take_break` в таверне); иначе `idle`. Ночная смена (`EARLY_NIGHT_STAFF`, `LATE_NIGHT_STAFF`, `campaign.py:213–214`) остаётся на работе сама собой: её `job` равен `work`.
+The NPC rule is the first to work: `cower` (`attacked ≤ tick < flee`); `recover` (`flee ≤ tick < until`); `talk` (`_conversation()` calls it the NPC speaker.; `sleep` (Night and character not on duty - at home or living at work); labour movement`job == "work"`); `social` (`take_break` tavern; otherwise `idle`. Night shift (`EARLY_NIGHT_STAFF`, `LATE_NIGHT_STAFF`, `campaign.py:213–214` ) stays at work by himself: her `job` equal `work`.
 
-Говорящий в застолье: чётный шестисекундный отрезок такта говорит тот, чей идентификатор лексикографически меньше. У героя идентификатор `_social_actor_id()`, у соло-авантюриста — его id, у гостя — `traveler-…`; правило симметрично, поэтому оба участника не говорят одновременно.
+Speaker at the feast: an even six-second bar is said by the person whose identifier is lexicographically smaller. The hero has a `_social_actor_id()` ID, the solo adventurer has his id, the guest has `traveler-…`; the rule is symmetrical, so both participants do not speak at the same time.
 
-Отвергнуто: оставить вывод занятия клиенту из `travel`, `combat`, `pastime` (так делает `apply_snapshot`, `view.gd:1137–1160`) — тогда правило живёт в двух местах и 2D-режим расходится со сценой; заводить под занятость состояние в сохранении — новых фактов нет, только производное.
+Rejected: leave the withdrawal of the lesson to the client from `travel`, `combat`, `pastime` (as does `apply_snapshot`, `view.gd:1137–1160`) - then the rule lives in two places and the 2D mode diverges from the scene; put under employment the state in preservation - there are no new facts, only derivative.
 
-### 10. Рабочие движения NPC — таблица сервера, фаза по тику
-`NPC_WORK` в `activities.py` перечисляет движения каждого NPC на работе; текущее выбирает такт общей поверхности: `movements[(tick // 96 + crc32(id)) % len(movements)]`, `WORK_PHASE_TICKS = 96` (24 с), сдвиг по id разводит переключения. Два зрителя видят одно и то же, после перезагрузки страницы фаза не сбивается.
+### 10. NPC working movements - server table, tick phase
+`NPC_WORK` in `activities.py` lists the movements of each NPC at work; the current one selects the stroke of the common surface: `movements[(tick // 96 + crc32(id)) % len(movements)]`, `WORK_PHASE_TICKS = 96` (24 c), the shift on the id dilutes the switching. Two viewers see the same thing, after reloading the page, the phase does not go off.
 
-| id | Имя | Движения по фазам |
+| id | Name. | Phase movements |
 |---|---|---|
-| `blacksmith` | Семён, кузнец | `hammer` |
-| `clerk` | Савва, архивариус | `write` |
-| `guild_registrar` | Фрол, писарь гильдии | `write` |
-| `guild_ranker` | Ермолай, старшина | `write` |
-| `quarry_master` | Глеб, мастер каменоломни | `write`, `hammer` |
-| `harbor_master` | Марфа, смотрительница порта | `pull`, `point`, `write` |
-| `innkeeper` | Агата, трактирщица | `tend_bar`, `sweep` |
-| `tavern_server` | Мира, официантка | `serve` |
-| `guild_server` | Тимон, официант гильдии | `serve` |
-| `ferryman` | Рада, смотрительница переправы | `pull`, `beckon` |
-| `dockworker` | Степан, мастер причала | `pull`, `hammer` |
-| `guard` | Ульяна, дозорная | `scan`, `salute` |
-| `west_ranger` | Ефим, дозорный | `scan`, `salute` |
-| `east_lookout` | Валя, сигнальщица | `wave`, `point` |
-| `charcoal_burner` | Неля, углежог | `dig`, `chop` |
-| `forest_keeper` | Ратмир, лесник | `harvest`, `scan` |
-| `caretaker` | Лука, смотритель храма | `pray` |
-| `physician` | Домна, лекарь | `write`, `inspect` |
-| `guild_instructor` | Ярина, наставница | `point`, `drill` |
-| `guild_pet_trainer` | Пахом, дрессировщик | `pet` |
+| `blacksmith` | Semyon, blacksmith | `hammer` |
+| `clerk` | Savva, archivist | `write` |
+| `guild_registrar` | Frol, guild clerk | `write` |
+| `guild_ranker` | Yermolaj, Petty Officer. | `write` |
+| `quarry_master` | Gleb, quarry master | `write`, `hammer` |
+| `harbor_master` | Martha, the port keeper. | `pull`, `point`, `write` |
+| `innkeeper` | Agatha, innkeeper. | `tend_bar`, `sweep` |
+| `tavern_server` | Mira, waitress. | `serve` |
+| `guild_server` | Timon, the guild waiter | `serve` |
+| `ferryman` | Glad, the crossing lady. | `pull`, `beckon` |
+| `dockworker` | Stepan, the master of the dock. | `pull`, `hammer` |
+| `guard` | Ulyana, the watchman. | `scan`, `salute` |
+| `west_ranger` | Efim, the watchman. | `scan`, `salute` |
+| `east_lookout` | Valya, signal-bearer | `wave`, `point` |
+| `charcoal_burner` | Nela, coal-earth | `dig`, `chop` |
+| `forest_keeper` | Ratmir, forester | `harvest`, `scan` |
+| `caretaker` | Luke, the temple caretaker. | `pray` |
+| `physician` | Domna, healer. | `write`, `inspect` |
+| `guild_instructor` | Yarina, mentor | `point`, `drill` |
+| `guild_pet_trainer` | Smell, trainer. | `pet` |
 
-### 11. Таблицы клиента «activity → клип»
-Живут константами `godot/assets/animation_set.gd` (класс `AnimationSet`); значения секунд и пределов настраиваемые.
+### 11. Customer Tables "activity → clip"
+Live constants `godot/assets/animation_set.gd` (class `AnimationSet`); the values of seconds and limits are adjustable.
 
-Таблица A. Герой. Первая стойка везде `idle`, где не указана вторая.
+Table A. Hero. The first stand is everywhere `idle`, where the second one is not listed.
 
-| `activity` | Вторая стойка | Походка | Оверлей и вариации | Поправки, якорь |
+| `activity` | Second pillar | Walking. | Overlay and variations | Corrections, anchor |
 |---|---|---|---|---|
-| `idle` | — | — | вариации: `look_around`, `search_pockets`, `stretch`, `yawn` | переноска |
-| `walk` | — | `walk`; `injured_walk`, если `hero.hp < hero.max_hp / 2` | — | переноска |
+| `idle` | — | — | Variations: `look_around`, `search_pockets`, `stretch`, `yawn` | carry-on |
+| `walk` | — | `walk`; `injured_walk` if `hero.hp < hero.max_hp / 2` | — | carry-on |
 | `run` | — | `run` | — | — |
-| `combat` | `aim` при `avatar.ranged_weapon` | — | приёмы раунда (таблица D) | переноска щита |
-| `hunt` | — | — | `scan_horizon` циклом | — |
-| `chest` | — | `walk` в фазе `return` | `inspect` на действии `distract` | — |
-| `pray` | `kneel_pray` | — | — | якорь: точка молитвы |
-| `sleep` | `sleep` | — | — | якорь: кровать `tavern_upper` |
-| `recover` | `lay`; `sit_idle`, если у госпиталя нет кровати | — | — | якорь: кровать `hospital` |
-| `drink` | `sit_idle` | — | `drink` маской «верх», пауза 4–7 с | якорь: сиденье; кружка в правой руке |
-| `cards` | `sit_idle` | — | `cards` циклом, маска «верх» | якорь: сиденье |
-| `talk` | `sit_idle` за столом | — | `talk_a` или `talk_b` по seed; раз в 6–10 с жест `laugh`, `agree`, `no`, `shrug` | якорь, если сидит |
-| `listen` | `sit_idle` за столом | — | раз в 6–10 с жест `agree`, `no`, `shrug` | якорь, если сидит |
+| `combat` | `aim` with `avatar.ranged_weapon` | — | round receptions (table D) | shield-carrying |
+| `hunt` | — | — | `scan_horizon` cycle | — |
+| `chest` | — | `walk` in phase `return` | `inspect` in action `distract` | — |
+| `pray` | `kneel_pray` | — | — | anchor: point of prayer |
+| `sleep` | `sleep` | — | — | anchor: bed `tavern_upper` |
+| `recover` | `lay`; `sit_idle` if the hospital does not have a bed | — | — | anchor: bed `hospital` |
+| `drink` | `sit_idle` | — | `drink` mask "top", pause 4–7 with | anchor: seat; circle in right hand |
+| `cards` | `sit_idle` | — | `cards` cycle, mask "up" | anchor |
+| `talk` | `sit_idle` at the table | — | `talk_a` or `talk_b` by seed; once in 6–10 with gesture `laugh`, `agree`, `no`, `shrug` | anchor, if seated |
+| `listen` | `sit_idle` at the table | — | 6–10 with `agree`, `no`, `shrug` | anchor, if seated |
 
-Таблица B. Авантюристы. Спутник (`party`): `combat`, `walk`, `sit` и помощь в раунде (таблица D) по `performance.assistance`; в `sit` играют вариации `look_around` маской «верх» и `search_pockets`. Одиночная выходка и гость мира — таблица A целиком плюс `pray` (молитва по набожности). Фоновый бой (`fighting`): приём раз в 1,5 с по классу — маг `cast`, лекарь `heal`, рыцарь `slash`, охотник и плут `shoot`.
+Table B. Adventurers. Satellite`party`): `combat`, `walk`, `sit` and assistance in the round (table D) `performance.assistance`; into `sit` play `look_around` with a top mask, and `search_pockets`. Single trick and guest of the world - table A whole plus `pray` (prayer for piety). Background combat (`fighting` ): once-in 1,5 classwise `cast` ,healer `heal` knight `slash` Hunter and crook `shoot`.
 
-Таблица C. NPC: движение → клип, реквизит и станция.
+Table C. NPC: motion → clip, props and station.
 
-| `activity` | Клип | Вид | Реквизит |
+| `activity` | clip | species | Props |
 |---|---|---|---|
-| `hammer` | `hammer` циклом; каждый четвёртый цикл заменяется на `inspect` | оверлей | молот в правой руке |
-| `chop` | `hammer` на скорости 0,7 | оверлей | топор в правой руке |
-| `sweep` | `sweep` | оверлей | метла или тряпка в правой руке |
-| `tend_bar` | `bartend` | оверлей | кружка в правой руке |
-| `write` | в помещении — стойка `write` или `type`; на улице — оверлей `write` маской «верх» у конторки | стойка или оверлей | перо в правой руке; книга на столе или конторке |
-| `pull` | `pull` | оверлей | канат между руками и опорой |
-| `point` | `point`, повтор каждые 4 с | оверлей | — |
-| `scan` | `scan_horizon` | оверлей | — |
-| `salute` | `salute`, повтор каждые 6 с | оверлей | — |
-| `wave` | `wave` | оверлей | флаг в правой руке |
-| `beckon` | `beckon`, повтор каждые 4 с | оверлей | — |
-| `dig` | `dig` | оверлей | лопата в правой руке |
-| `harvest` | `harvest` | оверлей | корзина в левой руке |
-| `pet` | `pet` | оверлей | — |
-| `inspect` | `inspect`, повтор каждые 4 с | оверлей | бинт в правой руке |
-| `drill` | `slash` раз в 1,5 с с паузой `point` между сериями | оверлей | учебное оружие в правой руке |
-| `serve` | в движении `carry_walk`; на остановке `idle`; после полного круга маршрута — `bartend` на первой точке 6 с | походка, стойка, оверлей | поднос (существует) |
-| `social` | `idle` или `sit_idle` за столом; по фазе тика `drink` или `talk_a` | — | кружка |
-| `cower` | `startle` циклом на окно `attacked → flee` | оверлей | — |
-| `pray` | `kneel_pray` | опорная стойка | якорь: точка молитвы |
+| `hammer` | `hammer` cycle; every fourth cycle is replaced by `inspect` | overlay | jackhammer |
+| `chop` | `hammer` at 0,7 speed | overlay | right-hander |
+| `sweep` | `sweep` | overlay | rag-broom |
+| `tend_bar` | `bartend` | overlay | right-handed |
+| `write` | indoors - `write` or `type` rack; on the street - overlay `write` mask "up" at the office | pillar | pen in the right hand; a book on a desk or counter |
+| `pull` | `pull` | overlay | rope |
+| `point` | `point`, repeat each 4 with | overlay | — |
+| `scan` | `scan_horizon` | overlay | — |
+| `salute` | `salute`, repeat each 6 with | overlay | — |
+| `wave` | `wave` | overlay | right-handed |
+| `beckon` | `beckon`, repeat each 4 with | overlay | — |
+| `dig` | `dig` | overlay | scapula |
+| `harvest` | `harvest` | overlay | basket |
+| `pet` | `pet` | overlay | — |
+| `inspect` | `inspect`, repeat each 4 with | overlay | bandage |
+| `drill` | `slash` times in 1,5 with `point` pause between series | overlay | right-handed |
+| `serve` | in motion `carry_walk`; at stop `idle`; after a full circle of the route - `bartend` at the first point 6 with | gait, stand, overlay | tray (existing) |
+| `social` | `idle` or `sit_idle` at the table; in the phase of the tick `drink` or `talk_a` | — | cup |
+| `cower` | `startle` cycles to the `attacked → flee` window | overlay | — |
+| `pray` | `kneel_pray` | support-post | anchor: point of prayer |
 
-Станции (`STATIONS` в `animation_set.gd`): для каждого NPC смещение от точки `npc_position()`, поворот и опора каната; значения по умолчанию — сегодняшние (`rotation.y = 0.36` у `guard`, иначе `−0,16`, `view.gd:634`), точные подбираются в живом клиенте.
+Stations (`STATIONS` in `animation_set.gd`): for each NPC offset from the `npc_position()` point, rotation and support of the rope; the default values are today (`rotation.y = 0.36` in `guard`, otherwise `−0,16`, `view.gd:634`), the exact ones are selected in a live client.
 
-Таблица D. Раунды боя (герой, спутники, фон).
+Table D. Battle Rounds (hero, satellites, background).
 
-| Действие раунда | Условие | Клип |
+| Round action | Conditions | clip |
 |---|---|---|
-| `attack` | оружие в руке; `slash` и `slash_alt` чередуются по seed | `slash` |
-| `attack` | `main_hand` пуст | `punch` |
+| `attack` | weapons in hand; `slash` and `slash_alt` alternate by seed | `slash` |
+| `attack` | `main_hand` is empty. | `punch` |
 | `strike` | — | `strike_down` |
 | `magic` | — | `cast` |
-| `shoot`, `assist_shoot`, `assist_hunt`, `attack` с дальним оружием | — | `shoot` |
-| `defend`, `assist_guard` | — | `guard` на длину раунда |
+| `shoot`, `assist_shoot`, `assist_hunt`, `attack` with long-range weapons | — | `shoot` |
+| `defend`, `assist_guard` | — | `guard` by round length |
 | `potion` | — | `drink` |
 | `first_aid`, `assist_heal` | — | `heal` |
 | `distract` | — | `inspect` |
 | `flee` | — | `startle` |
 
-Таблица E. Времена переходов, секунды.
+Table E. Transition times, seconds.
 
-| Переход | Время |
+| Transition | Time. |
 |---|---|
-| походка ↔ стойка | 0,25 |
-| опорная стойка: вход / выход | 0,45 / 0,35 |
-| стойка стрелка `aim` | 0,25 |
-| оверлей-цикл: вход / выход | 0,20 / 0,30 |
-| приём: вход / выход | 0,06 / 0,18 |
-| вариация: вход / выход | 0,40 / 0,40 |
+| walk | 0,25 |
+| support post: entrance/exit | 0,45 / 0,35 |
+| `aim` arrow | 0,25 |
+| overlay cycle: entry/exit | 0,20 / 0,30 |
+| reception | 0,06 / 0,18 |
+| variation: input/exit | 0,40 / 0,40 |
 
-Вес меняется линейно от 0 до 1 за время перехода. Вариации простоя: следующая через случайные 8–18 с по seed персонажа (`hash` его id), `yawn` ночью вдвое чаще; вариации не играют в бою, в опорной стойке кроме `sit_idle` и пока занят оверлей. Вариации у разных персонажей не синхронизированы — это выбор клиента.
+Weight changes linearly from 0 to 1 during the transition. Downtime Variations: Next through random 8–18 with seed character (`hash` his id), `yawn` at night twice as often; variations do not play in combat, in the support post except for `sit_idle` and while the overlay is occupied. Variations in different characters are not synchronized - this is the client's choice.
 
-### 12. Якоря таза: посадка, кровать, молитва
-Сидячие и лежачие клипы опускают таз на высоту стула из источника, а в игре стулья свои. Пакер пишет в мета клипа `anchor` — среднее смещение таза по диапазону якоря. Миксер ставит тело так, чтобы таз попал в точку опоры:
-`сдвиг = опора − позиция_персонажа − (anchor.x; 0; anchor.z) · масштаб + UP · (высота_опоры − (rest_таза.y + anchor.y) · масштаб)`,
-где `rest_таза` — rest-высота таза этого тела, `масштаб` — масштаб модели. Сдвиг подаётся через `HeroAvatar.present()`, как сегодня (`sit_at_table`, `hero_avatar.gd:418`): кольцо и маршрут остаются на земле.
-- Сиденье: `SEAT_HIPS_HEIGHT = 0,635` — сегодняшняя высота (таз `male` 0,519 × 1,82 минус 0,31), одна для табурета таверны и скамьи гильдии.
-- Кровать: таблица `BEDS` в `godot/town.gd` — точка матраса и поворот для `tavern_upper` (сегодняшняя константа из `view.gd:1675`), `hospital` и `house_1…4`; координаты исполнитель снимает в живом клиенте. Сон на спине ориентируется по повороту из таблицы плюс `SLEEP_YAW_OFFSET` (настраиваемое, старт 0°).
-- Молитва: вертикальный сдвиг нулевой — клип сам ставит колени на пол; персонаж остаётся там, где стоит.
-- NPC без кровати в комнате (`house_*`) на `sleep` скрыт: спать стоя он не будет.
+### 12. Pelvic anchors: landing, bed, prayer
+The sitting and recumbent clips lower the pelvis to the height of the chair from the source, and in the game the chairs are their own. Packer writes in the meta clip `anchor` - the average displacement of the pelvis over the range of the anchor.
+`offset = support − character_position − (anchor.x, 0, anchor.z) · scale + UP · (support_height − (rest_hips.y + anchor.y) · scale)`,
+where `rest_hips` is the rest-height of the pelvis of this body, `scale` is the scale of the model, and the shift is fed through `HeroAvatar.present()`, as it is today (`sit_at_table`, `hero_avatar.gd:418`): the ring and the route remain on the ground.
+- Seat: `SEAT_HIPS_HEIGHT = 0,635` is today's height (`male` 0,519 × 1,82 minus 0,31), one for the tavern stool and guild bench.
+- Bed: `BEDS` table in `godot/town.gd` — mattress point and turn for `tavern_upper` (today's constant from `view.gd:1675`), `hospital` and `house_1…4`; coordinates performer shoots in a live client. Sleep on the back is guided by the rotation from the table plus `SLEEP_YAW_OFFSET` (tuned, start 0°).
+- Prayer: vertical shift zero - the clip itself puts his knees on the floor; the character stays where he stands.
+- The NPC without a bed in a room (`house_*`) on the `sleep` is hidden: he will not sleep standing up.
 
-### 13. Реквизит NPC
-`godot/assets/npc_props.gd` (`NpcProps`) крепит предметы к персонажу тремя способами: в руку (`hold`, гнездо ладони `meshy.hand_sockets`), на место (`place`, точка и поворот у станции), «канат» (`link`, между двумя ладонями и опорой, пересчитывается каждый кадр по позиции кистей). Модели-заглушки собираются из примитивов и готовых форм `equipment_visuals.gd` (`hammer`, `axe`, `basket`); идентификаторы стабильны: `hammer`, `axe`, `shovel`, `chisel`, `flag`, `rope`, `mooring_pole`, `ledger`, `quill`, `lectern`, `mug`, `cloth`, `broom`, `bandage`, `training_weapon`, `tray`. Конструктор вещей изменения `gear-constructor` (`openspec/changes/gear-constructor/`) заменяет тела заглушек, не трогая id и способы крепления; до его готовости работают заглушки. Хват закрывается blend-формами `GripL`/`GripR` как сегодня.
+### 13. NPC prop
+`godot/assets/npc_props.gd` (`NpcProps` ) attaches objects to the character in three ways: in the hand (`hold` , palm nest `meshy.hand_sockets` ), in place (`place` , point and turn at the station), "rope" (`link` , between the two palms and the support, each frame is recalculated according to the position of the hands. Model stubs are assembled from primitives and ready-made forms `equipment_visuals.gd` (`hammer`, `axe`, `basket`); identifiers are stable: `hammer`, `axe`, `shovel`, `chisel`, `flag`, `rope`, `mooring_pole`, `ledger`, `quill`, `lectern`, `mug`, `cloth`, `broom`, `bandage`, `training_weapon`, `tray`. Designer of things change `gear-constructor` (`openspec/changes/gear-constructor/` ) replaces the bodies of the plugs, without touching the id and the means of attachment; The plugs are in place until it's ready. The grip closes with blend forms `GripL`/`GripR` like today.
 
-### 14. Флаг и откат
-- Сервер отдаёт в `/api/view` поле `animation`: `legacy` или `mixamo`; значение — переменная окружения `HERO_REMOTE_ANIMATION`, по умолчанию константа `ANIMATION_DEFAULT = "legacy"` (`hero_remote/session.py`, рядом с `CLIENT_VERSION`). Неверное значение — `legacy` и запись в журнал.
-- `play.js` (`start()`) до загрузки сцены кладёт выбор в `window.heroRemoteAnimation`: параметр адреса `?animation=legacy|mixamo` важнее поля `/api/view` (для сравнения на одном стенде); сцена читает его в `_ready()` (не в web — аргумент `--animation=`). Статический режим `HeroAvatar.ANIMATION` виден всем сценам на `HeroAvatar`.
-- Оба пути живут в одной сборке. В `legacy` не меняется ничего; в `mixamo` при отсутствии библиотеки или тела без каталога персонаж остаётся на старом писателе (запасной путь).
-- Откат: на стенде `HERO_REMOTE_ANIMATION=legacy` и перезапуск сервера — без пересборки; на ветке — `git revert` изменения.
-- После приёмки `ANIMATION_DEFAULT` переключается на `mixamo`, `CLIENT_VERSION` получает следующее свободное число. Старый писатель остаётся в коде до изменения `combat-presentation`.
+### 14. Flag and rollback
+- The server gives `/api/view` a field `animation`: `legacy` or `mixamo`; the value is the environment variable `HERO_REMOTE_ANIMATION`, the default constant `ANIMATION_DEFAULT = "legacy"` (`hero_remote/session.py`, next to `CLIENT_VERSION`). The incorrect value is `legacy` and the log entry.
+- `play.js` (`start()`) prior to the scene loading, puts the choice in `window.heroRemoteAnimation`: the `?animation=legacy|mixamo` address parameter is more important than the `/api/view` field (compared to one stand); the scene reads it in `_ready()` (not in the web — the `--animation=` argument). The static `HeroAvatar.ANIMATION` mode is visible to all scenes on `HeroAvatar`.
+- Both paths live in the same assembly. Nothing changes in `legacy`; in `mixamo`, if there is no library or catalog body, the character stays on the old writer (spare path).
+- Recoil: on the stand `HERO_REMOTE_ANIMATION=legacy` and restart the server - without reassembly; on the branch - `git revert` changes.
+- After receiving `ANIMATION_DEFAULT` switches to `mixamo`, `CLIENT_VERSION` gets the next free number, and the old writer stays in the code until the `combat-presentation` changes.
 
-### 15. Бюджет кадра и протокол замера
-- Контрольная сцена: параметр адреса `?animation=bench` (или `bench-legacy` для отсчёта) собирает карту как обычно, затем ставит героя, четырёх спутников и 20 NPC сеткой 5 × 5 перед камерой площади, все видимы; половина идёт на месте со скоростью 1,5 м/с, остальные играют рабочие оверлеи, двое сидят, один лежит; раунд боя героя повторяется каждые `ROUND_TIME`. Камера неподвижна, тени как в игре. Поверх сцены — подпись со средними числами.
-- Числа: `Performance.get_monitor(Performance.TIME_PROCESS)` плюс `RenderingServer.get_frame_setup_time_cpu()`, среднее за 600 кадров после 120 кадров разогрева, в миллисекундах с двумя знаками; рядом частота кадров.
-- Протокол: web-сборка стенда, один браузер с аппаратным ускорением, окно 1280 × 800; серии чередуются `legacy`, `mixamo`, `legacy`, `mixamo`, `legacy`, `mixamo`; берётся медиана трёх прогонов каждого режима; рост медианы `mixamo` над `legacy` не больше 1,5 мс; частота кадров не ниже, чем в `legacy`. Оба числа исполнитель кладёт в задачу.
-- Страница игры с `?animation=bench` открывает стенд во весь размер окна. Кнопки Mixamo и Legacy заново загружают одинаковую площадь и 25 персонажей. Чтобы воспроизвести исходные данные, запустить `python3 tools/build_animation_bench_fixture.py` из корня репозитория.
-- Нативная проверка использует `godot --path godot --resolution 1280x800 -- --animation=bench --animation-bench-quit` и тот же вызов с `bench-legacy`. Стенд фиксирует буфер 1280 × 800 и масштабирует его целиком под размер окна. В строке `ANIMATION_BENCH_RESULT` записаны размер буфера, метод рендеринга, время процесса, время подготовки и частота кадров. Для сравнения взять серии с `target_valid: true` и одинаковым методом рендеринга. Запуск с `--headless` проверяет состав сцены и подсчёт кадров.
-- Если рост больше 1,5 мс: персонажи дальше 14 м от фокуса камеры (настраиваемое) обновляются через кадр с удвоенным `delta`; повторный замер. Бюджет не поднимается.
+### 15. Frame budget and measurement protocol
+- Control Scene: The `?animation=bench` address parameter (or `bench-legacy` for counting) collects the map as usual, then puts the hero, four satellites and 20 NPC grid 5 × 5 in front of the camera square, all visible; half goes in place at the speed of 1,5 m / s, the rest play working overlays, two sit, one lies; the hero fight round repeats every `ROUND_TIME`. The camera is stationary, shadows as in the game square.
+- Numbers: `Performance.get_monitor(Performance.TIME_PROCESS)` plus `RenderingServer.get_frame_setup_time_cpu()`, average per 600 frames after 120 frames of heating, in milliseconds with two characters; next to frame rate.
+- Protocol: web-assembly stand, one browser with hardware acceleration, window 1280 × 800; alternation `legacy`, `mixamo`, `legacy`, `mixamo`, `legacy`, `mixamo`; Take the median of three runs of each mode; medianization `mixamo` above `legacy` nothing more 1,5 miss; the frequency of the frames is not lower than in `legacy`. The performer puts both numbers into the task.
+- The `?animation=bench` game page opens the booth to the full size of the window. Mixamo and Legacy buttons reload the same area and 25 characters. To reproduce the original data, run `python3 tools/build_animation_bench_fixture.py` from the root of the repository.
+- Native testing uses `godot --path godot --resolution 1280x800 -- --animation=bench --animation-bench-quit` same challenge with `bench-legacy`. Stand fixes buffer 1280 × 800 and it scales it up to the size of the window. In the line `ANIMATION_BENCH_RESULT` recorded buffer size, rendering method, process time, preparation time and frame rate. For comparison, take the series with `target_valid: true` and the same rendering method. Launch with `--headless` checks the composition of the scene and the counting.
+- If the growth is greater than 1,5 ms: characters further than 14 m from the camera focus (configurable) are updated through a frame with doubled `delta`; remeasure. Budget does not rise.
 
-### 16. Приёмка — чек-лист примерочной в живом клиенте
-Список поз изменения `equipment-fit` (стойка, шаг, атака, удар, магия, выстрел, защита, разговор, зелье, бегство, сидя за столом, молитва) — чек-лист миксера. Сцены примерочной не используются и не меняются. Для устойчивых кадров параметр адреса `?pose=<действие>` закрепляет у героя один оверлей или стойку через тот же миксер. К задаче прикладываются скриншоты: двенадцать поз; естественные состояния (походка, настоящий бой, разговор, таверна, храм); каждый из 20 NPC на рабочем месте; тела `female`, `male-slim`, `male-fuller`, `female-slim`, `female-fuller` в стойке, походке и сидя; одежда (мантии, латные рукава) в новых позах; хваты (меч, двуручный топор, лук, посох, щит, скалка); табурет таверны, скамья гильдии, кровать, алтарь; пара кадров `legacy`/`mixamo` с одной камеры; таблица замера кадров; размер библиотеки и рост `index.pck`; страница без 3D-сцены рисует 2D как раньше.
+### 16. Acceptance – checklist of fitting room in a live client
+List of changes `equipment-fit` (stand, step, attack, strike, magic, shot, defense, conversation, potion, flight, sitting at the table, prayer) - checklist mixer. The dressing room scenes are not used or changed. For sustainable personnel, the address parameter `?pose=<action>` he holds one overlay or stand through the same mixer. Screenshots are attached to the task: twelve poses; natural states (gait, real battle, conversation, tavern, temple); each 20 NPCs in the workplace; body `female`, `male-slim`, `male-fuller`, `female-slim`, `female-fuller` stand up, walk and sit down; Clothing (mantles, plate sleeves) in new poses; grips (sword, two-handed axe, bow, staff, shield, roller); Tavern stool, guild bench, bed, altar; pair `legacy`/`mixamo` single-chamber; frame-card; library size and growth `index.pck`; A page without a 3D scene draws 2D as before.
 
-### 17. Дефекты хвата — диагноз и исправление (по замечанию Сергея 2026-11-30)
-Два дефекта в реализованном миксере: «персонажи держат оружие с вывернутыми в обратную сторону пальцами» и «двуручное (например, вилы) носят перед собой, вытянув обе руки, как будто предлагают его взять».
+### 17. Capture defects - diagnosis and correction (as noted by Sergey 2026-11-30)
+Two defects in the implemented mixer: “characters hold a weapon with their fingers turned in the opposite direction” and “two-handed (for example, pitchforks) are worn in front of them, stretching both arms as if they were offering to take it.”
 
-**Пальцы.** `HAND_ROLL = 1.10` (`godot/assets/animation_set.gd:143`) применяется к костям кистей каждый кадр безусловно: в `apply_mix()` поворот кости кисти домножается на крен (`godot/assets/meshy_hero.gd:292-294`). Крен придуман для рук, свободно стоящих вдоль тела в A-позе (ладони внутрь). Когда герой держит предмет, кисть уже развёрнута позой или клипом, и повторный крен доворачивает ладонь мимо предмета: рукоять оказывается на тыльной стороне кисти, а пальцы, сжимаясь правильно, выглядят «вывернутыми» от оружия. Вторая причина — перегиб формы: для топора `curl = 1.38` (`godot/assets/hero_avatar.gd:325`), а формы `GripR/GripL` авторованы до закрытого кулака при 1,0; выше единицы форма экстраполирует пальцы сквозь ладонь. Исправление:
+**Fingers.** `HAND_ROLL = 1.10` (`godot/assets/animation_set.gd:143` ) applies to the bones of the hands, each frame unconditionally: `apply_mix()` the turn of the hand is multiplied by the roll.`godot/assets/meshy_hero.gd:292-294`). Crane is designed for hands standing freely along the body in the A-pose (palms inward). When the hero holds the object, the brush is already unfolded with a pose or clip, and the repeated rolling of the palm past the object: the handle is on the back side of the hand, and the fingers, squeezing correctly, look “turned” from the weapon. The second reason is the inflection of form: for the axe `curl = 1.38` (`godot/assets/hero_avatar.gd:325` (a) shapes `GripR/GripL` squashed up to a closed fist with 1,0; Above one, the shape extrapolates the fingers through the palm of your hand. Correction:
 
-- крен кисти применяется только к свободной кисти; при занятой (предмет, двуручное, поднос, связь) крен не накладывается, а компенсируется разворотом гнезда — у гнезда появляется своя поправка `grip_roll`, подбираемая в примерочной один раз на профиль и сохраняемая файлом посадки;
-- `curl` ограничен диапазоном [0, 1]; плотный хват топора получается не числом больше единицы, а значением 1,0 при чуть смещённом гнезде.
+- the roll of the hand is applied only to the free hand; when occupied (object, two-handed, tray, communication) the roll is not applied, but is compensated by the socket turning - the socket has its own correction `grip_roll`, selected in the fitting room once per profile and stored by the landing file;
+- `curl` is limited to the range [0, 1; the tight grip of the axe is not a number greater than one, but a value of 1,0 with a slightly displaced socket.
 
-**Двуручная переноска.** Процедурная поза `two_handed_pose()` (`godot/assets/animation_set.gd:160-168`) расставляет руки: z = ±0,66 (широко) и x ≈ −0,81 (вперёд-вниз) — кисти перед грудью на ширине плеч, руки почти прямые. Затем `_align_two_handed_weapon()` (`godot/assets/hero_avatar.gd:295-304`) направляет оружие по линии между двумя гнёздами: при такой позе линия горизонтальна и в упор перед грудью — «предлагают взять». Исправление:
+**Two-handed carry.** Procedural posture `two_handed_pose()` (`godot/assets/animation_set.gd:160-168`) extends the arms: z = ±0,66(wide) and x ≈ −0,81 (19forward-down) - hands in front of the chest at shoulder width, arms almost straight. Then `_align_two_handed_weapon()` (“`godot/assets/hero_avatar.gd:295-304`”) directs the weapon along the line between the two nests: in this position, the line is horizontal and point-to-to-handed in front of your chest - “take”
 
-- источник направления — само оружие, а не поза рук: оружие стоит в правом гнезде своим локальным +Y, как одноручное; левая кисть доводится к древку точкой хвата на 0,35–0,45 м ниже правой вдоль древка (двухзвенный IK локтя, тот же, что у посадок);
-- переноска — диагональ: пятка древка у бедра, голова вверх-вперёд мимо плеча, локти согнуты, кисти одна под другой; коса и вилы при ходьбе — остриём назад-вверх, вперёд — в бою;
-- процедурная поза остаётся запасной для `legacy`; в основном режиме руки ведёт клип двуручной стойки из библиотеки (`2hand_idle` клип-сета), поправка только докручивает левую кисть к точке хвата.
+- the source of the direction is the weapon itself, not the posture of the hands: the weapon stands in the right nest with its local +Y, as a one-handed one; the left hand is brought to the shaft by a grip point on 0,35–0, 45 m below the right along the pole (two-tier IK elbow, the same as the landings);
+- Carrier - diagonal: heel of the pole at the thigh, head up and forward past the shoulder, elbows bent, hands one under the other; braid and pitchfork when walking - pointing back and up, forward - in battle;
+- The procedural posture remains reserved for `legacy`; in the main mode of the hand leads the clip of a two-handed rack from the library (`2hand_idle` clip set), the amendment only twists the left hand to the grip point.
 
 ## Risks / Trade-offs
-- Библиотека может не влезть в 1,0 МБ с первого раза: порядок сокращения задан, конечные клипы (разговоры, работа) режутся первыми.
-- `Animation.compress()` в Godot 4.6.3 может дать артефакты смешивания: тогда сжатие выключается, бюджет добирается обрезкой; проверка `check_animation_library.gd` сравнивает позу до и после сжатия.
-- У длины голени и углов стоп тела различаются до 20 %: поправка по rest-позам точна для поворотов, но положение кистей относительно тела у разных тел разное — жесты «рука к лицу» проверяются вживую на всех шести телах (вывод 4 пробы).
-- Таз и голова впервые двигаются: одежда с жёсткой привязкой (`_shape_body`, `catalog_hero.gd:135`) и цепочка у ворота могут задевать; проверяются в приёмке.
-- Рабочие фазы NPC по тику сервера привязаны к такту 0,25 с: смена фазы видна как мгновенная смена оверлея, сглаженная временем перехода.
-- Вариации простоя и жесты не синхронизированы между зрителями: два игрока видят разные взмахи одного NPC.
-- Производительность на web зависит от браузера: протокол фиксирует браузер и окно, числа сравнимы только между собой.
-- Пока `gear-constructor` не готов, NPC работают с примитивами вместо реквизита.
-- Стенд замера `?animation=bench` — отладочный код в игровой сцене; он включается только параметром адреса.
+- The library may not fit into the 1,0 MB from the first time: the order of reduction is set, the final clips (conversations, work) are cut first.
+- `Animation.compress()` in Godot 4.6.3 can give artifacts of mixing: then the compression is turned off, the budget is reached by trimming; `check_animation_library.gd` check compares the pose before and after the compression.
+- The length of the lower leg and the angles of the feet of the body vary to 20 %: correction in rest-positions is accurate for turns, but the position of the hands relative to the body in different bodies is different - hand-to-face gestures are checked live on all six bodies (the conclusion of the 4 sample).
+- The pelvis and head move for the first time: rigidly tied clothing (`_shape_body`, `catalog_hero.gd:135`) and the chain at the gate can touch; checked in acceptance.
+- The NPC working phases on the server tick are tied to the 0,25 tact with: the phase change is seen as an instantaneous overlay change smoothed by the transition time.
+- Downtime variations and gestures are not synchronized between viewers: two players see different swings of the same NPC.
+- Performance on the web depends on the browser: the protocol fixes the browser and the window, the numbers are comparable only between themselves.
+- While `gear-constructor` is not ready, NPCs work with primitives instead of props.
+- The `?animation=bench` metering stand is the debugging code in the game scene; it is turned on only by the address parameter.
 
-## Принятые по умолчанию (спорные)
-- Механизм смешивания — `AnimationTree`; запасной — ручная выборка дорожек. Причина: бюджет кадра на web.
-- Треки хранятся локальными поворотами тела `male`; остальные тела поправляются по rest-позам. Причина: бюджет 1,0 МБ и различие тел.
-- Сжатие и прореживание ключей — `Animation.optimize()` и `Animation.compress()` со стандартными аргументами; `optimize` с угловой ошибкой 0,0087 рад (0,5°). Причина: бюджет.
-- `activity` — производное поле без состояния и без тестов (не критический путь); список закрыт и насчитывает 34 значения с выбранными именами.
-- Фаза рабочих движений — 24 с, сдвиг по `crc32(id)`; у `harbor_master` три движения, у остальных одно или два.
-- Говорящий за столом меняется каждые 6 с по лексикографическому порядку идентификаторов.
-- `hunt` включён: герой на месте охоты между боями высматривает.
-- Флаг: `HERO_REMOTE_ANIMATION`, по умолчанию `legacy` до приёмки; параметр адреса `?animation=` важнее.
-- `HAND_ROLL = 1,10` рад, `SEAT_HIPS_HEIGHT = 0,635`, `SLEEP_YAW_OFFSET = 0°`: стартуют от сегодняшних значений, подтверждаются глазами.
-- Времена переходов, интервалы вариаций (8–18 с), жестов (6–10 с), повторов одиночных движений, `WORK_PHASE_TICKS = 96`, период фонового боя 1,5 с, пределы скорости шага 0,7–1,6 — настраиваемые величины с этими стартами.
-- NPC на `sleep` без кровати в комнате скрыт; `recover` без кровати — `sit_idle`. Кровати `house_1…4` и `hospital` снимаются в живом клиенте.
-- Жители улиц: `errand`, клипы по скорости без изменений в `street_life.gd`.
-- Официанты: после полного круга маршрута 6 с `bartend` на первой точке.
-- Реакции на попадание, падение, подъём, танцы — вне v1.
-- Реквизит до конструктора вещей — заглушки; тела заглушек заменит `gear-constructor`.
-- Отладочные параметры `?pose=` и `?animation=bench` остаются в сцене после выпуска.
-- Тесты не пишутся: серверная часть — производное поле; проверка — headless-скриптом и в живом клиенте.
-- `CLIENT_VERSION` повышается на следующее свободное число в фазе выпуска.
+## Default-accepted (controversial)
+- The mixing mechanism is `AnimationTree`; the backup is manually selected tracks.
+- Tracks are stored by local body turns `male`; The rest of the body is recovering in rest-poses. Reason: Budget 1,0 MB and body difference.
+- Key compression and thinning - `Animation.optimize()` and `Animation.compress()` with standard arguments; `optimize` with angle error 0,0087 is glad (0,5°).
+- `activity` is a derivative field without state and without tests (not a critical path); the list is closed and has 34 values with selected names.
+- The phase of working movements is 24 with, shift by `crc32(id)`; `harbor_master` has three movements, the others have one or two.
+- The speaker at the table changes each 6 with a lexicographic order of identifiers.
+- `hunt` is on: the hero looks out at the hunting place between fights.
+- Flag: `HERO_REMOTE_ANIMATION`, default `legacy` before acceptance; `?animation=` address parameter is more important.
+- `HAND_ROLL = 1,10` is glad, `SEAT_HIPS_HEIGHT = 0,635`, `SLEEP_YAW_OFFSET = 0°`: starting from today's values, confirmed by the eyes.
+- Transition times, variation intervals (8–18 c), gestures (6–10 c), single movement repetitions, `WORK_PHASE_TICKS = 96`, background combat period 1,5 c, step speed limits 0,7–1, 6 are customizable values with these starts.
+- NPC on `sleep` bedless in room hidden; `recover` bedless - `sit_idle`. `house_1…4` and `hospital` beds are filmed in live client.
+- Street residents: `errand`, clips on speed unchanged in `street_life.gd`.
+- Waiters: After the full route lap, 6 with `bartend` at the first point.
+- Reactions to hit, fall, rise, dance are outside v1.
+- Props to the designer of things - stubs; the body of stubs will replace `gear-constructor`.
+- The debugging parameters of `?pose=` and `?animation=bench` remain in the scene after release.
+- Tests are not written: the server part is a derivative field; verification is a headless script and in a live client.
+- `CLIENT_VERSION` is increased by the next free number in the release phase.

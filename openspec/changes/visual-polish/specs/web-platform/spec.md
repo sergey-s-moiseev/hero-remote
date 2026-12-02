@@ -1,102 +1,102 @@
-# Карточка героя, рюкзак и опись
+# Hero card, backpack and inventory
 
 ## ADDED Requirements
 
-### Requirement: Компактная карточка и рюкзак
-Вкладка «Герой» SHALL показывать героя в центре, слоты экипировки по бокам и ячейки рюкзака снизу. Слоты SHALL оставлять модель видимой. В ячейке SHALL быть видны иконка, качество и количество в стопке. Подробности SHALL открываться по нажатию или с клавиатуры.
+### Requirement: Compact card and backpack
+The Hero tab SHALL show the hero in the center, the gear slots on the sides and the backpack cells on the bottom. The slots should leave the model visible. The cell should show the icon, the quality and the quantity in the stack. Details should be opened by pressing or from the keyboard.
 
-#### Scenario: Просмотр полного рюкзака
-- **WHEN** игрок открывает вкладку «Герой» с полным рюкзаком
-- **THEN** под героем видны ячейки, счётчик вместимости и боезапас, а пояснения открываются после выбора предмета
+#### Scenario: Viewing a full backpack
+- **WHEN** player opens the Hero tab with a full backpack
+- **THEN** under the hero are visible cells, capacity counter and ammunition, and explanations are opened after the choice of the subject
 
-#### Scenario: Быстрый осмотр вещи
-- **WHEN** игрок наводит указатель или переводит фокус на заполненную ячейку экипировки, рюкзака или описи
-- **THEN** подсказка показывает название и краткие характеристики. Нажатие открывает подробности.
+#### Scenario: Quick inspection of the thing
+- **WHEN** the player points the pointer or shifts the focus to a filled cell of equipment, backpack or inventory
+- **THEN** it shows the name and the short descriptions. It's a click that gives you the details.
 
-#### Scenario: Просмотр экипировки без игровой сцены
-- **WHEN** игрок открывает карточку героя в 2D-режиме
-- **THEN** между слотами виден портрет, а ячейки рюкзака и сведения о предметах доступны в той же карточке
+#### Scenario: Watching Equipment Without Playing Scene
+- **WHEN** player opens hero card in 2D mode
+- **THEN** A portrait is visible between the slots, and the backpack cells and information about objects are available in the same card.
 
-#### Scenario: Карточка на коротком экране
-- **WHEN** игрок открывает карточку в коротком окне браузера
-- **THEN** окно сохраняет поля сверху и снизу, а вкладки и кнопка закрытия доступны
+#### Scenario: Card on the Short Screen
+- **WHEN** the player opens the card in the short browser window
+- **THEN** the window saves the fields above and below, and tabs and the closing button are available
 
-### Requirement: Разборчивые сведения о вещи
-Осмотр вещи, сведения в описи и показ находки SHALL отделять игровые характеристики от свойств и отметок. Легенда вещи SHALL быть оформлена отдельным текстом. Кнопка закрытия окна SHALL быть частью его заголовка и оставаться доступной при прокрутке.
+### Requirement: Clear information about things
+The inspection of the item, the inventory and the display of the find SHALL separate the game characteristics from the properties and marks. The legend of the thing should be written in separate text. The window closing button should be part of its title and remain accessible when scrolling.
 
-#### Scenario: Вещь с правилом и следами
-- **WHEN** игрок открывает сведения о вещи с характеристиками, правилом и историей
-- **THEN** характеристики читаются отдельным блоком, а закрытие расположено в заголовке окна
+#### Scenario: The Thing with Rule and Traces
+- **WHEN** the player reveals information about the thing with characteristics, rule and history
+- **THEN** the characteristics are read in a separate block, and the closing is located in the window header.
 
-#### Scenario: Условное свойство вещи
-- **WHEN** условие свойства выполнено
-- **THEN** описание свойства отображается обычным текстом. Если условие не выполнено, описание приглушается и зачёркивается.
+#### Scenario: The Conditional Property of a Thing
+- **WHEN** condition of property fulfilled
+- **THEN** the description of the property is displayed in plain text, and if the condition is not met, the description is muted and crossed out.
 
-### Requirement: Сведения о находке в описи
-Опись SHALL держать сведения о выбранной находке в отдельной области. На широком экране область SHALL располагаться рядом с сеткой, на узком экране SHALL быть закреплена снизу. Сетка SHALL прокручиваться независимо от сведений.
+### Requirement: Information about the find in the inventory
+The inventory SHALL hold the information about the selected find in a separate area. On a wide screen, the area should be located next to the grid, on a narrow screen should be fixed at the bottom, the grid should scroll regardless of the information.
 
-#### Scenario: Находки в разных рядах
-- **WHEN** игрок выбирает находку и прокручивает сетку до другого ряда
-- **THEN** выбранная находка остаётся видимой в панели сведений, пока игрок не выберет другую
+#### Scenario: Findings in Different Ranges
+- **WHEN** the player selects the find and scrolls the grid to another row
+- **THEN** the selected find remains visible in the dashboard until the player selects another
 
-#### Scenario: Просмотр описи на телефоне
-- **WHEN** игрок выбирает находку на узком экране
-- **THEN** сведения о находке появляются под сеткой без перехода к концу списка
+#### Scenario: Viewing inventory on the phone
+- **WHEN** player chooses to find on a narrow screen
+- **THEN** the information about the find appears under the grid without going to the end of the list
 
-#### Scenario: Первое обнаружение
-- **WHEN** игрок выбирает открытый силуэт
-- **THEN** строка сведений показывает место, игровое время и источник первой находки.
+#### Scenario: First detection
+- **WHEN** player chooses an open silhouette
+- **THEN** the data line shows the location, game time and source of the first find.
 
-### Requirement: Положение подсказки состояния
-Подсказка усиления или ослабления SHALL располагаться слева от блока состояний, когда хватает места. На узком экране подсказка SHALL оставаться в пределах окна и сохранять доступ к открывшему её элементу.
+### Requirement: Status prompt position
+The gain or weaken hint SHALL be placed to the left of the state block when there is enough space. On a narrow screen, the prompt should remain within the window and retain access to the element that opened it.
 
-#### Scenario: Просмотр состояния
-- **WHEN** игрок открывает подсказку усиления или ослабления
-- **THEN** список состояний остаётся доступен и подсказку можно закрыть
+#### Scenario: Viewing the state
+- **WHEN** the player opens a hint of strengthening or weakening
+- **THEN** the list of states remains available and the prompt can be closed.
 
-### Requirement: Карточки торговли и находок
-Карточки сделки и находки SHALL сохранять видимость ленты событий. Рисованные и запасные иконки вещей SHALL помещаться в свои ячейки. Для торговли и ремонта SHALL показываться изображение, название, краткие характеристики и цена операции. Описание свойства, происхождение и следы SHALL быть доступны при осмотре вещи.
+### Requirement: Trading cards and finds
+Deal cards and finds SHALL maintain the appearance of the event tape. Drawn and spare icons of things should be placed in their cells. For trade and repair, the image, name, briefs and price of the operation must be shown. Description of the property, origin and traces should be available when inspecting the item.
 
-#### Scenario: Покупка чайника у кузнеца
-- **WHEN** герой покупает у кузнеца чайник с запасной иконкой
-- **THEN** название и характеристики читаются рядом с иконкой, а лента событий продолжает показывать записи
+#### Scenario: Buying a kettle from a blacksmith
+- **WHEN** the hero buys a kettle with a spare icon from the blacksmith
+- **THEN** the name and characteristics are read next to the icon, and the event tape continues to show the recordings.
 
-### Requirement: Вкладка умений
-Вкладка умений SHALL показывать характеристики, умение класса и уроки Гильдии с рисованными пиктограммами. Значения, ранг, время повторного применения и краткое пояснение SHALL быть видны сразу. Карточки характеристик SHALL выравниваться по высоте в пределах ряда.
+### Requirement: The Introductory Skills
+The skill tab SHALL show the characteristics, class skill and lessons of the Guild with the drawn pictograms. Values, rank, time of reuse and a brief explanation should be visible immediately. Characteristics cards should be leveled in height within the row.
 
-#### Scenario: Герой освоил уроки
-- **WHEN** игрок открывает вкладку умений героя с классом и уроками Гильдии
-- **THEN** иконки, значения и краткие пояснения видны сразу, а на узком экране карточки перестраиваются под ширину окна
+#### Scenario: The hero has mastered his lessons
+- **WHEN** player opens the hero's skill tab with class and Guild lessons
+- **THEN** icons, meanings and brief explanations are visible immediately, and on a narrow screen the cards are rearranged to the width of the window.
 
-#### Scenario: Просмотр заклинаний
-- **WHEN** игрок открывает умения мага или рыцаря
-- **THEN** изученные заклинания помечены словом «Изучено» и показывают эффект, восстановление и мастерство. Приглушённая карточка неизученного заклинания показывает название, статус «Не изучено» и описание эффекта.
+#### Scenario: Viewing spells
+- **WHEN** player discovers the skills of a magician or knight
+- **THEN** the spells studied are labeled "Studyed" and show effect, recovery and skill. A muted card of an unlearned spell shows the name, status "Unlearned" and description of the effect.
 
-### Requirement: Карточки спутников
-Вкладка «Отряд» SHALL показывать по карточке на каждое из двух мест для спутников. Под моделью спутника в полный рост SHALL быть видны имя, роль, класс, уровень, здоровье, золото и опыт до следующего уровня. Если спутник уже заработал опыт в отряде, SHALL показываться и эта сумма. Если модель недоступна, SHALL показываться портрет. Свободное место SHALL обозначаться силуэтом. Карточки SHALL помещаться в окно без горизонтальной прокрутки.
+### Requirement: Satellite maps
+The Squad tab SHALL show a card for each of the two satellite locations. The full-length satellite model should show the name, role, class, level, health, gold and experience to the next level. If the satellite has already gained experience in the squad, this amount should be shown. If the model is not available, the portrait should be shown. The free space should be indicated by a silhouette. The cards should be placed in the window without horizontal scrolling.
 
-#### Scenario: В отряде один спутник
-- **WHEN** игрок открывает вкладку «Отряд» с одним спутником
-- **THEN** игрок видит модель и характеристики спутника, а второе место показывает силуэт и подпись «Свободное место»
+#### Scenario: One satellite in the squad
+- **WHEN** the player opens the tab "Squad" with one satellite
+- **THEN** the player sees the model and characteristics of the satellite, and the second place shows the silhouette and the signature “Free place”
 
-#### Scenario: История отряда
-- **WHEN** игрок открывает вкладку «Отряд» после сборов группы или совместных походов
-- **THEN** под карточками видны не более трёх последних сборов или походов, по одной строке на событие. Указаны участники. Выбор строки открывает соответствующий эпизод в дневнике.
+#### Scenario: The Story of the Squad
+- **WHEN** the player opens the "Squad" tab after group gatherings or joint campaigns
+- **THEN** you can see no more than three recent gatherings or hikes, one line per event, and you can see participants, and you can pick a line that opens the diary episode.
 
-### Requirement: Фон полнофигурных моделей
-Предпросмотр экипировки, отряда и участника доски почёта SHALL показывать модель на фоне приглушённого окружения. Пространство за силуэтом SHALL оставаться спокойным и читаемым при повороте модели.
+### Requirement: The background of full-figure models
+The preview of the equipment, the squad and the member of the honor board SHALL show the model against the background of the muted environment, the space behind the silhouette should remain calm and readable when the model is turned.
 
-#### Scenario: Осмотр модели
-- **WHEN** игрок открывает полнофигурный предпросмотр персонажа
-- **THEN** у героя видна каменная терраса, у спутников и участника доски почёта виден зал гильдии
+#### Scenario: Inspection of the model
+- **WHEN** player opens full-figure preview of the character
+- **THEN** the hero has a stone terrace, the satellites and the participant of the honor board have a guild hall visible.
 
-#### Scenario: Поворот модели
-- **WHEN** игрок поворачивает экипированную модель героя или спутника
-- **THEN** модель вращается вокруг вертикальной оси персонажа. Камера держит ось в центре при повороте.
+#### Scenario: The Turn of the Model
+- **WHEN** the player turns an equipped model of a hero or companion.
+- **THEN** the model rotates around the vertical axis of the character, and the camera holds the axis in the center when you turn.
 
-### Requirement: Настройки на узком экране
-Панель настроек SHALL показывать подписанные регуляторы громкости и переключатели доступности в одной колонке. Панель SHALL помещаться по ширине окна. Кнопка закрытия и управление с клавиатуры SHALL оставаться доступны при прокрутке.
+### Requirement: Settings on a narrow screen
+The settings panel SHALL show signed volume and availability switches in one column. The panel should fit across the width of the window. The closing button and keyboard control should remain available when scrolling.
 
-#### Scenario: Настройки на телефоне
-- **WHEN** игрок открывает настройки на узком экране
-- **THEN** он видит полные подписи и может менять громкость и переключатели без горизонтальной прокрутки
+#### Scenario: Settings on the phone
+- **WHEN** player opens settings on a narrow screen
+- **THEN** it sees full signatures and can change volume and switches without horizontal scrolling.

@@ -1,21 +1,21 @@
-# Архитектура web: строка состояний
+# Web architecture: a string of states
 
 ## ADDED Requirements
 
-### Requirement: Строка состояний
-Список состояний SHALL показывать пиктограмму, название и оставшееся время в одной строке. Пиктограммы усилений SHALL быть зелёными, ослаблений красными, нейтральных состояний серыми. В свёрнутом списке SHALL быть до пяти состояний, а при ширине экрана 560 пикселей и меньше до трёх. Кнопка раскрытия SHALL показывать остальные. Ступень опьянения SHALL отображаться рядом с названием. 2D-режим SHALL использовать ту же разметку.
+### Requirement: The string of states
+The list of states SHALL show the icon, the name and the remaining time in one line. The pictograms of amplification should be green, the weakening red, the neutral states gray. The rolled list should have up to five states, and when the screen is 560 pixels and less than three. The opening button should show the rest. The step of intoxication should be displayed next to the name. 2D mode should use the same markup.
 
-#### Scenario: Три кружки
-- **WHEN** герой выпил три кружки
-- **THEN** строка «В стельку» показывает красную пиктограмму кружки, ступень и отсчёт до конца
+#### Scenario: Three mugs
+- **WHEN** hero drank three mugs
+- **THEN** the "Insoles" line shows the red pictogram of the circle, the step and the countdown to the end.
 
-#### Scenario: Много состояний
-- **WHEN** на герое семь состояний и ширина экрана больше 560 пикселей
-- **THEN** видно пять, и по нажатию раскрываются остальные два
+#### Scenario: Many fortunes
+- **WHEN** the hero has seven states and a screen width larger than the 560 pixels.
+- **THEN** I see five, and you press the other two.
 
-### Requirement: Состояния на модели
-На модели героя SHALL показываться только «Ярость» красным свечением и «Промок» блеском одежды.
+### Requirement: Conditions on the model
+On the model of the hero SHALL show only “Fury” red glow and “Drench” the shine of clothes.
 
-#### Scenario: Промокший герой
-- **WHEN** на герое «Промок»
-- **THEN** его одежда блестит, пока состояние действует
+#### Scenario: The Wet Hero
+- **WHEN** on the hero "Wet"
+- **THEN** his clothes are shiny while the condition is in effect.

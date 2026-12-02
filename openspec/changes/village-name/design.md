@@ -1,77 +1,77 @@
-# Имя деревни — дизайн
+# The village's name is design
 
 ## Context
-Поселение — стартовая точка героя: площадь, таверна «Кривой гвоздь», ратуша, храм, госпиталь, рынок, кузня и дома (`hero_remote/campaign_map.py`, `Place(...)` с зоной `town`). Имени у него нет; в текстах для игрока встречаются «город» и производные:
+The settlement is the hero’s starting point: the square, the Crooked Nail Tavern, the town hall, the temple, the hospital, the market, the forge and the houses (`hero_remote/campaign_map.py`, `Place(...)` with the `town` zone).
 
-- `hero_remote/static/index.html:75` — кнопка «Войти в город».
-- `hero_remote/narrative.py:588` — сцена «Герой вернулся в город.».
-- `hero_remote/campaign_map.py:40` — точка «Развилка за городом».
-- `hero_remote/local_quests.py:82, 88, 92, 219, 268, 271, 316` — поручения с «у города», «городской ведомостью», «от города», «городских перекрёстках», «в городе», «на город».
+- `hero_remote/static/index.html:75` is the "Enter the City" button.
+- `hero_remote/narrative.py:588` - "The Hero Returns to Town"
+- `hero_remote/campaign_map.py:40` is the “Fork Outside the City” point.
+- `hero_remote/local_quests.py:82, 88, 92, 219, 268, 271, 316` – orders with “near the city”, “city register”, “from the city”, “urban intersections”, “in the city”, “to the city”.
 
 ## Goals / Non-Goals
 Goals:
-- у поселения есть имя «Оракулово» и тип «село», и игрок видит их в первых же экранах и в дневнике;
-- формы имени хранятся в одном месте, код не склоняет;
-- новые тексты не называют поселение городом.
+- The settlement has the name “Orakulovo” and the type “village”, and the player sees them in the first screens and in the diary.
+- the name forms are stored in one place, the code does not declinate;
+- The new texts do not call the settlement a city.
 
 Non-Goals:
-- переименование учреждений («Ратуша», «Городской госпиталь») и изменение их ролей;
-- переименование идентификаторов кода, файлов музыки и Assets;
-- история имени в игре: кто такой Оракул, не рассказывается;
-- какой-либо новый элемент интерфейса ради имени.
+- renaming of institutions ("City Hall", "City Hospital") and changing their roles;
+- Rename code identifiers, music files and Assets;
+- The story of the name in the game: who is the Oracle, not told.
+- A new interface element for the name.
 
 ## Decisions
 
-### 1. Имя, тип и формы — в `hero_remote/settlement.py`
-Модуль без зависимостей от остальной игры, чтобы его могли импортировать и дневник, и тесты:
+### 1. Name, Type and Forms - in `hero_remote/settlement.py`
+The module is independent of the rest of the game so that it can be imported and diary tests:
 
-| Поле | Значение |
+| Field. | Meaning |
 |---|---|
-| `NAME` | Оракулово |
-| `KIND` | село |
-| `GENITIVE` | Оракулова |
-| `DATIVE` | Оракулову |
-| `ACCUSATIVE` | Оракулово |
-| `INSTRUMENTAL` | Оракуловым |
-| `PREPOSITIONAL` | об Оракулове (вместе с предлогом: «об», а не «о») |
-| `RESIDENTS` | оракуловцы |
+| `NAME` | Orakulovo |
+| `KIND` | village |
+| `GENITIVE` | Orakulovo |
+| `DATIVE` | oracular |
+| `ACCUSATIVE` | Orakulovo |
+| `INSTRUMENTAL` | oracular |
+| `PREPOSITIONAL` | about Orakulovo (together with the preposition: "about" and not "o") |
+| `RESIDENTS` | oracle |
 
-Альтернатива — склонять имя кодом — отвергнута: ради одного слова это лишняя логика и источник ошибок.
+The alternative of swaying a name with a code is rejected: for the sake of a word, it is superfluous logic and a source of error.
 
-### 2. Какие строки меняются
-Только те, где словом «город» названо само поселение. Дословные замены:
+### 2. Which lines change
+Only those that use the word "city" to refer to the settlement itself.
 
-| Файл и строка | Было | Станет |
+| File and string | It was. | Stanet |
 |---|---|---|
-| `index.html:75` | Войти в город | Войти в Оракулово |
-| `narrative.py:588` | Герой вернулся в город. | Герой вернулся в Оракулово. |
-| `campaign_map.py:40` | Развилка за городом | Развилка за Оракуловом |
-| `local_quests.py:82` | Теперь у города одна мера веса. | Теперь у Оракулова одна мера веса. |
-| `local_quests.py:88` | …сверить переправу с городской ведомостью. | …сверить переправу с ведомостью Оракулова. |
-| `local_quests.py:92` | Снять выписку из городской ведомости на Рыночном дворе | Снять выписку из ведомости Оракулова на Рыночном дворе |
-| `local_quests.py:219` | …кто идёт от города. | …кто идёт от Оракулова. |
-| `local_quests.py:268` | …на двух городских перекрёстках | …на двух перекрёстках Оракулова |
-| `local_quests.py:271` | …который в городе впервые. | …который в Оракулове впервые. |
-| `local_quests.py:316` | …к дороге на город. | …к дороге на Оракулово. |
+| `index.html:75` | Enter the city | Enter Orakulovo |
+| `narrative.py:588` | The hero returned to town. | The hero returned to Orakulovo. |
+| `campaign_map.py:40` | Outside town fork | Fork beyond Orakulov |
+| `local_quests.py:82` | Now the city has one measure of weight. | Orakulovo now has one measure of weight. |
+| `local_quests.py:88` | Check the traffic with the city register. | ...contrast the crossing with the Orakulovo register. |
+| `local_quests.py:92` | Remove the extract from the city register at the Market Court | Remove the extract from the Orakulovo statement at the Market Court |
+| `local_quests.py:219` | ...who comes from the city. | Who comes from Orakulovo? |
+| `local_quests.py:268` | ... at two city crossroads | ... at two intersections of Orakulovo |
+| `local_quests.py:271` | ...who's in town for the first time. | Which is the first time in Orakulovo. |
+| `local_quests.py:316` | ...to the road to the city. | ...to the road to Orakulovo. |
 
-Незаменённая часть каждой строки сохраняется. В таблицах данных (`local_quests.py`, `campaign_map.py`) имя пишется буквально: оно окончательное, и форматирование тридцати кортежей ради одного слова не окупается. Динамическая строка дневника (`narrative.py`) собирается из `settlement.ACCUSATIVE`.
+The unsubstituted portion of each row is saved. In data tables (`local_quests.py`, `campaign_map.py`), the name is written literally: it is final, and formatting thirty tuples for a single word does not pay off. The dynamic diary string (`narrative.py`) is collected from `settlement.ACCUSATIVE`.
 
-### 3. Что остаётся «городским»
-«Ратуша», «Доска ратуши», «Городской госпиталь», «ведомость ратуши», реплика «У ратуши дело начинается с записи» (`hero_remote/flavor.py:63`) и подпись источника «Доска ратуши» (`hero_remote/static/play.js:620`) — названия учреждений. Сельская ратуша и «городской» госпиталь в селе смешнее переименования и ничего не ломают в поручениях и тестах. Если Сергей захочет «Сельскую управу» — это отдельное изменение: название «ратуша» входит в десятки поручений.
+### 3. What remains "urban"
+"Guardian Hall," "City Hall Board," "City Hospital," "Guardian's report," the line "City Hall starts with a record" (`hero_remote/flavor.py:63`) and the signature of the source "Guardiant Hall" (`hero_remote/static/play.js:620`) -- the names of institutions. Rural Town Hall and "city" hospital in the village are funnier than renaming and do not break anything in errands and tests. If Sergei wants "Rural City Council" -- this is a separate change: the name "Guardon" is included in dozens of errands.
 
-### 4. Идентификаторы и файлы не трогаем
-Зона `town`, методы `return_to_town`, `_town`, `_needs_town_treatment`, таблицы `TOWN_BUILDINGS`, `TOWN_VISITS`, `TOWN_PROPS`, класс `Town` в `godot/town.gd`, трек `music/town.mp3`, ключ зоны в `play.js`. Их игрок не видит; переименование — шум в diff и риск для параллельной сессии, которая правит те же файлы.
+### 4. Identifiers and files are not touched.
+`town` zone, `return_to_town` methods, `_town`, `_needs_town_treatment`, `TOWN_BUILDINGS` tables, `TOWN_VISITS`, `TOWN_PROPS`, `Town` class in `godot/town.gd`, track `music/town.mp3`, zone key in `play.js`. Their player does not see; renaming is noise in diff and the risk for a parallel session that rules the same files.
 
-### 5. Рассказчик и будущие тексты
-Имя попадает к DeepSeek только как факт сцены вместе с типом («село Оракулово»). Происхождение имени не задано, поэтому рассказчик и авторы поручений его не выдумывают. В новых текстах поселение называется по имени; «город» зарезервирован для будущего города.
+### 5. Narrator and future texts
+The name only comes to DeepSeek as a fact of the scene along with the type ("village of Orakulovo"). The origin of the name is not given, so the narrator and the authors of the assignments do not make it up. In the new texts, the settlement is called by name; "the city" is reserved for the future city.
 
 ## Risks / Trade-offs
-- Тесты могут сравнивать заменённые строки буквально. Исполнитель ищет старые строки в `tests/` и обновляет ожидания; никакой тест не отключается.
-- Частое повторение имени рассказчиком приедается: действует общее правило неповтора мотивов, отдельного лимита не вводим.
-- Производное прилагательное («оракуловский») в текстах не используется: если понадобится, форму добавляет автор текста, а не код.
+- Tests can compare replaced lines literally, and the performer searches for old lines in `tests/` and updates expectations; no test is turned off.
+- Frequent repetition of the name by the narrator becomes boring: the general rule of non-repeat motives applies, a separate limit is not introduced.
+- The derivative adjective (“Oraculo’s”) is not used in texts: if necessary, the author of the text adds the form, not the code.
 
-## Принятые по умолчанию (спорные)
-- Кнопка создателя — «Войти в Оракулово», без слова «село»: на кнопке важнее короткость.
-- Учреждения остаются «городскими» (решение 3).
-- Имя не показывается в HUD отдельной строкой: для этого нет готовего элемента, а новый элемент ради одной надписи — лишнее.
-- Название жителей «оракуловцы» добавлено про запас; в v1 оно в текстах не встречается.
+## Default-accepted (controversial)
+- The creator button is “Enter Orakulovo”, without the word “village”: on the button shortness is more important.
+- The institutions remain “urban” (3).
+- The name is not shown in the HUD as a separate line: there is no finished element for this, and a new element for the sake of one inscription is superfluous.
+- The name of the inhabitants “Oraculists” is added in reserve; in v1 it is not found in the texts.

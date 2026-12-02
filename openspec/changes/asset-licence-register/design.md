@@ -1,50 +1,50 @@
-# Реестр лицензий — дизайн
+# License registry - design
 
 ## Context
-Ассеты лежат в `godot/assets/` (тела, гардероб, экипировка, окружение, интерьеры, мобы), `hero_remote/static/art/creator/` (портреты), `hero_remote/static/music/` (четыре темы) и `music/` (ночная тема), `hero_remote/static/effects/` (33 звуковых эффекта) и `godot/assets/*.wav`, `hero_remote/static/fonts/` (PT Serif Bold с текстом OFL). Источники: генерация в Meshy, сторонний ImageGen, который запускает Сергей, музыка Suno, Blender-скрипты `tools/build_*_assets.py`, CC0-библиотеки звуков через `tools/vendor_effects.py`, озвучка Kokoro-ru, анимации Mixamo.
+Assets lie in `godot/assets/` (bodies, wardrobe, equipment, environment, interiors, mobs), `hero_remote/static/art/creator/` (Portraits) `hero_remote/static/music/` (four themes) and `music/` (night theme), `hero_remote/static/effects/` (33 sound effects) and `godot/assets/*.wav`, `hero_remote/static/fonts/` (PT Serif Bold with OFL text) Sources: generation in Meshy, third-party ImageGen, which runs Sergey, Suno music, Blender scripts `tools/build_*_assets.py` CC0-Libraries of Sounds through `tools/vendor_effects.py` , voiceover of Kokoro-ru, animation by Mixamo.
 
 ## Goals / Non-Goals
 Goals:
-- одна таблица, по которой видно, что можно продавать;
-- у каждой строки со статусом `проверить` или `нет` написано конкретное действие.
+- One table that shows what can be sold.
+- Each line with the status of `verify` or `no` has a specific action written.
 
 Non-Goals:
-- юридическое заключение: реестр фиксирует известные условия и ссылки, решение принимает Сергей;
-- проверка лицензий библиотек кода — это не ассеты;
-- автоматическая проверка файлов: семьи ассетов известны и немногочисленны, таблицы достаточно.
+- legal opinion: the register records the known conditions and references, the decision is made by Sergey;
+- Checking code libraries licenses is not an asset.
+- Automatic File Checking: Asset families are known and few in number, and the tables are enough.
 
 ## Decisions
 
-### 1. Формат — таблица в `LICENCES.md`
-Колонки: Семья | Пути | Источник | Условия | Коммерчески | Атрибуция | Действие до продаж. Статус «Коммерчески» — одно из `да`, `нет`, `проверить`. Строки со статусом `проверить` содержат ссылку на условия, которые надо сверить, и что именно сверять.
+### 1. Format - table in `LICENCES.md`
+Columns: Family | Ways | Source | Terms | Commercially | Attribution | Commercially, Commercially is one of `yes`, `no`, `verify`. Lines with `verify` status contain a reference to the terms to be verified and what to check.
 
-### 2. Начальное содержимое
+### 2. Initial contents
 
-| Семья | Пути | Источник | Условия | Коммерчески | Действие до продаж |
+| Family | Ways. | Source | Conditions | Commercially | Action before sales |
 |---|---|---|---|---|---|
-| Шрифт PT Serif Bold | `hero_remote/static/fonts/` | ParaType | SIL OFL 1.1, текст в `OFL-PTSerif.txt` | да | файл лицензии остаётся в сборке |
-| Музыка, четыре темы игры и ночная тема | `hero_remote/static/music/`, `music/` | Suno | зависят от плана подписки на момент генерации | проверить | сверить план и условия Suno (https://suno.com/terms) для каждой темы; при отсутствии коммерческих прав — заменить |
-| Озвучка | модели `zaakirio/kokoro-ru`, `.bench/voices/kokoro-ru/` | zaakirio (порт hexgrad/Kokoro-82M) | OpenRAIL для весов, Apache-2.0 для кода G2P | проверить | сверить текст OpenRAIL для коммерческой сборки или отключить серверную озвучку в продаваемой сборке (в браузере остаются системные голоса) |
-| Портреты и каталог создателя | `hero_remote/static/art/creator/` | ImageGen (внешний инструмент Сергея) | условия инструмента | проверить | сверить условия инструмента на момент генерации; сохранить подтверждение |
-| Базовые тела, детали гардероба, экипировка из Meshy | `godot/hero_catalog/`, `godot/assets/gear/`, части `godot/assets/wardrobe/` | Meshy | условия плана Meshy | проверить | сверить https://meshy.ai/terms с планом; сохранить подтверждение |
-| Анимации Mixamo | запечённые треки `godot/assets/`, ранее `meshy_walk.json`; клипы — по манифесту `animation-library/references/clip-manifest.tsv` | Mixamo (доставлены через зеркало Hugging Face `Linzhan/Mixamo-Animations-Characters`) | содержимое под условиями Adobe Mixamo (https://www.mixamo.com/#/faq); зеркало называет себя исследовательским | проверить | до продаж перекачать каждый использованный клип с mixamo.com под аккаунтом Сергея и сверить имена по манифесту; FBX в репозиторий не класть |
-| Окружение, интерьеры, деревня, таверна, гильдия, мобы, реквизит | `godot/assets/` | собственные, скрипты `tools/build_*_assets.py` в Blender | код проекта | да | нет |
-| Звуковые эффекты | `hero_remote/static/effects/`, `godot/assets/hit.wav`, `godot/assets/heal.wav`, `godot/assets/lightning.wav` | паки Kenney (kenney.nl) и звуки OpenGameArt, сборка `tools/vendor_effects.py` | CC0 1.0 | да | сохранить список источников в реестре |
-| Фон таверны | `godot/assets/tavern_loop.wav` | собственные, `tools/build_audio_assets.py` | код проекта | да | нет |
-| Иконки вещей (после изменения gear-constructor) | `hero_remote/static/art/` | ImageGen на базе рендеров моделей | условия инструмента | проверить | та же проверка, что у портретов |
-| Референсы для производства | `openspec/changes/**/references/visual/` | ImageGen, скриншоты | не поставляются игроку | да | нет |
-| Движок | сборка Godot 4.6 | Godot Engine | MIT | да | текст лицензии Godot остаётся в сборке |
+| Font PT Serif Bold | `hero_remote/static/fonts/` | ParaType | SIL OFL 1.1, text in `OFL-PTSerif.txt` | yes | The license file remains in the assembly |
+| Music, four themes of the game and the theme of the night | `hero_remote/static/music/`, `music/` | Suno | Depends on the subscription plan at the time of generation | check out | Verify Suno’s plan and terms and conditions (https://suno.com/terms) for each theme; replace it if no commercial rights exist |
+| Voiceover | `zaakirio/kokoro-ru`, `.bench/voices/kokoro-ru/` | zaakirio (port hexgrad/Kokoro-82M) | OpenRAIL for weights, Apache-2.0 for G2P code | check out | check OpenRAIL text for commercial assembly or disable server voiceover in the sold build (the browser still has system voices) |
+| Portraits and catalogue of the creator | `hero_remote/static/art/creator/` | ImageGen (Sergei's external instrument) | tool-set | check out | Verify the terms of the tool at the time of generation; save the confirmation |
+| Basic bodies, wardrobe details, equipment from Meshy | `godot/hero_catalog/`, `godot/assets/gear/`, parts of `godot/assets/wardrobe/` | Meshy | Meshy plan | check out | Verify https://meshy.ai/terms with the plan; save the confirmation |
+| Mixamo Animations | baked tracks by `godot/assets/`, formerly `meshy_walk.json`; clips by `animation-library/references/clip-manifest.tsv` manifesto | Mixamo (delivered via Hugging Face `Linzhan/Mixamo-Animations-Characters` mirror) | Content under Adobe Mixamo terms (https://www.mixamo.com/#/faq); the mirror calls itself a research | check out | before sales, download each used clip from mixamo.com under Sergey's account and verify the names by manifesto; FBX in the repository do not put |
+| Environment, interiors, village, tavern, guild, mobs, props | `godot/assets/` | own scripts `tools/build_*_assets.py` in Blender | code | yes | no |
+| Sound effects | `hero_remote/static/effects/`, `godot/assets/hit.wav`, `godot/assets/heal.wav`, `godot/assets/lightning.wav` | Kenney packs (kenney.nl) and OpenGameArt sounds, build by `tools/vendor_effects.py` | CC0 1.0 | yes | keep a list of sources in the register |
+| tavern background | `godot/assets/tavern_loop.wav` | own, `tools/build_audio_assets.py` | code | yes | no |
+| Icons of Things (after changing gear-constructor) | `hero_remote/static/art/` | ImageGen based on model renderings | tool-set | check out | same check as portraits |
+| References for production | `openspec/changes/**/references/visual/` | ImageGen, screenshots | not supplied to the player | yes | no |
+| Engine. | Godot 4.6 build | Godot Engine | MIT | yes | The text of the Godot license remains in the assembly |
 
-### 3. Правило пополнения
-Задача, добавляющая новую семью ассетов или новый источник, в той же задаче добавляет строку реестра. Строка со статусом `проверить` без ссылки на условия считается незаполненной.
+### 3. Replenishment rule
+A task that adds a new family of assets or a new source adds a registry string to the same task, and a string with `verify` status without reference to the terms is considered blank.
 
-### 4. Список клипов Mixamo
-В реестре не копия, а ссылка на манифест: `clip-set.md` изменения `animation-library` называет клипы v1, их Mixamo ID — в `clip-manifest.tsv`. Перекачка с mixamo.com сверяется по этим ID.
+### 4. List of Mixamo clips
+The registry does not contain a copy, but a link to the manifesto: `clip-set.md` changes `animation-library` calls clips v1, their Mixamo ID - in `clip-manifest.tsv`. Pumping from mixamo.com is checked by these IDs.
 
 ## Risks / Trade-offs
-- Условия сервисов меняются: реестр датируется («проверено …»), перед продажами строки `проверить` проходятся заново.
-- «Коммерчески: да» для Mixamo верно только для собственно сделанного экспорта; пока стоит «проверить».
+- The terms of the services change: the registry is dated ("verified ..."), before sales, the lines `verify` are re-run.
+- Commercially: yes for Mixamo is true only for the actual export; it is worth checking for now.
 
-## Принятые по умолчанию (спорные)
-- Реестр — таблица в Markdown, без скрипта проверки: семей ассетов одиннадцать.
-- Kokoro-ru помечен «проверить», а не «нет»: OpenRAIL разрешает коммерческое использование с ограничениями, но текст условий ещё не сверен для продаваемой сборки.
+## Default-accepted (controversial)
+- Register - table in Markdown, no script check: families of assets eleven.
+- Kokoro-ru is marked “check” not “no”: OpenRAIL allows commercial use with restrictions, but the terms and conditions are not yet verified for the assembly being sold.

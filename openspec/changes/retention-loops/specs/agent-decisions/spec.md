@@ -1,36 +1,36 @@
-# DecisionProvider и привычки: петли в решениях персонажей
+# DecisionProvider and Habits: Loops in Character Decisions
 
 ## ADDED Requirements
 
-### Requirement: Праздник в решениях
-Занятия и решения NPC SHALL учитывать расписание праздника фактом: торгаши дольше стоят на празднике урожая, любопытство выше на ярмарке, у порта — грузчики и зеваки, в гильдии — болельщики турнира. Решения авантюристов SHALL получать праздник фактом: вес застолья, визита на ярмарку и участия в турнире растёт в свой праздник.
+### Requirement: A holiday in decisions
+The NPC's activities and decisions SHALL be based on the fact that the tradespeople stand longer at the harvest festival, curiosity is higher at the fair, the port is the port is the port - the loaders and onlookers, in the guild - the fans of the tournament. The decisions of the adventurers should receive the holiday by the fact that the weight of the feast, the visit to the fair and participation in the tournament grows on their holiday.
 
-#### Scenario: Ярмарка и любопытство
-- **WHEN** идёт ярмарка чужих грузов и герой решает, чем заняться
-- **THEN** вес визита на площадь у героя и авантюристов выше, чем в обычный день
+#### Scenario: Fair and Curiosity
+- **WHEN** there is a fair of foreign goods and the hero decides what to do
+- **THEN** the weight of the visit to the square of the hero and adventurers is higher than on a normal day.
 
-#### Scenario: NPC на празднике
-- **WHEN** наступает праздник урожая
-- **THEN** торговцы стоят дольше, а зелёнщица хвалится товаром в репликах
+#### Scenario: NPC on holiday
+- **WHEN** harvest-fest
+- **THEN** the merchants are longer, and the green woman boasts of the goods in replicas
 
-### Requirement: Гонка в решениях
-Позиция на доске почёта SHALL быть фактом решений авантюристов: отстающий от героя меньше чем на 3 очка берёт больше поручений, лидер позволяет себе отдых. Проигранный сезон SHALL запоминаться и упоминаться при встречах.
+### Requirement: Race in Decisions
+The position on the board of honor SHALL be a fact of the adventurers' decisions: the point behind the hero less than on the 3 takes more errands, the leader allows himself to rest. The lost season should be remembered and mentioned in meetings.
 
-#### Scenario: Догоняет
-- **WHEN** Тая отстаёт от героя на 2 очка в сезоне
-- **THEN** её решения чаще выбирают поручения, а не отдых
+#### Scenario: Catching up
+- **WHEN** tai trails hero on 2 point in season
+- **THEN** her decisions are more often chosen by errands, not rest.
 
-#### Scenario: Помнит проигрыш
-- **WHEN** герой встречает авантюриста, проигравшего ему сезон
-- **THEN** в разговоре может прозвучать этот проигрыш по сохранённому воспоминанию
+#### Scenario: Remembers losing
+- **WHEN** hero meets an adventurer who lost a season.
+- **THEN** this loss may be heard in a conversation by a memory saved.
 
-### Requirement: История в памяти
-Стадия сюжетного квартала SHALL быть фактом памяти NPC и авантюристов: квестодатели напоминают о стадии, участники помнят свою роль. Авантюрист SHALL уметь выполнить стадию самостоятельно; герой тогда узнаёт об этом из дайджеста. След завершённой истории SHALL оставаться общей памятью для реплик.
+### Requirement: History in memory
+The story quarter stage SHALL be a fact of NPC and adventurer memory: the quest-makers remind of the stage, the participants remember their role. The adventurer must be able to complete the stage on his own; the hero then learns about it from the digest. The trace of the completed story should remain a common memory for the replicas.
 
-#### Scenario: Стадия без игрока
-- **WHEN** Клим завершает стадию «Погасшего маяка» в своей вылазке
-- **THEN** история переходит дальше, и герой видит это в дайджесте следующего входа
+#### Scenario: Playerless Stage
+- **WHEN** klim completes the stage of the "Extinguished Lighthouse" in his sortie
+- **THEN** the story goes on, and the hero sees it in the digest of the next entry.
 
-#### Scenario: Реплика о следе
-- **WHEN** герой проходит мимо горящего маяка с местным NPC
-- **THEN** NPC может вспомнить, как зажигали, по общей памяти мира
+#### Scenario: A remark about the trail
+- **WHEN** hero walks past a burning lighthouse with a local NPC
+- **THEN** NPC can remember how it was lit, from the shared memory of the world

@@ -1,18 +1,18 @@
-# DeepSeek и юмор: реплики о погоде
+# DeepSeek and humor: the weather
 
 ## ADDED Requirements
 
-### Requirement: Реплики о погоде
-Рассказчик SHALL получать погоду фактом сцены. Для каждого вида погоды SHALL быть по две авторские реплики; реплика о погоде SHALL появляться не чаще одной на игровой час на персонажа и подчиняться общему правилу неповтора мотивов.
+### Requirement: Remarks about the weather
+The narrator SHALL get the weather by the fact of the scene. There must be two author's lines for each type of weather; a weather remark must appear no more than one per game hour per character and obey the general rule of non-repeatable motives.
 
-#### Scenario: Первая реплика о дожде
-- **WHEN** начинается дождь и персонаж впервые попадает в уличную сцену
-- **THEN** возможна реплика о дожде из авторских или ответ рассказчика на этом факте
+#### Scenario: The first line about rain
+- **WHEN** it starts raining and the character gets into the street scene for the first time.
+- **THEN** possible a comment about the rain from the author or the narrator's answer to this fact
 
-#### Scenario: Повтор
-- **WHEN** в тот же игровой час снова идёт дождь и та же сцена повторяется
-- **THEN** второй реплики о погоде нет
+#### Scenario: Repeat
+- **WHEN** it rains again at the same game hour and the same scene repeats.
+- **THEN** there is no second comment about the weather.
 
-#### Scenario: Выдуманный прогноз
-- **WHEN** ответ рассказчика предсказывает погоду на завтра
-- **THEN** используется авторская реплика без прогноза
+#### Scenario: A fictional forecast
+- **WHEN** the narrator's answer predicts the weather for tomorrow
+- **THEN** use of author's replica without a forecast

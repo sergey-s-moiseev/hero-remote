@@ -1,17 +1,17 @@
-# Жизнь NPC: простой мозг, распорядок и жители деревни
+# NPC: Simple Brain, Regularity and Villages
 
 ## Why
-У двадцати именных NPC сегодня два состояния — «работа» и «перерыв» (`npc_jobs`, `_npc_routines()` в `hero_remote/campaign.py`), каждые 120 тиков решаемые обращением к провайдеру. Вечера и ночи у них нет: они не ходят в таверну и не спят. Жители, которые ходят по деревне, живут только на клиенте (`godot/street_life.gd`), сервер о них не знает — при вселении это декорация. Сергей хочет, чтобы у каждого NPC был собственный, но простой мозг: днём работают, ночью отдыхают, бывают в таверне; чтобы по деревне ходили и NPC без поручений; животные остаются функциональной логикой.
+Twenty named NPCs currently cycle between work and breaks, with a provider decision every 120 ticks (`npc_jobs` and `_npc_routines()` in `hero_remote/campaign.py`). They have no evening or night routine, tavern visits, or sleep. The villagers in `godot/street_life.gd` exist only on the client and act as scenery during possession. Give each NPC a simple independent policy for daytime work, nighttime rest, and occasional tavern visits. Villagers can walk around even when they give no quests. Animals keep their functional behavior.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-30; реализация не начата.
+Status: Speck. Approved by Sergey as a 2026-11-30 direction; implementation has not started.
 
 ## What Changes
-- Простой мозг NPC на сервере без обращений к модели: распорядок по игровым часам, потребности, роль, погода и присутствие посетителя; результат — поле `activity` для клиента.
-- Распорядок: день — работа, перерыв и обед; вечер — таверна для общительных, дом для остальных; ночь — сон дома; служба таверны работает вечером; один из дозорных патрулирует ночью.
-- Обращения к провайдеру по рутине убираются: модель остаётся только для заметных решений NPC.
-- Десять жителей без поручений появляются на сервере с тем же простым мозгом: днём дела по деревне, вечером таверна или дом, ночью сон; клиент ведёт их модели по позициям сервера.
-- Животные остаются на клиенте: функциональная логика по фактам снимка — ночью спят, в дождь прячутся.
-- NPC перемещаются пешком между домом, работой и таверной; клиент показывает переходы.
+- Simple NPC brain on the server without reference to the model: schedule by game clock, needs, role, weather and presence of the visitor; the result is the `activity` field for the client.
+- Schedule: day – work, break and lunch; evening – tavern for sociable, home for others; night – sleep at home; tavern service works in the evening; one of the watchmen patrols at night.
+- The ISP is routinely removed: the model is left only for prominent NPC solutions.
+- Ten residents without errands appear on the server with the same simple brain: day business in the village, evening tavern or house, night sleep; the client leads their models by server positions.
+- The animals remain on the client: functional logic on the facts of the picture - they sleep at night, hide in the rain.
+- NPCs move on foot between home, work and tavern; the customer shows the transitions.
 
 ## Impact
-Расширяет `character-activity` (новые значения и расписание), `world-content` (жители и животные), `agent-decisions` (простой мозг вместо обращений). Зависит от [animation-library](../animation-library/proposal.md) (клипы сна, ходьбы, сидения и рабочих петель) и [weather](../weather/proposal.md) (реакции на погоду). Связано с [conversation-context](../conversation-context/proposal.md). Затрагивает `hero_remote/campaign.py`, `hero_remote/shared_world.py`, `hero_remote/store.py`, `hero_remote/session.py`, `hero_remote/actor_appearance.py`, новый `hero_remote/npc_brain.py`, `godot/view.gd`, `godot/street_life.gd`, `godot/town.gd`.
+Expanding. `character-activity` (new values and schedule), `world-content` (inhabitants and animals), `agent-decisions` (Simple brain instead of conversions). Depends on [animation-library](../animation-library/proposal.md) (clips of sleep, walking, sitting and working loops) and [weather](../weather/proposal.md) (weather reactions). Related to [conversation-context](../conversation-context/proposal.md). Touching. `hero_remote/campaign.py`, `hero_remote/shared_world.py`, `hero_remote/store.py`, `hero_remote/session.py`, `hero_remote/actor_appearance.py` new `hero_remote/npc_brain.py`, `godot/view.gd`, `godot/street_life.gd`, `godot/town.gd`.

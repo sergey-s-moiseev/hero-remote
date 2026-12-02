@@ -1,394 +1,394 @@
-# Игровой цикл
+# The game cycle
 
 ## Purpose
-Самостоятельный цикл развития, походов, боя, добычи, возвращения и восстановления после неудач.
+Independent cycle of development, campaigns, combat, extraction, return and recovery after failures.
 
 ## ADDED Requirements
 
-### Requirement: Замкнутый цикл
-Герой SHALL самостоятельно выбирать поручение или доступную цель, отправляться в поход, взаимодействовать с угрозами, собирать добычу, возвращаться, продавать, лечиться и готовиться к следующему походу. Молитва в храме входит в его обычные занятия по правилам божественной праны.
+### Requirement: Closed-loop
+The hero SHALL choose his own errand or target, go on a hike, deal with threats, collect loot, return, sell, heal and prepare for his next hike, and praying in the temple is part of his normal practice according to the rules of divine prana.
 
-#### Scenario: Полный поход
-- **WHEN** герой завершает тренировочное поручение
-- **THEN** мир поддерживает сдачу, продажу, отдых и следующий выбор без ручной команды
+#### Scenario: The Complete March
+- **WHEN** the hero completes the training assignment
+- **THEN** the world supports surrender, sale, rest and next choice without manual command
 
-### Requirement: Сдача отчётов в гильдии
-Герой SHALL направляться к писарю, если находится в гильдии и у него есть завершённое поручение. В приёмной он сдаёт все завершённые основные и побочные поручения одним действием до перехода к другим делам. Каждая сдача отдельно записывается в журнал и начисляет свою награду один раз.
+### Requirement: Reporting in the Guild
+The hero SHALL go to the clerk if he is in the guild and has a completed errand, and in the reception room he delivers all completed basic and side errands in one action before moving on to other chores, each change is separately recorded in the journal and accrues its reward once.
 
-#### Scenario: Два отчёта и полный рюкзак
-- **WHEN** герой входит в гильдию с основным и побочным поручениями, готовыми к сдаче
-- **THEN** оба переходят в сданные за один визит и одну итерацию симуляции. Золото и опыт начисляются при любой заполненности рюкзака
+#### Scenario: Two reports and a full backpack
+- **WHEN** the hero enters the guild with the main and side orders, ready to surrender
+- **THEN** both go into one visit and one iteration of the simulation, and gold and experience are awarded on any pack fullness.
 
-#### Scenario: Одна реплика за сдачу
-- **WHEN** за один визит писарь принимает готовые отчёты и затем оформляет следующее поручение
-- **THEN** писарь произносит одну общую реплику при сдаче. Каждый отчёт, награда и принятие нового поручения сохраняют свои записи.
+#### Scenario: One line for surrender
+- **WHEN** in one visit, the clerk receives the ready reports and then draws up the next order.
+- **THEN** the clerk says one common line when he turns in, and every report, award, and acceptance of a new assignment keeps a record.
 
-#### Scenario: Сдача ночью
-- **WHEN** герой или самостоятельный наёмник ночью приходит с выполненным поручением
-- **THEN** работающий квестодатель на своём посту принимает отчёт. Если квестодатель ушёл отдыхать или отсутствует, поручение остаётся готовым к сдаче. Герой может направиться в действующую приёмную или ратушу, находясь в безопасной зоне.
+#### Scenario: Surrender at night
+- **WHEN** A hero or self-employed mercenary comes with an assignment completed at night
+- **THEN** the questor who works as a questor, who is taking a report, and if the questor is gone or absent, the errand remains ready to surrender, and the hero can head to the operating reception or town hall, while in the safe zone.
 
-### Requirement: Бой и добыча
-Python SHALL определять допустимость действий, здоровье, урон, опыт, награды и стоимость предметов. Бой поддерживает атаку, защитное или специальное действие по способностям и попытку бегства; герой выбирает действия автономно.
+### Requirement: Fight and Prey
+Python SHALL determine the admissibility of actions, health, damage, experience, rewards and cost of items. Combat supports attack, defensive or special action on abilities and escape attempt; the hero chooses actions autonomously.
 
-#### Scenario: Учебный бой
-- **WHEN** герой отрабатывает удары на учебном чучеле
-- **THEN** чучело остаётся неподвижной мишенью и пропускает ход. У чучела нет характера, памяти и решений. Раунд разрешается по решению героя. Побег в учебном бою недоступен.
+#### Scenario: Training battle
+- **WHEN** hero practises blows on a school stuffed
+- **THEN** the stuffed person remains a fixed target and misses the move, the stuffed person has no character, no memory, no decisions, the round is allowed by the hero's decision, escape in a training fight is not available.
 
-#### Scenario: Победа
-- **WHEN** противник побеждён
-- **THEN** награда привязана к уникальному событию и может быть собрана один раз
+#### Scenario: Won
+- **WHEN** defeated
+- **THEN** the award is tied to a unique event and can be collected once.
 
-#### Scenario: Предметы с противников
-- **WHEN** герой побеждает противника
-- **THEN** появляется серый трофей. Сервер отдельно разыгрывает качество снаряжения для этого противника. Зелёные и более редкие находки появляются независимо от текущего комплекта
+#### Scenario: Objects from the opponents
+- **WHEN** hero defeats the enemy
+- **THEN** the server plays out the quality of the equipment for that opponent separately, and the green and rarer finds appear regardless of the current set.
 
-### Requirement: Качество и бонусы предметов
-Снаряжение SHALL иметь одно из шести качеств. Сервер разыгрывает качество по уровню противника. Более высокий уровень повышает шанс зелёного, синего, фиолетового и золотого качества. Пороги и эффекты описаны в mvp-rules.md.
+### Requirement: Quality and bonuses of items
+The equipment SHALL have one of six qualities. The server plays quality by the level of the opponent; the higher level increases the chance of green, blue, purple and gold quality. The thresholds and effects are described in mvp-rules.md.
 
-#### Scenario: Бонусы надетой вещи
-- **WHEN** герой надевает зелёный или более редкий предмет
-- **THEN** соответствующий навык получает бонус по качеству. При снятии или поломке бонус исчезает. Рюкзак, обмен и сохранение сохраняют присвоенное качество
+#### Scenario: Bonuses of the Wearing
+- **WHEN** heroes wear a green or rarer object
+- **THEN** the skill gets a quality bonus. When you take it down or break it, the bonus disappears. Backpack, exchange and retention keep the quality assigned.
 
-#### Scenario: Повтор события
-- **WHEN** клиент повторяет подтверждение получения добычи
-- **THEN** количество денег и предметов не увеличивается повторно
+#### Scenario: Repeat of the event
+- **WHEN** customer repeats confirmation of production
+- **THEN** the quantity of money and items does not increase again.
 
-### Requirement: Инвентарь и экономика
-MVP SHALL иметь ограниченный рюкзак, золото, обычные трофеи, лечебные зелья, оружие, щит второй руки, броню-комплект и слот аксессуара. Герой самостоятельно выбирает покупку и экипировку. Код проверяет деньги и вместимость.
+### Requirement: Inventory and Economics
+The MVP SHALL have a limited backpack, gold, conventional trophies, medicinal potions, weapons, second-hand shield, armour kit and accessory slot. The hero chooses to buy and equip. The code checks money and capacity.
 
-#### Scenario: Недостаток средств
-- **WHEN** персонаж выбирает недоступную по цене покупку
-- **THEN** сделка не применяется, доступные варианты пересчитываются
+#### Scenario: Lack of funds
+- **WHEN** character chooses an unaffordable purchase
+- **THEN** the transaction does not apply, the available options are recalculated
 
-### Requirement: Износ и кузня
-Сервер SHALL хранить прочность надетого и снятого снаряжения. Успешный обычный или специальный физический удар расходует прочность оружия. Полученный урон расходует прочность одежды и щита. Смена владельца и сохранение сохраняют прочность.
+### Requirement: Wear and blacksmith
+The server SHALL keep the strength of the equipment worn and removed; a successful conventional or special physical strike wastes the strength of the weapon; the damage incurred wastes the strength of the clothing and shield; change of owner and retention maintain strength.
 
-#### Scenario: Поломка
-- **WHEN** прочность надетой вещи падает до нуля
-- **THEN** сервер сразу освобождает слот, удаляет предмет и снимает его эффект. Вещь исчезает из 3D-сцены и панели экипировки. Без оружия герой использует базовый урон безоружной атаки
+#### Scenario: Breakdown
+- **WHEN** the strength of the wearer drops to zero
+- **THEN** the server immediately releases the slot, removes the object and removes the effect. The thing disappears from the 3D scene and the equipment panel.
 
-#### Scenario: Ремонт и замена
-- **WHEN** герой готовится к следующему походу с пустым слотом или изношенным предметом
-- **THEN** он может надеть целый запасной предмет с его текущей прочностью или получить базовую замену в кузне. Кузнец восстанавливает прочность целых вещей в пределах доступного золота
+#### Scenario: Repair and Replacement
+- **WHEN** the hero prepares for the next hike with an empty slot or worn-out item
+- **THEN** he can put on a whole spare item with its current strength, or get a basic replacement in a blacksmith.
 
-#### Scenario: Сбыт снятой экипировки
-- **WHEN** герой надел обновление и сохранил старую вещь в рюкзаке
-- **THEN** он может продать её кузнецу или другому искателю приключений. Цена учитывает остаток прочности
+#### Scenario: Sale of removed equipment
+- **WHEN** the hero put on the update and kept the old thing in the backpack
+- **THEN** he can sell it to a blacksmith or some other adventurer, and the price takes into account the balance of strength.
 
-### Requirement: Обмен между искателями приключений
-В гильдии SHALL быть автономная торговля между героем и местными искателями приключений. У каждого партнёра есть собственный кошелёк, зелья и слоты для полученных вещей. Сделка совершается по выбору обеих сторон и переносит существующие деньги или вещи.
+### Requirement: Exchange between adventurers
+The guild SHALL have autonomous trade between the hero and the local adventurers, each partner having their own wallet, potions and slots for the items they receive, the deal being made at the choice of both parties and carrying existing money or things.
 
-#### Scenario: Обмен без золота
-- **WHEN** герой хочет зелье, а свободный искатель приключений согласен принять подходящую запасную вещь
-- **THEN** герой получает зелье, партнёр получает вещь с её прочностью, кошельки сохраняют остатки и сделка появляется в дневнике
+#### Scenario: Exchange without gold
+- **WHEN** the hero wants a potion, and the free adventurer agrees to take a suitable spare item.
+- **THEN** the hero receives a potion, the partner receives a thing with its strength, the wallets save the remains and the deal appears in the diary.
 
-### Requirement: Ожидание самостоятельной вылазки
-Свободный авантюрист SHALL ходить по залам гильдии и возвращаться к доске поручений, пока ждёт начала дневной вылазки. У доски он может начать беседу с другим свободным авантюристом или работником гильдии. Таймер отсчитывает от 65 до 130 активных секунд. По истечении таймера авантюрист заканчивает текущий переход и приступает к подготовке своего поручения. Герой может нанять свободного авантюриста при встрече у доски.
+### Requirement: Expecting a self-exit
+The free adventurer SHALL walk through the guild halls and return to the errand board while he waits for the day's foray to begin. At the board, he can start a conversation with another free adventurer or guild worker. Timer counts from 65 to 130 active seconds. At the end of the timer, the adventurer completes the current transition and begins preparing his errand. The hero can hire a free adventurer when he meets at the board.
 
-#### Scenario: Тая ждёт своей вылазки
-- **WHEN** срок ожидания Таи ещё не истёк и рядом есть свободный собеседник
-- **THEN** Тая ходит между залами и может сесть за стол для беседы. Когда срок наступает, она переходит к своим поручениям, если герой не нанял её
+#### Scenario: Tai is waiting for her sortie
+- **WHEN** the waiting period for Tai has not yet expired and there is a free interlocutor nearby.
+- **THEN** taia walks between the halls and can sit down at the table for a conversation, and when she's due, she goes on her errands if she's not hired by the hero.
 
-### Requirement: Групповой поход
-Герой SHALL выходить в обычный поход один или со свободными спутниками из гильдии. Для эпических и легендарных целей нужно от двух до трёх человек вместе с героем. При наборе приоритет получают недостающие роли: танк, лекарь и боец. Спутники следуют за героем и выбирают поддержку в боевых раундах. Днём целью групповой вылазки в Архивы является зачистка подземелья.
+### Requirement: Group trek
+The hero SHALL go on a routine hike alone or with free companions from the guild. For epic and legendary purposes, you need two to three people with the hero. When recruiting, the missing roles are given priority: the tank, the doctor and the fighter. Satellites follow the hero and choose support in combat rounds. During the day, the purpose of the group raid in the Archives is to clear the dungeon.
 
-#### Scenario: Помощь в бою
-- **WHEN** группа вступает в бой
-- **THEN** спутники могут добавить урон противнику или снизить урон по герою. Лекарь также может восстановить здоровье героя. Поддержка применяется в том же раунде. При возвращении в безопасную зону после похода или поражении группа распускается
+#### Scenario: Help in combat
+- **WHEN** battle-fight
+- **THEN** the doctor can also restore the hero's health, the support is used in the same round, and when you return to a safe zone after a hike or defeat, the group disbands.
 
-#### Scenario: Герой перед редким противником
-- **WHEN** герой приходит к эпической или легендарной цели один
-- **THEN** бой и выполнение поручения недоступны. Герой может вернуться к доске объявлений и собрать группу
+#### Scenario: A Hero in Front of a Rare Enemy
+- **WHEN** A hero arrives at an epic or legendary goal.
+- **THEN** the hero can go back to the bulletin board and assemble a group.
 
-#### Scenario: Найм и расчёт с отрядом
-- **WHEN** искатели соглашаются пойти с героем
-- **THEN** каждый получает плату из кошелька героя. Сумма за одного равна большему из двух значений: 12 плюс уровень героя с пределом 25 или пятая часть золота с округлением вверх. Герой резервирует стоимость отдыха в таверне. Боевые награды и награды за выполненное отрядом поручение распределяются между участниками.
+#### Scenario: Hiring and settling with a squad
+- **WHEN** seekers agree to go with a hero
+- **THEN** each person receives a fee from the hero's wallet. The amount for one is equal to the larger of two values: 12 plus the hero level with the 25 limit, or a fifth of the gold with the rounding up. The hero reserves the cost of a holiday in the tavern. Combat rewards and rewards for the task force executed are distributed among the participants.
 
-#### Scenario: Повторная вылазка с тем же спутником
-- **WHEN** герой набирает группу после общей схватки
-- **THEN** опыт и отношение учитываются при выборе кандидата среди подходящих спутников. Наёмник самостоятельно отвечает на приглашение. Требования к ролям, здоровью и оплате действуют при каждом найме
+#### Scenario: Re-exit with the same satellite
+- **WHEN** heroes recruit a group after a general fight
+- **THEN** experience and attitude are factored into the selection of candidates among the appropriate companions, the mercenary responds to the invitation himself, the requirements for roles, health and pay apply at each hiring.
 
-#### Scenario: Спутник принимает часть удара
-- **WHEN** по герою попадает атака на каждом третьем раунде или во время сокрушительного удара
-- **THEN** участвующий в поддержке спутник принимает часть урона. Его здоровье учитывается при дальнейшей поддержке и найме.
+#### Scenario: Satellite takes part of impact
+- **WHEN** the hero is attacked in every third round or during a crushing blow.
+- **THEN** the satellite that supports the satellite takes some of the damage, and its health is taken into account with continued support and recruitment.
 
-#### Scenario: Группа выполнила цель в Архивах
-- **WHEN** днём группа выполнила цель поручения в Архивах, герой может безопасно продолжать бой и хотя бы один спутник боеспособен
-- **THEN** группа остаётся в текущей вылазке. Сначала она выполняет доступные принятые поручения Архивов, затем зачищает оставшиеся комнаты. Выполненные цели ждут сдачи в приёмной.
+#### Scenario: The band has fulfilled its goal in the Archives
+- **WHEN** during the day, the group fulfilled the purpose of the order in the Archives, the hero can safely continue the fight and at least one satellite is combat-ready.
+- **THEN** the group stays on the current mission, first, it performs the available accepted errands of the Archives, then it cleans the remaining rooms, and the goals are met, waiting for the change in the waiting room.
 
-#### Scenario: Следующий бой в Архивах слишком опасен
-- **WHEN** в групповой вылазке в Архивы наступает ночь, выбывают все спутники либо для следующего боя не хватает здоровья или пригодного снаряжения
-- **THEN** группа отступает. Уже выполненные цели доступны для сдачи.
+#### Scenario: Next Archives fight too dangerous
+- **WHEN** in a group foray into the Archives, night falls, all satellites are eliminated or for the next battle there is not enough health or suitable equipment.
+- **THEN** the group is retreating. The targets already met are available for delivery.
 
-#### Scenario: Бросок за добычу
-- **WHEN** выпавший предмет распределяется в группе
-- **THEN** герой и каждый спутник бросают от 1 до 100 без бонусов. Предмет получает участник с максимальным результатом. При равном максимуме победитель выбирается случайно с равной вероятностью среди участников с этим результатом.
+#### Scenario: Throw for the loot
+- **WHEN** the lost object is distributed in the group
+- **THEN** the hero and each companion are thrown from 1 to 100 without bonuses, the subject is received by the participant with the maximum result, and at an equal maximum, the winner is chosen randomly with equal probability among the participants with this result.
 
-### Requirement: Самостоятельное лечение
-Герой SHALL выбирать лечение с учётом здоровья, запасов, стоимости и угрозы. Перевязка в госпитале стоит 1 золото и восстанавливает до 5% максимального здоровья. Молитва в храме даёт до 10%, а оплаченный отдых в таверне до 15%. Значения в HP округляются вниз.
+### Requirement: Self-medication
+The hero SHALL choose treatment with health, supplies, cost and threat in mind. A hospital dressing costs 1 gold and restores to 5% maximum health. A temple prayer gives up to 10%, and a paid rest in a tavern to 15%. The values in HP are rounded down.
 
-#### Scenario: Оплата перевязки
-- **WHEN** раненый герой у лекаря может восстановить здоровье и имеет 1 золото
-- **THEN** госпиталь восстанавливает до 5% максимального здоровья и списывает 1 золото. При полном здоровье, ожидании лечения или отсутствии денег оплата не списывается
+#### Scenario: Paying for the garment
+- **WHEN** A wounded hero at a doctor can restore health and has 1 gold
+- **THEN** the hospital restores up to 5% of maximum health and charges 1 gold. There is no charge when the hero is at full health, is waiting for healing, or has no money.
 
-#### Scenario: Лечение в походе
-- **WHEN** герой ранен вдали от города и может использовать зелье, еду или лечебное заклинание
-- **THEN** он может восстановить здоровье доступным способом. Прана от этого лечения не меняется
+#### Scenario: Treatment on the hike
+- **WHEN** hero is wounded away from the city and may use a potion, food or healing spell
+- **THEN** it can restore health in an affordable way. The prana doesn't change.
 
-#### Scenario: Перерыв между восстановительными действиями
-- **WHEN** герой помолился или восстановил здоровье
-- **THEN** следующие 60 активных секунд недоступны повторная молитва, платный отдых и лечение из других источников. Попытка начать отдых не списывает золото, попытка использовать зелье не расходует его. Пауза мира сохраняет остаток времени
+#### Scenario: The Break Between Recovery Actions
+- **WHEN** he prayed or restored his health.
+- **THEN** the next 60 active seconds are not available for repeated prayer, paid rest and treatment from other sources. Trying to start a holiday does not write off gold, trying to use a potion does not waste it.
 
-#### Scenario: Перерыв на ячейке зелья
-- **WHEN** в рюкзаке есть зелье и действует перерыв между лечениями
-- **THEN** оставшиеся бутылки показывают общий перерыв между лечениями по [правилу отображения перезарядки предметов](../visual-direction/spec.md#scenario-перезарядка-предметов-в-рюкзаке). Выпитая бутылка списывается сразу. Последняя бутылка освобождает ячейку в том же обновлении, в котором применился её эффект
+#### Scenario: Break on the potion cell
+- **WHEN** there is a potion in the backpack and there is a break between treatments
+- **THEN** the remaining bottles show the total break between treatments for [, the](../visual-direction/spec.md#scenario-recharging-items-in-a-backpack) recharge display. The bottle that you drink is decommissioned immediately. The last bottle releases the cell in the same update that applied its effect.
 
-### Requirement: Особые зелья местных торговцев
-У каждого из пяти торговцев SHALL быть своё зелье с отдельной иллюстрацией, описанием и базовой ценой. Дежурящий торговец показывает свой товар в местном ассортименте.
+### Requirement: Special Potions of Local Traders
+Each of the five merchants SHALL have their own potion, with a separate illustration, description and base price, and the on-duty merchant shows his product in the local assortment.
 
-#### Scenario: Ассортимент торговцев
-- **WHEN** персонаж встречает торговца за работой
-- **THEN** в ассортименте видны зелье и его эффект. В таблице указаны базовые цены
+#### Scenario: The range of merchants
+- **WHEN** character meets a trader at work
+- **THEN** you can see the potion and its effect in the range.
 
-| Зелье | Продавец | Цена, зол. | Эффект и повод для применения |
+| potion | Salesman | Price, anger. | Effect and reason for application |
 | --- | --- | --- | --- |
-| Тысячелистник | Куделя, травница | 14 | Лечит до 15% максимального здоровья при тяжёлых ранах |
-| Дубовая кора | Терентий, гончар | 11 | Снижает входящий урон на 2 в течение 60 секунд перед опасным боем |
-| Угольная искра | Семён, кузнец | 12 | Повышает урон атак на 2 в течение 45 секунд перед опасным боем |
-| Дорожный ветер | Рада, смотрительница переправы | 9 | Сокращает время переходов на 18% в течение 100 секунд, применяется перед длинным переходом под открытым небом |
-| Чистая голова | Агата, трактирщица | 7 | Снимает похмелье |
+| Millennium-leaf | Kudelya, herbalist | 14 | Treats to 15% for maximum health in severe wounds |
+| Oak bark | Terenty, potter | 11 | Reduces incoming damage to 2 for 60 seconds before dangerous combat |
+| Coal spark | Semyon, blacksmith | 12 | Increases the damage of attacks on 2 for 45 seconds before dangerous combat |
+| Road wind | Glad, the crossing lady. | 9 | Reduces the time of transitions to 18% for 100 seconds, used before a long transition in the open air |
+| Clean head. | Agatha, innkeeper. | 7 | Takes off the hangover |
 
-#### Scenario: Самостоятельная покупка и применение
-- **WHEN** герой или самостоятельный искатель приключений достигает третьего уровня и встречает продавца при наличии свободного места и достаточного запаса золота
-- **THEN** персонаж может купить подходящее зелье и выпить его в подходящей ситуации. Покупка и применение появляются в дневнике персонажа. В рюкзаке одновременно не больше двух самостоятельно купленных особых зелий. Особые зелья используют общую перезарядку. Длительные эффекты особых зелий действуют по одному
+#### Scenario: Self-purchase and use
+- **WHEN** the hero or the self-adventurer reaches the third level and meets the seller with free space and sufficient gold.
+- **THEN** the character can buy the right potion and drink it in the right situation. The purchase and use appear in the character's diary. There are no more than two self-purchased special potions in the backpack at the same time. Special potions use general recharging. The long-lasting effects of special potions act one at a time.
 
-#### Scenario: Лечение днём
-- **WHEN** раненый герой нуждается в восстановлении во время дня
-- **THEN** он выбирает доступное зелье, перевязку в госпитале или молитву. Покупка зелья для следующей вылазки доступна в дневное время.
+#### Scenario: The treatment by day
+- **WHEN** the injured hero needs to be restored during the day.
+- **THEN** he chooses an available potion, a hospital dressing, or a prayer, and the next potion is available during the day.
 
-#### Scenario: Пустой кошелёк
-- **WHEN** герой в безопасной зоне без золота, имеет хотя бы половину здоровья и может отправиться в поход
-- **THEN** он продаёт доступные трофеи или идёт охотиться на обычных мобов у ручья и продаёт их трофеи по возвращении. При тяжёлых ранах он сперва может воспользоваться бесплатной молитвой.
+#### Scenario: Empty wallet
+- **WHEN** hero in a safe zone without gold, has at least half of his health and can go camping
+- **THEN** he sells available trophies or goes hunting mobs by the creek and sells their trophies when he returns, and if he's seriously injured, he can use free prayer first.
 
-### Requirement: Поражение без тупика
-Поражение SHALL переносить героя в госпиталь с обычным штрафом и воспоминанием. Через 60 активных секунд герой бесплатно приходит в себя с 1 HP. Воскрешение сохраняет действующий перерыв между лечениями. После возвращения в сознание герой самостоятельно выбирает дальнейшее восстановление.
+### Requirement: Defeat without a dead end
+Defeat SHALL take the hero to the hospital with the usual penalty and memory. Through 60 active seconds, the hero recovers free of charge with 1 HP. Resurrection maintains an effective break between treatments. After returning to consciousness, the hero chooses further recovery.
 
-#### Scenario: Нет денег и здоровья
-- **WHEN** герой проигрывает и не может оплатить отдых
-- **THEN** герой приходит в себя с 1 HP без долга и может пойти в храм на бесплатную молитву. Загрузка сохраняет оставшееся время воскрешения
+#### Scenario: No money and no health
+- **WHEN** the hero loses and can not pay for the rest
+- **THEN** he comes to his senses with 1 HP without debt and can go to the temple for free prayer.
 
-### Requirement: Повторяемые награды
-Награды SHALL принадлежать конкретному бою, поручению или заходу; босс доступен в новых заходах, а награда первого прохождения выдаётся единожды.
+### Requirement: Repeated awards
+The rewards SHALL belong to a particular fight, errand or call; the boss is available in new visits, and the first pass reward is given once.
 
-#### Scenario: Повтор босса
-- **WHEN** герой побеждает босса в новом заходе
-- **THEN** получает обычную повторную добычу без повторения уникальной первой награды
+#### Scenario: Boss's replay
+- **WHEN** hero defeats boss in new approach
+- **THEN** receives the usual re-extraction without repeating the unique first award
 
-### Requirement: Игровые и визуальные слоты
-Экипировка SHALL иметь main_hand, off_hand для крышки-щита, outfit для комплекта рубахи, штанов и ботинок и accessory. Outfit является одним предметом экономики с тремя визуальными компонентами и профилем посадки. Комплект снимается при замене или поломке. Надетое хранится в слоте, а снятый целый стартовый комплект доступен для продажи.
+### Requirement: Gaming and visual slots
+Equipment SHALL have main_hand, off_hand for cover-shield, outfit for a set of shirts, pants and boots and accessory. Outfit is one economics item with three visual components and a landing profile. The kit is removed upon replacement or breakdown. The item is stored in the slot and the entire starter kit removed is available for sale.
 
-#### Scenario: Замена комплекта
-- **WHEN** герой решает купить броню или подобрать броню лучше надетой
-- **THEN** одна транзакция заменяет outfit и его три визуальные части; тело не остаётся без одежды
+#### Scenario: Replacement of the kit
+- **WHEN** the hero decides to buy armor or pick up armor better worn
+- **THEN** one transaction replaces outfit and its three visual parts; the body is not left without clothes
 
-#### Scenario: Найденное снаряжение надето
-- **WHEN** герой выбирает подобрать улучшение и в рюкзаке есть место для снятой вещи
-- **THEN** сервер надевает находку, кладёт снятую вещь в рюкзак, обновляет урон или броню и добавляет записи о находке и экипировке в дневник
+#### Scenario: Equipment found wearing
+- **WHEN** the hero chooses to pick up an improvement and there is a place in the backpack for the removed thing.
+- **THEN** the server puts the find on, puts the filmed thing in a backpack, updates the damage or armor, and adds the entries of the find and equipment to the diary.
 
-#### Scenario: Запасное снаряжение
-- **WHEN** герой подбирает предмет, равный надетому по характеристике, и в рюкзаке есть место
-- **THEN** находка занимает отдельную ячейку. В городе герой может её продать
+#### Scenario: Spare gear
+- **WHEN** the hero picks up an object equal to the one he wears in character, and there is a place in the backpack
+- **THEN** the find occupies a separate cell, and in the city, the hero can sell it.
 
-#### Scenario: Заняты обе руки
-- **WHEN** в основной руке пригодный к бою лук, арбалет, двуручный топор или алебарда
-- **THEN** предмет второй руки остаётся в сохранении. Его характеристики, износ от блока и отображение в руке отключены, пока основное оружие занимает обе руки
+#### Scenario: Both hands occupied
+- **WHEN** in the main hand battle-able bow, crossbow, two-handed axe or halberd
+- **THEN** the second hand object is retained, and its characteristics, block wear and display are disabled while the main weapon is in both hands.
 
-### Requirement: Боеприпасы
-Лук SHALL расходовать стрелы, арбалет — болты, праща — камни. Запасы героя и спутников хранятся отдельно от ячеек рюкзака. Рыночный двор продаёт стрелы по 12 за 4 золотых, болты по 10 за 5 и камни по 16 за 3. Клиент показывает остаток в рюкзаке и у оружия, а на рынке показывает цену и размер пачки.
+### Requirement: Ammunition
+The bow SHALL use arrows, the crossbow must use bolts, the sling must use stones. The hero and the satellites are kept separate from the backpack cells. The market court sells 12 arrows for 4 gold, 10 bolts for 5 and stones for 16 for 3. The client shows the rest in the backpack and the weapons, and the market shows the price and size of the pack.
 
-#### Scenario: Последний снаряд
-- **WHEN** стрелок тратит последний снаряд при разрешении атаки
-- **THEN** оружие перекладывается в рюкзак при наличии места. При полном рюкзаке оружие остаётся в слоте без боевых бонусов. Следующая атака выполняется без выстрела до пополнения запаса
+#### Scenario: The Last Projectile
+- **WHEN** shooter spends last projectile in resolving attack
+- **THEN** the weapon is moved to the backpack when there is space, and when the backpack is full, the weapon remains in the slot without combat bonuses.
 
-#### Scenario: Раунд без выстрела
-- **WHEN** стрелок защищается или противник уходит до выстрела
-- **THEN** запас не уменьшается
+#### Scenario: Round without a shot
+- **WHEN** shooter defends or the opponent leaves before the shot
+- **THEN** stock is not reduced
 
-### Requirement: Рюкзак и транзакции
-Рюкзак SHALL содержать 8 ячеек. Одинаковые трофеи и зелья занимают стопки до 5 единиц. Каждая вещь экипировки занимает ячейку и сохраняет прочность. При шести или более занятых ячейках герой в безопасной зоне разгружает рюкзак до нового похода. Он продаёт запасное снаряжение в кузнице, а «Вещественные доказательства» сдаёт работающему кузнецу или выставляет на аукцион согласно правилам продажи трофеев. Вне безопасной зоны заполненный рюкзак не прерывает поход сам по себе.
+### Requirement: Backpack and transactions
+The backpack SHALL contain 8 cells. The same trophies and potions occupy stacks of up to 5 units. Every piece of equipment occupies the cell and retains strength. With six or more busy cells, the hero in the safe zone unloads the backpack before the new hike. He sells spare gear in the forge, and "Evidence" rents out to a working blacksmith or auctions off according to the rules for the sale of trophies. Outside the safe zone, the filled backpack does not interrupt the hike by itself.
 
-#### Scenario: Важная находка при полном рюкзаке
-- **WHEN** сильное улучшение или ценный редкий предмет найден вдали от торговца и герой выбирает взять его
-- **THEN** герой может освободить ячейку за счёт наименее ценного подходящего трофея или запасной вещи. Зелья не выбрасываются. Списание и получение находки происходят в одном действии и фиксируются в дневнике
+#### Scenario: An important find with a full backpack
+- **WHEN** A strong improvement or valuable rare item is found away from the merchant and the hero chooses to take it.
+- **THEN** the hero can free the cell with the least valuable trophy or spare item, the potions are not thrown away, the write-off and the receipt of the find occur in one action and are recorded in the diary.
 
-#### Scenario: Обычная находка при полном рюкзаке
-- **WHEN** ценность находки не оправдывает потерю места
-- **THEN** герой оставляет находку и продолжает поход
+#### Scenario: A common find with a full backpack
+- **WHEN** the value of the find does not justify the loss of space.
+- **THEN** the hero leaves the find and continues the campaign
 
-### Requirement: Жизненный цикл поручения
-Игра SHALL вести основное поручение, побочную цель и одно принятое поручение из таверны в очереди. У поручения есть устойчивый идентификатор, уровень, редкость и награда. Статусы отражают доступность, принятие, выполнение и сдачу. Клиент показывает текущие цели и пять последних сданных поручений.
+### Requirement: The Life Cycle of the Order
+The game SHALL lead the main order, the side goal and one accepted order from the tavern in line. The order has a stable identifier, level, rarity and reward. Statuses reflect availability, acceptance, execution and delivery. The client shows current goals and five recent orders submitted.
 
-#### Scenario: Подбор подземного поручения
-- **WHEN** персонаж подходит по минимальному уровню, рангу и условиям выхода в подземелье
-- **THEN** гильдия может поручить поиск документа, зачистку помещения или победу над боссом. Новое поручение получает уровень персонажа. При подборе учитывается требование группы
+#### Scenario: Selection of the underground order
+- **WHEN** character is suitable for the minimum level, rank and conditions of exit in the dungeon
+- **THEN** the guild can commission a search for a document, a sweep of a room, or a victory over a boss, and a new assignment gets a character level.
 
-### Requirement: Допустимая разница уровней
-Герой и самостоятельные авантюристы SHALL принимать новые поручения при разнице не более трёх уровней в обе стороны.
+### Requirement: Permissible level differences
+The hero and independent adventurers SHALL take new assignments with a difference of no more than three levels in both directions.
 
-#### Scenario: Проверка уровня при принятии
-- **WHEN** персонаж 12-го уровня получает допустимое по рангу поручение уровня 9 или 15 либо видит устаревшее предложение уровня 8 или 16
-- **THEN** поручения уровней 9 и 15 можно принять. Поручения уровней 8 и 16 не принимаются. Для проверки используется выданный уровень поручения
+#### Scenario: Level checks when taking
+- **WHEN** 12 character of the level receives a rank-permissible order of the 9 or 15 level or sees an outdated sentence of the 8 or 16 level
+- **THEN** the assignments of the 9 and 15 levels are accepted. The assignments of the 8 and 16 levels are not accepted.
 
-### Requirement: Очередь поручения из таверны
-Игра SHALL сохранять одно принятое поручение из таверны, пока действует основное поручение.
+### Requirement: The queue of the errand from the tavern
+The game SHALL keep one accepted errand from the tavern while the main errand is in effect.
 
-#### Scenario: Поручение из таверны
-- **WHEN** герой принимает предложение в общем зале с действующим основным поручением
-- **THEN** тавернное поручение сохраняется и становится основным после сдачи предыдущего
+#### Scenario: A Tavern Commission
+- **WHEN** the hero accepts the offer in the common room with the current main assignment
+- **THEN** tavern order is maintained and becomes the main one after the previous one
 
-### Requirement: Местные поручения
-Герой SHALL получать местные поручения у жителей и сдавать их указанному NPC. Журнал показывает источник, цель, место сдачи и статус отдельно от контрактов гильдии. Симуляция подтверждает принятие, выполнение и награду. Прогресс сохраняется при возврате домой и загрузке мира. Первое дело доступно после тренировочного поручения. Герой может продолжить местное дело после превышения рекомендованного уровня.
+### Requirement: Local assignments
+The hero SHALL receive local errands from the residents and submit them to the specified NPC. The magazine shows the source, purpose, place of surrender and status separately from the guild contracts. The simulation confirms acceptance, execution and reward. Progress is saved when returning home and loading the world. The first case is available after the training assignment. The hero can continue the local business after exceeding the recommended level.
 
-#### Scenario: Местное дело при действующем контракте
-- **WHEN** герой узнаёт о броде, пока у него есть принятый контракт гильдии, и решает заняться переправой
-- **THEN** герой может принять поручение у смотрительницы и получить награду там же. Контракт гильдии сохраняет свой статус и снова доступен при следующем выборе цели
+#### Scenario: Local case under a valid contract
+- **WHEN** the hero learns about the ford while he has an accepted guild contract, and decides to do the crossing.
+- **THEN** the hero can take the assignment from the caretaker and receive the award there, the guild contract retains its status and is again available on the next target selection.
 
-#### Scenario: Продолжение после отдыха
-- **WHEN** герой нашёл квестовый предмет и вернулся лечиться до сдачи местного поручения
-- **THEN** предмет и статус поручения сохраняются. При следующем визите квестодатель принимает предмет и выдаёт награду один раз
+#### Scenario: Continuing after rest
+- **WHEN** the hero found the quest object and returned to be treated before the delivery of the local assignment
+- **THEN** the subject and status of the assignment are retained, and the next time you visit, the questor accepts the subject and gives you the reward once.
 
-#### Scenario: Разовое дело после городского поручения
-- **WHEN** герой сдал повторяемое городское поручение и ему доступно разовое местное дело
-- **THEN** герой может выбрать разовое дело во время паузы между повторяемыми поручениями, если выполнены условия вылазки и он недавно её не откладывал
+#### Scenario: One-time case after city commission
+- **WHEN** the hero has passed a repeated city assignment and a one-time local case is available to him
+- **THEN** the hero can choose a one-time case during the pause between repeated orders, if the conditions of the sortie are met and he has not recently postponed it.
 
-#### Scenario: Находка до встречи с квестодателем
-- **WHEN** герой уже сдавал поручения, подходит по уровню для местного дела и самостоятельно нашёл табель на верхней выработке
-- **THEN** табель засчитывается. При встрече Глеб может принять результат сразу. Повторный осмотр и загрузка мира сохраняют один экземпляр находки и право на одну награду
+#### Scenario: Finding before meeting with the questore
+- **WHEN** the hero has already passed orders, fits the level for the local business and independently found the card on the upper working out
+- **THEN** the time sheet counts toward the quest. Gleb can accept the result as soon as the hero meets him. Repeated inspection and reloading the world preserve one copy of the item and one reward entitlement.
 
-#### Scenario: Дело с несколькими свидетельствами
-- **WHEN** герой принял поручение Саввы о переправе и снял выписку на Рыночном дворе
-- **THEN** поручение остаётся активным и ведёт к журналу у будки. После загрузки выписка и идентификатор поручения сохраняются. В новом повторе дела используется новый идентификатор
+#### Scenario: A Case With Several Testimonies
+- **WHEN** the hero accepted Savva's order for the crossing and took an extract at the Market Court
+- **THEN** the order remains active and leads to the log at the booth, and the extract and the order ID are saved after the booth is loaded.
 
-### Requirement: Зацепки и открытые пути
-Герой SHALL узнавать о местных делах из разговоров и слухов или обнаруживать их в пути. Известные зацепки и открытые маршруты сохраняются. Карта и дневник показывают обнаруженные цели и открытые пути. Завершённые дела могут открыть маршрут, услугу или новое поручение.
+### Requirement: Leads and open paths
+The hero SHALL learn about local affairs from conversations and rumors or discover them on the way. Known leads and open routes are saved. Map and diary show discovered goals and open paths. Completed cases can open a route, a service or a new errand.
 
-#### Scenario: Открытие пути после сдачи
-- **WHEN** герой сдаёт поручение у переправы и позднее загружает тот же мир
-- **THEN** карта и дневник показывают открытый короткий путь к лесу. Герой может использовать его в следующей вылазке
+#### Scenario: Opening the Path after surrender
+- **WHEN** hero takes an errand at the crossing and later loads the same world.
+- **THEN** the map and diary show an open shortcut to the forest, which the hero can use in his next foray.
 
-### Requirement: Стартовые правила боя и развития
-Проверочный баланс SHALL использовать таблицу mvp-rules.md: здоровье, интервалы, урон, способности, опыт и цены. Это версионированные начальные значения, не доказанный баланс. Награда за противника выдаётся один раз по encounter_id, поражение лишает 10% золота с округлением вниз, но не предметов/квестовых жетонов.
+### Requirement: Starting Rules of Battle and Development
+The balance sheet SHALL use the mvp-rules.md table: health, intervals, damage, ability, experience and price. These are versioned initial values, unproven balance. The reward for the opponent is given once by encounter_id, the defeat deprives the 10% of gold rounded down, but not objects / quest tokens.
 
-#### Scenario: Поражение бедного героя
-- **WHEN** золото равно нулю
-- **THEN** он не получает долг, приходит в себя в госпитале и сохраняет экипировку
+#### Scenario: The Defeat of the Poor Hero
+- **WHEN** gold is zero
+- **THEN** he doesn't get a debt, he wakes up in the hospital and keeps his gear.
 
-### Requirement: После первого босса
-Первая победа SHALL отмечать завершение демонстрационного цикла, показывать короткий итог и выдавать уникальную награду один раз. Мир продолжает автономные повторные походы/поручения; принудительной новой игры и дополнительного региона нет.
+### Requirement: After the first boss
+The first victory SHALL mark the completion of the demonstration cycle, show a short score and issue a unique award once. The world continues autonomous re-camps / assignments; there is no forced new game and no additional region.
 
-#### Scenario: Повторная игра
-- **WHEN** первый босс уже побеждён
-- **THEN** герой может продолжать обычные занятия без повторной уникальной награды
+#### Scenario: Replaying the game
+- **WHEN** the first boss is already defeated.
+- **THEN** heroes can continue their normal activities without a unique reward.
 
-### Requirement: Уровни и опыт
-Герой SHALL развиваться до 100-го уровня. Порог перехода с текущего уровня L равен 40 × 1,5^(L − 1) с округлением вверх. При повышении сохраняется остаток опыта. Начиная с 20-го уровня порог рассчитывается на больше суток активной кампании. Навыки и максимальное здоровье продолжают расти по правилам развития.
+### Requirement: Levels and experiences
+The hero SHALL progress to 100 level. The threshold for moving from the current L level is 40 × 1,5 ^(L − 1) rounded up. As you increase, you retain the rest of the experience. From the 20 level, the threshold is calculated for more than a day of active campaign. Skills and maximum health continue to grow according to the rules of development.
 
-#### Scenario: Опыт после старого предела
-- **WHEN** загружается герой с опытом, накопленным на прежнем пределе
-- **THEN** применяются новые пороги, засчитываются доступные повышения и сохраняется остаток
+#### Scenario: Experience after the old limit
+- **WHEN** hero loads with experience accumulated at the previous limit
+- **THEN** new thresholds are applied, available increases are counted and the balance is retained
 
-### Requirement: Масштабирование вылазки
-Сервер SHALL фиксировать уровень вылазки при входе. Он равен уровню соло-героя либо округлённой вверх сумме 75 процентов среднего уровня группы и 25 процентов наибольшего. Архивное подземелье доступно на уровнях 5–25, Дворфийская крепость — на уровнях 30–50. Границы включительны. Противники Архивов получают уровень вылазки. В крепости уровень дополнительно растёт с глубиной в диапазоне 30–50. От уровня вылазки зависят противники и добыча.
+### Requirement: Scaling the sortie
+The server SHALL record the level of forays at the entrance. It is equal to the level of a solo hero or a rounded up sum. 75 percentage of the average group and 25 the highest percentage. Archival dungeon available at levels 5–25 Dvorf Fortress - on the levels 30–50. Boundaries are inclusive. Opponents of the Archives get a level of sortie. In the fortress, the level further increases with depth in the range. 30–50. From the level of sorties depend on opponents and prey.
 
-#### Scenario: Элитный противник и босс
-- **WHEN** игрок встречает противника в Архивах или Дворфийской крепости
-- **THEN** противник имеет элитные параметры и отметку в боевой карточке. Здоровье и урон растут с уровнем вылазки. Именные боссы имеют дополнительный запас здоровья и более сильные атаки. Особые навыки и требования к группе зависят от встречи.
+#### Scenario: Elite opponent and boss
+- **WHEN** the player meets the enemy in the Archives or Dvorf fortress
+- **THEN** the enemy has elite parameters and a mark on the combat card. Health and damage increase with the level of raids. Named bosses have additional health margin and stronger attacks. Special skills and requirements for the group depend on the meeting.
 
-#### Scenario: Герой перерос подземелье
-- **WHEN** герой выше предельного уровня зоны побеждает обычного противника или открывает сундук
-- **THEN** победа и открытие засчитываются, а добыча и обычные награды зоны не начисляются.
+#### Scenario: The hero outgrown the dungeon
+- **WHEN** A hero above the zone limit defeats a normal opponent or opens a chest.
+- **THEN** winning and opening are counted, and the mining and usual rewards of the zone are not accrued.
 
-### Requirement: Подготовка к спуску
-Перед входом в Архивы и Дворфийскую крепость герой SHALL проверять здоровье, запас для отступления, пригодность оружия и одежды и наличие хотя бы одного зелья. Минимальное здоровье составляет 50% для Архивов и 80% для крепости. Прочность оружия и одежды должна превышать 4. Для стрелкового оружия требуется хотя бы один снаряд соответствующего типа.
+### Requirement: Preparation for the descent
+Before entering the Archives and Dvorf Fortress, the hero SHALL check the health, reserve for retreat, suitability of weapons and clothing and the presence of at least one potion. Minimum health is 50% for the Archives and 80% for the fortress. The strength of weapons and clothing must exceed 4. Small arms require at least one projectile of the appropriate type.
 
-#### Scenario: Подготовка вместо спуска
-- **WHEN** герой не проходит проверку на подходе к входу
-- **THEN** он откладывает спуск, сохраняя принятое поручение. Он может лечиться, торговать, выполнить безопасное городское поручение или добыть припасы на доступной по здоровью охоте
+#### Scenario: Preparation instead of descent
+- **WHEN** the hero does not pass the test on the approach to the entrance
+- **THEN** he delays his descent, keeping his assignment, and he can treat, trade, run a safe city errand, or get supplies from a health-saving hunt.
 
-### Requirement: Засады на поверхности
+### Requirement: Ambushes on the surface
 
-Враждебные существа SHALL ждать в стороне от дороги. Вне укрытия они нападают на проходящих героев и наёмников, если видят путь к цели. Ночью радиус обнаружения больше. При ночном нападении герой выбирает бегство в ближайшее доступное укрытие. Дороги, город и гильдия прерывают нападение и погоню.
+Hostile creatures SHALL wait out of the way. Out of hiding, they attack passing heroes and mercenaries if they see their way to their destination. At night, the radius of detection is greater. In a night attack, the hero chooses to flee to the nearest available shelter. Roads, the city and the guild interrupt the attack and the chase.
 
-#### Scenario: Маршрут прерван засадой
-- **WHEN** герой или самостоятельный наёмник побеждает противника в дневной засаде
-- **THEN** он может забрать добычу и продолжает путь к прежней цели
+#### Scenario: Route interrupted by ambush
+- **WHEN** A hero or self-employed mercenary defeats an enemy in a daytime ambush.
+- **THEN** he can take the prey and continues on his way to the former goal.
 
-#### Scenario: Раненый горожанин
-- **WHEN** противник нападает на горожанина на открытом участке
-- **THEN** событие отображается в дневнике. Горожанин уходит в госпиталь на время лечения
+#### Scenario: The Injured Citizen
+- **WHEN** the enemy attacks the citizen in the open area
+- **THEN** the event is displayed in the diary, the citizen goes to the hospital while he is being treated.
 
-### Requirement: Бои с боссами
-Боссы SHALL получать защиту, которую снимает помощь союзника. Легендарные боссы наносят усиленный удар. Эпические боссы лечатся, пока атакующая помощь не прервёт лечение.
+### Requirement: Fighting with bosses
+Bosses SHALL be protected by an ally, legendary bosses must be given a stronger shot, epic bosses are treated until the attacking help interrupts treatment.
 
-#### Scenario: Защита от легендарного удара
-- **WHEN** босс готовит сокрушительный удар
-- **THEN** стойка героя или помощь спутника в защите уменьшают урон способности
+#### Scenario: Protection from the legendary blow
+- **WHEN** boss prepares crushing blow
+- **THEN** hero stand or satellite assistance in defense reduces damage ability
 
-### Requirement: Благословения и проклятия
-Молитва SHALL иметь шанс 1 из 4 дать одно храмовое благословение на 300 активных секунд. Новое храмовое благословение заменяет предыдущее. Лекарь может наложить «Покров лекаря» на 180 активных секунд и снизить входящий урон атак на 2. Маг может наложить «Средоточие мага» на 180 активных секунд и повысить урон атак героя на 2. Удар босса по герою имеет шанс 1 из 4 наложить проклятие, пока ячейка проклятия свободна. Эффекты храма, отряда и босса занимают отдельные ячейки.
+### Requirement: Blessings and curses
+Prayer SHALL have a 1-in-4 chance to grant one temple blessing for 300 active seconds, replacing the old one. A healer’s ward reduces incoming attack damage by 2 for 180 active seconds. A mage’s focus adds 2 to the hero’s attack damage for 180 active seconds. A boss hit has a 1-in-4 chance to curse the hero if the curse slot is free. Temple, party, and boss effects use separate slots.
 
-#### Scenario: Пауза с активными эффектами
-- **WHEN** мир приостанавливается или перезапускается с действующим эффектом
-- **THEN** остаток длительности сохраняется, а отсчёт возобновляется по активным тикам.
+#### Scenario: A pause with active effects
+- **WHEN** the world is suspended or restarted with effect.
+- **THEN** the remainder of the duration is maintained, and the countdown is resumed by active tics.
 
-### Requirement: Питомцы и обучение
-Охотница SHALL стрелять из лука и может приручить кабана, крысу или нетопыря. Она сама оплачивает обучение в гильдии из личного запаса вне группы. Ранги стоят 8, 16 и 24 золотых. За победу с питомцем охотница получает одно золотое и может купить один ранг за свой поход. Питомец и ранг сохраняются. Крыса добавляет урон, кабан смягчает входящий урон, нетопырь помогает пробить защиту. Главный герой развивает собственный класс и навыки.
+### Requirement: Pets and Training
+A hunter SHALL shoot a bow and can tame a boar, a rat, or a rat. She pays for her guild training from a personal reserve outside the group. Ranks are 8, 16, and 24 gold. For winning a pet, a hunter gets one gold and can buy one rank for her hike. The pet and rank are retained. The rat adds damage, the boar mitigates incoming damage, the netopyr helps to break through defense. The protagonist develops her own class and skills.
 
-#### Scenario: Платная тренировка
-- **WHEN** охотница свободна от группы и может оплатить доступный ранг
-- **THEN** стоимость списывается из её запаса, а дневник указывает плательщика. Золото главного героя не расходуется
+#### Scenario: Paid training
+- **WHEN** the hunter is free from the group and can pay the available rank.
+- **THEN** the value is written off from her stock, and the diary indicates the payer.
 
-### Requirement: Ночная карточная партия в гильдии
-Герой и самостоятельные наёмники SHALL иметь возможность сыграть в карты ночью за столом в зале гильдии. Участник играет не более одной партии за ночь. Партия длится 10 активных секунд. Для неё нужны свободный стол, два находящихся на месте участника и время до рассвета.
+### Requirement: Night card party in the guild
+The hero and the self-employed SHALL be able to play cards at night at a table in the guild hall. The participant plays no more than one game per night. The game lasts 10 active seconds. It requires a free table, two participants in the guild room and time until dawn.
 
-#### Scenario: Выбор ставки
-- **WHEN** двое участников готовы сыграть
-- **THEN** они ставят по 2 золотых поверх запаса на ночлег, по одному трофею или по запасному предмету экипировки сопоставимой стоимости. У них должно быть место для выигрыша. Надетая экипировка и лечебные зелья не участвуют в ставках.
+#### Scenario: Selection of the bet
+- **WHEN** two players ready to play
+- **THEN** they're betting on 2 gold over their overnight stock, one trophy or a spare piece of equipment of comparable value, they have to have a place to win, and the equipment they wear and the healing potions don't play.
 
-#### Scenario: Выигрыш и ничья
-- **WHEN** участники тянут по одной карте из общей колоды
-- **THEN** большую карту определяет достоинство. Победитель получает ставку соперника и сохраняет свою. При равном достоинстве каждый сохраняет свою ставку. Передача экипировки сохраняет редкость и прочность.
+#### Scenario: Winning and draw
+- **WHEN** participants draw one card from a common deck.
+- **THEN** the big card determines the merit. The winner gets the opponent's bet and keeps his bet. With equal dignity, each keeps his bet. The transfer of equipment preserves rarity and strength.
 
-#### Scenario: Герой собирается в гильдию
-- **WHEN** здоровый герой выбирает ранний визит в гильдию и до рассвета хватает времени
-- **THEN** визит получает приоритет перед добровольным ночлегом. Один свободный наёмник в зале с подходящей ставкой сохраняет возможность сыграть с героем, пока визит остаётся возможен.
+#### Scenario: Hero is going to the guild
+- **WHEN** A healthy hero chooses an early visit to the guild and there is plenty of time before dawn.
+- **THEN** the visit is given priority over the voluntary overnight stay, and one freelance mercenary in the room with a suitable bet keeps the opportunity to play with the hero while the visit remains possible.
 
-#### Scenario: Сохранение партии
-- **WHEN** игрок перечитывает журнал или загружает сохранение с партией
-- **THEN** журнал показывает участников, обе карты, ставки и результат. Повторное чтение и загрузка не проводят передачу второй раз.
+#### Scenario: Keeping the party alive
+- **WHEN** player rereads the journal or downloads a save with a batch
+- **THEN** the log shows the participants, both cards, bets and the result, and the re-read and download do not transfer the second time.
 
-### Requirement: Услуги ночью
-Ночью герой и самостоятельные наёмники SHALL иметь доступ к молитве, продаже и ремонту снаряжения у кузнеца и перевязке у лекаря по доступности места и специалиста.
+### Requirement: Services at night
+At night, the hero and self-employed mercenaries SHALL have access to prayer, the sale and repair of equipment from the blacksmith and the dressing with the doctor according to the availability of the place and specialist.
 
-#### Scenario: Кузнец или лекарь на дежурстве
-- **WHEN** герой или наёмник обращается за услугой ночью
-- **THEN** кузнец принимает запасное снаряжение и чинит изношенное, пока находится в кузне. Лекарь проводит перевязку, пока находится в госпитале. Когда специалист ушёл, услуга недоступна и золото не списывается.
+#### Scenario: A blacksmith or a doctor on duty
+- **WHEN** the hero or mercenary asks for a favor at night
+- **THEN** the blacksmith takes his spare gear and repairs the worn-out equipment while he's in the blacksmith, and the doctor dresses it while he's in the hospital, and when the specialist leaves, the service is unavailable and the gold is not written off.
 
-#### Scenario: Открытый храм
-- **WHEN** герой или наёмник приходит ночью в храм с доступной молитвой
-- **THEN** он может помолиться в том числе во время отдыха смотрителя.
+#### Scenario: The Open Temple
+- **WHEN** A hero or mercenary comes to the temple at night with an accessible prayer.
+- **THEN** he may pray during the rest of the caretaker.
 
-#### Scenario: Закрытие Рыночного двора
-- **WHEN** наступает ночь
-- **THEN** аукцион закрывается до рассвета. Новые лоты и ставки недоступны. Существующие лоты и их ставки сохраняются до утра, а время торгов ночью не идёт.
+#### Scenario: Closing of the Market Court
+- **WHEN** nightfall
+- **THEN** the auction closes before dawn, new lots and bets are not available, existing lots and bids are saved until morning, and trading time does not go at night.
 
-### Requirement: Приоритеты самостоятельных вылазок
-Герой, авантюристы и самостоятельные наёмники SHALL отдавать приоритет охоте на поверхности. Они выбирают безопасные по здоровью охотничьи места и обходят цели, уже занятые другими охотниками. Нанятые спутники следуют маршруту группы.
+### Requirement: Priorities for independent missions
+The hero, the adventurer and the self-employed SHALL prioritize the hunt on the surface, selecting safe hunting spots and bypassing targets already occupied by other hunters, and the hired satellites follow the group's route.
 
-#### Scenario: Обычная вылазка
-- **WHEN** персонаж готов к охоте и выбирает следующий маршрут
-- **THEN** он идёт на поверхность. После трёх побед на поверхности он может ненадолго пойти в Старый погреб, если туда можно безопасно спуститься и цель свободна. Новый отсчёт начинается при спуске.
+#### Scenario: A routine sortie
+- **WHEN** the character is ready to hunt and chooses the next route.
+- **THEN** it goes to the surface. After three victories on the surface, it can go to the Old Cellar for a short time, if it's safe to go down there and the target is free. The new countdown begins on the descent.
 
-#### Scenario: Квест большого подземелья
-- **WHEN** персонажу доступно большое подземелье, в том числе с активным поручением
-- **THEN** для новой вылазки нужны не менее шести побед на поверхности после прошлого входа, достаточное здоровье и припасы. Для групповой вылазки нужны спутники. Счётчик сохраняется между посещениями и сбрасывается при входе.
+#### Scenario: Quest of the Great Dungeon
+- **WHEN** the character has a large dungeon available, including with an active assignment
+- **THEN** for a new foray, you need at least six surface victories after the last entry, sufficient health and supplies. For a group foray, you need satellites. The counter is stored between visits and reset at the entrance.

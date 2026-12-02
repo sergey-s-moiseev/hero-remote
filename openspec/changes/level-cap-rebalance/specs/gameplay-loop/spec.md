@@ -1,51 +1,51 @@
-# Игровой цикл: баланс под потолок 60
+# Game cycle: balance under the ceiling 60
 
 ## ADDED Requirements
 
-### Requirement: Кусочная кривая опыта
-Порог перехода уровня SHALL расти кусочно: ×1,5 до 19-го, ×1,12 с 20-го, ×1,06 с 30-го, ×1,03 с 45-го. Максимальный уровень SHALL быть 60; на нём опыт SHALL переставать начисляться. Путь до 60-го уровня SHALL занимать около года жизни непрерывно идущего мира (≈ 5 150 активных часов героя), ранний разгон 1→10 ≈ 2,5 часа сохраняется.
+### Requirement: The piecemeal curve of experience
+The level transition threshold SHALL increase piecewise: ×1,5 before 19 -ho, ×1,12 s 20 -ho, ×1,06 s 30 -ho, ×1,03 s 45 -go. The maximum level should be 60; Experience should cease to accrue on it. The way to 60 the level of the world must take about a year of the life of the continuously going world. 5 150 hero's active clock, early acceleration 1→10 ≈ 2,5 the hour is saved.
 
-#### Scenario: Тридцатый уровень
-- **WHEN** герой проходит полосу 20–30 боями и контрактами
-- **THEN** он достигает 30-го за ≈ 580 активных часов без стены в миллионы опыта
+#### Scenario: Level Thirty
+- **WHEN** the hero passes the 20–30 band with fights and contracts
+- **THEN** it reaches the 30-th for ≈ 580 active clocks without a wall in millions of experiences.
 
-#### Scenario: Годовая дорога
-- **WHEN** исполнитель сверяет кривую с множителями полос по протоколу прогонов
-- **THEN** сумма активных часов до 60-го входит в полосу 5 150 ± 25 %
+#### Scenario: The Yearly Road
+- **WHEN** performer compares the curve with the band multipliers according to the run protocol
+- **THEN** the sum of active hours before 60-go is included in the band 5 150 ± 25 %
 
-#### Scenario: Шестидесятый
-- **WHEN** герой достигает 60-го уровня
-- **THEN** опыт замирает, а герой продолжает жить и работать
+#### Scenario: Sixties
+- **WHEN** hero reaches the 60 level.
+- **THEN** the experience fades, and the hero continues to live and work.
 
-### Requirement: Полосы данжей до 60
-Данжи SHALL занимать полосы подряд: охота 1–4, Старый погреб 3–8, Архив 5–25, контракты поверхности 25–30, крепость 30–60 этажами 30–40, 40–50 и 50–60. Этажи крепости SHALL открываться снизу и сохраняться; на третьем этаже элиты больше, его боссы — источник «Легендарного» 50+.
+### Requirement: Dange strips to 60
+Danji SHALL occupy the strips in a row: hunting 1–4, Old cellar 3–8, 5–25 Archive, 25–30 surface contracts, 30–60 fortress floors 30–40, 40–50 and 50–60. Floors of the fortress should open from below and be preserved; on the third floor of the elite more, his bosses are the source of the "Legendar" 50+.
 
-#### Scenario: Полосы подряд
-- **WHEN** герой растёт с 1-го до 60-го
-- **THEN** в каждой полосе есть данж или контракты его уровня, и пустых полос нет
+#### Scenario: Stripes in a row
+- **WHEN** hero grows from 1 to 60.
+- **THEN** in each lane there is a dange or contracts of its level, and there are no empty stripes.
 
-#### Scenario: Третий этаж
-- **WHEN** герой 50+ входит в крепость
-- **THEN** он попадает на этаж своей полосы с плотной элитой и боссами — источником «Легендарных» вещей
+#### Scenario: Third floor
+- **WHEN** 50+ hero enters the fortress
+- **THEN** he gets to the floor of his lane with a dense elite and bosses - the source of "Legendary" things.
 
-### Requirement: Награды полосы
-Опыт мобов, опыт поручений и золото SHALL умножаться своими множителями полосы по таблице design.md; доля поручений в опыте героя SHALL расти с полосой. Надбавка повторяемым за уровень над полосой SHALL быть убрана. Данж, отставший от героя более чем на 5 уровней, SHALL NOT давать опыт, лут и зачёт поручений.
+### Requirement: Awards stripe
+Mob experience, errand experience and gold SHALL be multiplied by their strip multipliers on the design.md table; the share of assignments in the hero's experience should grow with the band. The repeatable markup for the level above the strip should be removed. Dange, who lags behind the hero at more than 5 levels, SHALL NOT give experience, loot and errands.
 
-#### Scenario: Полоса кормит себя
-- **WHEN** герой 35-го уровня выполняет поручения крепости
-- **THEN** награды масштабируются множителем крепости, и темп роста уровней соответствует целевому
+#### Scenario: The stripe feeds itself
+- **WHEN** 35 hero performs the orders of the fortress
+- **THEN** awards are scaled by the strength multiplier, and the rate of growth of levels corresponds to the target
 
-#### Scenario: Устаревший погреб
-- **WHEN** герой 15-го уровня заходит в Старый погреб
-- **THEN** погреб не даёт ни опыта, ни лута, ни зачёта поручений
+#### Scenario: An outdated cellar
+- **WHEN** 15 hero of the level enters the Old cellar
+- **THEN** the cellar gives no experience, no loot, no crediting of assignments.
 
-### Requirement: Целевой темп и замер
-Темп уровней SHALL соответствовать годовой таблице design.md в пределах ±25 %, проверенной прогонами не менее 8 семян на полосу и 6 часов мира на семя. Вне полосы правятся множители полосы, затем кривая. На уровне своей полосы герой SHALL побеждать в 85–95 % боёв.
+### Requirement: Targeted pace and measurement
+The rate of levels SHALL correspond to the annual design.md table within ±25 %, verified by running at least 8 seeds per strip and 6 hours of the world per seed. Outside the strip, the band multipliers rule, then the curve. At the level of his band, the hero must win 85–95% of battles.
 
-#### Scenario: Замер
-- **WHEN** исполнитель прогоняет восемь миров на полосу
-- **THEN** медианные часы на уровень входят в целевые ±25 %, и таблица приложена к задаче
+#### Scenario: Measuring
+- **WHEN** the performer drives eight worlds into the strip
+- **THEN** median clocks on the level are included in the target ±25 %, and the table is attached to the problem
 
-#### Scenario: Равный бой
-- **WHEN** герой на уровне полосы дерётся с врагом полосы
-- **THEN** доля его побед по прогонам держится в 85–95 % весь год пути к капу
+#### Scenario: Equal fight
+- **WHEN** the hero at the level of the stripe fights with the enemy of the stripe
+- **THEN** his share of run victories is held in 85–95% all year round.

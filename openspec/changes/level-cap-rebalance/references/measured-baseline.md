@@ -1,41 +1,41 @@
-# Замер живого мира: обучению и поручениям — исходные числа
+# Measurement of the living world: training and assignments - initial numbers
 
-Снято 2026-11-30 со стенда (PostgreSQL, `worlds`, единственный мир: Ый, 3,1 ч симуляции, 121 поход, медианный интервал похода 52 с). Дамп: `.bench/balance-research/worlds.jsonl`. Это один мир — ориентир, не статистика; полоса ±25 % проверяется прогонами по протоколу дизайнa, решение 6.
+Taken by 2026-11-30 from the booth (PostgreSQL, `worlds`, single world: Y, 3,1 h simulation, 121 hike, median interval of the hike 52 c). Dump: `.bench/balance-research/worlds.jsonl`. This is one world - landmark, not statistics; ±25 band % is checked by runs using the design protocol, solution 6.
 
-## Герой
+## Hero
 
-| Что | Значение |
+| What? | Meaning |
 |---|---|
-| уровень / опыт | 10 / 465 в L10 |
-| заработано опыта всего | 2 759 |
-| источники опыта героя | победы 176 событий / 2 482 XP (90 %); поручения гильдии 10 / 253; тренировки 3 / 24 |
-| метки уровней | L5 — 0,43 ч; L8 — 1,53 ч; L9 — 2,07 ч; L10 ≈ 2,4 ч |
-| опыт в час по часам мира | 759 / 1 082 / 774 / 144 (последний час — tavern-пауза) |
-| уровни врагов в победах | 5–9 доминируют (на уровне героя), плата за победу — ровно 10 XP независимо от уровня |
-| поражения | 0 за 3,1 ч |
-| золото | 444 заработано, 0 на руках — уходит в аукцион (59 продаж) и кузнеца (91 сделка) |
+| level/experience | 10/465 in L10 |
+| experience | 2 759 |
+| source of the hero's experience | 176 wins / 2 482 XP (90 %); guild assignments 10 / 253; training 3 / 24 |
+| level-mark | L5 - 0,43 h; L8 - 1,53 h; L9 - 2,07 h; L10 - 2,4 h |
+| world-hour experience | 759 / 1 082 / 774 / 144 (last hour - tavern pause) |
+| enemy levels in victories | 5–9 is dominant (at hero level), the pay for victory is exactly 10 XP regardless of the level. |
+| defeat | 0 for 3,1 h |
+| gold | 444 earned, 0 on hand - goes to auction (59 sales) and blacksmith (91 deal) |
 
-## Поручения
+## Instructions
 
-| Что | Значение |
+| What? | Meaning |
 |---|---|
-| сдано | 10 гильдейских + 27 местных за 3,1 ч ≈ 12/ч; местные лидируют 2,7 : 1 |
-| XP местных поручений | 689 записано событиями `local_quest_reward`, но в пул героя не попало: сумма опыта героя 2 759 = победы 2 482 + гильдия 253 + тренировки 24, без местных. Похоже на зачисление под чужим `actor_id` — проверить |
-| доля поручений в опыте героя | ≈ 9 % (гильдейские); бой — 90 % |
+| delivered | 10 guild + 27 local for 3,1 h ≈ 12 / h; local leaders 2,7 : 1 |
+| XP local assignments | 689 recorded the events of `local_quest_reward`, but the hero pool did not get: the amount of experience of the hero 2 759 = wins 2 482 + guild 253 + training 24, without local. It looks like enrollment under a foreign `actor_id` - check |
+| share of orders in the hero's experience | 9 % (guild); combat - 90 % |
 
-## Авантюристы
+## Adventurers
 
-Пятеро на 3,1 ч: уровни 7–8 (герой 10), 36–41 поход у каждого; их соло-награды — 2 152 XP себе. Отставание от героя на 2–3 уровня — здоровое.
+Five on the 3,1 h: 7–8 (10 hero) levels, 36–41 trek at each; their solo awards are 2 152 XP themselves. The backlog from the hero at 2–3 level is healthy.
 
-## Обучение и ИИ
+## Learning and AI
 
-- Записей обучения героя: 384 за 3,1 ч ≈ 124/ч; решений в журнале 1 702 (все актёры) ≈ 550/ч.
-- Расходы ИИ стенда за двое суток: решения 9 028 вызовов / $0,51, нарратив 3 338 / $0,37 — бюджеты не ограничивают баланс.
-- Правила происхождения срабатывали 204 раза (`item_rule_helped`).
+- Records of the hero's training: 384 for 3,1 h ≈ 124 / h; decisions in the journal 1 702 (all actors) ≈ 550 / h.
+- Two-day AI booth costs: 9 028 call solutions / $0,51, 3 338 narrative / $0,37 – budgets do not limit the balance.
+- The rules of origin were triggered by 204 times (`item_rule_helped`).
 
-## Прогноз стены на текущей кривой (×1,5, при измеренных ~900 XP/ч героя)
+## Wall forecast on the current curve (×1,5, measured ~900 XP/h hero)
 
-| Переход | Часов |
+| Transition | The clock |
 |---|---|
 | 10→11 | 1,7 |
 | 15→16 | 13 |
@@ -44,13 +44,13 @@
 | 29→30 | 3 788 |
 | 30→31 | 5 682 |
 
-Без piecewise-кривой и множителей полосы крепость и 50+ недостижимы — подтверждено числами.
+Without the piecewise curve and band multipliers, the strength and 50+ are unattainable – confirmed by numbers.
 
-## Выводы для баланса
+## Conclusions for balance
 
-1. **Опыт за врага — главный рычаг.** Плата плоская (10), поэтому XP/ч не растёт с уровнем сам; множители полосы на опыт врага (решение 3) — основной источник роста, кривая — второй.
-2. **Ранний темп измерен: 1→10 ≈ 2,4 ч** — быстрее моих первых целей; целевые полосы пересчитаны от измеренного (решение 5).
-3. **Поручения слабо кормят опытом (9 %)** — множители полосы на поручения поднимают их долю; заодно проверить зачёт местных поручений герою (задача 3.4).
-4. **Авантюристы догоняют героя сами** — их соло-экономика в баланс полос не вмешивается.
-5. **Поражений 0** — риска нет и после баланса; это предмет отдельных изменений (угрозы, состояния), не кривой.
-6. **Золото утекает в раковины полностью** — множители золота полосы можно держать умеренными (×2–3,5), инфляция не замечена.
+1. **Experience for the enemy is the main lever.** The fee is flat (10 ), so XP/h does not increase with the level itself.; Strip multipliers on enemy experience (solution) 3 ) is the main source of growth, the curve is the second.
+2. **Early pace measured: 1→10 ≈ 2,4 h** is faster than my first goals; target bands recalculated from measured (solution 5).
+3. **OOrders are poorly fed with experience (9 %)** - the band multipliers on the orders raise their share; at the same time check the score of local assignments to the hero (3.4 task).
+4. **Adventurers catch up with the hero themselves** Their solo economy does not interfere with the balance of stripes.
+5. **0** - there is no risk after balance; it is the subject of individual changes (threat, condition), not a curve.
+6. **Gold leaks into the shells completely.** The gold band multipliers can be kept moderate (x)2–3,5 ), no inflation observed.

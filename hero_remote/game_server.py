@@ -509,20 +509,74 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
     async def admin():
         return FileResponse(STATIC / "admin.html")
 
+    @app.get("/admin/admin.css", include_in_schema=False)
+    async def admin_css():
+        return FileResponse(STATIC / "admin.css")
+
+    @app.get("/admin/admin.js", include_in_schema=False)
+    async def admin_js():
+        return FileResponse(STATIC / "admin.js")
+
+    @app.get("/api/admin/overview", dependencies=[Depends(require_admin)])
+    def admin_overview(request: Request):
+        return {**invoke(request.app.state.store.admin_overview), "fortress_demo_enabled": fortress_demo_enabled}
+
+    @app.get("/api/admin/audit", dependencies=[Depends(require_admin)])
+    def admin_audit(request: Request, before: Annotated[int | None, Query(gt=0)] = None):
+        return request.app.state.store.admin_audit(before)
+
+    @app.get("/api/admin/economy", dependencies=[Depends(require_admin)])
+    def admin_economy(request: Request, days: Annotated[int, Query(ge=1, le=90)] = 30):
+        return request.app.state.store.admin_gold(days)
+
     @app.get("/api/admin/balance", dependencies=[Depends(require_admin)])
-    def read_balance(request: Request):
-        return {"values": asdict(request.app.state.store.balance),
+    def read_balance(request: Request, response: Response):
+        balance = request.app.state.store.balance
+        response.headers["ETag"] = balance.revision
+        return {"values": asdict(balance),
                 "fields": {setting.name: dict(setting.metadata) for setting in fields(Balance)}}
 
-    @app.put("/api/admin/balance", dependencies=[Depends(require_admin)])
-    def update_balance(values: dict, request: Request):
+    def parse_balance(values):
         if values.keys() != {setting.name for setting in fields(Balance)}:
             raise HTTPException(422, "Передайте полный набор параметров")
         try:
-            balance = Balance(**values)
+            return Balance(**values)
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
-        request.app.state.store.update_balance(balance)
+
+    @app.put("/api/admin/balance", dependencies=[Depends(require_admin)])
+    def update_balance(values: dict, request: Request, response: Response):
+        balance = parse_balance(values)
+        if not request.app.state.store.update_balance(balance, expected_revision=request.headers.get("if-match")):
+            raise HTTPException(412, "Параметры уже изменены. Обновите их перед сохранением.")
+        response.headers["ETag"] = balance.revision
+        return asdict(balance)
+
+    @app.post("/api/admin/balance/trial", dependencies=[Depends(require_admin)])
+    def trial_balance(values: dict, request: Request,
+                      seconds: Annotated[int, Query(ge=30, le=300)] = 180,
+                      hero_id: Annotated[str | None, Query(pattern=r"^[a-f0-9]{64}$")] = None):
+        revision = request.headers.get("if-match")
+        if not revision:
+            raise HTTPException(428, "Загрузите текущий баланс перед прогоном.")
+        result = invoke(request.app.state.store.trial_balance, parse_balance(values), seconds, hero_id, revision)
+        if result is None:
+            raise HTTPException(412, "Параметры уже изменены. Обновите их перед прогоном.")
+        return result
+
+    @app.post("/api/admin/balance/restore/{entry_id}", dependencies=[Depends(require_admin)])
+    def restore_balance(entry_id: int, request: Request, response: Response):
+        revision = request.headers.get("if-match")
+        if not revision:
+            raise HTTPException(428, "Загрузите текущий баланс перед откатом.")
+        store = request.app.state.store
+        try:
+            balance = store.restore_balance(entry_id, revision)
+        except KeyError:
+            raise HTTPException(404, "Изменение баланса не найдено.") from None
+        if balance is None:
+            raise HTTPException(412, "Параметры уже изменены. Обновите журнал перед откатом.")
+        response.headers["ETag"] = balance.revision
         return asdict(balance)
 
     @app.get("/api/admin/usage", dependencies=[Depends(require_admin)])
@@ -544,12 +598,12 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
         def admin_fortress_demo(hero_id: str, command: FortressDemo, request: Request):
             if command.confirm != hero_id:
                 raise HTTPException(409, "Идентификатор подтверждения не совпадает")
-            invoke(request.app.state.store.prepare_fortress_demo, hero_id)
+            invoke(request.app.state.store.prepare_fortress_demo, hero_id, audited=True)
             return {"demo": True}
 
     @app.delete("/api/admin/heroes/{hero_id}", dependencies=[Depends(require_admin)])
     def admin_delete_hero(hero_id: str, request: Request):
-        invoke(request.app.state.store.delete_hero, hero_id)
+        invoke(request.app.state.store.delete_hero, hero_id, audited=True)
         return {"deleted": True}
 
     @app.get("/admin/fitting", dependencies=[Depends(require_admin)], include_in_schema=False)

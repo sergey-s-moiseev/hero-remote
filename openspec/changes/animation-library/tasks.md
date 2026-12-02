@@ -1,76 +1,76 @@
-# Библиотека анимаций — задачи
+# Animation Library - Tasks
 
-Blender и Godot запускаются по одному и не параллельно с другими агентами ([README](../README.md), правило 8). Всё трёхмерное принимается только в живом Godot-клиенте на стенде; офлайн-рендеры доказательством не считаются. Скриншоты и таблицы кладутся в задачу.
+Blender and Godot run one at a time and not in parallel with other agents ([README](../README.md), 8 rule). All three-dimensional is accepted only in a live Godot client on the stand; offline renders are not considered proof. Screenshots and tables are put into the task.
 
-## 1. Запечка и библиотека
-- [ ] 1.1 Перенести таблицу [clip-set.md](references/clip-set.md) в `tools/animation_clips.tsv`: колонки `id`, `source`, `start`, `end`, `loop`, `moving`, `mask`, `contact_frame`, `ground`, `anchor_from`, `anchor_to`, `alternates`, `purpose`.
-- [ ] 1.2 `tools/bake_animation.py`: импорт FBX, таблицы `SOURCE`, `ALIGN`, `ORDER` и формулы из `references/retarget_probe.py`, обрезка, выравнивание A-поза → T-поза, масштаб по ноге; параметры `--body --clips --clip-set --out --ids --frames`.
-- [ ] 1.3 «На место»: линейный сдвиг таза, поворот вокруг вертикали до 35°, запись `distance` и `travel`; вертикальный ход таза остаётся.
-- [ ] 1.4 Передискретизация в 24 fps: цикл без повторного последнего кадра, одиночный клип с конечной позой; JSON `<id>.json` и `index.json` с метаданными (`contact`, `anchor`).
-- [ ] 1.5 Контактный лист `sheets/<id>.png`: восемь кадров в три четверти, для циклов первый и следующий за последним кадр рядом.
-- [ ] 1.6 Отказы с кодом 2 и именем клипа: нет FBX, нет скелета, нет кости, диапазон вне клипа, разрыв цикла больше 8°, тело ниже земли больше 2 см (кроме `ground`), скачок больше 900°/с, кватернион не нормируется.
-- [ ] 1.7 Запечь все клипы и запасных кандидатов, просмотреть каждый лист, выбрать источник для каждого id, проставить кадры контакта у боевых клипов, сузить диапазоны; проставить статус в `clip-set.md`.
-- [ ] 1.8 `tools/pack_animation_library.gd`: референс `male.glb`, перевод в локальные повороты, одна полусфера, `optimize`, `compress`, мета клипа, единый `AnimationLibrary` в `godot/assets/animations/animation_library.res`.
-- [ ] 1.9 Проверка бюджета в пакере: код выхода 1 и таблица «клип → байты» при размере больше 1 048 576; сокращать по порядку из `clip-set.md`.
-- [ ] 1.10 `tools/build_animation_library.sh`: каталог (если нет) → запечка → пакер → проверка.
-- [ ] 1.11 `tools/check_animation_library.gd`: 15 + 1 дорожка, длина и цикл по клип-сету, окно контакта; тождество на `male`; мировой поворот каждой кости на пяти остальных телах после поправки отличается от `D · R0` не больше чем на 0,5°; поза до и после `compress()` совпадает в пределах угловой ошибки.
-- [ ] 1.12 Замерить рост `index.pck` после экспорта с библиотекой и без; число в задачу.
+## 1. Bake and library
+- [ ] 1.1 Move the table [clip-set.md](references/clip-set.md) into `tools/animation_clips.tsv` : columns `id`, `source`, `start`, `end`, `loop`, `moving`, `mask`, `contact_frame`, `ground`, `anchor_from`, `anchor_to`, `alternates`, `purpose`.
+- [ ] 1.2 `tools/bake_animation.py`: import FBX, tables `SOURCE`, `ALIGN`, `ORDER` and formulas from `references/retarget_probe.py`, trimming, alignment of A-pose → T-pose, scale on the leg; parameters `--body --clips --clip-set --out --ids --frames`.
+- [ ] 1.3 "In place": linear pelvic shift, rotation around the vertical to 35°, recording `distance` and `travel`; vertical pelvic stroke remains.
+- [ ] 1.4 Resampling in 24 fps: cycle without repeating the last frame, single clip with the final pose; JSON `<id>.json` and `index.json` with metadata (`contact`, `anchor`).
+- [ ] 1.5 Contact List `sheets/<id>.png`: eight frames in three quarters, for cycles the first and next behind the last frame next to each other.
+- [ ] 1.6 Failures with the code 2 and the name of the clip: no FBX, no skeleton, no bone, range outside the clip, the cycle gap is greater than 8°, the body below the ground is larger than 2 cm (except `ground`), the jump is greater than 900° / s, the quaternion is not normalized.
+- [ ] 1.7 Burn all clips and alternate candidates, view each sheet, select a source for each id, put contact footage at combat clips, narrow the ranges; put status in `clip-set.md`.
+- [ ] 1.8 `tools/pack_animation_library.gd`: reference `male.glb`, translation to local turns, one hemisphere, `optimize`, `compress`, meta clip, single `AnimationLibrary` in `godot/assets/animations/animation_library.res`.
+- [ ] 1.9 Budget check in packer: 1 exit code and table "clip → bytes" at a size larger than 1 048 576; shorten in order from `clip-set.md`.
+- [ ] 1.10 `tools/build_animation_library.sh`: catalog (if not) → baker → packer → check.
+- [ ] 1.11 `tools/check_animation_library.gd`: 15 + 1 track, length and cycle over the clip set, contact window; identity on `male`; world rotation of each bone on the five remaining bodies after correction differs from `D · R0` no more than 0,5°; posture before and after `compress()` coincides within the angular error.
+- [ ] 1.12 Measure the growth of `index.pck` after export with and without library; number in task.
 
-## 2. Сервер: `activity` и флаг
-- [ ] 2.1 `hero_remote/activities.py`: `ACTIVITIES` (34 значения), `NPC_WORK`, `WORK_PHASE_TICKS = 96`, `TALK_TURN_TICKS = 24`, `hero_activity()`, `party_activity()`, `npc_activity()`.
-- [ ] 2.2 `hero_remote/campaign.py`: `activity` в `snapshot()`, `npcs[i].activity` в `_npc_snapshot()`, `party[i].activity` и `guild_adventurers[i].activity` в `_adventurer()`.
-- [ ] 2.3 `hero_remote/shared_world.py`: `activity` в `public_presence()`; `hero_remote/actor_appearance.py`: `activity: errand` в `street_looks()`.
-- [ ] 2.4 Снимки: прочитать сохранённый мир через `SessionStore.read()` и проверить, что каждое `activity` входит в список, а приоритеты дают ожидаемые значения (бой, молитва, отдых, путь, застолье) — прогоном, без теста.
-- [ ] 2.5 Флаг: `ANIMATION_DEFAULT` в `hero_remote/session.py`, переменная `HERO_REMOTE_ANIMATION`, поле `animation` в `/api/view` (`hero_remote/game_server.py`, `view`); неверное значение → `legacy` и запись в журнал.
+## 2. Server: `activity` and flag
+- [ ] 2.1 `hero_remote/activities.py`: `ACTIVITIES` (34 values), `NPC_WORK`, `WORK_PHASE_TICKS = 96`, `TALK_TURN_TICKS = 24`, `hero_activity()`, `party_activity()`, `npc_activity()`.
+- [ ] 2.2 `hero_remote/campaign.py`: `activity` in `snapshot()`, `npcs[i].activity` in `_npc_snapshot()`, `party[i].activity` and `guild_adventurers[i].activity` in `_adventurer()`.
+- [ ] 2.3 `hero_remote/shared_world.py`: `activity` in `public_presence()`; `hero_remote/actor_appearance.py`: `activity: errand` in `street_looks()`.
+- [ ] 2.4 Photos: Read the saved world through `SessionStore.read()` and check that each `activity` is on the list, and priorities give the expected values (fight, prayer, rest, path, feast) - run, without a test.
+- [ ] 2.5 Flag: `ANIMATION_DEFAULT` in `hero_remote/session.py`, `HERO_REMOTE_ANIMATION` variable, `animation` field in `/api/view` (`hero_remote/game_server.py`, `view`); incorrect value → `legacy` and log entry.
 
-## 3. Клиент: флаг и миксер
-- [ ] 3.1 Флаг: статический режим `HeroAvatar.ANIMATION`, чтение `window.parent.heroRemoteAnimation` в `view.gd` `_ready()` и аргумента `--animation` вне web; `play.js`: `?animation=` важнее поля `/api/view`, значение кладётся до загрузки сцены.
-- [ ] 3.2 `godot/assets/animation_set.gd`: таблицы A–E из [design.md](design.md), константы поправок, станций, якорей.
-- [ ] 3.3 `godot/assets/pose_mixer.gd`: `AnimationTree` в ручном режиме, дерево «вторая стойка → походка → вариация → оверлей», фильтры маски «верх», приоритет оверлея, времена переходов.
-- [ ] 3.4 Поправки: rest-поза по телу (`E(b)`), смещение кистей `HAND_ROLL`, замены из констант (`щит`, `лук`, `двуручное`, `поднос`) с весами.
-- [ ] 3.5 `godot/assets/meshy_hero.gd`: подключение секции `mix` к `catalog.animation`, создание миксера, `apply_mix()`, общий хвост `pose()` (гнёзда ладоней и приставление узлов тела-прототипа) в отдельной функции.
-- [ ] 3.6 `godot/assets/hero_avatar.gd`: ветка `mixamo` в `animate()` (та же семантика запуска действия по `elapsed`), `_process()`, `set_activity()`, `hold_prop()`, `place_prop()`, `link_prop()`, `clear_props()`, `set_anchor()`, `pose_for_preview()`; старые `sit_at_table`, `card_game_pose`, `prayer_pose`, `carry_tray` вызываются только в `legacy`.
-- [ ] 3.7 Шаг в такт: `distance` из мета → `walk_rate` с пределами.
-- [ ] 3.8 `godot/actor_performance.gd`: акцент руки говорящего и наклоны — только в `legacy`; выпад и урон раунда остаются в обоих режимах.
+## 3. Client: Flag and mixer
+- [ ] 3.1 Flag: `HeroAvatar.ANIMATION` static mode, reading `window.parent.heroRemoteAnimation` in `view.gd` `_ready()` and `--animation` argument off the web; `play.js`: `?animation=` is more important than the `/api/view` field, the value is placed before the scene loads.
+- [ ] 3.2 `godot/assets/animation_set.gd`: Tables A–E from [design.md](design.md), constants of corrections, stations, anchors.
+- [ ] 3.3 `godot/assets/pose_mixer.gd`: `AnimationTree` in manual mode, tree "second stand → gait → variation → overlays", mask filters "top", overlay priority, transition times.
+- [ ] 3.4 Amendments: rest posture on the body (`E(b)`), displacement of the hands `HAND_ROLL`, replacement from constants (`shield`, `bow`, `two-handed`, `tray`) with weights.
+- [ ] 3.5 `godot/assets/meshy_hero.gd`: Connecting the `mix` section to the `catalog.animation`, creating a mixer, `apply_mix()`, the common tail of the `pose()` (palm nest and the attachment of prototype body nodes) in a separate function.
+- [ ] 3.6 `godot/assets/hero_avatar.gd` : `mixamo` into `animate()` (Same Semantics of Activity Launch by `elapsed`), `_process()`, `set_activity()`, `hold_prop()`, `place_prop()`, `link_prop()`, `clear_props()`, `set_anchor()`, `pose_for_preview()`; old-school `sit_at_table`, `card_game_pose`, `prayer_pose`, `carry_tray` called only in `legacy`.
+- [ ] 3.7 Step to beat: `distance` from meta → `walk_rate` from the limits.
+- [ ] 3.8 `godot/actor_performance.gd`: Speaker's accent and tilts are only in `legacy`; the punch and round damage remain in both modes.
 
-## 4. Клиент: состояния
-- [ ] 4.1 Герой: `apply_snapshot()` передаёт `activity` аватару; сон, молитва, застолье, карты, сундук, восстановление — таблица A; отладочный параметр `?pose=`.
-- [ ] 4.2 Бой: приёмы по `performance.hero_action` и `performance.assistance` (таблица D), стойка `aim`, фоновые бои одиночных авантюристов, `cower` у NPC.
-- [ ] 4.3 Разговор: оверлей на говорящем из `performance.talker`, жесты слушателя и говорящего по seed.
-- [ ] 4.4 Авантюристы: отряд, ожидание в гильдии, одиночные выходки, гости мира — таблица B.
-- [ ] 4.5 NPC: `position_npcs()` запоминает `activity`; петли таблицы C с фазой по `render_tick`; таблица `STATIONS`; отключить покачивание `rotation.z` в `mixamo`.
-- [ ] 4.6 `godot/town.gd`: таблица `BEDS` (`tavern_upper`, `hospital`, `house_1…4`), координаты снять в живом клиенте; `sleep` без кровати — скрыть, `recover` без кровати — `sit_idle`.
-- [ ] 4.7 Реквизит: `godot/assets/npc_props.gd` (`hold`, `place`, `link`), заглушки с id из решения 13, канат между ладонями и опорой.
-- [ ] 4.8 Официанты: после круга маршрута 6 с `bartend` на первой точке (`_update_table_service()`).
-- [ ] 4.9 Жители улиц: проверить, что `street_life.gd` не меняется и идёт на `walk`/`idle` по скорости.
+## 4. Client: Status
+- [ ] 4.1 Hero: `apply_snapshot()` transmits `activity` to the avatar; sleep, prayer, feast, cards, chest, recovery - Table A; debugging parameter `?pose=`.
+- [ ] 4.2 Combat: `performance.hero_action` and `performance.assistance` (Table D), `aim` stand, background single adventurer fights, `cower` at NPC.
+- [ ] 4.3 Conversation: Overlay on the speaker from `performance.talker`, gestures of the listener and the speaker by seed.
+- [ ] 4.4 Adventurers: squad, waiting in the guild, single antics, guests of the world - Table B.
+- [ ] 4.5 NPC: `position_npcs()` remembers `activity`; `render_tick` phase C table loops; `STATIONS` table; disable `rotation.z` swing in `mixamo`.
+- [ ] 4.6 `godot/town.gd`: table `BEDS` (`tavern_upper`, `hospital`, `house_1…4`), coordinates to remove in a live client; `sleep` without a bed - hide, `recover` without a bed - `sit_idle`.
+- [ ] 4.7 Prop: `godot/assets/npc_props.gd` (`hold`, `place`, `link`), plugs with id from the 13 solution, rope between the palms and the support.
+- [ ] 4.8 Waiters: After the route lap of 6 with `bartend` at the first point (`_update_table_service()`).
+- [ ] 4.9 Street residents: check that the `street_life.gd` is unchanged and goes to the `walk`/`idle` in speed.
 
-## 5. Приёмка в живом клиенте
-- [ ] 5.1 Двенадцать поз чек-листа через `?pose=`: стойка, шаг, атака, удар, магия, выстрел, защита, разговор, зелье, бегство, сидя за столом, молитва — по скриншоту.
-- [ ] 5.2 Естественные состояния: походка героя, настоящий бой не меньше трёх раундов, разговор у NPC, ночлег в таверне, молитва в храме.
-- [ ] 5.3 Каждый из 20 NPC на рабочем месте в двух фазах — 20 скриншотов с подписями; поправить `STATIONS`.
-- [ ] 5.4 Тела `female`, `male-slim`, `male-fuller`, `female-slim`, `female-fuller`: стойка, походка, сидя; жесты «рука к лицу» (разговор, письмо, молитва) — при необходимости поправить `HAND_ROLL`.
-- [ ] 5.5 Одежда в новых позах: мантия мага и лекаря (панели), латные рукава при ударе, плащ при сидении.
-- [ ] 5.6 Хваты: меч, двуручный топор, лук, посох, щит, скалка — в стойке, походке и приёме.
-- [ ] 5.7 Посадка: табурет таверны, скамья гильдии, кровать, алтарь — таз на опоре, стопы на полу.
-- [ ] 5.8 Пара кадров `legacy`/`mixamo` с одной камеры: прежний вид не изменился.
-- [ ] 5.9 Страница без 3D-сцены: 2D-режим рисует как раньше.
+## 5. Reception in a live client
+- [ ] 5.1 Twelve postures checklist through `?pose=` : stand, step, attack, strike, magic, shot, defense, conversation, potion, flight, sitting at the table, prayer - in a screenshot.
+- [ ] 5.2 Natural states: hero’s gait, real fight at least three rounds, conversation at the NPC, overnight stay in the tavern, prayer in the temple.
+- [ ] 5.3 Each of the 20 NPCs in the workplace in two phases – 20 screenshots with captions; correct `STATIONS`.
+- [ ] 5.4 Bodies `female`, `male-slim`, `male-fuller`, `female-slim`, `female-fuller`: stand, walk, sit; hand-to-face gestures (talking, writing, prayer) - if necessary, correct `HAND_ROLL`.
+- [ ] 5.5 Clothing in new poses: the robe of a magician and a doctor (panel), plate sleeves when hit, a cloak when sitting.
+- [ ] 5.6 Seizures: sword, two-handed axe, bow, staff, shield, roller-in-arm, gait and reception.
+- [ ] 5.7 Planting: Tavern stool, guild bench, bed, altar - pelvis on the support, feet on the floor.
+- [ ] 5.8 Single-camera `legacy`/`mixamo`: The same view.
+- [ ] 5.9 Page without 3D scene: 2D mode draws as before.
 
-## 6. Производительность
-- [x] 6.1 Стенд `?animation=bench` и `bench-legacy`: сетка 5 × 5 из героя, четырёх спутников и 20 NPC, раунд боя по `ROUND_TIME`, подпись со средними.
-- [ ] 6.2 Замер по протоколу (шесть чередующихся прогонов, медианы): таблица в задаче; рост не больше 1,5 мс.
-- [ ] 6.3 При превышении — обновление через кадр для персонажей дальше 14 м и повторный замер.
+## 6. Productivity
+- [x] 6.1 Stand `?animation=bench` and `bench-legacy`: 5 × 5 grid of hero, four satellites and 20 NPC, round of battle on `ROUND_TIME`, signature with averages.
+- [ ] 6.2 Measurement by protocol (six alternating runs, medians): table in the problem; growth is not greater than 1,5 ms.
+- [ ] 6.3 If exceeded - update through the frame for characters further than 14 m and re-measure.
 
-## 7. Выпуск
-- [x] 7.1 `ANIMATION_DEFAULT = "mixamo"`, следующее свободное `CLIENT_VERSION`, `./tools/export_web.sh`; v83, 61 клип на шести телах. Библиотека занимает 668 КиБ. Полный `index.pck` занимает 147 МиБ.
-- [ ] 7.2 Корневой `README.md`: раздел про библиотеку анимаций, пересборку `tools/build_animation_library.sh`, флаг и стенд замера.
-- [ ] 7.3 Полный набор unittest без новых тестов, lean-review по diff, `openspec validate animation-library --strict`.
-- [x] 7.4 Указать поставляемые запечённые треки и манифест источников по [правилу пополнения реестра](../../../LICENCES.md#пополнение-реестра).
+## 7. Release
+- [x] 7.1 `ANIMATION_DEFAULT = "mixamo"`, next free `CLIENT_VERSION`, `./tools/export_web.sh`; v83, 61 clip on six bodies. Library occupies 668 KiB. Full `index.pck` occupies 147 MiB.
+- [ ] 7.2 Root `README.md`: section about the animation library, reassembly `tools/build_animation_library.sh`, flag and measurement stand.
+- [ ] 7.3 Complete unittest set without new tests, lean-review by diff, `openspec validate animation-library --strict`.
+- [x] 7.4 Indicate delivered baked tracks and source manifest according to [Registry Replenishment Rule](../../../LICENCES.md#updating-the-register).
 
-## 8. Исправление хвата (по замечанию Сергея 2026-11-30, design.md, решение 17)
-- [ ] 8.1 Крен кистей только для свободных рук: в `apply_mix()` (`godot/assets/meshy_hero.gd`) крен `HAND_ROLL` не накладывается на занятую кисть; у гнёзд появляется поправка `grip_roll`, подбираемая в примерочной на профиль и сохраняемая файлом посадки.
-- [ ] 8.2 `curl` ограничен диапазоном [0, 1]; плотный хват топора — значением 1,0 со смещённым гнездом, убрать `1.38` (`godot/assets/hero_avatar.gd:325`).
-- [ ] 8.3 Двуручное: направление оружия — его локальная ось из правого гнезда; левая кисть доводится к точке хвата на 0,35–0,45 м ниже правой вдоль древка (двухзвенный IK); убрать ориентацию «по линии между гнёздами» в `_align_two_handed_weapon()` (`godot/assets/hero_avatar.gd:295-304`).
-- [ ] 8.4 Переноска-диагональ: пятка древка у бедра, голова вверх-вперёд мимо плеча, локти согнуты, кисти одна под другой; коса и вилы при ходьбе — остриём назад-вверх, вперёд — в бою; в основном режиме руки ведёт `2hand_idle`, `two_handed_pose()` остаётся только для `legacy`.
-- [ ] 8.5 Проверка вживую: меч, кинжал, топор, вилы, коса, секира, лук, посох, щит и скалка на обоих профилях и трёх телосложениях — пальцы обхватывают рукоять, ладонь не вывернута; двуручное в стойке, шаге и раунде боя. Скриншоты в задачу.
+## 8. Clutch fix (as noted by Sergey 2026-11-30, design.md, solution 17)
+- [ ] 8.1 Hand roll for free hands only: in `apply_mix()` (`godot/assets/meshy_hero.gd`) the `HAND_ROLL` roll is not applied to the occupied brush; in nests, the `grip_roll` correction appears, selected in the fitting room on the profile and stored by the landing file.
+- [ ] 8.2 `curl` ranged [0, 1]; cleavage 1,0 with a displaced nest, remove `1.38` (`godot/assets/hero_avatar.gd:325`).
+- [ ] 8.3 Two-handed: the direction of the weapon is its local axis from the right nest; the left hand is brought to the grip point at 0,35–0, 45 m below the right along the pole (two-tier IK); remove the orientation "in the line between the nests" in `_align_two_handed_weapon()` (`godot/assets/hero_avatar.gd:295-304`).
+- [ ] 8.4 Perenoska diagonal: heel of the pole at the hip, head up and forward past the shoulder, elbows bent, hands one under the other; Spit and pitchfork when walking - pointing back and up, forward - in battle; in the main mode of the hand leads `2hand_idle`, `two_handed_pose()` remains only for `legacy`.
+- [ ] 8.5 Live check: sword, dagger, axe, pitchfork, braid, axe, bow, staff, shield and roller on both profiles and three physiques -- fingers wrapped around the handle, palm not turned; two-handed in the stand, step and round of battle. Screenshots of the task.
 
-Критерий выхода: `godot/assets/animations/animation_library.res` не больше 1 048 576 байт и `tools/check_animation_library.gd` проходит; в живом клиенте на стенде с `?animation=mixamo` видны двенадцать поз чек-листа, все 20 NPC заняты своими петлями с реквизитом, герой спит, молится и сидит на якорях, все шесть тел стоят стопами на полу; пальцы обхватывают рукоять, двуручное переносится диагонально, а не «предлагается»; рост времени кадра на контрольной сцене не больше 1,5 мс; с `HERO_REMOTE_ANIMATION=legacy` игра выглядит как до изменения; 2D-режим работает; `openspec validate animation-library --strict` и unittest проходят.
+Exit criterion: `godot/assets/animations/animation_library.res` nothing more 1 048 576 byte `tools/check_animation_library.gd` passing; in a live client on a stand with `?animation=mixamo` twelve postures of the checklist are visible, all 20 NPCs are busy with their loops with props, the hero sleeps, prays and anchors, all six bodies standing feet on the floor.; fingers wrap around the handle, the two-handed is transferred diagonally, rather than "offered"; The increase in frame time on the control scene is no more 1,5 miss; s `HERO_REMOTE_ANIMATION=legacy` the game looks like before it changes.; 2D mode works; `openspec validate animation-library --strict` and unittest pass.

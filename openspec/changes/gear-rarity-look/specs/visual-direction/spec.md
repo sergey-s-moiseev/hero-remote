@@ -1,36 +1,36 @@
-# Визуальный стиль и игровой экран: вид вещи по качеству
+# Visual style and game screen: the kind of thing by quality
 
 ## ADDED Requirements
 
-### Requirement: Вид вещи по качеству
-Клиент SHALL показывать качество вещи на модели: «Хлам» и «Обычное» — меньшего размера (для руки и аксессуаров), бледнее, с потёртостями; «Необычное» — без изменений; «Редкое» и выше — с чистой и более резкой текстурой. Вид SHALL задаваться одной таблицей по шести качествам.
+### Requirement: Type of thing by quality
+The client SHALL show the quality of the item on the model: "Junk" and "Ordinary" - smaller (for hand and accessories), paler, with scuffs; "Ordinary" - unchanged; "Rare" and higher - with a cleaner and sharper texture.
 
-#### Scenario: Хлам и Легендарное рядом
-- **WHEN** на герое «Хлам» в правой руке и «Легендарное» в левой
-- **THEN** вещь «Хлам» заметно меньше и блёклая с потёртостями, «Легендарное» — чистая, со слабым свечением и искрами
+#### Scenario: Crap and Legendary Nearby
+- **WHEN** hero "Junk" in the right hand and "Legendary" in the left
+- **THEN** the thing "Junk" is noticeably smaller and faded with rubbing, "Legendary" - clean, with a weak glow and sparks
 
-#### Scenario: Обычное и Необычное
-- **WHEN** сравниваются вещи «Обычное» и «Необычное» одного силуэта
-- **THEN** «Обычное» чуть меньше и бледнее, «Необычное» выглядит как вещь сегодня
+#### Scenario: Normal and Unusual
+- **WHEN** compare the things “Ordinary” and “Unusual” of the same silhouette
+- **THEN** the “Ordinary” is a little smaller and paler, the “Ordinary” looks like a thing today.
 
-#### Scenario: Одежда
-- **WHEN** герой надевает «Хлам»-одежду
-- **THEN** она сидит по фигуре без изменения размера, но ткань блёклая и потёртая
+#### Scenario: Clothes
+- **WHEN** hero wears "Junk" clothes
+- **THEN** she's sitting around the figure, no change in size, but the fabric is faded and worn.
 
-### Requirement: Эффекты высоких качеств
-«Эпическое» SHALL показывать лёгкие искры; «Легендарное» — слабое свечение материала, гало и искры по орбите. При включённом «Меньше движения» SHALL оставаться только статическое гало.
+### Requirement: The effects of high quality
+"Epic" SHALL show light sparks; "Legendary" - faint glow of material, halo and sparks in orbit; "Less Motion" should be left with only a static halo.
 
-#### Scenario: Эпическая вещь
-- **WHEN** герой носит «Эпическую» вещь
-- **THEN** у неё изредка вспыхивает искра, силуэт остаётся читаемым
+#### Scenario: The Epic Thing
+- **WHEN** hero wears "Epic" thing
+- **THEN** it occasionally flashes a spark, the silhouette remains readable.
 
-#### Scenario: Меньше движения
-- **WHEN** включён выключатель и на герое «Легендарное»
-- **THEN** искр и орбиты нет, остаётся ровное гало
+#### Scenario: Less traffic
+- **WHEN** switch on and on the hero "Legendary"
+- **THEN** there is no spark and no orbit, there is a smooth halo.
 
-### Requirement: Общие средства и бюджет
-Вид по качеству SHALL использовать одну маску износа и один шейдер, без текстур на каждое качество. Маска SHALL весить не более 16 КБ. На сцене с отрядом в «Легендарном» снаряжении время кадра SHALL расти не более чем на 0,5 мс.
+### Requirement: General funds and budget
+The quality view SHALL use one wear mask and one shader, without textures for each quality. The mask should weigh no more than 16 KB. On stage with a squad in Legendary gear, frame time should grow no more than 0,5 ms.
 
-#### Scenario: Замер
-- **WHEN** исполнитель сравнивает время кадра с отрядом в «Легендарном» снаряжении и без него
-- **THEN** разница не превышает 0,5 мс
+#### Scenario: Measuring
+- **WHEN** the performer compares the time frame with the squad in the “Legendary” equipment and without it
+- **THEN** the difference is not greater than 0,5 ms

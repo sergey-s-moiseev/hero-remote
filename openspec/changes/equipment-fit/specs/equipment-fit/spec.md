@@ -1,96 +1,96 @@
-# Посадка экипировки — файл, клиент и примерочная
+# Landing equipment - file, client and fitting room
 
 ## ADDED Requirements
 
-### Requirement: Файл посадки
-Сервер SHALL хранить правки посадки в JSON-файле `hero_remote/equipment_fit.json` вида `{"version": 1, "entries": {…}}` и отдавать его содержимое полем `fit` в `/api/view`. Отсутствующий файл и пустые `entries` означают отсутствие правок. Путь к файлу SHALL переопределяться переменной `HERO_REMOTE_FIT_FILE`.
+### Requirement: Landing file
+The server SHALL store the landing edits in the `hero_remote/equipment_fit.json` JSON file of the form `{"version": 1, "entries": {…}}` and give its contents to the `fit` field in `/api/view`. The missing file and empty `entries` mean no edits. The path to the file must be redefined by the `HERO_REMOTE_FIT_FILE` variable.
 
-#### Scenario: Файл ещё не создан
-- **WHEN** администратор ещё ничего не сохранял
-- **THEN** `/api/view` возвращает `fit` с пустыми `entries`, а сцена собирает персонажей без правок
+#### Scenario: File not yet created
+- **WHEN** the administrator has not yet saved anything.
+- **THEN** `/api/view` brings back `fit` with empty `entries`, and the scene gathers characters without edits
 
-#### Scenario: Файл изменился на диске
-- **WHEN** файл обновился в чекауте, например после git pull
-- **THEN** очередной `/api/view` отдаёт новое содержимое без перезапуска сервера
+#### Scenario: File has changed on the disk
+- **WHEN** the file was updated in checkout, for example, after git pull
+- **THEN** next `/api/view` gives new content without restarting the server
 
-### Requirement: Тождественность без правок
-Клиент SHALL при отсутствии записи для цели применять нынешнюю посадку: положение, поворот и масштаб предметов, одежды и точек хвата, а также габарит фигуры совпадают с заданными кодом.
+### Requirement: Identity without edits
+The client SHALL, in the absence of a record for the purpose, apply the current landing: the position, rotation and scale of items, clothing and grip points, as well as the size of the figure coincide with the specified code.
 
-#### Scenario: Аксессуар надевается в позе сидя
-- **WHEN** персонаж надевает аксессуар у стола
-- **THEN** точка крепления сохраняет положение относительно кости. Смещение персонажа к стулу не входит в поправку посадки.
+#### Scenario: Accessory is worn in a sitting position
+- **WHEN** the character puts on an accessory at the table
+- **THEN** the attachment point retains the position relative to the bone, and the character's shift to the chair is not part of the landing correction.
 
-#### Scenario: Пустые записи
-- **WHEN** `entries` пусты
-- **THEN** трансформы предметов и гнёзд хвата совпадают с прежними формулами, одежда и фигура не отличаются от текущих
+#### Scenario: Empty records
+- **WHEN** `entries` is empty empty empty
+- **THEN** transformations of objects and nests of grip coincide with the previous formulas, clothes and figure do not differ from the current ones.
 
-### Requirement: Правка предмета
-Клиент SHALL применять к предмету слота `main_hand`, `off_hand` или `accessory` запись с ключом `пол/слот/форма[/модель][/stowed]`: `offset` в метрах в пространстве родителя, `rotate` в градусах вокруг собственных осей предмета, `scale` по осям. Щит и двуручное оружие SHALL сохранять сохранённый поворот при выравнивании по торсу и второй руке. Правка SHALL действовать на всех персонажей с предметом этой формы.
+### Requirement: Editing the subject
+The client SHALL apply to the slot subject `main_hand`, `off_hand` or `accessory` a key recording `gender/slot/shape[/model][/stowed]`: `offset` in meters in space of the parent, `rotate` in degrees around the own axes of the subject, `scale` on the axes. The shield and two-handed weapon must maintain a saved turn when aligned on the torso and second hand.
 
-#### Scenario: Щит отведён от руки
-- **WHEN** запись `female/off_hand/kite_shield` сдвигает щит на два сантиметра
-- **THEN** каплевидный щит сдвинут на два сантиметра относительно ладони у любой героини с этим щитом, в стойке и при ходьбе, и остаётся развёрнут наружу от торса
+#### Scenario: Shield removed from hand
+- **WHEN** `female/off_hand/kite_shield` moves the shield by two centimeters
+- **THEN** the drop-shaped shield is shifted two centimeters relative to the palm of any heroine with this shield, in a stand and when walking, and remains unfolded outside the torso.
 
-#### Scenario: Походная и защитная стойки
-- **WHEN** Варя стоит, идёт или переходит к защите со щитом в руке
-- **THEN** в походной стойке щит висит вертикально сбоку у левой руки
-- **AND** при защите рука поднимается и лицевая сторона щита поворачивается к противнику
+#### Scenario: Hiking and protective racks
+- **WHEN** varya stands, walks or passes to protection with a shield in hand
+- **THEN** in the marching stand, the shield hangs vertically from the side at the left hand
+- **AND** when defending, the hand rises and the front side of the shield turns to the enemy.
 
-#### Scenario: Щит за спиной
-- **WHEN** герой с двуручным оружием и щитом во второй руке имеет запись с суффиксом `/stowed`
-- **THEN** щит за спиной сдвинут по записи, а щит в руке без суффикса не меняется
-- **AND** для экипированного плаща или ранца предусмотрен дополнительный зазор
+#### Scenario: The shield behind
+- **WHEN** hero with two-handed weapon and shield in second hand has a record with the suffix `/stowed`
+- **THEN** shield behind the back is shifted by the record, and the shield in the hand without the suffix does not change
+- **AND** for an equipped cloak or backpack, an additional gap is provided
 
-#### Scenario: Предмет с собственной моделью
-- **WHEN** у двух предметов одна форма, но у одного своя модель, и запись содержит её имя
-- **THEN** правка действует только на предмет с этой моделью, а второй предмет формы правится записью без имени модели
+#### Scenario: An object with its own model
+- **WHEN** two objects have the same shape, but one has its own model, and the record contains its name.
+- **THEN** editing only applies to the object with this model, and the second object of the form is edited without the model name
 
-### Requirement: Правка одежды
-Клиент SHALL применять к скиненой одежде запись с ключом `пол/телосложение/outfit/garment` в пространстве привязки до деформации костями: `offset`, `rotate` и `scale` считаются вокруг центра изделия. Garment — один из верхних фасонов, `trousers`, `boot_l` или `boot_r`. Одежда SHALL продолжать следовать за позой. На другом поле или телосложении одежда SHALL оставаться без изменений.
+### Requirement: Editing clothes
+The client SHALL apply to skinned clothing a `gender/build/outfit/garment` key recording in the binding space before bone deformation: `offset`, `rotate` and `scale` are considered around the center of the product. Garment is one of the upper styles, `trousers`, `boot_l` or `boot_r`. Clothing must continue to follow the pose. On the other field or physique, the clothing must remain unchanged.
 
-#### Scenario: Доспех велик на крепком герое
-- **WHEN** запись `male/2/outfit/guard` задаёт масштаб 1.04
-- **THEN** дозорный доспех на крепком герое увеличен на четыре процента вокруг своего центра и сгибается вместе с телом, а на среднем и стройном телосложении и на героине не меняется
+#### Scenario: Armor is great on a strong hero
+- **WHEN** `male/2/outfit/guard` is a 1.04 scale.
+- **THEN** the watch armor on a strong hero is increased by four percent around its center and bends with the body, and on the average and slender physique and on the heroin does not change.
 
-### Requirement: Точки хвата
-Клиент SHALL применять к гнезду в ладони запись с ключом `пол/hand.R` или `пол/hand.L`: `offset` и `rotate` относительно кисти. Правка SHALL переносить всё, что держится в этой руке.
+### Requirement: Crackpoints
+The client SHALL apply to the socket in the palm a record with the key `gender/hand.R` or `gender/hand.L`: `offset` and `rotate` with respect to the hand.
 
-#### Scenario: Окованная скалка утонула в ладони
-- **WHEN** запись `male/hand.R` выносит гнездо на сантиметр вперёд
-- **THEN** каждый предмет в правой руке героя смещён на сантиметр вперёд, а предмет в левой руке не меняется
+#### Scenario: The encircled roller coaster drowned in the palm of her hand
+- **WHEN** `male/hand.R` takes the nest a centimeter forward
+- **THEN** each object in the right hand of the hero is shifted one centimeter forward, and the object in the left hand does not change.
 
-### Requirement: Пропорции фигуры
-Клиент SHALL применять к фигуре запись с ключом `пол/body`: общий размер `size`, ширина и глубина торса, длина и толщина плеча, предплечья, бедра и голени. Правка SHALL действовать на всех персонажей этого пола: героя, спутников и горожан. Держимое в руках SHALL сохранять размер, а якоря аксессуара и снаряжения за спиной SHALL следовать за общим размером.
+### Requirement: Proportions of the figure
+The client SHALL apply the `gender/body` key to the figure: the total size of the `size`, the width and depth of the torso, the length and thickness of the shoulder, forearm, thigh and shin. The edit must apply to all characters of this sex: hero, companions and citizens. The hand should retain the size, and the anchor of the accessory and equipment behind the back should follow the overall size.
 
-#### Scenario: Героине приподнят торс
-- **WHEN** запись `female/body` задаёт глубину торса 1.03
-- **THEN** торс героини, спутниц и горожанок глубже на три процента вместе с одеждой, а скалка в руке прежнего размера
+#### Scenario: The heroine will be raised torso
+- **WHEN** `female/body` sets the depth of the torso of the 1.03
+- **THEN** the torso of the heroine, companions and townspeople is three percent deeper with clothes, and the roller in the hand is the same size.
 
-### Requirement: Примерочная
-Панель администратора SHALL предлагать страницу `/admin/fitting` с живой 3D-сценей: выбор пола и внешности, как в редакторе героя; позы из игры — стойка, шаг, атака, удар, магия, выстрел, защита, разговор, зелье, бегство, сидя за столом, молитва; любой предмет каталога, стартового набора и реквизит горожан в четырёх слотах; поворот и приближение персонажа; перетаскивание выбранной цели и числовые поля для смещения, поворота, масштаба и пропорций. Изменения SHALL показываться сразу.
+### Requirement: Live fitting tool
+The admin panel SHALL offer `/admin/fitting` with a live 3D scene. Choose gender and appearance as in the creator, a pose (idle, step, attack, hit, magic, shot, defend, talk, potion, flee, sit, pray), and catalog, starter, or villager gear for four slots. Rotate or zoom the character. Drag the target or edit offset, rotation, scale, and body proportions numerically. Changes SHALL appear immediately.
 
-#### Scenario: Щит отводится перетаскиванием
-- **WHEN** администратор выбирает героиню, надевает каплевидный щит и перетаскивает его во второй руке
-- **THEN** щит движется вслед за указателем в плоскости экрана, поля смещения показывают новые значения, а персонаж в игре не меняется до сохранения
+#### Scenario: Shield is pulled back by dragging
+- **WHEN** the administrator selects the heroine, puts on a drop-shaped shield and drags it in the second hand.
+- **THEN** the shield moves after the pointer in the plane of the screen, the displacement fields show new values, and the character in the game does not change until the screen is saved.
 
-#### Scenario: Поза для проверки
-- **WHEN** администратор переключает позу на «шаг»
-- **THEN** персонаж шагает на месте в надетой экипировке и одежде, и посадка видна в движении
+#### Scenario: Position to check
+- **WHEN** the administrator switches the position to "step"
+- **THEN** the character steps on the spot in his gear and clothes, and the landing is visible in motion.
 
-### Requirement: Сохранение посадки
-`PUT /api/admin/fit` SHALL требовать учётные данные администратора, проверять структуру и пределы документа, отбрасывать тождественные записи и записывать файл атомарно. Неверный документ SHALL возвращать 422. Файл, недоступный для записи, SHALL возвращать 409 с объяснением; страница SHALL предложить скачать JSON.
+### Requirement: Preserving landing
+`PUT /api/admin/fit` SHALL require administrator credentials, check the structure and limits of the document, discard identical entries, and record the file atomically. An incorrect document must return 422. A file that is not available for recording must return 409 with an explanation; the page must suggest that you download JSON.
 
-#### Scenario: Неверная запись
-- **WHEN** документ содержит запись с неизвестным ключом или смещением вне пределов
-- **THEN** сервер отвечает 422, файл остаётся прежним
+#### Scenario: Wrong record
+- **WHEN** the document contains a record with an unknown key or an out-of-bounds offset
+- **THEN** the server responds to 422, the file remains the same.
 
-#### Scenario: Стенд только на чтение
-- **WHEN** файл недоступен для записи процессу сервера
-- **THEN** сохранение отвечает ошибкой с объяснением, страница предлагает скачать JSON, игра продолжает работать с прежним файлом
+#### Scenario: Read-only stand
+- **WHEN** file is not available for recording by the server process
+- **THEN** save responds with an error with an explanation, the page offers to download JSON, the game continues to work with the previous file
 
-### Requirement: Сохранённое в игре
-Страница игры SHALL передать документ сцене до загрузки любой сцены Godot, а сцена SHALL собрать всех персонажей по сохранённой посадке после перезагрузки страницы.
+### Requirement: Saved in the game
+The game page SHALL pass the document to the scene before any Godot scene is loaded, and the scene must collect all the characters from the saved landing after the page is reloaded.
 
-#### Scenario: Правка доезжает в игру
-- **WHEN** администратор сохранил посадку и перезагрузил страницу игры
-- **THEN** герой, спутники и горожане показываются с сохранёнными правками
+#### Scenario: The edit gets into the game
+- **WHEN** the administrator saved the landing and reloaded the game page
+- **THEN** hero, companions and citizens show up with saved edits

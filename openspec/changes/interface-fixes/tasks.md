@@ -1,21 +1,21 @@
-# Три правки интерфейса — задачи
+# Three interface edits - tasks
 
-## 1. Подпись NPC
-- [x] 1.1 Сервер: в снимке и событиях реплик имя и тип говорящего-NPC отдельными полями (`speaker_name`, `speaker_role`).
-- [x] 1.2 `play.js`, `play.css`, `index.html`: имя NPC в `#dialogue-speaker`, тип мелкой строкой в `#dialogue-character` без значка и уровня; герой и авантюристы без изменений.
+## 1. Signed by NPC
+- [x] 1.1 Server: In the snapshot and the events of the replicas, the name and type of the speaker are NPCs in separate fields (`speaker_name`, `speaker_role`).
+- [x] 1.2 `play.js`, `play.css`, `index.html`: NPC name in `#dialogue-speaker`, fine line type in `#dialogue-character` without icon and level; hero and adventurers unchanged.
 
-## 2. Товары
-- [x] 2.1 Убрать `#smith-stock` из ряда HUD (`index.html`, `play.css`).
-- [x] 2.2 `play.js`: отдельное торговое предложение рядом с лентой событий. Заголовок торговца, приветствие и строки вещей сворачиваются при уходе героя и по нажатию.
-- [x] 2.3 Четыре авторских приветствия: кузнец, рынок, таверна (зелья и отдых, если приходят в снимке), отсутствие товара.
-- [x] 2.4 2D-режим: то же предложение той же разметкой.
+## 2. Goods.
+- [x] 2.1 Remove `#smith-stock` from the HUD series (`index.html`, `play.css`).
+- [x] 2.2 `play.js`: A separate trade offer next to the event tape.The trader's header, greeting and lines of things are folded when the hero leaves and clicks.
+- [x] 2.3 Four author's greetings: blacksmith, market, tavern (potions and rest, if they come in the picture), lack of goods.
+- [x] 2.4 mode: same sentence with the same markup.
 
-## 3. Туман
-- [x] 3.1 `godot/surface_atmosphere.gd`: профили тумана `possession` и `observation` для `Lighting.DUNGEON` (design.md, решение 3).
-- [x] 3.2 `godot/view.gd`: переключение профиля при входе и выходе из вселения; выход из подземелья выключает туман.
+## 3. The fog
+- [x] 3.1 `godot/surface_atmosphere.gd`: fog profiles `possession` and `observation` for `Lighting.DUNGEON` (design.md, 3 solution).
+- [x] 3.2 `godot/view.gd`: Switching profiles when entering and exiting the dwelling; exiting the dungeon turns off fog.
 
-## 4. Приёмка
-- [ ] 4.1 На стенде проверить подписи NPC и авантюриста, отдельный блок предложения кузнеца и дальность тумана в Архиве и крепости. Замерить время кадра до и после тумана. Приложить кадры 3D и 2D.
-- [ ] 4.2 `openspec validate interface-fixes --strict`, полный unittest, lean-review по diff.
+## 4. Acceptance
+- [ ] 4.1 At the booth, check the signatures of the NPC and the adventurer, the separate block of the blacksmith's proposal and the fog range in the Archive and the fortress. Measure the frame time before and after the fog. Attach the frames 3D and 2D.
+- [ ] 4.2 `openspec validate interface-fixes --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; кадры по 4.1 приложены; время кадра в подземелье изменилось не более чем на 0,5 мс.
+Exit criteria: strict check passes; unittest passes; frames on 4.1 are attached; frame time in the dungeon has changed no more than at 0,5 ms.

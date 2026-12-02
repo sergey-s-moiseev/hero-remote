@@ -1,29 +1,29 @@
-# Стартовая одежда и экипировка — референсы v1
+# Starting clothes and equipment - references v1
 
-Созданы встроенным imagegen 2026-11-27. Задания генерации (формулировка угла рукавов уточнена после аудита; PNG не перегенерированы): [generation-prompts.json](generation-prompts.json).
+Created by built-in imagegen 2026-11-27. Generation tasks (formulation of the angle of the sleeves refined after the audit; PNGs are not regenerated): [generation-prompts.json](generation-prompts.json).
 
-| Предмет | Референс | Производственная подготовка |
+| Subject matter | Reference. | Production training |
 |---|---|---|
-| Охристая рубаха | [Лист](shirt-v1.png) | Фронт/спина и два варианта посадки. Подогнать плечи, рукава, живот и бёдра к базам; согласовать A-позу. |
-| Коричневые штаны | [Лист](trousers-v1.png) | Фронт/спина двух посадок. Уточнить пояс, промежность, колени и заход штанин внутрь ботинок. |
-| Ботинки | [Лист](boots-v1.png) | Пара спереди/сзади и наружный боковой вид. Одинаковая конструкция для обоих тел, внутренние размеры подгоняются отдельно. |
-| Скалка | [Лист](rolling-pin-v1.png) | Бок/верх/торец. Обмотанная рукоять — зона основного хвата. Проверить толщину под пальцы и положение socket. |
-| Крышка-щит | [Лист](pot-lid-shield-v1.png) | Лицевая сторона с кухонной ручкой, оборот с рукоятью/ремнём, профиль. Уточнить реальные зазоры под предплечье и пальцы. |
+| Oh, my shirt. | [List](shirt-v1.png) | Front/back and two landing options: adjust the shoulders, sleeves, stomach and hips to the bases; align the A-position. |
+| Brown pants. | [List](trousers-v1.png) | Front/back of two landings, belt, perineum, knees and trouser-pants in the shoes. |
+| Shoes. | [List](boots-v1.png) | The front/rear pair and the outer side view, the same design for both bodies, the internal dimensions are adjusted separately. |
+| Skipper | [List](rolling-pin-v1.png) | Side/top/end. Wrapped handle is the main grip area. Check the thickness under the fingers and position of the socket. |
+| Shield cover | [List](pot-lid-shield-v1.png) | Front side with kitchen handle, turn with handle/belt, profile, to clarify the real gaps under the forearm and fingers. |
 
-## Общие решения
+## General decisions
 
-Отдельные ассеты без тел и скрытой встроенной геометрии персонажа. Матовые материалы, широкие формы, крупные заплаты, умеренная потёртость. Мужской и женский варианты одежды — один предмет с вариантами посадки, а не разные характеристики. Конкретные размеры не заданы картинками. Для игрового отображения окончательную посадку определяют проверенные модели тела и скелет.
+Individual assets without bodies and hidden built-in geometry of the character: matte materials, broad shapes, large patches, moderate scuffing; male and female clothing options are one item with fit options, not different characteristics; specific dimensions are not specified by pictures; for game display, the final landing is determined by verified body models and skeleton.
 
-Стилизованные ботинки намеренно различаются высотой голенища, но подошвы и стопы должны оставаться согласованными. Скалка и крышка сохраняют узнаваемость бытовых предметов. Одежда деформируется со скелетом, жёсткие предметы крепятся к согласованным точкам рук; конструкция ботинок требует проверки сгибания голеностопа.
+Stylized shoes are deliberately different in height, but the soles and feet must remain consistent. The clap and the lid retain the recognition of household items. Clothing deforms with the skeleton, rigid objects are attached to the agreed points of the hands; the design of the shoes requires checking the flexion of the ankle.
 
-## Что обязательно проверить в Blender
+## What to Check Out for Blender
 
-- Листы сгенерированы отдельно, не являются точными проекциями одного меша. Согласовать масштаб, стороны, заплаты и детали между видами.
-- Рубаха на женском листе приталена сильнее: обеспечить свободную посадку по существующей базе, не менять тело ради картинки.
-- Вид ботинка сбоку имеет небольшую перспективу: восстановить геометрию по целевой стопе, не копировать проекционную ошибку.
-- Сделать настоящий объём под ремнём крышки: передняя проекция может выглядеть слишком плоской. Проверить, что рука проходит в ремень, пальцы охватывают рукоять и не пересекают металл.
-- Выбрать толщину ткани и правила скрытия покрытого тела, состыковать рубаху/штаны и штаны/ботинки без щелей и заметных пересечений.
-- Проверить оба тела: ожидание, ходьба, атака, защита, урон, поражение, взаимодействие, сидение и переходы.
-- Подготовить отдельные изображения нужного ракурса для выбранного workflow Meshy, не трактовать весь лист как группу предметов для одного монолитного меша.
+- The sheets are generated separately, not accurate projections of a single mesh: agree scale, sides, patches and details between species.
+- The shirt on the female leaf is more slim: to ensure a free fit on the existing base, not to change the body for the sake of the picture.
+- The appearance of the shoe from the side has a small perspective: to restore geometry on the target foot, not to copy the projection error.
+- Make real volume under the lid belt: the front projection may look too flat, check that the hand goes into the belt, fingers cover the handle and do not cross the metal.
+- Choose the thickness of the fabric and the rules of hiding the covered body, dock the shirt / pants and pants / shoes without cracks and noticeable intersections.
+- Check both bodies: waiting, walking, attack, defense, damage, defeat, interaction, sitting and transitions.
+- Prepare separate images of the desired angle for the selected workflow Meshy, do not treat the entire sheet as a group of objects for one monolithic mix.
 
-Это референсы для изготовления, а не готовые модели или доказанная совместимость. Примерка и проверка в Godot web ещё не выполнены. Все правила character-equipment остаются в силе.
+These are references to manufacture, not finished models or proven compatibility. The fitting and testing on the Godot web are not yet done. All character-equipment rules remain in effect.

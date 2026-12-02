@@ -1,91 +1,91 @@
-# Состояния от жизни
+# Conditions of life
 
 ## ADDED Requirements
 
-### Requirement: Каталог состояний от жизни
-Сервер SHALL поддерживать каталог из 29 состояний от взаимодействия с миром в шести группах — еда и питьё, сон и отдых, погода, общение, бои и походы, гильдия и настроение — каждое с источником, длительностью и числами по design.md. Состояния SHALL действовать на героя и на всех авантюристов и SHALL сохраняться с миром.
+### Requirement: Catalogue of states from life
+The server SHALL maintain a catalog of 29 states from interaction with the world in six groups - food and drink, sleep and rest, weather, communication, fights and hikes, guild and mood - each with a source, duration and numbers according to design.md. The state must act on the hero and on all adventurers and must be preserved with the world.
 
-#### Scenario: Кружка в таверне
-- **WHEN** герой выпивает первую кружку
-- **THEN** на него ложится «Весёлый»: общительность +20, отвага +10 на три минуты
+#### Scenario: A tavern circle
+- **WHEN** hero drinks first mug
+- **THEN** it is the "Jolly": the sociability of +20, the courage of +10 for three minutes.
 
-#### Scenario: Три кружки
-- **WHEN** герой выпивает третью кружку подряд
-- **THEN** состояние становится «В стельку»: урон −2, побег −20, обучаемость −40 на шесть минут
+#### Scenario: Three mugs
+- **WHEN** hero drinks third cup in a row
+- **THEN** condition becomes "insolent": damage to −2, escape −20, learning ability −40 for six minutes
 
-#### Scenario: Утро после
-- **WHEN** «Опъянение» или «В стельку» заканчивается
-- **THEN** на героя ложится «Похмелье»: лечение −20, обучаемость −20, отвага −10 на пять минут
+#### Scenario: Morning after
+- **WHEN** “The slack” or “The slack” ends.
+- **THEN** the hero falls "Hangover": treatment −20, learning ability −20, courage −10 for five minutes
 
-### Requirement: Отдых и обучаемость
-Сон в комнате таверны не меньше минуты SHALL накладывать «Отдых»: обучаемость +25 на две с половиной минуты. Обучаемость SHALL умножать важность образцов обучения и вес урока учителя в пределах от 0,25 до 3.
+### Requirement: Rest and Learning
+Sleeping in a tavern room for at least a minute SHALL impose a "Rest": +25 learning capacity of two and a half minutes. Learnability should multiply the importance of the learning samples and the weight of the teacher's lesson ranging from 0,25 to 3.
 
-#### Scenario: Выспался
-- **WHEN** герой спит в таверне минуту и дольше
-- **THEN** после пробуждения его обучаемость +25, и уроки за это время усваиваются сильнее
+#### Scenario: Sleeping down
+- **WHEN** he sleeps in a tavern for a minute or longer.
+- **THEN** after waking up, his learning capacity is +25, and lessons are learned more during this time.
 
-#### Scenario: Разбитый сон
-- **WHEN** сон героя прерван знаком бога
-- **THEN** вместо «Отдыха» он получает «Разбитый сон»: обучаемость −15, отвага −10
+#### Scenario: A Broken Dream
+- **WHEN** the hero's sleep is interrupted by the sign of God
+- **THEN** instead of "Rest" he gets "Broken Dream": learning −15, courage −10
 
-### Requirement: Короткий эффект «При деле»
-При принятии поручения Гильдии или таверны герой SHALL получать от «При деле» +5 к отваге на 60 секунд, если слот настроения свободен, а с последнего срабатывания прошло пять минут. Продолжение поручения SHALL NOT продлевать эффект. Старое бессрочное состояние SHALL ограничиваться минутой с момента наложения.
+### Requirement: Short effect "in the case"
+When taking the Guild or Tavern assignment, the hero SHALL receive from +5 "In Action" to courage on 60 seconds if the mood slot is free, and five minutes have passed since the last operation. Continuation of the order SHALL NOT prolong the effect. The old indefinite state should be limited to a minute from the moment of overdraft.
 
-#### Scenario: Долгое поручение
-- **WHEN** герой продолжает выполнять поручение спустя минуту после принятия
-- **THEN** эффект завершён и не появляется снова без принятия нового поручения
+#### Scenario: A long errand
+- **WHEN** the hero continues to perform the assignment a minute after the adoption
+- **THEN** the effect is complete and does not appear again without taking a new order.
 
-### Requirement: Состояния от погоды, общения и боя
-Минута под дождём SHALL накладывать «Промок»; разговор с ростом отношения — «В хорошей компании»; три победы подряд — «В азарте»; поражение — «Ранен». Каждое состояние SHALL давать числа из каталога.
+### Requirement: Conditions of weather, communication and combat
+A minute in the rain SHALL be "Wet"; a conversation with a growing relationship should be "In good company"; three wins in a row - "In excitement"; defeat - "Wounded." Each state should give numbers from the catalog.
 
-#### Scenario: Под дождём
-- **WHEN** герой стоит под дождём минуту
-- **THEN** переходы длиннее на 10 %, лечение слабее на 10 %, пока он не обсохнет под крышей
+#### Scenario: In the rain
+- **WHEN** he's standing in the rain for a minute.
+- **THEN** transitions are longer by 10%, treatment is weaker by 10% until it dries under the roof
 
-#### Scenario: Три победы
-- **WHEN** герой выиграл три боя подряд
-- **THEN** урон +1 и отвага +15, а после первого отступления состояние слетает
+#### Scenario: Three wins
+- **WHEN** the hero won three consecutive fights
+- **THEN** damage to +1 and courage of +15, and after the first retreat, the state flies away
 
-### Requirement: Замена и совмещение
-В слоте группы SHALL храниться одно состояние; новое SHALL заменять прежнее, тот же идентификатор — обновлять время. Благословения и проклятия знаков SHALL суммироваться с состояниями жизни. Событийные состояния SHALL сниматься только своим событием.
+### Requirement: Replacement and Reconciliation
+The group slot SHALL hold one state; the new should replace the old, the same identifier should update the time; the blessings and curses of the signs should be summed up with the states of life; the event states should be removed only by their event.
 
-#### Scenario: Два состояния одной группы
-- **WHEN** на герое «В хорошей компании» и он ссорится
-- **THEN** «В хорошей компании» заменяется на «Поссорился»
+#### Scenario: Two states of the same group
+- **WHEN** he is in good company and he is fighting.
+- **THEN** “In good company” is replaced by “I quarreled.”
 
-#### Scenario: Бессонница
-- **WHEN** герой не спал вторую ночь
-- **THEN** «Бессонница» держится, пока он не поспит
+#### Scenario: Insomnia
+- **WHEN** he didn't sleep the second night.
+- **THEN** “Insomnia” is kept until he sleeps.
 
-#### Scenario: Совмещённые бонусы
-- **WHEN** временные состояния усиливают одну характеристику
-- **THEN** сервер применяет потолки из design.md к суммарному бонусу
+#### Scenario: Combined bonuses
+- **WHEN** temporary states reinforce one characteristic
+- **THEN** the server applies the ceilings from design.md to the total bonus
 
-#### Scenario: Личный бонус опыта в группе
-- **WHEN** герой, авантюрист или другой герой получает долю общего опыта
-- **THEN** доля рассчитывается без бонусов, а затем увеличивается не более чем на 10% только за счёт состояний получателя
+#### Scenario: A personal bonus of group experience
+- **WHEN** A hero, adventurer, or other hero gets a share of the experience.
+- **THEN** the share is calculated without bonuses, and then increases no more than 10% only due to the recipient's states.
 
-### Requirement: Шесть новых характеристик
-Сервер SHALL читать шесть характеристик состояний: обучаемость, отвага, общительность, находчивость, цены и износ — с перечисленными в design.md точками применения.
+### Requirement: Six new features
+The server SHALL read six characteristics of states: learning, courage, sociability, resourcefulness, prices and wear — with the points of application listed in design.md.
 
-#### Scenario: Пьяный в магазине
-- **WHEN** герой под «Опьянением» покупает у кузнеца
-- **THEN** он платит на 20 % больше
+#### Scenario: Drunk in the store
+- **WHEN** the hero under the "Drunkenness" buys from the blacksmith
+- **THEN** he pays 20 percent more.
 
-### Requirement: Память о состояниях и выводы
-Каждое наложение и снятие состояния SHALL запоминаться с причиной и итогом. После заметного отрицательного состояния с ясной причиной SHALL запускаться разбор мозгом: причина, правило на сутки, фраза героя и личный вывод в дневнике. Сгенерированная реплика содержит до 100 знаков, вывод до 80. Решения SHALL сохраняться в регистраторе эпизодов с признаками активных состояний.
+### Requirement: Memory of states and conclusions
+Every overlay and withdrawal of a state SHALL be remembered with cause and outcome. After a noticeable negative state with a clear cause, the brain must be started to parse: cause, rule for the day, hero phrase and personal conclusion in the diary. The generated replica contains up to 100 characters, output to 80. Decisions must be stored in the recorder of episodes with signs of active states.
 
-#### Scenario: Вывод после похмелья
-- **WHEN** у героя прошло «Похмелье» после трёх кружек
-- **THEN** герой делает вывод не пить больше двух, и сутки этот вывод влияет на его выбор в таверне
+#### Scenario: Withdrawal after hangover
+- **WHEN** the hero passed the “Hangover” after three mugs
+- **THEN** the hero concludes not to drink more than two, and the day this conclusion affects his choice in the tavern.
 
-#### Scenario: Вспомнил в разговоре
-- **WHEN** герой говорит о погоде с авантюристом
-- **THEN** он может упомянуть, как промок и теперь ждёт под крышей
+#### Scenario: I remember in conversation
+- **WHEN** hero Talks About the Weather With an Adventurer
+- **THEN** he might mention getting wet and now he's waiting under the roof.
 
-### Requirement: Баланс состояний
-По длинным прогонам доля времени под каждым бафом SHALL быть не выше 40 %, под дебафом — не выше 35 %; доход и опыт SHALL отличаться не более чем на 10 % от мира без состояний; обучаемость за игровой час — не более чем на 25 %.
+### Requirement: Balance of states
+For long runs, the share of time under each buff SHALL not be higher than 40 %, under the debuff - not higher than 35 %; income and experience should not differ more than 10 % from the world without states; learning per game hour - no more than 25 %.
 
-#### Scenario: Прогон
-- **WHEN** исполнитель сравнивает восемь миров с состояниями и без них за шесть часов игры
-- **THEN** все показатели в полосах, иначе правятся длительности
+#### Scenario: The run
+- **WHEN** the player compares eight worlds with and without states in six hours of play.
+- **THEN** all the indicators in the strips, otherwise the duration is ruled

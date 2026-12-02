@@ -1,108 +1,108 @@
-# Рыночная площадь, гильдия, заставы и порт — дизайн
+# Market Square, Guild, Outposts and Port - Design
 
 ## Context
-Рыночный двор — место `market` (`hero_remote/campaign_map.py:34`) между таверной, площадью, кузней и госпиталем; на нём герой покупает боеприпасы (без продавца) и сдаёт трофеи («Вещественные доказательства», `junk`) через `_run_auction()`. Авантюристы копят золото без трат и не покупают снаряжение. Гильдия — круг радиусом 10,6 с пятью точками. Заставы — одна модель на точку. Поверхность общая для всех героев (`SharedWorld`).
+The Market Court is the Place `market` (`hero_remote/campaign_map.py:34` ) between the tavern, the square, the forge and the hospital; The hero buys ammunition (without the seller) and surrenders trophies ("Evidence".) `junk` through `_run_auction()`. Adventurers accumulate gold without spending money and do not buy equipment. Guild - circle radius 10,6 with five points. Outposts are one model per point. The surface is common to all heroes.`SharedWorld`).
 
 ## Goals / Non-Goals
 Goals:
-- рынок — самое живое место деревни, с людьми, товаром и звуком торгов;
-- аукцион даёт вещам цену и персонажам — способ продать и купить;
-- каждый ключевой пункт карты читается как место, а не как один предмет.
+- The market is the most lively place in the village, with people, goods and the sound of bidding.
+- The auction gives things a price and characters a way to sell and buy.
+- Each key item on the map is read as a place, not as a single item.
 
 Non-Goals:
-- торг героя с конкретным торговцем вручную, игрок не покупает;
-- бартер и переговоры о цене;
-- торговля между игроками напрямую;
-- новые точки маршрута на сервере, кроме самой площади (она есть).
+- Hero trading with a specific merchant manually, the player does not buy;
+- barter and price negotiations;
+- Trading between players directly;
+- new route points on the server, except for the area itself (it is there).
 
 ## Decisions
 
-### 1. Рыночная площадь
-Площадь 14 × 12 м вокруг точки `market`. Состав:
+### 1. Market Square
+Area of 14 × 12 m around `market`.
 
-| Элемент | Что это |
+| Element | What is it? |
 |---|---|
-| аукционный помост | деревянный помост с навесом, стойка аукциониста, колокол, доска текущего лота с ценой мелом, ящик для оплаченного |
-| лавка трав и зелий | стойка с пучками трав, флаконами; продаёт зелья днём (цена таверны) |
-| лавка стрел | колчаны, болты, камни для пращи; отсюда герой покупает боеприпасы |
-| рыбный прилавок | ящики со льдом и рыбой с пристани |
-| гончарный ряд | крышки, горшки, корыта — то, из чего делают щиты |
-| зелёнщица | капуста, репа, лук |
-| весовая платформа и гири | большие весы у столба — предмет поручения «Мера доверия» |
-| доска цен и слухов | что почём; сюда же «Осмотрись» пишет слухи |
-| скамьи, навесы, фонари | шесть скамей, навесы над лавками, четыре фонаря на столбах |
+| auction-bed | wooden platform with a canopy, auctioneer's counter, bell, board of the current lot with the price of chalk, a box for paid |
+| pottery | counter with bundles of herbs, bottles; sells potions during the day (price of a tavern) |
+| shooter-store | quivers, bolts, sling stones; from here the hero buys ammunition |
+| fish-staff | squirt |
+| pottery | The lids, the pots, the troughs are what shields are made of. |
+| green-bird | cabbage, turnips, onions |
+| weightboard | large scales at the pole - the subject of the order "Measure of confidence" |
+| price-board | What is it, here the "Look at" writes rumors. |
+| benches, sheds, lanterns | six benches, sheds over the shops, four lamps on the poles |
 
-Табличка с надписью «Аукцион» уходит: имена — в подписи HUD, на щитах — эмблемы из атласа штампов.
+The sign with the inscription "Auction" goes away: the names are in the signature of HUD, on the shields are emblems from the atlas of stamps.
 
-### 2. Торговцы
-Пять именных NPC с простым мозгом (`npc-life`), стойлом и вечерним распорядком (днём лавка открыта, вечером — таверна или дом):
+### 2. Merchants
+Five named NPCs with simple brain (`npc-life`), stall and evening routine (in the day the shop is open, in the evening - a tavern or a house):
 
-| Кто | Лавка | Характер и реплики |
+| Whoa | Shop | Character and lines |
 |---|---|---|
-| Гордей, аукционист | помост | тороплив, стучит молотком; «Третий раз… Продаю!» |
-| Потап, стрельник | стрелы | заботится о том, чтобы стрела вернулась |
-| Куделя, травница | травы и зелья | говорит с травами вежливее, чем с людьми |
-| Весёлка, рыбница | рыба | шутит про свежесть и не отвечает на вопросы |
-| Терентий, гончар | гончарный ряд | проверяет каждую крышку на звон |
+| Gordej, auctioneer | platform | He was quick to knock a hammer, and “Third time... I’m selling!” |
+| Potap, shooter. | archer | Make sure the arrow comes back |
+| Kudelya, herbalist | potions | He speaks more politely to herbs than to people. |
+| Fun, fisherman. | fish-fish | He jokes about freshness and doesn’t answer questions. |
+| Terenty, potter | pottery | checks every lid for ringing |
 
-Покупки героя — по-прежнему его решения (зелья, боеприпасы); на площади они показываются торговым предложением в ленте сцены (изменение interface-fixes).
+The purchases of the hero are still his decisions (potions, ammunition); in the square they are shown by a sales offer in the stage tape (change interface-fixes).
 
-### 3. Аукцион — общие торги
-Новый `hero_remote/auction.py` на общей поверхности:
+### 3. Auction - general bidding
+The new `hero_remote/auction.py` on a common surface
 
-- **Лоты.** Трофеи (`junk`) и снаряжение, которое больше не нужно: герой сдаёт трофеи и запасы по решению мозга (у кузнеца — сразу и дёшево, на аукционе — дольше и дороже); авантюристы — запасное снаряжение и трофеи; торговцы — редкие вещи для интереса.
-- **Сеансы.** Каждый игровой час днём; на сеансе до трёх лотов, по 12 тиков на лот. Ночью торги закрыты — как ныне.
-- **Покупатели.** На каждый лот — до трёх желающих: жители и торговцы по надобности и вкусу, авантюристы — если вещь для них улучшение и хватает золота, другие герои поверхности — по решению их мозга. Цена растёт шагами от стартовой (цена продажи) до предела желания; продаётся тому, чей предел выше.
-- **Итог.** Продано — продавец получает цену минус 10 %, покупатель — вещь, аукцион — комиссию в кассу гильдии (учёт, не тратится). Не продано — лот возвращается хозяину. Всё записывается в журнал обоих.
-- **Показ.** На помосте — текущий лот с ценой; толпа жителей на сеансе (`activity = market`); удар молотка со звуком; проданный лот вспыхивает искрами.
+- **Lots.** Trophies`junk` ) and equipment that is no longer needed: the hero surrenders trophies and stocks by the decision of the brain (the blacksmith - immediately and cheaply, at auction - longer and more expensive); Adventurers - spare equipment and trophies; Traders are rare things to be interested in.
+- **Sessions.** Every game hour in the afternoon; in a session up to three lots, 12 ticks per lot. At night, the auction is closed - as it is now.
+- **Buyers.** For each lot, up to three people: residents and traders in need and taste, adventurers - if the thing is improving for them and there is enough gold, other heroes of the surface - by their brains. The price rises in steps from the starting (sale price) to the limit of desire; sold to the one whose limit is higher.
+- **Total.** Sold - seller gets the price minus 10%, buyer - the thing, auction - commission to the guild's cashier (record, not spent). Not sold - the lot is returned to the owner. Everything is recorded in the journal of both.
+- **Show.** On the platform - the current lot with a price; crowd of residents at the session (`activity = market`); hammer; The lot sold flashes sparks.
 
-Альтернатива — оставить личный «тихий» аукцион героя: именно он и есть «палатка без NPC».
+The alternative is to leave a personal “quiet” auction of the hero: he is the “tent without NPC”.
 
-### 4. Гильдия — комплекс
-За воротами со стеной и гербом:
+### 4. The guild is a complex
+Outside the gate with the wall and the coat of arms:
 
-- главный зал (приёмная, зал доски на 16 мест, кабинет) — по interior-layout;
-- тренировочный двор с крытой галереей: чучело, стойка оружия, помост наставника;
-- двор дрессировщика с вольерами и будками;
-- навес над доской поручений с фонарями (читать и вечером);
-- колокольня-голубятня: созывает авантюристов, слышна на площади;
-- флаги цветов гильдии на воротах и над залом; очередь к приёмной размечена краской на земле; бочка «Отклонённые заявления».
+- main hall (reception hall, board room on 16 seats, office) - by interior-layout;
+- training yard with a covered gallery: stuffed, a weapons stand, a mentor’s platform;
+- yard of the trainer with enclosures and booths;
+- The scorched lights are on the scorched floor (and in the evening).
+- Bell tower-pigeon: convenes adventurers, heard in the square;
+- Flags of the guild flowers on the gate and above the hall; the queue to the reception room is marked with paint on the ground; the barrel "Rejected statements".
 
-### 5. Заставы и кордоны — ансамбли
+### 5. Outposts and cordons - ensembles
 
-| Точка | Главное | Подсобное | Особое |
+| Point | Mainstream | Auxiliary | Special. |
 |---|---|---|---|
-| Западная застава | сторожка с навесом | шлагбаум, фонарный столб, скамья, доска с печатью гильдии | камышовая крыша, лодка у брода |
-| Восточный дозор | сторожка на каменном основании | шлагбаум, кострище, ящик с дровами | сигнальное зеркало |
-| Сигнальная башня | башня с жаровней | флагшток с тремя флагами, лестница, дрова | огонь ночью |
-| Паромная будка | будка с окошком | навес, причальные столбы, ящики, колокол вызова | — |
-| Табельная каменоломни | домик с доской нарядов | ворот-кран, телеги, кучки камня, весы | — |
-| Лагерь углежогов | две печи | поленница, землянка, скамья | дым и угли ночью |
-| Холодная печь | остывшая печь | зола, ведра | — |
-| Дальний лесной кордон | две палатки | кострище, вешало для шкур, навес | курган рядом |
-| Архивная сторожка (вход в Архив) | сторожка с опечатанной дверью | фонари, стойка с бланками | надпись-эмблема архива |
-| Ворота Горного Затвора | ворота с решёткой | по одному сторожевому помосту с каждой стороны, знамёна | — |
+| West Outpost | kennel | gate, lamppost, bench, board with the seal of the guild | reed roof, boat by ford |
+| Eastern Watch | stone-basement | gate, fireplace, box of wood | signal-mirror |
+| Signal Tower | grill | flagpole with three flags, staircase, firewood | night-time |
+| ferry-house | window-box | canopy, mooring posts, drawers, call bell | — |
+| The service quarry | dress-board | Crane gates, carts, heaps of stone, scales | — |
+| Coal-earcamp | two-storage | sack, dugout, bench | smoke and coals at night |
+| Cold oven | cooling-off | ash, buckets | — |
+| The far forest cordon | two-tent | squirt, hanging for skins, canopy | mound |
+| Archives (entrance to the Archives) | door-house | lamps, stand with blanks | file-sign |
+| Mountain gate. | gateway | One guard post on each side, the flag | — |
 
-### 6. Порт — работающий
-Причал с краном на стреле, ящики и бочки с пломбами порта, рамы для сушки сетей, весовая платформа, контора с окошком приёма и доской прибытий, склад с пандусом для погрузки, маяк в полоску со светом ночью, корабль у причала и шлюпка на берегу; чайки над водой (клиент, функциональная логика).
+### 6. Port - working
+A pier with a crane on an arrow, boxes and barrels with port seals, frames for drying nets, a weight platform, an office with a reception window and an arrivals board, a warehouse with a ramp for loading, a lighthouse in a strip with light at night, a ship at the dock and a lifeboat on the shore; seagulls above the water (client, functional logic).
 
-### 7. Дороги и деревня
-Указатели с расписанными значками вместо букв, верстовые столбы, изгороди вдоль дорог. В деревне: фонарные столбы на площади и улицах (свет ночью), доска объявлений у ратуши, навес рынка, бельевые верёвки (реагируют на погоду из изменения weather), придорожный алтарь на развилке.
+### 7. Roads and village
+Signs with painted badges instead of letters, verst posts, fences along the roads. In the village: lampposts in the square and streets (light at night), a bulletin board at the town hall, a market canopy, linen ropes (react to the weather changes), a roadside altar at the fork.
 
-### 8. Правило ансамбля
-Каждая ключевая точка — один главный объект, три-четыре подсобных, земельный участок с текстурой биома, источник ночного света и знак принадлежности (эмблема гильдии у мест поручений). Вывески без надписей: буквы читаются плохо с игровой камеры, имена показываются подписью. Каждый ансамбль — не более 40 вызовов отрисовки.
+### 8. Ensemble rule
+Each key dot is one main object, three or four utility sites, a land plot with a biome texture, a source of night light and a sign of belonging (guild emblem at the errands). Signs without inscriptions: letters are poorly read from the game camera, names are shown by a signature. Each ensemble is no more than 40 rendering calls.
 
-### 9. Производство и задания
-Главные объекты — модели Meshy по концепт-заданиям; подсобные — существующие ассеты и простые формы; материалы — пакет поверхностей. Все задания для ImageGen — в [imagegen-landmarks.md](references/imagegen-landmarks.md): 14 видов «как должно стать» и 20 заданий на модели. Координаты ансамблей и радиусы препятствий — в `LANDMARKS`; маршрутник обновляется по interior-layout.
+### 9. Production and assignments
+The main objects are Meshy models by concept tasks; the sub-models are existing assets and simple shapes; materials are a package of surfaces. All tasks for ImageGen are in [imagegen-landmarks.md](references/imagegen-landmarks.md): 14 of "as to become" and 20 of tasks on the model. Ensemble coordinates and obstacle radii are in `LANDMARKS`; the router is updated by interior-layout.
 
 ## Risks / Trade-offs
-- Аукцион с участием чужих героев — новая общая сцена: ставки только по явному решению мозга, с лимитом золота; всё детерминировано seed.
-- Авантюристы начинают тратить золото: экономика меняется, длинные прогоны обязательны.
-- Много новых моделей: по одному Blender-процессу за раз (правило нагрузки), приёмка в живом клиенте.
+- An auction involving alien heroes is a new common scene: betting only on an explicit decision of the brain, with a limit of gold; everything is determined seed.
+- Adventurers are starting to spend gold: the economy is changing, long runs are mandatory.
+- Many new models: one Blender process at a time (load rule), acceptance in a live client.
 
-## Принятые по умолчанию (спорные)
-- Площадь 14 × 12 м; пять торговцев с этими именами.
-- Аукцион: часовой сеанс, три лота, три покупателя, 12 тиков на лот, комиссия 10 %.
-- Касса гильдии учитывает комиссию, но не тратит её.
-- Вывески без надписей.
-- Порт и заставы без новых внутренних помещений (кроме конторы порта и сторожек — по одной комнате).
+## Default-accepted (controversial)
+- The area of 14 × 12 m; five merchants with these names.
+- Auction: one-hour session, three lots, three buyers, 12 ticks per lot, 10 commission %.
+- The guild cash register takes into account the commission, but does not spend it.
+- No signage.
+- Port and outposts without new internal premises (except for the port office and gatehouses - one room each).

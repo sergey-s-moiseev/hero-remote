@@ -1,18 +1,18 @@
-# Три правки интерфейса: подпись NPC, товары и туман в данже
+# Three interface edits: NPC signature, goods and fog in dang
 
 ## Why
-Три замечания Сергея от 2026-11-30:
+Three comments by Sergey from 2026-11-30:
 
-1. В рамке говорящей головы тип NPC пишется рядом с именем, а класс авантюриста — мелким шрифтом внизу. Нужно одинаково: тип NPC — мелким шрифтом внизу.
-2. Товары кузнеца и рынка появляются иконкой в углу (`#smith-stock` в ряду значков HUD). Это неудобно и не нужно: игрок смотрит на сцену и реплику, а не в угол.
-3. В подземелье стены по пояс, сцена одна, и во вселении за стенами видно поверхность. Нужен непроницаемый туман, как минимум во вселении.
+1. In the talking head frame, the NPC type is written next to the name, and the adventurer class is written in the small print at the bottom, and you need the same type: the NPC type is in the small print at the bottom.
+2. The blacksmith and the market items appear with an icon in the corner (`#smith-stock` in the row of HUD icons).This is uncomfortable and unnecessary: the player is looking at the stage and the replica, not in the corner.
+3. The dungeon is waist-deep, the scene is one, and you can see the surface in the universe behind the walls, and you need an impenetrable fog, at least in the universe.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-30; реализация не начата.
+Status: Speck. Approved by Sergey as a 2026-11-30 direction; implementation has not started.
 
 ## What Changes
-- Рамка реплики: у NPC имя без типа; тип — мелкой строкой под именем, там же, где у авантюриста класс и уровень.
-- Предложение кузнеца или торговца боеприпасами открывается в отдельном блоке рядом с лентой событий. В блоке есть реплика продавца и список товаров. Решение о покупке принимает герой.
-- Туман: в подземельях включается туман по глубине; во вселении густой, с камеры наблюдения лёгкий; за пределами видимости остаётся только темнота.
+- Remark frame: NPC has a name without a type; type has a small string under the name, where the adventurer has a class and a level.
+- The offer of a blacksmith or ammunition dealer opens in a separate block next to the event tape. The block has a replica of the seller and a list of goods. The decision to buy is made by the hero.
+- Fog: in the dungeons, fog turns on in depth; in the universe, thick, with a surveillance camera light; only darkness remains outside of sight.
 
 ## Impact
-Расширяет `web-platform` (рамка реплики и торговое предложение) и `visual-direction` (туман подземелий). Зависит от [gear-constructor](../gear-constructor/proposal.md) для строк вещей с иконками (до него строки прежние). Затрагивает `hero_remote/static/index.html`, `play.js`, `play.css`, `godot/surface_atmosphere.gd`, `godot/view.gd`, `godot/place_details.gd`. Сервер не меняется: товары уже приходят в снимке (`smith_stock`, боеприпасы).
+Expanding. `web-platform` (frame replica and trade offer) and `visual-direction` (dungeon fog) Depends on [gear-constructor](../gear-constructor/proposal.md) for example, the verses of the verse (the verses before the verse) are the same. Touching. `hero_remote/static/index.html`, `play.js`, `play.css`, `godot/surface_atmosphere.gd`, `godot/view.gd`, `godot/place_details.gd`. The server does not change: the goods are already in the picture.`smith_stock` , ammunition.

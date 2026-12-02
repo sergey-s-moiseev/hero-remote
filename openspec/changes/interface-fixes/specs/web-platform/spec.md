@@ -1,44 +1,44 @@
-# Архитектура web: подпись говорящего и торговое предложение
+# Web architecture: Speaker’s signature and trade offer
 
 ## ADDED Requirements
 
-### Requirement: Подпись NPC в рамке реплики
-В рамке реплики у NPC SHALL показываться имя, а его тип — мелкой строкой под именем, в той же строке, где у авантюриста класс и уровень. Тип рядом с именем SHALL NOT показываться. Сервер SHALL передавать имя и тип отдельными полями.
+### Requirement: NPC signature in the replica frame
+In the replica frame, the NPC SHALL show the name and the type in a small string under the name, in the same row where the adventurer has a class and a level. The type next to the name SHALL NOT show. The server should transmit the name and type in separate fields.
 
-#### Scenario: Реплика кузнеца
-- **WHEN** в сцене говорит Семён
-- **THEN** крупно написано «Семён», а под ним мелко «кузнец»
+#### Scenario: A blacksmith's replica
+- **WHEN** semyon says in the scene
+- **THEN** it says "seeds" largely, and under it, "smith."
 
-#### Scenario: Реплика авантюриста
-- **WHEN** в сцене говорит Тая
-- **THEN** её подпись выглядит как прежде: имя, значок класса и уровень мелкой строкой
+#### Scenario: The Remark of the Adventurer
+- **WHEN** tai says in the scene
+- **THEN** the signature looks like before: name, class icon and level in a small line
 
-### Requirement: Отдельная карточка сделки
-Завершённая покупка, продажа, починка или обмен SHALL показывать отдельную карточку сделки рядом с лентой событий. Строка SHALL показывать иконку, название, краткие характеристики, вид операции и фактическую цену. Разговор и получение комнаты SHALL показываться в рамке реплики. В одной сцене видна карточка текущего действия.
+### Requirement: Separate card of the transaction
+The completed purchase, sale, repair or exchange SHALL show a separate card of the transaction next to the event tape. The line should show the icon, the name, the briefs, the type of transaction and the actual price. The conversation and receipt of the room should be shown in the frame of the replica. In one scene, you can see the current action card.
 
-#### Scenario: Покупка в таверне
-- **WHEN** герой покупает «Чистую голову» у Агаты
-- **THEN** карточка Агаты показывает только купленное зелье и оплаченную цену
+#### Scenario: Buying at a tavern
+- **WHEN** hero Buys "Clean Head" from Agatha
+- **THEN** agatha card shows only the purchased potion and the price paid
 
-#### Scenario: Разговор в таверне
-- **WHEN** герой разговаривает или получает комнату
-- **THEN** в сцене видна рамка текущей реплики. Ассортимент трактирщицы в рамке отсутствует.
+#### Scenario: A Tavern Talk
+- **WHEN** the hero talks or gets a room
+- **THEN** you can see the frame of the current line in the scene, and there's no line of innkeepers in the frame.
 
-#### Scenario: Герой ушёл
-- **WHEN** герой начинает переход после сделки
-- **THEN** карточка сделки скрывается
+#### Scenario: The hero has gone
+- **WHEN** the hero begins the transition after the deal
+- **THEN** deal card is hidden
 
-#### Scenario: 2D-режим
-- **WHEN** сцена недоступна и игра идёт в 2D
-- **THEN** карточка сделки и рамка реплики показываются той же разметкой
+#### Scenario: 2D mode
+- **WHEN** the scene is unavailable and the game is in 2D.
+- **THEN** the transaction card and the replica frame are shown by the same markup
 
-### Requirement: Список поручений под картой
-Панель под картой SHALL показывать активные поручения, сначала готовые к сдаче. При отсутствии активных панель SHALL показывать до трёх доступных поручений. Если поручений нет, панель SHALL показывать сообщение «Нет активных поручений». На узком экране список состояний SHALL располагаться после поручений.
+### Requirement: List of assignments under the map
+The panel below the map SHALL show active orders, ready to be given first. If there are no active orders, the panel should show up to three available orders. If there are no orders, the panel should show the message "No active orders." On a narrow screen, the list of states should be located after the instructions.
 
-#### Scenario: Нет активных поручений
-- **WHEN** у героя есть только доступные поручения
-- **THEN** панель под картой остаётся видна и помечает эти поручения текстом «Можно взять»
+#### Scenario: No active assignments
+- **WHEN** the hero has only available assignments.
+- **THEN** the panel below the map remains visible and marks these orders with the text "Can I take"
 
-#### Scenario: Поручение готово к сдаче
-- **WHEN** цель одного из активных поручений выполнена
-- **THEN** это поручение поднимается в начало списка и показывает место сдачи
+#### Scenario: Order ready to surrender
+- **WHEN** the purpose of one of the active orders is fulfilled
+- **THEN** this order goes up to the beginning of the list and shows the place of delivery.

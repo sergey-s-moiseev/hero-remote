@@ -207,7 +207,7 @@ def synchronize(host, adventurers, tick):
     else:
         campaign = host._conversation_actor(actor)
         prize = 5 * campaign.world.hero.level
-        campaign.world.hero.gold += prize
+        campaign.world.change_gold(prize, "season")
     board.previous["prize"] = prize
     relation = {actor: 2}
     memory = f"honor:{last_season}"

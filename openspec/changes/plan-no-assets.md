@@ -1,147 +1,147 @@
-# План первого прохода: без генераций и моделинга
+# First Pass Plan: No Generations and Modeling
 
-Решение Сергея 2026-11-30: реализуем весь план, но пока без ImageGen, Meshy и ручного моделинга. Всё новое, для чего нет моделей и текстур, собирается из примитивов и стандартных текстур и эффектов. Спеки остаются целевыми; этот документ говорит, чем временно заменить каждый ассет и в каком порядке работать.
+Sergey's solution, 2026-11-30, is to implement the whole plan, but not yet ImageGen, Meshy, and hand-modeling. Everything new, which doesn't have models and textures, is made from primitives and standard textures and effects. Specks remain targeted, and this document tells you what to temporarily replace each asset and how to work.
 
-Первый проход охватывает 21 изменение из [плана передачи](README.md#4-изменения-и-порядок-исполнения). `equipment-fit` уже в коде и переводится на новый каталог в составе `gear-constructor`. `hero-remote-mvp` задаёт базовые требования. Черновики `guild-contract-board` и `character-learning` находятся вне этой очереди.
+The first pass covers the 21 change from the [transmission plan](README.md#4-changes-and-execution). `equipment-fit` is already in code and translated to the new directory as part of `gear-constructor`. `hero-remote-mvp` sets the basic requirements. Drafts `guild-contract-board` and `character-learning` are outside this queue.
 
-## 1. Принципы
+## 1. Principles
 
-- **Примитивы вместо моделей.** Коробка, цилиндр, сфера, тор, квад. Так клиент уже строит оружие (`godot/equipment_visuals.gd`), стены интерьеров (`godot/town.gd`) и знаки (`godot/sign_visuals.gd`).
-- **Слот ассета.** У каждого нового визуального объекта есть идентификатор слота. Сейчас слот заполняет примитив, позже — модель или текстура, без правки логики. Примитив повторяет габариты, точку хвата и пропорции будущего ассета из спек, поэтому замена не сдвинет посадку.
-- **Стандартные текстуры и материалы.** Существующие `paving-grain.png`, `meadow.png`, `water-grain.png`; плоские цвета `StandardMaterial3D`; водный шейдер и шейдеры неба и дождя; существующие модели окружения и мебели.
-- **Процедурные текстуры разрешены.** Восемь материалов конструктора, маска износа, атласы штампов, следов, рун, значков состояний и эффектов рисуются numpy-скриптами — это расчёт, а не генерация.
-- **Анимации разрешены.** 166 клипов Mixamo уже скачаны в `.bench/mixamo-library/`; перенос на скелет делает скрипт.
-- **Звук.** Существующие 20 эффектов и процедурная генерация в `tools/build_audio_assets.py`.
+- **Primitives instead of models.** Box, cylinder, sphere, torus, quad. So the customer is already building a weapon.`godot/equipment_visuals.gd` ), interior walls (`godot/town.gd` ) and signs (`godot/sign_visuals.gd`).
+- **Asset Slot.** Each new visual object has a slot ID. Now the slot fills a primitive, later a model or texture, without editing logic. The primitive repeats the dimensions, grip point and proportions of the future asset from the speck, so replacing it won't shift the landing.
+- **Standard Textures and Materials.** Existing `paving-grain.png`, `meadow.png`, `water-grain.png`; `StandardMaterial3D` flat colors; water shader and shaders of sky and rain; existing models of surroundings and furniture.
+- **Procedural textures permitted.** Eight materials of the designer, wear mask, atlases of stamps, traces, runes, icons of states and effects are drawn with numpy scripts - this is calculation, not generation.
+- **Animations allowed.** 166 mixamo's videos have already been downloaded `.bench/mixamo-library/`; The transfer to the skeleton makes a script.
+- **Sound.** Current ones 20 effects and procedural generation in `tools/build_audio_assets.py`.
 
-### Стартовая проверка
+### Start-up check
 
-- Ревизия кода `e771172`: `.venv/bin/python -m unittest discover -s tests` — 392 теста, 5 пропущены без отдельной PostgreSQL-базы, падений нет.
-- Локально есть Godot 4.6.3 и web-шаблоны. Все 166 FBX из манифеста присутствуют и совпадают по размеру; основные источники клип-сета и дополнительные боевые источники на месте. На другой машине источники берутся по [манифесту](animation-library/references/clip-manifest.tsv), локальный кэш в git не входит.
-- До изменений сцены снять исходную web-сборку и записать контрольные кадры и замеры. До изменений каталога и аукциона сохранить сравнимые прогоны экономики по протоколу этапа 6.
+- `e771172`: `.venv/bin/python -m unittest discover -s tests` - 392 test code revision, 5 is omitted without a separate PostgreSQL database, no drops.
+- Locally, there's Godot 4.6.3 and web templates. All 166 FBX from the manifesto are present and match in size; the main clipset sources and additional combat sources are in place. On the other machine, the sources are taken from the [Manifesto](animation-library/references/clip-manifest.tsv), the local cache is not included in git.
+- Before the scene changes, remove the original web-assembly and record control frames and measurements, and until the catalog and auction changes, keep comparable run-throughs of the economy using the 6 stage protocol.
 
-## 2. Что откладывается до следующих проходов
+## 2. What is delayed until the next passages
 
-| Что | Сколько | Где задания |
+| What? | How many? | Where are the assignments? |
 |---|---|---|
-| Рисованные текстуры поверхностей | 12 по таблице источников | [дизайн поверхностей](surfaces-and-biomes/design.md), [бриф текстур](surfaces-and-biomes/references/imagegen-textures.md) |
-| Виды «как должно стать» | 24 | там же и [landmarks-rework/references/imagegen-landmarks.md](landmarks-rework/references/imagegen-landmarks.md) |
-| Иконки вещей ImageGen | 75 | [gear-constructor/references/icons-prompts.md](gear-constructor/references/icons-prompts.md) |
-| Листы моделей для Meshy | 20 | [landmarks-rework/references/imagegen-landmarks.md](landmarks-rework/references/imagegen-landmarks.md) |
-| Доведённые модели арены | 6 | [бриф арены](arena-release/design.md#бриф-на-модели) |
+| Drawn surface textures | 12 according to the source table | [surface design](surfaces-and-biomes/design.md), [Texture Brief](surfaces-and-biomes/references/imagegen-textures.md) |
+| Types of "how it should be" | 24 | Ibid. and [landmarks-rework/references/imagegen-landmarks.md](landmarks-rework/references/imagegen-landmarks.md) |
+| ImageGen icons of things | 75 | [gear-constructor/references/icons-prompts.md](gear-constructor/references/icons-prompts.md) |
+| Model sheets for Meshy | 20 | [landmarks-rework/references/imagegen-landmarks.md](landmarks-rework/references/imagegen-landmarks.md) |
+| The renovated arena models | 6 | [Arena Brief](arena-release/design.md#briefing-on-the-model) |
 
-В пакете поверхностей 19 строк, включая существующую брусчатку. Рабочий список берём из таблицы источников: 12 рисованных, 6 процедурных и 1 существующая. В первом проходе используем все ключи, включая брусчатку, и подставляем палитру, существующее зерно и процедурные материалы. Виды «как должно стать» понадобятся при сверке второго прохода.
+In the 19 surface package, the lines, including the existing paving stones, the working list is from the source table: 12 drawn, 6 procedural and 1 existing. In the first pass, we use all the keys, including the paving stone, and substitute the palette, existing grain and procedural materials.
 
-## 3. Таблица слотов
+## 3. Slot table
 
-| Слот | Изменение | Примитив сейчас | Что придёт позже |
+| Slot | Change of change | Primitive now. | What's coming later? |
 |---|---|---|---|
-| `gear/<base>_<conversion>` | gear-constructor | сборка из примитивов по габаритам `models-v1.md` | доведённые модели при желании |
-| материалы дерева, железа, латуни, ткани, кожи, кости, камня, бумаги | gear-constructor | процедурные 96×96 | текстуры поверхностей из пакета |
-| атласы штампов, следов, рун | gear-constructor | процедурные силуэты | — |
-| иконки вещей | gear-constructor | действующие пиктограммы с цветом качества; в описи — затемнённый силуэт для ненайденного, по тому же ключу | 75 иконок ImageGen |
-| маска износа | gear-rarity-look | процедурная 128×128 | — |
-| атлас эффектов | combat-presentation | процедурный 512×512 | кадры ImageGen по желанию |
-| снаряды заклинаний | combat-presentation | те же базы конструктора из примитивов | — |
-| брызги и кляксы | combat-presentation | сферы и диски из атласа эффектов | — |
-| столб света и тучка знака | sign-impact | конус без освещения, три сферы, квад | — |
-| значки состояний | life-effects | процедурный атлас 8×4 | — |
-| гало «Ярости» и «Промок» | possession-impulses, life-effects | аддитивный тор, блеск материала | — |
-| блинчик, монетка, открытка | possession-impulses | сфера, цилиндр, кадр с камеры от первого лица | — |
-| текстуры стен, крыш, пола, земли | surfaces-and-biomes | цвета с зерном `paving-grain`/`meadow` и процедурные тайлы, вариация шумом в шейдере земли | рисованные текстуры из пакета |
-| мокрый кирпич и потёки | surfaces-and-biomes | тёмный цвет, полоса-квад на стенах, лужи — квады с водным шейдером, капли — сферы | — |
-| перегородки, лестница, мебель | interior-layout | коробки; столы, табуреты, фонари — существующие модели; кровати — коробка на ножках | — |
-| помост, лавки, весы, доски | landmarks-rework | коробки и цилиндры с материалами конструктора | 20 моделей по листам |
-| ворота гильдии, колокольня, галерея, навес | landmarks-rework | коробки, цилиндры, квад-флаг с шейдером вывесок | листы моделей |
-| кран порта, контора, маяк | landmarks-rework | коробки и цилиндры; маяк — полосатый цилиндр со светом | листы моделей |
-| сторожки, печи, палатки, причал, склад | landmarks-rework | существующие модели остаются, добавляются примитивные подсобные предметы | — |
-| круг, забор, столбы с флагами, скамьи, стол судьи, ворота арены | arena-release | диск-цилиндр, тонкие коробки, цилиндры с квад-флагами, коробки | 6 моделей по брифу |
-| эффект телепорта | arena-release | кольца-торы и чёрточки, как у знаков | — |
-| чайки | landmarks-rework | два треугольника-спрайта | — |
+| `gear/<base>_<conversion>` | gear-constructor | assembly of primitives by dimensions `models-v1.md` | Models provided if desired |
+| materials of wood, iron, brass, fabric, skin, bone, stone, paper | gear-constructor | procedural 96×96 | packet-like texture |
+| atlases of stamps, footprints, runes | gear-constructor | silhouette | — |
+| icon | gear-constructor | existing pictograms with a color of quality; in the inventory - a darkened silhouette for the unfound, according to the same key | 75 icon ImageGen |
+| wear-mask | gear-rarity-look | procedural 128×128 | — |
+| effects-box | combat-presentation | procedural 512×512 | ImageGen footage at will |
+| spell-shell | combat-presentation | same base of the constructor of primitives | — |
+| splashes | combat-presentation | spheres and disks from the effects atlas | — |
+| light-post | sign-impact | cone without lighting, three spheres, quad | — |
+| state-mark | life-effects | procedural atlas 8×4 | — |
+| Halo "Fury" and "Wet" | possession-impulses, life-effects | additive torus, luster of material | — |
+| pancake, coin, postcard | possession-impulses | sphere, cylinder, first-person camera frame | — |
+| textures of walls, roofs, floors, earth | surfaces-and-biomes | `paving-grain`/`meadow` and procedural tiles, variation of noise in the shader of the earth | packet-drawn |
+| wet-brick | surfaces-and-biomes | dark color, strip-quad on the walls, puddles - quads with a water shader, drops - spheres | — |
+| partitions, stairs, furniture | interior-layout | boxes; tables, stools, lanterns - existing models; beds - a box on legs | — |
+| platform, benches, scales, boards | landmarks-rework | boxes and cylinders with materials of the designer | 20 models on sheets |
+| Guild gate, bell tower, gallery, canopy | landmarks-rework | boxes, cylinders, quad flag with shader signs | model-sheet |
+| port crane, office, lighthouse | landmarks-rework | boxes and cylinders; lighthouse - striped cylinder with light | model-sheet |
+| lodges, stoves, tents, pier, warehouse | landmarks-rework | Existing models remain, primitive utility items are added | — |
+| circle, fence, poles with flags, benches, judge's table, arena gates | arena-release | disc cylinder, thin boxes, cylinders with quadrague flags, boxes | 6 models by brief |
+| teleportation | arena-release | rings and slacks, like signs | — |
+| seagulls | landmarks-rework | two-triangle sprite | — |
 
-## 4. Порядок работ и результат этапа
+## 4. Procedure and result of the stage
 
-Этот порядок действует для первого прохода. Внутри этапа изменения идут по одному, сверху вниз. Задачи в каждом `tasks.md` действуют с заменами из §4.1.
+This is the order of the first pass, and within the step, the changes go one at a time, top at a time, and the tasks in each `tasks.md` are replaced by §4.1.
 
-### Этап 1. Зрелище
+### Stage 1 Spectacle.
 
-| Изменение | Без ассетов | К концу работает |
+| Change of change | No Assets. | It's working out. |
 |---|---|---|
-| asset-licence-register | существующие источники и скрипты | заведён `LICENCES.md`, последующие изменения дополняют его по мере появления новых источников |
-| animation-library | локальные клипы и перенос скриптом | персонажи ходят, сидят, спят, работают; `legacy` по умолчанию до приёмки, затем `mixamo` |
-| daylight-arc | шейдеры и настройки света | плавный восход и закат, тени без скачков |
-| weather | параметры материалов, квады луж, сферы капель, вспышка света | погода от сервера, мокрая земля, ветер, гроза; использует общий выключатель «Меньше движения», который вводится здесь |
+| asset-licence-register | Existing sources and scripts | `LICENCES.md` is operated, and subsequent changes will add to it as new sources become available. |
+| animation-library | local clips and script transfer | characters walk, sit, sleep, work; `legacy` defaults to acceptance, then `mixamo` |
+| daylight-arc | shaders and light settings | sunrise and sunset, shadows without leaps |
+| weather | parameters of materials, quad puddles, spheres of drops, flash of light | weather from the server, wet ground, wind, thunderstorm; uses a common "Less Motion" switch that is entered here |
 
-### Этап 2. Снаряжение и бой
+### Stage 2 - Equipment and combat
 
-| Изменение | Без ассетов | К концу работает |
+| Change of change | No Assets. | It's working out. |
 |---|---|---|
-| gear-constructor | жёсткие предметы из примитивов, одежда из имеющегося гардероба и примитивов, иконки из пиктограмм | новый каталог, правила, лут, команда вайпа и репетиция на копии, карточка, первые находки, проверка текстов, примерочная на новом каталоге |
-| combat-presentation | процедурный атлас и снаряды из конструктора | наборы движений, каст предметом, эффекты, брызги, последний удар, победный жест, мобы не исчезают |
-| gear-attachment | ассеты не нужны | контекстный рейтинг, память, вкус, «на память» |
-| item-journal | иконки слота выше | момент находки, «Опись находок», запись выбора в ленте |
-| gear-rarity-look | маска и шейдер процедурные | вещь читается по качеству |
+| gear-constructor | hard objects from primitives, clothes from the existing wardrobe and primitives, icons from pictograms | new catalog, rules, loot, vape command and rehearsal for copies, card, first finds, text checking, fitting room on the new catalog |
+| combat-presentation | procedural atlas and projectiles from the designer | sets of movements, castes of the object, effects, splashes, last blow, victory gesture, mobs do not disappear |
+| gear-attachment | no need for assassets | contextual rating, memory, taste, “memory” |
+| item-journal | slot icons above | the moment of finding, "Inventory of finds", the recording of the selection in the tape |
+| gear-rarity-look | mask and shader procedural | thing reads by quality |
 
-### Этап 3. Живой мир
+### Stage 3, Living World
 
-| Изменение | Без ассетов | К концу работает |
+| Change of change | No Assets. | It's working out. |
 |---|---|---|
-| npc-life | ассеты не нужны | распорядок NPC, жители, животные по фактам |
-| conversation-context | ассеты не нужны | нити разговоров, память, обещания |
-| sign-impact | столб света и тучка из примитивов | вид знака, фраза, пробуждение, разбор мозгом |
-| possession-impulses | примитивы для «Развейся», гало из тора | три импульса про мир и «Охота» с «Яростью» |
-| life-effects | значки процедурные | 29 состояний, противодействия, выводы, обучаемость |
+| npc-life | no need for assassets | NPCs, residents, and animals by facts |
+| conversation-context | no need for assassets | threads of conversation, memory, promises |
+| sign-impact | light-shaft | sign, phrase, awakening, brain-scanning |
+| possession-impulses | primitives for "Distribute," halo from torus | Three Impulses on Peace and The Hunt with Fury |
+| life-effects | procedure-mark | 29 states, countermeasures, conclusions, learning |
 
-### Этап 4. Место
+### Stage 4.
 
-| Изменение | Без ассетов | К концу работает |
+| Change of change | No Assets. | It's working out. |
 |---|---|---|
-| surfaces-and-biomes | цвета, существующее зерно и процедурные тайлы | трипланар на архитектуре, вариация против плиточности, затопленный погреб |
-| interior-layout | перегородки и мебель из коробок и существующих моделей | размеры, комнаты, план деревни, вместимость, личное пространство, навигация |
-| landmarks-rework | ансамбли из примитивов и существующих моделей | площадь, пять торговцев, общие торги, гильдия-комплекс, заставы, порт |
-| interface-fixes | туман настройкой окружения | подпись NPC, торговое предложение, туман в данже |
-| village-name | — | Оракулово |
+| surfaces-and-biomes | Color, existing grain and procedural tiles | triplanar on architecture, variation against tile, flooded cellar |
+| interior-layout | Partitions and furniture from boxes and existing models | dimensions, rooms, village plan, capacity, personal space, navigation |
+| landmarks-rework | ensembles of primitives and existing models | square, five traders, general auction, guild-complex, outposts, port |
+| interface-fixes | fog-tuning | NPC signature, trade offer, fog in dang |
+| village-name | — | Orakulovo |
 
-### Этап 5. Арена и служебное
+### Stage 5 Arena and Service
 
-| Изменение | Без ассетов | К концу работает |
+| Change of change | No Assets. | It's working out. |
 |---|---|---|
-| arena-release | площадка из примитивов | телепорт, матчи в экземплярах, спаривание, приз, кнопка с прогрессом |
-| fortress-demo-world | — | демо-мир с крепостью |
+| arena-release | primitive-place | teleport, matches in copies, mating, prize, button with progress |
+| fortress-demo-world | — | fortress-world |
 
-### 4.1. Задачи, которые меняются в первом проходе
+### 4.1 Tasks that Change in First Pass
 
-| Задачи | Как выполнить сейчас |
+| Challenges | How to execute now |
 |---|---|
-| [gear-constructor](gear-constructor/tasks.md), фазы 0, 6–8, 10 | Адаптировать примерочную поверх текущего кода и переключить на пары в фазе 10. Реализовать все 72 пары и 10 снарядов, реквизит и 13 силуэтов на шести телах по [брифу](gear-constructor/references/models-v1.md). Для одежды использовать уже скиненные детали гардероба, подбирать ближайшую форму и материал на каждом теле; отдельные жёсткие детали крепить к соответствующей кости. Верификатор проверяет доступность каждого слота через клиентский загрузчик, якоря и размер поставляемых ресурсов. В 7.1 сохраняется построитель примитивов как реализация слота; в 7.3–7.4 старые пиктограммы используются через ключ силуэта. Фазу 8 с рендерами пилота и ImageGen перенести целиком. Удалять старые модели только после проверки ссылок в игре и примерочной. |
-| [gear-constructor](gear-constructor/tasks.md), фазы 4–5, 9, 11 | Проверить несовместимость старых сохранений, отрепетировать команду и проверить первые находки на отдельной базе. Полный редакторский прогон DeepSeek предусмотрен [проверкой текстов](gear-constructor/references/text-validation.md); структурный прогон выполняется локально, редакторский результат и отпечаток контента прикладываются к приёмке. |
-| [weather](weather/tasks.md) 3.1 и [combat-presentation](combat-presentation/tasks.md) 5.1 | Один браузерный выключатель и одно поле передачи настройки в Godot вводятся в погоде. В бою тот же флаг применяется к камере и эффектам. |
-| [surfaces-and-biomes](surfaces-and-biomes/tasks.md) 2.1–2.4, 5.3 | 2.1–2.2 и строка об ImageGen переходят во второй проход. 2.3 собирает материалы по тем же ключам из существующих и процедурных источников. 2.4 проверяет различимость материалов с игровой камеры, 5.3 фиксирует фактические источники. |
-| [landmarks-rework](landmarks-rework/tasks.md) 4.1 и [arena-release](arena-release/tasks.md) 2.1, 3.3 | Геометрию собрать в Godot по брифам и проверить размеры, флаги, места зрителей, проходы и камеру. Для рыночных ансамблей перенести генерацию видов, листов и моделей. Для арены записать в реестр реальные источники примитивов и существующих ресурсов. |
+| [gear-constructor](gear-constructor/tasks.md), phases 0, 6–8, 10 | Adapt the fitting room on top of the current code and switch to pairs in phase 10. Implement everything 72 pairs 10 shells, props and 13 silhouettes on six bodies [brief](gear-constructor/references/models-v1.md). For clothing, use already skinned wardrobe details, select the nearest shape and material on each body; Separate hard parts are attached to the appropriate bone. The verifier checks the availability of each slot through the client bootloader, anchors and the size of the resources supplied. V. 7.1 the builder of primitives as the implementation of the slot; into 7.3–7.4 old pictograms are used through the silhouette key. Phase. 8 with the renders of the pilot and ImageGen move the whole. Remove old models only after checking the links in the game and fitting room. |
+| [gear-constructor](gear-constructor/tasks.md), phases 4–5, 9, 11 | Check for incompatibility of old saves, rehearse the team and check the first findings on a separate basis. The full editorial run of DeepSeek is provided by [text check](gear-constructor/references/text-validation.md); structural run is performed locally, the editorial result and the print of the content are attached to the reception. |
+| [weather](weather/tasks.md) 3.1 and [combat-presentation](combat-presentation/tasks.md) 5.1 | One browser switch and one settings transmission field are entered in Godot in weather. In combat, the same flag applies to the camera and effects. |
+| [surfaces-and-biomes](surfaces-and-biomes/tasks.md) 2.1–2.4, 5.3 | 2.1–2.2 and the line about ImageGen move into the second pass. 2.3 collects materials using the same keys from existing and procedural sources. 2.4 checks the distinguishability of materials from the game camera, 5.3 captures the actual sources. |
+| [landmarks-rework](landmarks-rework/tasks.md) 4.1 and [arena-release](arena-release/tasks.md) 2.1, 3.3 | Geometry is collected in Godot by briefs and check the sizes, flags, seats, aisles and camera. For market ensembles, transfer the generation of species, sheets and models. For the arena, register the real sources of primitives and existing resources. |
 
-Ключи `visual.asset`, материалов и иконок сохраняются при замене ресурсов. Геометрия, опоры, точки хвата, коллизии и навигационные точки остаются в тех же координатах. Процедурный вид допускает упрощённый силуэт, если вещь, её слот и способ использования читаются с игровой камеры и в примерочной.
+The `visual.asset` keys, materials, and icons are saved when resources are replaced. Geometry, supports, grip points, collisions, and navigation points remain in the same coordinates. The procedural view allows for a simplified silhouette if the thing, its slot, and the way it is used are read from the game camera and in the fitting room.
 
-### 4.2. Стыки между изменениями
+### 4.2: The interface between changes
 
-- `daylight-arc` использует текущую облачность до подключения серверного `weather`. Погода даёт факты и немедленные коэффициенты, `npc-life` добавляет реакцию NPC, `life-effects` — отложенные состояния и общий предел замедления.
-- `gear-constructor` включает `moveset` переделки в визуальное описание вещи и предоставляет список `projectile` из контента; `combat-presentation` формирует из них серверные факты раунда `movesets` и `spell.object` и дополняет библиотеку реакциями и падениями. Атлас по задаче 3.0: девять полос, 512×512, ≤ 0,5 МБ.
-- `sign-impact` вводит пробуждение и сохранённый вывод о знаке. `possession-impulses` вводит «Ярость» с её исходными числами. `life-effects` подключает «Разбитый сон» и обиду к факту знака, переиспользует механизм выводов и учитывает «Ярость» через одну запись состояния.
-- `interior-layout` обновляет рабочие станции, кровати и места для расписаний `npc-life` и якорей `animation-library`. `landmarks-rework` размещает торговцев и толпу в этой планировке. Места на скамьях арены включаются в вечерние маршруты после появления площадки.
-- До реализации `arena-release` свести [базовую спеку](hero-remote-mvp/specs/arena-duel/spec.md), [дельту](arena-release/specs/arena-duel/spec.md), дизайн и задачи в один контракт. Рабочая трактовка: вызов из гильдии, на общей карте площадка доступна пешком, у каждого матча отдельный экземпляр. Кнопка четвёртая после двух знаков и «Вселиться». При включённом `arena_pair_heroes` два подходящих героя с пересекающимися поисками могут встретиться в одном экземпляре. Авантюрист резервируется как запасной соперник; при спаривании освобождаются оба резерва, а перенос обоих происходит одновременно. До реализации зафиксировать критерий сопоставимой экипировки, общее время переноса пары, момент запуска обоих перерывов и правило ранга приза. Для пары отдельно проверить сохранение обоих участников и матча, перезапуск, повтор подтверждения, выдачу приза и возврат средств при технической отмене. Положение и маршрут сверить с итоговой картой гильдии.
+- `daylight-arc` uses the current clouds before connecting the server `weather`. Weather gives facts and immediate odds, `npc-life` adds NPC response, `life-effects` - delayed states and a general deceleration limit.
+- `gear-constructor` includes `moveset` reworkings into a visual description of the thing and provides a list of `projectile` from the content; `combat-presentation` forms from them server facts of the `movesets` and `spell.object` round and complements the library with reactions and falls. Atlas on the 3.0 problem: nine strips, 512×512, ≤ 0,5 MB.
+- `sign-impact` introduces awakening and stored inference about the sign. `possession-impulses` enters "Fury" with its original numbers. `life-effects` connects "Broken Dream" and resentment to the fact of the sign, reuses the inference mechanism and accounts for "Fury" through one state record.
+- `interior-layout` updates workstations, beds and timetables for `npc-life` and anchors for `animation-library`. `landmarks-rework` places merchants and crowds in this layout. Arena bench seats are included in the evening routes after the venue has appeared.
+- Before implementing `arena-release`, reconcile the [base specification](hero-remote-mvp/specs/arena-duel/spec.md), [delta](arena-release/specs/arena-duel/spec.md), design, and tasks. The working plan puts the challenge at the guild and the arena within walking distance on the shared map. Each match runs in its own instance. Place the button fourth, after the two signs and Possess. With `arena_pair_heroes` enabled, two eligible heroes whose search windows overlap can share a match. Reserve an adventurer as a fallback and release both reservations when pairing the heroes. Transfer both participants at the same time. Before implementation, define comparable equipment, how long the pair transfer takes, when both cooldowns start, and how the prize rank is chosen. For paired duels, verify that both participants and the match persist, including across restarts. Check repeated confirmations, prize delivery, and refunds on technical cancellation. Verify arena placement and the route against the final guild map.
 
-### Этап 6. Выпуск
+### Stage 6 Release
 
-1. Записать SHA, результат `python3 -m unittest discover -s tests` и контрольную web-сборку через `./tools/export_web.sh`. Для экономики зафиксировать восемь семян 1–8, не менее шести игровых часов на семя, одинаковые стартовые условия, баланс и настройки провайдеров до и после. Считать полученное золото, траты и накопленный опыт с учётом переходов уровней, сохранить показатели по каждому семени. Для аукциона сравнить средние доход и опыт с последней ревизией до его включения. Допустимое изменение — ±15 % по каждой метрике.
-2. По каждому изменению провести просмотр diff, полный unittest, `openspec validate <change> --strict --no-interactive` и сценарии его `tasks.md`. Для PostgreSQL использовать отдельную тестовую базу с `HERO_REMOTE_TEST_POSTGRES_DSN`. Для 3D сохранить кадры и замеры из живой web-сборки, проверить 2D и соответствие `/api/version` версии экспортированной сцены. Изменения web-сцены получают следующий свободный `CLIENT_VERSION`.
-3. Пройти итоговые сценарии на стенде с отдельной базой: новый герой и первые находки, экипировка и бой, дождь и укрытие, пробуждение знаком, импульсы, разговор и обещание, аукцион, оба режима арены и демо крепости. Для совместимых изменений проверить загрузку сохранения предыдущей сборки. Записать итоговый размер `index.pck` и время кадра; сравнения для отдельных бюджетов делать при одинаковой сцене, камере, разрешении и настройках.
-4. Один вайп на целевом окружении при переключении каталога. До переключения остановить приложение и проверить на копии восстановление резервной копии с предыдущей версией приложения. Команда должна проверить копию и число миров, удалить миры одной транзакцией, сохранить `game_balance` и сообщить остаток строк. Запустить сборку с новой версией схемы и каталога, проверить `/health`, создание, сохранение и повторную загрузку нового мира. При откате восстановить резервную копию вместе с предыдущей версией приложения. Если окружение уже переключено на новый каталог, его миры сохраняются при общем выпуске.
+1. Record SHA, `python3 -m unittest discover -s tests` result and control web-assembly through `./tools/export_web.sh`. For the economy, record eight 1–8 seeds, at least six play hours per seed, the same starting conditions, balance and settings of providers before and after. Count the gold received, spending and accumulated experience taking into account level transitions, save the figures for each seed. For the auction, compare the average income and experience with the last revision before it is included. Admissssible change - ±15% for each metric.
+2. For each change, view diff, full unittest, `openspec validate <change> --strict --no-interactive` and the scripts of its `tasks.md`. For PostgreSQL, use a separate test base with `HERO_REMOTE_TEST_POSTGRES_DSN`. For 3D, save frames and measurements from live web-assembly, check 2D and `/api/version` compliance with the exported scene version. The next free `CLIENT_VERSION` changes to the web-scene.
+3. Pass the final scenarios on the stand with a separate base: new hero and first finds, equipment and combat, rain and shelter, wake-up sign, impulses, talk and promise, auction, both arena modes and demo fortress. For compatible changes check the download save previous build. Write down the final size of `index.pck` and frame time; comparisons for individual budgets to do under the same scene, camera, resolution and settings.
+4. One vape on the target environment when switching the directory. Before switching, stop the application and check for copies to restore the backup with the previous version of the application. The team must check the copy and number of worlds, delete the worlds with a single transaction, save `game_balance` and report the rest of the lines. Run the build with the new version of the schema and directory, check `/health`, create, save and reboot the new world. When you roll back up, restore the backup with the previous version of the application. If the environment is already switched to the new directory, its worlds are saved on the general release.
 
-## 5. Приёмка первого прохода
+## 5. Acceptance of first pass
 
-- **Логика принимается полностью:** числа, поведение, сохранения, тесты — по спекам, без упрощений.
-- **Вид принимается как «читается, что это»:** с игровой камеры понятно, что перед героем дверь с ручкой, а не просто пластина. Требования стиля к примитивам не предъявляются.
-- **Бюджеты действуют в обоих проходах.** В первом измеряются примитивы и повторно используемые ресурсы, во втором — итоговые модели и текстуры.
-- **Посадка и хваты проверяются сейчас:** шесть тел, рабочие и боевые позы, слоты в руках и убранные вещи. После смены моделей посадка и клиппинг проверяются снова.
+- **Logic is accepted in full:** numbers, behavior, saves, tests - on the specks, without simplifications.
+- **View is accepted as "read what it is":** from the game camera it is clear that the hero is facing a door with a handle, not just a plate.
+- **Budgets are in effect in both aisles.** The first measures primitives and reusable resources, the second measures the final models and textures.
+- **Landing and grips are being checked now:** six bodies, work and combat postures, slots in hands and retracted items. After changing models, the landing and clipping are checked again.
 
-## 6. Второй проход — замена слотов
+## 6. Second pass - replacing slots
 
-Когда картинки и модели будут готовы, закрыть перенесённые задачи производства ассетов, подставить ресурсы в слоты из §3, проверить посадку, клиппинг и проходы, повторить замеры и сверку с видами «как должно стать». В `LICENCES.md` внести источники поставляемых ресурсов. Статус коммерческих прав проверяется отдельно от технической приёмки стенда.
+When the images and models are ready, close the transferred tasks of the production of assets, substitute resources in slots from §3, check the landing, clipping and passages, repeat the measurements and reconciliation with the views of "as should become." In `LICENCES.md` enter the sources of the supplied resources. The status of commercial rights is checked separately from the technical acceptance of the stand.

@@ -1,18 +1,18 @@
-# Плавная дуга солнца — задачи
+# The smooth arc of the sun - tasks
 
-## 1. Дуга и время
-- [x] 1.1 `godot/surface_atmosphere.gd`: убрать шаг в 4 тика, считать всё от непрерывных часов суток; дуга по design.md (решения 1–2).
-- [x] 1.2 Свет: направление с полом 6° и переходом к ночному, цвета и яркость по высоте солнца (решения 3–4).
+## 1. Arc and time
+- [x] 1.1 `godot/surface_atmosphere.gd`: remove the step in the 4 tick, count everything from continuous hours of the day; arc by design.md (solutions 1–2).
+- [x] 1.2 Light: Direction with floor 6° and transition to night, color and brightness in height of the sun (solutions 3–4).
 
-## 2. Небо и тени
-- [x] 2.1 `godot/surface_sky.gdshader`: диск по настоящей дуге и гаснет под горизонтом; закатный параметр от высоты солнца; красное свечение и подсветка облаков снизу; отблески умножены на `(1 − облачность)`.
-- [ ] 2.2 `godot/view.gd`: настройки теней (`directional_shadow_blend_splits`, `shadow_blur`, `shadow_normal_bias`, `shadow_bias`), подобрать в живом клиенте.
-- [x] 2.3 Отладочный параметр `?time=` (решение 6).
+## 2. Sky and shadows
+- [x] 2.1 `godot/surface_sky.gdshader`: disc in a real arc and fades below the horizon; sunset parameter from the height of the sun; red glow and backlight of clouds from below; glows multiplied by `(1 − cloud cover)`.
+- [ ] 2.2 `godot/view.gd`: Shadow settings (`directional_shadow_blend_splits`, `shadow_blur`, `shadow_normal_bias`, `shadow_bias`), pick up in a live client.
+- [x] 2.3 Debugging parameter `?time=` (solution 6).
 
-## 3. Приёмка
-- [ ] 3.1 Headless-проверка: подряд идущие кадры меняют направление света не более чем на 0,05° за кадр на рассвете и на закате.
-- [ ] 3.2 На стенде: запись 60 секунд рассвета и 60 секунд заката в ясную погоду — тени движутся без скачков, диск пересекает горизонт, у горизонта красные отблески, облака подсвечены снизу; та же запись в сплошную облачность — отблесков нет; интерьеры и подземелья без изменений. Приложить запись и кадры.
-- [ ] 3.3 Замер кадра на поверхности: изменение не более 0,3 мс.
-- [ ] 3.4 `openspec validate daylight-arc --strict`, полный unittest, lean-review по diff.
+## 3. Acceptance
+- [ ] 3.1 Headless Test: Successive frames change the direction of light no more than 0,05° per frame at dawn and sunset.
+- [ ] 3.2 On the stand: recording 60 seconds of dawn and 60 seconds of sunset in clear weather - shadows move without jumps, the disk crosses the horizon, the horizon red glows, clouds are illuminated from below; the same recording in solid clouds - no reflections; interiors and dungeons unchanged.
+- [ ] 3.3 Surface measurement: Change no more than 0,3 ms.
+- [ ] 3.4 `openspec validate daylight-arc --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; проверка 3.1 проходит; записи и замер приложены.
+Exit criteria: Strict check passes; unittest passes; 3.1 check passes; records and measurements are attached.

@@ -1,83 +1,83 @@
-# Поверхности, биомы и затопленный погреб — дизайн
+# Surfaces, biomes and flooded cellar - design
 
 ## Context
-- Растровые текстуры окружения: `paving-grain.png`, `meadow.png`, `water-grain.png`, все 256×256 (`godot/assets/environment/`). Дома строятся из коробок с цветами (`_box()` в `godot/town.gd`), модели Meshy несут собственные материалы.
-- Земля: `ground.gdshader` смешивает текстуры `meadow` и `earth` с uniform-цветами дороги, песка и грязи и текстурой переходов.
-- Погреб: вход, стены, плитка и ступени — четыре модели (`godot/place_details.gd:5-8`), комната `cellar_cistern` — низшая точка. Водная плоскость поверхности заходит в интерьер.
-- Стиль: крупные округлые формы, матовые материалы с эффектом ручной покраски, палитра кремово-коричнево-бирюзовая (`openspec/changes/hero-remote-mvp/visual-guide.md`).
+- Raster textures: `paving-grain.png`, `meadow.png`, `water-grain.png`, all 256×256 (`godot/assets/environment/`). Houses are built from color boxes (`_box()` in `godot/town.gd`), Meshy models carry their own materials.
+- Earth: `ground.gdshader` mixes the textures of `meadow` and `earth` with uniform colors of road, sand and dirt and texture of transitions.
+- Cellar: entrance, walls, tile and steps - four models (`godot/place_details.gd:5-8`), room `cellar_cistern` - the lowest point. The water plane of the surface enters the interior.
+- Style: large rounded shapes, matte materials with the effect of hand painting, palette cream-brown-turquoise (`openspec/changes/hero-remote-mvp/visual-guide.md`).
 
 ## Goals / Non-Goals
 Goals:
-- гильдия, дома, интерьеры и земля выглядят написанными рукой, в одной палитре;
-- биомы различаются с первого взгляда и не плиточатся;
-- погреб — осознанно затопленное место, а не дефект.
+- Guild, houses, interiors and land look hand-written, in one palette;
+- Biomes differ at first sight and do not tile.
+- The cellar is a deliberately flooded place, not a defect.
 
 Non-Goals:
-- новые модели зданий и перестройка деревни (только материалы);
-- текстуры разрешением выше 512 и карты нормалей (сначала проверить, читается ли рельеф без них);
-- снег, пустыня и новые биомы;
-- замена брусчатки города — она принята.
+- new building models and village reconstruction (materials only);
+- textures with a resolution above 512 and maps of normals (first check whether the relief is readable without them);
+- snow, desert and new biomes;
+- Replacement of the city's paving stones - it's accepted.
 
 ## Decisions
 
-### 1. Пакет поверхностей — 18 текстур 512×512
-Все — бесшовные тайлы, WebP, в трёх атласах по 2048×2048: «архитектура», «земля», «подземелье». Два источника:
+### 1. Surface Package – 18 Texture 512×512
+All of them are seamless tiles, WebP, in three atlases of 2048×2048: architecture, earth, dungeon.
 
-| Материал | Где | Источник | Задание |
+| Materials | Where | Source | Task |
 |---|---|---|---|
-| `plaster_ochre` | стены домов, флигель гильдии | ImageGen | тёплая охра, известковая штукатурка, широкие мазки, лёгкие потёки |
-| `plaster_cream` | стены домов | ImageGen | кремовая штукатурка, тонкие трещины |
-| `plaster_sage` | стены домов | ImageGen | серо-зелёная штукатурка, сырость снизу |
-| `timber` | балки, рамы, заборы | ImageGen | каштановые брёвна со следами топора, матовые |
-| `shingle_terracotta` | крыши домов | ImageGen | черепица терракота внахлёст, разноокрашенная |
-| `shingle_slate` | крыши гильдии и ратуши | ImageGen | сланцевая черепица, сине-серая |
-| `guild_stone` | стены гильдии | ImageGen | крупные песчаниковые блоки с тесаными краями, мох в швах |
-| `guild_wood` | панели зала гильдии | ImageGen | тёмный дуб с тонкой резной линией |
-| `floorboards` | полы интерьеров | ImageGen | стоптанные доски, сучки, царапины |
-| `interior_plaster` | стены интерьеров | ImageGen | побелка, копоть у потолка |
-| `meadow` | земля лугов | ImageGen | сочная стилизованная трава с цветами, мазки кисти |
-| `forest_floor` | земля леса | ImageGen | опавшая листва, мох, хвоя |
-| `cobble` | земля в деревне | есть | брусчатка принята, не меняется |
-| `dirt` | дороги | код | утоптанная земля с галькой |
-| `sand` | побережье и арена | ImageGen | светлый песок с мягким зерном |
-| `mud` | сырая земля | код | тёмная грязь с бликами луж |
-| `quarry_stone` | каменоломня и горы | код | дроблёный светлый камень с пылью |
-| `wet_brick` | стены погреба | код | тёмный кирпич с мокрым блеском и высолами |
-| `cellar_floor` | пол погреба | код | стёртые каменные плиты с илом |
+| `plaster_ochre` | house walls, guild wing | ImageGen | warm ochre, lime plaster, broad strokes, light streams |
+| `plaster_cream` | wall-wall | ImageGen | cream-plaster, fine cracks |
+| `plaster_sage` | wall-wall | ImageGen | gray-green plaster, dampness from below |
+| `timber` | beams, frames, fences | ImageGen | chestnut logs with axe marks, matte |
+| `shingle_terracotta` | rooftop | ImageGen | terracotta tiles are overlaid, multi-colored |
+| `shingle_slate` | guild-roofs | ImageGen | slate shingles, blue-gray |
+| `guild_stone` | guild-wall | ImageGen | large sandstone blocks with hewn edges, moss in seams |
+| `guild_wood` | guild-room | ImageGen | squirrel |
+| `floorboards` | flooring | ImageGen | slacked boards, bitches, scratches |
+| `interior_plaster` | interior-wall | ImageGen | whitewash, soot at the ceiling |
+| `meadow` | grassland | ImageGen | juicy stylized grass with flowers, brush strokes |
+| `forest_floor` | forest | ImageGen | leafy, moss, needles |
+| `cobble` | village | eat | The paving stones are accepted, not changing. |
+| `dirt` | roads | code | squash |
+| `sand` | coast | ImageGen | soft-grained |
+| `mud` | humidity | code | slug-pool |
+| `quarry_stone` | quarry | code | dust-stone |
+| `wet_brick` | cellar-wall | code | darkbrick with wet shine and pickles |
+| `cellar_floor` | cellar | code | silt-stone |
 
-Задания на все текстуры и на шесть видов переделки — в [imagegen-textures.md](references/imagegen-textures.md). Рисунки делает Сергей; восемь материалов с пометкой «код» остаются резервом на случай, если рисунки не пройдут по стилю. Сначала генерируются десять видов переделки (включая арену и три интерьера для других изменений) — по ним Сергей подтверждает направление, потом текстуры партиями. Инструмент `tools/build_surface_textures.py` приводит всё к шву (сдвиг на полтайла с растворением), к единой палитре и контрасту, собирает атласы и материалы.
+All textures and six reworks, in [imagegen-textures.md](references/imagegen-textures.md). Sergey makes the drawings; eight materials marked "code" remain a reserve in case the drawings do not go through the style. First, ten types of reworks are generated (including the arena and three interiors for other changes) - from which Sergey confirms the direction, then the textures in batches. The `tools/build_surface_textures.py` tool leads to the seam (shift by half-tyle with dissolution), to a single set of materials, collects and contrasts.
 
-### 2. Как накладываются
-Архитектура — трипланарным отображением в мировых осях с масштабом на материал: у коробок `town.gd` нет развёрток, у моделей Meshy они разные. Модели Meshy получают материалы по имени материала в файле; исполнитель составляет список имён. Дома — штукатурка по одному из трёх оттенков (seed деревни), брус для балок и рам, черепица по типу здания. Земля — в `ground.gdshader` по типу клетки вместо uniform-цветов; текстура переходов остаётся.
+### 2. How do you overlap?
+Architecture is a triplanar mapping in the world's axes, scaled to material: `town.gd` boxes don't have sweeps, Meshy models do different. Meshy models get materials by the name of the material in the file; the performer lists names. Houses are plastered in one of three shades (seed villages), beam and frames, building-type shingles. Earth is `ground.gdshader` cell-type instead of uniform colors; the texture of transitions remains.
 
-В веб-сцене три процедурных атласа импортируются как массивы слоёв 256×256. У каждого слоя собственные mip-уровни. Мелкий рисунок состоит из ненаправленного шума, стыки кладки и досок рисуются отдельным слоем. Для песка и грунта дороги используются самостоятельные текстуры.
+In the web scene, three procedural atlases are imported as arrays of 256×256 layers. Each layer has its own mip levels. The fine pattern consists of non-directional noise, the joints of masonry and boards are drawn in a separate layer. The sand and the ground use separate textures.
 
-### 3. Выразительность биомов
-- Своя текстура на биом: луг, лес, дорога, побережье, каменоломня и горы; город — брусчатка.
-- Крупная вариация: низкочастотный шум меняет яркость и оттенок на ±12 %, чтобы тайл не читался.
-- Разброс деталей по биому (плотность травы, цветов, кустов и камней уже есть) и по три предмета из существующих ассетов: побережье — плавник и ракушки, лес — корни и грибы, каменоломня — кучки щебня и следы телеги.
+### 3. The expressiveness of biomes
+- Its texture on the biome: meadow, forest, road, coast, quarry and mountains; the city - pavers.
+- Large variation: low-frequency noise changes brightness and hue to ±12% so that the tile is not readable.
+- The spread of details on the biome (the density of grass, flowers, bushes and stones is already there) and three items from existing assets: the coast - fin and shells, the forest - roots and mushrooms, the quarry - heaps of rubble and traces of carts.
 
-### 4. Затопленный погреб
-- Стены — `wet_brick`, пол — `cellar_floor`; шероховатость 0,3, чтобы был мокрый блеск.
-- Потёки: тёмная полоса на стенах до высоты 0,6 м с разводами — наклейка-декаль по периметру.
-- Капель: в каждой комнате шесть точек (по seed комнаты), в каждой падает капля с интервалом 2–6 секунд и расходится кольцо; звук капли тихий, локальный.
-- Лужи: 2–4 на комнату по seed, плоскости с водным шейдером, отражают факелы.
-- Стоячая вода 6 см в двух нижних комнатах (`cellar_cistern` и `cellar_hollows`): плоскость с медленной рябью, у героя звук шлёпанья.
-- Водная плоскость поверхности скрыта в сцене подземелья, чтобы не резала интерьер.
+### 4. Flooded cellar
+- Walls - `wet_brick`, floor - `cellar_floor`; roughness 0,3, to have a wet shine.
+- Drawings: dark stripe on the walls to the height of 0,6 m with divorces - decal sticker around the perimeter.
+- Drop: each room has six points (seed room), each drop drop drops with intervals of 2–6 seconds and the ring diverges; the sound of the drop is quiet, local.
+- Meadows: 2–4 per room by seed, a plane with a water shader, reflect torches.
+- Standing water 6 cm in the two lower rooms (`cellar_cistern` and `cellar_hollows`): a plane with a slow ripple, the hero has a slapping sound.
+- The water plane of the surface is hidden in the dungeon scene so as not to cut the interior.
 
-### 5. Приёмка
-До и после — одни и те же точки съёмки в живом клиенте: фасад и зал гильдии, три дома, таверна, рынок, луг, лес, каменоломня, побережье, три комнаты погреба. Текстура проходит, если с игровой камеры материал узнаётся без подписи и не плиточется на площади 10×10 м.
+### 5. Acceptance
+Before and after, the same points of view in a live client: the facade and the guild hall, three houses, a tavern, a market, a meadow, a forest, a quarry, a coast, three cellar rooms. Texture passes if the game camera material is recognized without a signature and is not woven in the 10×10 square m.
 
-### 6. Бюджет
-Пакет добавляет не более 2,5 МБ к web-сборке; три атласа в памяти; время кадра растёт не более чем на 0,5 мс (трипланар и шум вариации). Если бюджет превышен — первыми уходят атласы до 1024.
+### 6. Budget budget
+The package adds no more than 2,5 MB to web-assembly; three atlases in memory; frame time increases by no more than 0,5 ms (triplanar and noise variations). If the budget is exceeded, the first to leave atlases to 1024.
 
 ## Risks / Trade-offs
-- Рисунки ImageGen из разных партий расходятся по стилю: единая преамбула, проверка по эскизу 64×64 и правка палитры инструментом.
-- Трипланар стоит дороже обычной развёртки: только для архитектуры, земля остаётся на развёртке.
-- Мокрый погреб может стать слишком тёмным: факелы в комнатах добавляются по одному.
+- ImageGen drawings from different parties differ in style: a single preamble, a test based on the sketch 64×64 and editing the palette with the instrument.
+- Triplanar is more expensive than usual sweep: only for architecture, the land remains in the sweep.
+- A wet cellar can become too dark: torches in rooms are added one at a time.
 
-## Принятые по умолчанию (спорные)
-- 512×512 и три атласа по 2048; без карт нормалей.
-- Десять текстур через ImageGen, восемь процедурно.
-- Три новых предмета на биом из существующих ассетов, без новых моделей.
-- Вода стоячая только в двух нижних комнатах погреба.
+## Default-accepted (controversial)
+- 512×512 and three atlases of 2048; no normal maps.
+- Ten textures through ImageGen, eight procedurally.
+- Three new biome objects from existing assets, no new models.
+- Water is standing only in the lower two rooms of the cellar.

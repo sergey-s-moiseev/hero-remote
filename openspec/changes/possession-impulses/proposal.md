@@ -1,22 +1,22 @@
-# Импульсы вселения: посмотреть мир и почувствовать себя героем
+# Impulses of Induction: See the World and Feel Like a Hero
 
 ## Why
-Во время вселения у игрока четыре импульса — «Осторожнее», «Поторопись», «Осмотрись», «Передохни» — и все четыре бесполезны. Сергей: «Осмотрись» никогда не срабатывает, герой ничего не находит и только обижается; остальные три не нравятся — нужно интереснее. Бог вселяется, чтобы посмотреть мир, красоту и вообще почувствовать себя героем; во вселении опасности обычно нет, так что боевые импульсы там не к месту.
+During the game, the player has four impulses — "Beware," "Hurry," "Look around," "Breathe" — and all four are useless. Sergey: "Look around" never works, the hero finds nothing and only gets offended; the other three don't like it — you need to be more interesting. God moves to see the world, beauty and generally feel like a hero; in the universe there is usually no danger, so the combat impulses are out of place.
 
-Причины в `hero_remote/possession.py`:
+Reasons in `hero_remote/possession.py`:
 
-- **Плата за попытку, а не за результат.** Любое нажатие сразу списывает случайные 5–15 доверия. Если импульс неприменим, он завершается как «мимо» — доверие уже ушло.
-- **Узкие невидимые окна.** «Осторожнее» и «Поторопись» действуют, только если герой за 12 секунд выбирает маршрут. «Осмотрись» применим лишь в шести местах и только в первые или последние полторы секунды похода. «Передохни» — только когда герой сам задумал отдых.
-- **Крошечные эффекты и про бой, а не про мир.** Ни один импульс не помогает посмотреть мир и не даёт герою голоса.
+- **Pay for the attempt, not the result.** Any click immediately debits random 5–15 trust. If the impulse does not apply, it ends as "bypassing" - trust has already gone.
+- **Narrow invisible windows.** "Beware" and "Hurry Up" only work if the hero is behind the scenes. 12 look around is only applicable in six places, and only in the first or last second and a half of the trip, Breathe only when the hero himself has decided to rest.
+- **Tiny effects and about the fight, not about the world.** No impulse helps to see the world and does not give the hero a voice.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-30 (уточнения Сергея: находка — с шансом, чтобы нельзя было фармить; импульса «Подойти» не нужно, управления камерой нет; добавлен импульс «Охота» с «Яростью» и выбросом бога). Реализация не начата. Числа настраиваемые.
+Status: Speck. Approved by Sergey as the direction of 2026-11-30 (Sergei's clarification: find - with a chance not to be farmed; no impulse "Come" is necessary, no control of the camera; added a pulse "Hunting" with "Fury" and the release of God). Implementation not started. Numbers are customizable.
 
 ## What Changes
-- Четыре импульса: три про мир и героя — «Осмотрись», «Загляни», «Развейся», — и «Охота»: герой бросает всё и срывается к ближайшему враждебному мобу с «Яростью», а бога выбрасывает из тела.
-- «Осмотрись» работает везде: показывает замеченное и мысль героя, а вещь находит с шансом — раз в игровой день на точку.
-- «Загляни» рассказывает о ближайшем примечательном объекте перед героем; «Развейся» — маленькое удовольствие по месту, от блинчика на воде до открытки в дневнике.
-- Плата только за применимый импульс и только праной; доверие меняется лишь от исхода и никогда от самого обращения. Отвечает мозг героя своим голосом.
-- Расход праны на вселение перераспределён в пользу действий; общий запас и пополнение праны не меняются.
+- Four impulses: three about the world and the hero - "Look", "Look", "Spread", and "Hunting": the hero throws everything and breaks down to the nearest hostile mob with "Fury", and the god throws out of the body.
+- “Look around” works everywhere: shows what you noticed and the thought of the hero, and finds a thing with a chance – once a game day at a point.
+- "Look" tells of the nearest remarkable object in front of the hero; "Scatter" is a small pleasure in place, from a pancake on the water to a postcard in the diary.
+- The price is only for the applied impulse and only for the prana; trust changes only from the outcome and never from the conversion itself.
+- The expenditure of prana on indwelling is redistributed in favor of action; the total supply and replenishment of prana do not change.
 
 ## Impact
-Расширяет `hero-possession`; заменяет три требования изменения `hero-remote-mvp` («Влияние на выбор героя», «Рассмотрение и цена импульса», «Спрятанные сокровища»). Зависит от [animation-library](../animation-library/proposal.md) (осмотр, гладить зверя, пара па, любование), [conversation-context](../conversation-context/proposal.md) (короткий разговор), [item-journal](../item-journal/proposal.md) (открытка в дневнике), [weather](../weather/proposal.md) (шанс находки в непогоду). Затрагивает `hero_remote/possession.py`, `hero_remote/campaign.py`, `hero_remote/world.py` («Ярость» в бою), `hero_remote/narrative.py`, `hero_remote/static/index.html`, `play.js`, `play.css`, `godot/view.gd`. Связано с [combat-presentation](../combat-presentation/proposal.md) — свечение и значок состояния берутся оттуда.
+Expanding. `hero-possession`; replace the three requirements of the amendment `hero-remote-mvp` (Influence on Hero Choice, The Consideration and Price of Impulse, Hidden Treasures) Depends on [animation-library](../animation-library/proposal.md) (Inspection, petting the beast, a couple of pas, admiring), [conversation-context](../conversation-context/proposal.md) (short talk) [item-journal](../item-journal/proposal.md) (Diary card) [weather](../weather/proposal.md) (Chance of finding in bad weather). Touching. `hero_remote/possession.py`, `hero_remote/campaign.py`, `hero_remote/world.py` ("Fury" in battle), `hero_remote/narrative.py`, `hero_remote/static/index.html`, `play.js`, `play.css`, `godot/view.gd`. Related to [combat-presentation](../combat-presentation/proposal.md) The glow and status icon are taken from there.

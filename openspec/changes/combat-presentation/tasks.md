@@ -1,37 +1,37 @@
-# Бой: наборы движений, заклинания и эффекты — задачи
+# Combat: sets of movements, spells and effects - tasks
 
-## 1. Сервер
-- [ ] 1.1 `hero_remote/world.py`: таблица `ENEMY_MOVESETS` по design.md (решение 2); в `round_resolved.details` поля `movesets`, `spell`, `care` (решение 1). Предмет броска выбирается боевым `rng` мира из списка `projectile` контента.
-- [ ] 1.2 `hero_remote/campaign.py`: набор движений героя и спутников из визуального словаря надетой вещи (без оружия `blunt`), факты для `assist_spell`, `assist_heal`.
-- [ ] 1.3 Рассказчик: `spell.object` и `movesets` передаются фактами сцены раунда.
-- [ ] 1.4 Тесты на критический путь: набор движений для каждой вещи каталога и каждого вида врага, воспроизводимый предмет броска по seed, состав полезной нагрузки события.
+## 1. server
+- [ ] 1.1 `hero_remote/world.py`: `ENEMY_MOVESETS` table by design.md (2 solution); `round_resolved.details` field `movesets`, `spell`, `care` (1 solution).The throw subject is selected by the combat `rng` of the world from the `projectile` list of content.
+- [ ] 1.2 `hero_remote/campaign.py`: a set of hero and satellite movements from the visual dictionary of the wearable (without weapons `blunt`), facts for `assist_spell`, `assist_heal`.
+- [ ] 1.3 Narrator: `spell.object` and `movesets` are transmitted by the facts of the round scene.
+- [ ] 1.4 Critical path tests: a set of movements for each item in the catalog and each type of enemy, a reproducible subject of a throw on the seed, the composition of the event payload.
 
-## 2. Клипы
-- [ ] 2.1 Пополнить библиотеку анимаций клипами: шесть клипов реакций и падений (design.md, решение 5), пять победных (`Victory_Idle`, `Victory_Idle_3`, `Cheering_2`, `Wiping_Sweat`, `Inspecting`) и «Провожает» (`Standing_Taunt_Chest_Thump`) через `tools/bake_animation.py`; контакты отметить по контактным листам; добавить эти клипы строками в `openspec/changes/animation-library/references/clip-set.md`.
+## 2. Clips.
+- [ ] 2.1 To replenish the animation library with clips: six clips of reactions and falls (design.md, solution) 5 ), five winning (`Victory_Idle`, `Victory_Idle_3`, `Cheering_2`, `Wiping_Sweat`, `Inspecting` ) and “Seeing out” (`Standing_Taunt_Chest_Thump` through `tools/bake_animation.py`; Contacts marked on contact lists; add these clips in lines in `openspec/changes/animation-library/references/clip-set.md`.
 
-## 3. Эффекты
-- [ ] 3.0 `tools/build_fx_atlas.py`: атлас 512×512 из девяти полос, ≤ 0,5 МБ (восьмая полоса — капли и кляксы брызг, девятая — звезда вспышки).
-- [ ] 3.0а `godot/combat_fx.gd`: вспышка модели при попадании (импульс свечения 80 мс) и звезда у точки удара; брызги и кляксы по группам противника; выключатель «Кровь» (design.md, решение 12).
-- [ ] 3.0б `hero_remote/campaign.py`: событие `victory_act` с названием жеста — факт для рассказчика и памяти (решение 10).
-- [ ] 3.2 `godot/combat_fx.gd`: таблица эффектов из design.md (решение 4) — дуги, кольца, облачка, вспышки, шлейф, лента бинта, значки состояний; без GPU-частиц.
-- [ ] 3.3 `godot/actor_performance.gd`: моменты контакта по наборам, последовательность заклинания и перевязки, показ урона в момент попадания (решение 3).
-- [ ] 3.4 `godot/view.gd`: летящий бытовой предмет из моделей конструктора (до готовности — заглушка), шлейф, тряска камеры с учётом выключателя.
-- [ ] 3.5 `godot/encounter_model.gd`: наборы врагов задают контакт и эффект; враги на скелете персонажа играют `hit_*`, `death_*`, `get_up`; таблица показов `ENEMY_EXITS` — поражение, бегство героя, обрыв боя — по design.md (решение 11); модель противника остаётся до конца последнего удара (решение 9).
-- [ ] 3.6 Победный жест: выбор по чертам, задержка показа до 2,2 с с догоном серверного положения и обрывом (решение 10).
-- [ ] 3.7 Телеграфы караульного, кабана и мимика по `hero-remote-mvp` (`visual-direction`, `world-content`, `simulation-runtime`) на общей библиотеке эффектов.
+## 3. Effects.
+- [ ] 3.0 `tools/build_fx_atlas.py`: 512×512 atlas of nine bands, ≤ 0,5 MB (eighth band - splash drops and blots, ninth - flash star).
+- [ ] 3.0a `godot/combat_fx.gd`: flash model on hit (pulse glow 80 ms) and the star at the point of impact; spray and blots on enemy groups; switch "Blood" (design.md, solution 12).
+- [ ] 3.0b `hero_remote/campaign.py`: A `victory_act` event with the name of a gesture is a fact for the narrator and memory (solution 10).
+- [ ] 3.2 `godot/combat_fx.gd`: an effect table from design.md (4 solution) - arcs, rings, clouds, flashes, plume, bandage tape, state icons; without GPU particles.
+- [ ] 3.3 `godot/actor_performance.gd`: contact points on sets, sequence of spell and bandaging, damage display at the time of hit (solution 3).
+- [ ] 3.4 `godot/view.gd`: flying household item from the designer's models (to the ready - stub), plume, camera shake, taking into account the switch.
+- [ ] 3.5 `godot/encounter_model.gd`: sets of enemies set contact and effect; enemies on the skeleton of the character play `hit_*`, `death_*`, `get_up`; display table `ENEMY_EXITS` - defeat, flight of the hero, the break of the battle - by design.md (solution 11); the opponent model remains until the end of the last blow (solution 9).
+- [ ] 3.6 Victory gesture: selection by features, delay display to 2,2 with a server position catch and a cliff (solution 10).
+- [ ] 3.7 Telegraphs of the guard, boar and facial expressions by `hero-remote-mvp` (`visual-direction`, `world-content`, `simulation-runtime`) on the general library of effects.
 
-## 4. Звук
-- [ ] 4.1 `tools/build_audio_assets.py`: восемь новых эффектов по design.md (решение 6), файлы в `hero_remote/static/effects/`.
-- [ ] 4.2 Правило громкости рабочих петель NPC: радиус 6 м, −18 дБ, не более двух, только днём.
+## 4. Sound.
+- [ ] 4.1 `tools/build_audio_assets.py`: eight new design.md effects (6 solution), files in `hero_remote/static/effects/`.
+- [ ] 4.2 Volume Rule of NPC working loops: radius 6 m, −18 dB, no more than two, only in the daytime.
 
-## 5. Интерфейс
-- [ ] 5.1 Выключатель «Меньше движения» рядом с ползунками звука в настройках игры (`hero_remote/static/index.html`, `play.js`, `play.css`), сохранение в браузере (решение 7).
-- [ ] 5.2 2D-режим: строка раунда с фактами «метнул …», «перевязка», «заслон» (решение 8).
+## 5. Interface.
+- [ ] 5.1 Less Motion Switch next to the sound sliders in the game settings (`hero_remote/static/index.html`, `play.js`, `play.css`), save in the browser (7 solution).
+- [ ] 5.2 mode: a round string with the facts "thrown ...", "banding", "barrier" (solution 8).
 
-## 6. Приёмка и бюджет
-- [ ] 6.1 Замер до и после на web-сборке: контрольная сцена — отряд, 20 NPC, бой в Архиве; время кадра растёт не более чем на 1,5 мс, вызовов отрисовки в бою не более чем на 12, атлас ≤ 0,5 МБ. Результат записать в отчёт изменения.
-- [ ] 6.2 На стенде: маг три раунда подряд метает три разных предмета; лекарь перевязывает; каждый из восьми наборов наносит удар; заслон; бегство; зелье; реакция на попадание; падение героя и врага; значки горения, восстановления, проклятия и благословения; выключатель в обоих положениях; 2D-режим. Приложить кадры.
-- [ ] 6.2а Последний удар: противник остаётся до контакта и падения; герой показывает победный жест (проверить тщеславного, жадного и обычного); герой уходит, убежал, бой оборван — показы по таблице для каждой группы врагов; вспышки и брызги при попадании, «Кровь» в обоих положениях. Запись 60 секунд боя с тремя разными врагами; телеграфы караульного, кабана и мимика. Приложить запись и кадры.
-- [ ] 6.3 `openspec validate combat-presentation --strict`, полный unittest, lean-review по diff.
+## 6. Admission and budget
+- [ ] 6.1 Measurement before and after on the web-assembly: control scene - squad, 20 NPC, battle in the Archive; frame time increases no more than 1,5 MS, drawing calls in combat no more than 12, atlas ≤ 0,5 MB.
+- [ ] 6.2 On the stand: the magician throws three different objects in a row; the healer bandages; each of the eight sets strikes; a barrier; flight; a potion; a reaction to hit; the fall of the hero and enemy; icons of burning, recovery, curse and blessing; switch in both positions; 2D mode. Attach footage.
+- [ ] 6.2a Last Strike: The enemy stays until contact and fall; the hero shows a victory gesture (check the vain, greedy and ordinary); the hero leaves, runs away, the fight is cut off - displays on a table for each group of enemies; flashes and splashes upon hit, "Blood" in both positions. 60 recording seconds of battle with three different enemies; telegraphs of the guard, boar and facial expressions. Attach recording and footage.
+- [ ] 6.3 `openspec validate combat-presentation --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; бюджеты из 6.1 выдержаны; кадры всех пунктов 6.2 приложены.
+Exit criteria: Strict check passes; unittest passes; budgets from 6.1 are met; frames of all 6.2 items are attached.

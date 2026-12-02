@@ -1,59 +1,59 @@
-# Посадка экипировки — дизайн
+# Planting equipment - design
 
 ## Context
-Сцена Godot собирает облик персонажа в `HeroAvatar.configure()`. Жёсткие предметы строит `EquipmentVisual.build()`, затем `_update_generated()` в `godot/assets/hero_avatar.gd` ставит их в гнездо ладони, на спину или на грудь. Щит и двуручное оружие доворачиваются каждый кадр (`_align_shield`, `_align_two_handed_weapon`), цепочка следует за головой. Одежда — скиненые меши гардероба на скелете тела (`CatalogHero.wear()`), рукава привязаны к плечевым костям. Габарит фигуры — константа `actor.scale = 1.82`. Страница общается со сценой через строковые переменные `window.heroRemote*`, которые сцена опрашивает каждый кадр.
+The Godot scene collects the character's appearance in `HeroAvatar.configure()`. Hard objects build. `EquipmentVisual.build()` then `_update_generated()` into `godot/assets/hero_avatar.gd` put them in the nest of the palm, on the back or on the chest. Shield and two-handed weapons are matched by each frame.`_align_shield`, `_align_two_handed_weapon` ), the chain follows the head. Clothing - skinned clothes on the skeleton of the body (`CatalogHero.wear()` ), the sleeves are tied to the shoulder bones. The size of the figure - constant `actor.scale = 1.82`. The page communicates with the scene through string variables `window.heroRemote*` The scene is interrogated by each frame.
 
-Скелет каталога проверен headless: 15 костей, у всех rest-масштаб 1; `spine` — родитель головы и плеч, конечности идут цепочками. Гардероб лежит в том же пространстве, что и тело, с единичной трансформой. В Godot 4.6 позиция позы кости заменяет rest-позицию в системе родителя, а не добавляется к ней.
+The catalogue skeleton is checked by headless: 15 bones, all rest scale 1; `spine` is the parent of the head and shoulders, limbs go chained. The wardrobe lies in the same space as the body, with a single transform. In Godot 4.6, the position of the bone posture replaces the rest position in the parent system, rather than being added to it.
 
 ## Goals / Non-Goals
 Goals:
-- править посадку предметов, одежды, точек хвата и пропорций фигуры, глядя на живую модель в позах игры;
-- сохранять правки в файл, который уезжает со сборкой на любой стенд и откатывается через git;
-- пустой файл воспроизводит нынешний облик персонажа без отличий.
+- to rule the landing of objects, clothes, grip points and proportions of the figure, looking at a live model in the poses of the game;
+- save edits to a file that leaves with the assembly to any stand and rolls back through git;
+- The empty file reproduces the current character without distinction.
 
 Non-Goals:
-- правка весов и локальных пересечений одежды в суставах — это Blender;
-- посадка, зависящая от позы или телосложения (кроме одежды, у которой гардероб и так свой на телосложение);
-- 3D-гизмо поворота, масштаб головы, правки внешности отдельного героя.
+- editing of scales and local intersections of clothing in the joints is Blender;
+- Planting, depending on the posture or physique (except for clothes that have a wardrobe already on the physique);
+- 3D-gizmo turn, head scale, editing the appearance of the individual hero.
 
 ## Decisions
 
-### Файл в репозитории, а не база
-Посадка — контент, а не настройка стенда: одна правда для всех сред, различимая в diff. Файл лежит в пакете `hero_remote/` и попадает в образ через `COPY hero_remote/`. Путь переопределяет `HERO_REMOTE_FIT_FILE`. Сервер читает файл при каждом `/api/view` — правка на диске подхватывается без перезапуска. Контейнер стенда работает под uid 10001 и писать его не может: сохранение возвращает 409 с объяснением, страница предлагает скачать JSON. Кто хочет писать со стенда — монтирует том и задаёт переменную; compose не меняется.
+### File in repository, not database
+Landing is content, not stand setting: one truth for all environments, discernible in diff. The file is in the `hero_remote/` package and enters the image via `COPY hero_remote/`. The path redefined `HERO_REMOTE_FIT_FILE`. The server reads the file at each `/api/view` - editing on the disk is picked up without restarting. The booth container runs under uid 10001 and cannot write it: saves 409 with an explanation, the page offers a download of the wall, and who wants to edit the wall.
 
-Атомарная замена не защищает от вкладки, загруженной до чужого изменения, например после git pull. Поэтому `GET /api/admin/fit` отдаёт ревизию — отпечаток содержимого файла, — а `PUT` обязан её повторить; устаревшая ревизия отвечает 409 и черновик остаётся на странице. Файл, который не читается или не разбирается, не должен ломать игру: `/api/view` записывает ошибку в журнал и отдаёт пустые записи, а `GET /api/admin/fit` отвечает 409 с причиной.
+Atomic replacement does not protect against tabs loaded before someone else’s change, such as after git pull. Therefore, `GET /api/admin/fit` it gives an audit — an imprint of the contents of the file — and `PUT` i have to repeat it.; outdated audit responds to 409 and the draft stays on the page. A file that cannot be read or disassembled must not break the game: `/api/view` he writes the error in a journal and gives away the empty notes. `GET /api/admin/fit` respondent 409 with reason.
 
-### Ключи и единицы
-- предмет: `пол/слот/форма[/модель][/stowed]`, слоты `main_hand`, `off_hand`, `accessory`; `модель` добавляется, когда у предмета собственный glb (например, окованная скалка), иначе правка общая на форму; `stowed` — щит за спиной при двуручном оружии. Ищется сначала точный ключ, затем ключ формы;
-- одежда: `пол/телосложение/outfit/garment`, garment — верхний фасон, `trousers`, `boot_l`, `boot_r`;
-- ладонь: `пол/hand.R`, `пол/hand.L`;
-- фигура: `пол/body`.
+### Keys and units
+- subject: `gender/slot/shape[/model][/stowed]`, slots `main_hand`, `off_hand`, `accessory`; `model` is added when the object has its own glb (for example, a fettered roller), otherwise editing common to the form; `stowed` - shield behind the back with two-handed weapons.
+- clothing: `gender/build/outfit/garment`, garment - top style, `trousers`, `boot_l`, `boot_r`;
+- palm: `gender/hand.R`, `gender/hand.L`;
+- Figure: `gender/body`.
 
-Общая схема записи: `offset` в метрах в пространстве родителя, `rotate` в градусах вокруг собственных осей предмета в порядке YXZ, как читает `Basis.from_euler`, `scale` по осям. Фигура: `size`, `torso [ширина, глубина]`, `upper_arm|forearm|thigh|shin [длина, толщина]`. Сервер проверяет структуру и пределы, отбрасывает тождественные записи и пишет файл с сортировкой ключей. Поворот двуручного оружия вокруг продольной оси не нарушает хват; поперечный поворот отводит древко от второй руки — это видно в примерочной.
+General writing diagram: `offset` in meters in parent space, `rotate` in degrees around the object's own axes in the order of YXZ, as reads `Basis.from_euler`, `scale` in the axes. Figure: `size`, `torso [width, depth]`, `upper_arm|forearm|thigh|shin [length, thickness]`. The server checks the structure and limits, discards identical records and writes a file sorting keys. Rotating a two-handed weapon around the longitudinal axis does not break the grip; the second transverse example shows this in the arched hand.
 
-### Предметы: базовый трансформ в meta
-`_update_generated()` сохраняет трансформ, вычисленный нынешним кодом, в meta `fit_base`, затем накладывает запись. Выравнивание щита и двуручного оружия каждый кадр домножает результат на сохранённый поворот. Повторное применение всегда идёт от базы, поэтому правки не накапливаются. Иерархия узлов не меняется: остальной код продолжает работать с `generated[slot]`.
+### Subjects: Basic Transform in Meta
+`_update_generated()` saves the transformation calculated by the current code to the meta `fit_base`, then superimposes the record. Alignment of the shield and the two-handed weapon each frame multiplies the result by the saved turn. Reuse always comes from the base, so the edits do not accumulate. The node hierarchy does not change: the rest of the code continues to work with the `generated[slot]`.
 
-### Одежда: поправка в пространстве привязки
-Скиненый меш нельзя сдвинуть как узел. Запись применяется к bind-позам скина: `bind' = bind · D`, где `D` — смещение, поворот и масштаб вокруг центра изделия в пространстве вершин. Меш деформируется костями как раньше, поэтому рукава сгибаются с руками. Смещение хранится в метрах вокруг персонажа и делится на масштаб скелета, ведь меш нарисован в его единицах. Скин дублируется на экземпляр garment, импортированный ресурс не трогается; повторное применение считается от оригинала, а сброс возвращает его.
+### Clothing: correction in the anchoring space
+The skinny mesh cannot be moved like a knot. The record is applied to the skin's bind postures: `bind' = bind · D`, where `D` is the displacement, rotation and scale around the center of the product in the space of the vertices. The mesh is deformed by the bones as before, so the sleeves bend with the arms. The displacement is stored in meters around the character and divided by the scale of the skeleton, because the mesh is drawn in its units. The skin is duplicated by the instance of the garment, the imported resource is not touched; reuse is counted from the original, and the reset returns it.
 
-### Ладони и фигура
-Точка хвата равна базе плюс запись. Гнездо каждый кадр приводится к единичному мировому масштабу: снаряжение сохраняет размер и следует только за положением и поворотом кисти. При единичных пропорциях формула совпадает с прежней `Vector3.ONE / rig_scale`.
+### Palms and figure
+The grip point is the base plus the record. Each frame is reduced to a single world scale: the gear retains its size and follows only the position and rotation of the hand. At single proportions, the formula is the same as the previous `Vector3.ONE / rig_scale`.
 
-Масштаб кости в Godot наследуется дочерними костями: удлинённое плечо растянуло бы предплечье и перекосило его на сгибе. Поэтому пропорции сделаны иначе. Область кости масштабируется вокруг её сустава внутри скина — затрагиваются только вершины с её весами. Дочерний сустав сдвигается на столько же записью позы `rest.origin × масштаб`. В итоге удлинённая конечность остаётся целой, ничего дальше по цепочке не растягивается, а плечи расходятся вместе с шириной торса. Оси «длина» и «ширина» вычисляются из rest-поз скелета. Масштаб корня модели и якоря аксессуара и снаряжения за спиной умножаются на `size`.
+The scale of the bone in Godot is inherited by the daughter bones: an elongated shoulder would stretch the forearm and skew it on the fold. Therefore, the proportions are made differently. The area of bone scales around her joint inside the skin — only the tops with her scales are affected. The daughter joint shifts by the same amount of posture recording `rest.origin × scale`. As a result, the elongated limb remains intact, nothing further along the chain is stretched, and the shoulders diverge along with the width of the torso. The axes "length" and "width" are calculated from the rest-poses of the skeleton. The scale of the root of the model and the anchor of the accessory and equipment behind the back are multiplied by `size`.
 
-### Примерочная
-Страница `/admin/fitting` встраивает ту же сборку сцены четвёртым режимом `?fitting`. Сцена `hero_fitting.gd` наследует освещение и камеру превью экипировки, показывает позы из словаря игры и знает правила ключей: после каждой смены облика она публикует соответствие «цель → ключ», страница ничего не вычисляет. Аватар обрабатывается раньше сцены, поэтому перетаскивание считается по гнезду текущего кадра.
+### Approximate
+The `/admin/fitting` page embeds the same scene assembly with the fourth `?fitting` mode. The `hero_fitting.gd` scene inherits lighting and camera previews of the gear, shows poses from the game's dictionary and knows the key rules: after each appearance change, it publishes a target-key match, the page calculates nothing. The avatar is processed before the scene, so drag and drop is counted on the current frame's nest.
 
-### Указатель — в родителе
-Вся работа с указателем остаётся в странице через overlay и `setPointerCapture`, как в действующих `creator-drag` и `equipment-drag`: canvas Godot во фрейме не держит захват за пределами фрейма. Сцена получает намерения (`pick`, `drag`, `nudge`, `release`) через `window.heroRemoteFittingInput`. Одна строковая переменная теряет команды, пришедшие между двумя кадрами, поэтому страница держит очередь намерений с номерами и снимает только подтверждённые сценой; сцена пропускает уже обработанные. `pick` уходит при нажатии, и первое движение ждёт ответа, чтобы попасть в то, что нажали.
+### The pointer is in the parent
+All work with the pointer remains on the page through overlay and `setPointerCapture` as in the existing `creator-drag` and `equipment-drag` : canvas Godot in the frame does not hold the grip outside the frame. The scene gets intentions (`pick`, `drag`, `nudge`, `release` through `window.heroRemoteFittingInput`. One string variable loses commands that come between two frames, so the page holds the queue of intentions with numbers and shoots only those confirmed by the scene.; The scene misses the already processed ones. `pick` it leaves when you press it, and the first movement waits for a response to get into what you pressed.
 
 ## Risks / Trade-offs
-- Привязки к росту вне аватара (камера от первого лица 1.64, origin снаряда 1.05, имя 2.43 в `view.gd`) не масштабируются вместе с `size`.
-- Нарисованные портреты не отражают пропорции.
-- `tools/hero_pair_preview/verify_equipment.gd` сверяет константы посадки и не читает файл; остаётся верным, пока базовые константы не меняются.
-- Значения по умолчанию единичные: облик не меняется, пока владелец не сдвинет ползунок. Пропорции — инструмент владельца, правильные значения подбираются глазами в живом клиенте.
+- The growth-out-of-avatar attachments (1.64 first-person camera, 1.05 projectile origin, 2.43 name in `view.gd`) do not scale with `size`.
+- The portraits don’t reflect the proportions.
+- `tools/hero_pair_preview/verify_equipment.gd` checks the landing constants and does not read the file; it stays true until the base constants change.
+- The default values are single: the look doesn't change until the wearer moves the slider. Proportions are the wearer's tool, the correct values are matched by the eyes in a live client.
 
 ## Remaining Validation
-- Живой клиент: сдвиг одежды через bind-позы виден на модели и подхватывается рендерером без пересборки; сохранённый файл меняет посадку в игре после перезагрузки страницы.
-- Headless-проверки в `.bench/check_equipment_fit.gd` и `.bench/check_fitting_scene.gd` подтверждают тождественность без записей, точный сдвиг каждого вида правки и сброс.
+- Live client: Shift of clothing through bind poses is visible on the model and picked up by the renderer without reassembly; the saved file changes the landing in the game after the page is reloaded.
+- Headless checks in `.bench/check_equipment_fit.gd` and `.bench/check_fitting_scene.gd` confirm identity without records, exact shift of each type of editing and reset.

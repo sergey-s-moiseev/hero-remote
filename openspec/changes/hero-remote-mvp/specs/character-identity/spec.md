@@ -1,117 +1,117 @@
-# Характер и путь
+# Character and path
 
 ## Purpose
-Индивидуальность героя, наёмников и именных NPC, изменяемый опыт и самостоятельный выбор специализации героя.
+The personality of the hero, mercenaries and personalized NPCs, the changing experience and the independent choice of the hero’s specialization.
 
 ## ADDED Requirements
 
-### Requirement: Сохраняемая внешность героя
-При создании сервер SHALL сохранять выбранные идентификаторы шести частей [каталога внешности](../character-equipment/spec.md), тон кожи, цвет волос и профиль модели, если клиент их передал. Сервер проверяет форму запроса и диапазоны значений. Запрос без внешности получает детерминированный набор частей. Статичная миниатюра HUD соответствует выбранному профилю.
+### Requirement: The Hero's Preserved Appearance
+When creating a server, it SHALL store selected identifiers of six parts. [look-book](../character-equipment/spec.md) Skin tone, hair color and profile of the model, if the customer has handed them over. The server checks the form of the request and ranges of values. A query without appearance receives a deterministic set of parts. The static HUD thumbnail corresponds to the selected profile.
 
-#### Scenario: Сохранение выбора из редактора
-- **WHEN** игрок меняет части и цвета в редакторе, создаёт героя и повторно открывает мир
-- **THEN** снимок возвращает те же значения. Нулевые идентификаторы сохраняют выбранные базовые варианты
+#### Scenario: Saving the selection from the editor
+- **WHEN** the player changes parts and colors in the editor, creates a hero and rediscovers the world.
+- **THEN** the null identifiers store the selected baseline options.
 
-#### Scenario: Значение вне диапазона
-- **WHEN** клиент отправляет идентификатор внешности вне допустимого диапазона
-- **THEN** сервер отклоняет запрос и не создаёт мир
+#### Scenario: Values out of range
+- **WHEN** the client sends an ID outside the acceptable range
+- **THEN** the server rejects the request and does not create a world.
 
-#### Scenario: Возврат в мир после смены оружия
-- **WHEN** герой меняет снаряжение, а игрок закрывает и снова открывает игру
-- **THEN** внешность восстановлена из снимка по тем же идентификаторам и цветам. Сцена и полнофигурный предпросмотр показывают тот же облик с актуальными вещами. Смена класса также сохраняет внешность
+#### Scenario: Return to the world after a change of weapons
+- **WHEN** the hero changes gear, and the player closes and opens the game again.
+- **THEN** the scene and the full-figure preview show the same look with the actual things. The class change also preserves the appearance.
 
-#### Scenario: Открытие старого мира
-- **WHEN** сохранение создано до добавления каталога частей
-- **THEN** герой получает индивидуальный облик. Один и тот же мир получает те же шесть вариантов после повторного открытия
+#### Scenario: Discovery of the Old World
+- **WHEN** preservation created before adding a part catalog
+- **THEN** the same world gets the same six options when it's rediscovered.
 
-### Requirement: Стабильные значения внешности
-Расширение каталога SHALL сохранять значение ранее выданных идентификаторов. Для полной матрицы допустимые значения лица и причёски составляют `0–9`, тона кожи и цвета волос — `0–3`. Выбранный цвет волос сохраняется вместе с остальной внешностью при причёске `1` без волос.
+### Requirement: Stable values of appearance
+The extension of the catalog SHALL retain the value of previously issued identifiers. For the full matrix, the permissible values of the face and hairstyle are `0–9`, skin tone and hair color - `0–3`. The selected hair color is retained along with the rest of the appearance with the hairstyle `1` without hair.
 
-#### Scenario: Открытие сохранения из пилота редактора
-- **WHEN** сохранение содержит лицо `0`, `3` или `5` и причёску `0`, `1`, `2` или `8`
-- **THEN** те же идентификаторы восстанавливают соответствующие черты и причёску в расширенном каталоге. Цвета кожи и волос возвращаются из сохранения
+#### Scenario: Opening up save from editor's pilot
+- **WHEN** the retaining contains the face of `0`, `3` or `5` and the hairstyle of `0`, `1`, `2` or `8`
+- **THEN** the same identifiers restore the corresponding features and hairstyle in the extended catalog.
 
-### Requirement: Смена внешности в парикмахерской
-Герой SHALL иногда сам выбирать визит в городскую парикмахерскую. При выборе учитываются его тщеславие, состояние, текущие дела и доступность парикмахера. За визит можно изменить одну или несколько деталей: причёску, бороду мужского персонажа, рисунок на теле и макияж. Рисунок, макияж и бороду можно снять доступным вариантом каталога. Для женского персонажа услуги бороды недоступны. Изменения влияют только на облик.
+### Requirement: Change of appearance in the hairdresser
+The hero SHALL sometimes choose to visit the city's barbershop, and the choice takes into account his vanity, his condition, his current affairs and the availability of the barber, and you can change one or more details: the hairstyle, the beard of the male character, the drawing on the body and makeup; you can take the drawing, makeup and beard with the available catalogue; the female character is not available for beard services; changes only affect the appearance.
 
-#### Scenario: Несколько услуг за визит
-- **WHEN** герой-мужчина завершает визит со сменой причёски и бороды
-- **THEN** обе детали обновляются вместе. Герой может также выбрать рисунок и макияж в этом визите
+#### Scenario: A few services per visit
+- **WHEN** the male hero completes the visit with a change of hair and beard
+- **THEN** the character can also choose the drawing and makeup on this visit.
 
-#### Scenario: Визит героини
-- **WHEN** героиня выбирает услуги парикмахера
-- **THEN** доступны причёска, рисунок на теле и макияж. Обновлённый облик одинаков во всех представлениях
+#### Scenario: A visit by the heroine
+- **WHEN** the heroine chooses the services of a hairdresser
+- **THEN** you can have hairstyle, body pattern and makeup, and the new look is the same in all the performances.
 
-### Requirement: Сохранение облика и интервал между визитами
-Между успешными визитами SHALL проходить не менее 24 часов реального времени по серверным часам. Сервер сохраняет изменённый облик и время визита вместе. Повтор обработки оставляет результат прежним. Прерванный визит без смены облика не запускает отсчёт. Сцена, портрет и модель экипировки получают обновлённый облик из одного снимка.
+### Requirement: Preservation of appearance and interval between visits
+A 24 real-time clock SHALL be running between successful visits, the server keeps the changed look and time of the visit together, the reprocessing leaves the result the same, the interrupted visit without changing the appearance does not start the countdown, the scene, portrait and equipment model get an updated look from one picture.
 
-#### Scenario: Ограничение после повторного входа
-- **WHEN** игрок повторно открывает мир через 23 часа после смены облика
-- **THEN** показан новый облик, а следующая смена станет доступна по истечении 24 часов с последнего успешного визита
+#### Scenario: Restriction after re-entry
+- **WHEN** player rediscovers the world through 23 hours after changing appearance
+- **THEN** the new look is shown and the next shift will be available after the 24 hours have elapsed since the last successful visit.
 
-#### Scenario: Сохранение до появления парикмахерской
-- **WHEN** игрок открывает старый мир с сохранённым набором частей и без данных о визитах
-- **THEN** герой сохраняет существующий облик и может впервые посетить парикмахерскую. По умолчанию герой без рисунка на теле и макияжа
+#### Scenario: Preserving until the appearance of the hairdresser
+- **WHEN** the player opens the old world with a saved set of parts and no data about visits
+- **THEN** he's still in his current form, and he can go to the barbershop for the first time.
 
-### Requirement: Состав личности
-Герой, каждый наёмник и каждый именной NPC SHALL иметь пять базовых черт: смелость, корыстность, любознательность, тщеславие и упрямство. К устойчивому профилю также относятся одна странность, жизненный приоритет, общительность и осторожность. Текущее состояние включает страх, уверенность, предпочтения, личную память и отношения. Доверие к божеству хранится отдельно от отношений с персонажами.
+### Requirement: Composition of the personality
+A hero, every mercenary, and every name NPC SHALL have five basic traits: courage, self-interest, curiosity, vanity, and stubbornness. A stable profile also includes one strangeness, life priority, sociability, and caution. Current state includes fear, confidence, preferences, personal memory, and relationships. Trust in deity is kept separate from relationships with characters.
 
-#### Scenario: Профили одного мира
-- **WHEN** сервер создаёт мир с заданным seed
-- **THEN** он воспроизводит черты и темперамент по seed мира и идентификатору персонажа. У героя приоритет выбирается по seed, у именного состава закреплён за персонажем. Варя ценит взаимовыручку, Мирон — подготовку. Их игровые роли могут совпадать
+#### Scenario: One World Profiles
+- **WHEN** the server creates a world with a given seed
+- **THEN** it's a character that plays the character and the character's seed, and the character's identity, and the character's priority is seen, the character's lineup is assigned to the character, Varya values the mutual assistance, Miron, training, and their roles may overlap.
 
-#### Scenario: Роль персонажа в походе
-- **WHEN** герой подбирает спутников
-- **THEN** рыцарь занимает роль танка, лекарь роль лекаря, маг и специалист по лазейкам роль бойца. При наборе учитываются недостающие роли
+#### Scenario: The role of the character in the campaign
+- **WHEN** hero picks up satellites
+- **THEN** the knight takes the role of the tank, the healer the role of the healer, the magician and the loophole specialist the role of the fighter.
 
-#### Scenario: Сравнение характеров
-- **WHEN** два героя с разными чертами получают одинаковую ситуацию
-- **THEN** решения используют их собственные черты и опыт, а различия проверяются серией сценариев
+#### Scenario: Character Comparison
+- **WHEN** two characters with different traits get the same situation.
+- **THEN** the solutions use their own traits and experiences, and the differences are tested by a series of scenarios.
 
-### Requirement: Опытные авантюристы гильдии
-Мир SHALL включать лекаря Невею 20-го уровня, мага Вельмира 40-го уровня и рыцаря Злату 60-го уровня. Невея начинает с редким снаряжением четвёртого ранга и мастерством 1/3. Вельмир получает эпическое снаряжение пятого ранга и мастерство 2/3. Злата получает полный золотой комплект «Наряд по форме» и мастерство 3/3. Все трое освоили три урока гильдии и заклинания своей специализации.
+### Requirement: Experienced Guild Adventurers
+The world SHALL include the level 20 healer Nevea, the level 40 wizard Velmir, and the level Zlata 60 knight. Nevea starts with rare fourth-ranking gear and the skill of 1/3. Welmir receives the epic fifth-ranked gear and 2/3 prowesss. Zlata receives the full gold kit "Outure in Shape" and the skill of 3/3. All three mastered three guildies and specialization lessons.
 
-#### Scenario: Встреча у доски гильдии
-- **WHEN** герой посещает гильдию до достижения уровня, подходящего для найма опытного авантюриста
-- **THEN** опытный авантюрист ходит по своим делам и отправляется в самостоятельные вылазки по собственному расписанию. Нанять его можно, когда герой отстаёт от его начального уровня максимум на пять уровней. Уровни этих трёх авантюристов не входят в расчёт силы общих поверхностных встреч
+#### Scenario: Meeting at the board of the guild
+- **WHEN** the hero visits the guild to reach a level suitable for hiring an experienced adventurer.
+- **THEN** the experienced adventurer goes about his business and goes on his own trips on his own schedule, you can hire him when the hero is behind his starting level by a maximum of five levels.
 
-#### Scenario: Самостоятельное поручение
-- **WHEN** приходит время собственной вылазки авантюриста
-- **THEN** он выбирает доступное поручение по профилю и своему уровню. Невея берётся за дела госпиталя и храма. Вельмир работает с наставницей, углежогом и пристанью. Злата помогает ратуше и дозорным. Авантюрист сам идёт за поручением, выполняет его и получает награду. В дневнике мира видно, кто взял и кто сдал поручение
+#### Scenario: A Self-Order
+- **WHEN** it’s time for an adventurer’s own adventure.
+- **THEN** he chooses the available errand according to his profile and level. Neveya takes over the affairs of the hospital and the temple. Velmir works with the mentor, the coal-burner and the pier. Zlata helps the town hall and the watchmen. The adventurer himself goes to the errand, performs it and receives the award. In the world diary you see who took and who handed over the errand.
 
-#### Scenario: Загрузка существующего мира
-- **WHEN** сервер открывает сохранение, созданное до появления опытных авантюристов
-- **THEN** трое появляются с указанными уровнями и экипировкой. Экипировка, навыки и прогресс их последующих вылазок сохраняются
+#### Scenario: Downloading the existing world
+- **WHEN** the server opens up a save created before the advent of experienced adventurers
+- **THEN** three of them appear with the levels and equipment specified, and the equipment, skills and progress of their subsequent forays are preserved.
 
-### Requirement: Устойчивость и изменение
-Система SHALL отделять устойчивый профиль от состояния и накопленного опыта. Страх, уверенность, предпочтения, отношения и убеждения могут изменяться по событиям. Пять черт, приоритет, общительность, осторожность и странность остаются стабильными при поражении, смене класса и между походами.
+### Requirement: Sustainability and Change
+The system SHALL separate a stable profile from a state and experience. Fear, confidence, preferences, attitudes and beliefs can change over events. Five traits, priority, sociability, caution and oddity remain stable in defeat, class change and between hikes.
 
-#### Scenario: Молния
-- **WHEN** герой получает отрицательное вмешательство
-- **THEN** записываются событие и реакция; устойчивые черты остаются постоянными в MVP; меняются настроение, предпочтения и отношения
+#### Scenario: Lightning
+- **WHEN** the hero receives negative intervention.
+- **THEN** recording the event and reaction; persistent traits remain constant in the MVP; changing moods, preferences, and attitudes
 
-### Requirement: Выбор класса
-Герой SHALL начинать без класса и распределять очки характеристик. Начальная склонность к одной из четырёх характеристик зависит от случайного зерна героя и участвует в распределении очков и первом выборе класса вместе с характером и опытом. После допуска он самостоятельно выбирает из классов, связанных с его наивысшей характеристикой. Допуск, отсрочки и платная смена класса описаны в [правилах развития](../../mvp-rules.md).
+### Requirement: Class selection
+The hero SHALL start without a class and distribute the scores of the characteristics. The initial propensity for one of the four characteristics depends on the random grain of the hero and participates in the allocation of points and the first choice of class along with character and experience. After admission, he chooses from the classes associated with his highest characteristic. Admission, deferrals and paid change of class are described in the [developmental rules](../../mvp-rules.md).
 
-#### Scenario: Специализация
-- **WHEN** достигнут допуск по уровню или числу походов и определены доступные направления
-- **THEN** DecisionProvider выбирает доступную специализацию по характеру и опыту либо ограниченное по числу отсрочек продолжение проб
+#### Scenario: Specialization
+- **WHEN** admission is reached by level or number of hikes and available destinations are identified
+- **THEN** decisionProvider chooses available specialization by nature and experience or limited in the number of delays continuation of samples
 
-#### Scenario: Нет предопределения стартовым оружием
-- **WHEN** стартовый герой использует скалку
-- **THEN** стартовое оружие не блокирует магию и хитрость как направления специализации. Заклинания осваиваются отдельными уроками.
+#### Scenario: No predetermined starting weapon
+- **WHEN** the starting hero uses a roller-coat
+- **THEN** the starting weapon doesn't block magic and cunning as specializations. Spells are taught in separate lessons.
 
-### Requirement: Различимые направления
-Каждая специализация SHALL давать минимум одну отличительную способность и возможность отличающегося поведения. Навык, предпочтение и самооценка хранятся раздельно.
+### Requirement: Distinct Directions
+Each specialization SHALL give at least one distinctive ability and the possibility of different behaviors, skills, preferences and self-esteem are stored separately.
 
-#### Scenario: Мастерство классового приёма
-- **WHEN** герой успешно применяет классовый приём или находит монеты с помощью «Тайника»
-- **THEN** растёт опыт этого умения. Вкладка «Умения» показывает ранг, прогресс до следующего ранга и эффект по [правилам развития](../../mvp-rules.md). Заклинание до урока помечено как неизученное.
+#### Scenario: The Mastery of Class Reception
+- **WHEN** the hero successfully applies the class technique or finds coins with the help of the "Cache"
+- **THEN** the skill tab shows the rank, progress to the next rank and the effect of [ ](../../mvp-rules.md) developmental rules. The spell before class is marked as unlearned.
 
-#### Scenario: Находка специалиста по лазейкам
-- **WHEN** специалист по лазейкам выигрывает бой с наградой или открывает непустой сундук
-- **THEN** дополнительные монеты попадают в его кошелёк. Запись о находке появляется в дневнике боя или сундука. Размер награды зависит от ранга «Тайника».
+#### Scenario: Finding a loophole specialist
+- **WHEN** loophole specialist wins a fight with a reward or opens a non-empty chest
+- **THEN** the extra coins go into his wallet, and the record of the find appears in the diary of the battle or the chest, and the size of the reward depends on the rank of the cache.
 
-#### Scenario: Любитель магии
-- **WHEN** герой успешен со скалкой, но предпочитает магию
-- **THEN** выбор класса учитывает оба факта, а не только частоту использования оружия
+#### Scenario: A magician
+- **WHEN** heroes are successful with a rolling pin, but prefer magic
+- **THEN** class selection takes into account both facts, not just the frequency of use of weapons.

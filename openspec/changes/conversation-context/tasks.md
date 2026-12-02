@@ -1,25 +1,25 @@
-# Связные разговоры — задачи
+# Connected conversations - challenges
 
-## 1. Разговор как объект
-- [x] 1.1 `Conversation` в кампании и в общем мире: участники, тема, реплики, обещания, итог, состояние; хранение до 200 разговоров (design.md, решения 1–2).
-- [x] 1.2 Выбор темы из фактов по приоритету; переход на связанную тему.
+## 1. Conversation as an object
+- [x] 1.1 `Conversation` in the campaign and in the general world: participants, theme, replicas, promises, outcome, state; storage up to 200 conversations (design.md, 1–2 solutions).
+- [x] 1.2 Selecting a topic from facts by priority; moving to a related topic.
 
-## 2. Рассказчик
-- [x] 2.1 `narrative.py`: промпт с темой, итогом, последними шестью репликами, участниками, местом, погодой и списком разрешённых упоминаний (решение 3).
-- [x] 2.2 Проверка связности по списку разрешённых упоминаний; авторская строка при отказе (решение 4); лимит шесть реплик рассказчика на разговор.
+## 2. The Narrator
+- [x] 2.1 `narrative.py`: Prompt with theme, summary, last six replicas, participants, location, weather and list of permitted mentions (solution 3).
+- [x] 2.2 Connectivity check by list of allowed mentions; author's line upon refusal (solution 4); limit six narrator's replicas per conversation.
 
-## 3. Память и обещания
-- [x] 3.1 Запись разговора в память участников; итог прошлого разговора фактом при встрече; лимит напоминаний (решение 5).
-- [x] 3.2 Три вида обещаний: возникновение из решений и событий сервера, исполнение, нарушение, записи в дневник и память (решение 6).
-- [x] 3.3 Занятие `meet` в расписании героя и авантюристов; короткие нити в отряде на маршруте (решение 7).
+## 3. Memory and promises
+- [x] 3.1 Recording of conversation in memory of participants; the result of the past conversation by fact at the meeting; limit of reminders (solution 5).
+- [x] 3.2 Three types of promises: originating from server decisions and events, execution, violation, journal entries and memory (6 solution).
+- [x] 3.3 `meet` is a hero and adventurer schedule; short threads in the squad on the route (7 solution).
 
-## 4. Интерфейс
-- [x] 4.1 Лента сцены: нить с темой и последними репликами, пометка обещания; эпизод разговора в дневнике; та же разметка в 2D.
+## 4. Interface.
+- [x] 4.1 Scene: thread with the topic and the last lines, marking of a promise; an episode of a conversation in a diary; the same markup in 2D.
 
-## 5. Тесты и приёмка
-- [x] 5.1 Тесты на критический путь: отказ реплики с чужим именем, лимиты на реплики и разговоры, три вида обещаний (исполнение и нарушение), детерминированное напоминание.
-- [ ] 5.2 Счётчики: разговоры по темам, доля отклонённых по связности, исполненные и нарушенные обещания, дополнительные токены на реплику.
-- [ ] 5.3 На стенде: ночной разговор в таверне держит тему и ссылается на свои реплики; на следующий день персонаж напоминает о разговоре; обещание встретиться исполняется и нарушается с репликой; разговор в отряде на маршруте. Приложить кадры.
-- [ ] 5.4 `openspec validate conversation-context --strict`, полный unittest, lean-review по diff.
+## 5. Tests and acceptances
+- [x] 5.1 Critical Path Tests: Refusal of a Remark with a Wrong Name, Limits on Replicas and Conversations, Three Types of Promises (Performance and Violation), Deterministic Reminder.
+- [ ] 5.2 Counters: conversations on topics, the share of rejected by connectivity, fulfilled and broken promises, additional tokens per replica.
+- [ ] 5.3 On the stand: a nighttime conversation in the tavern holds the topic and refers to his lines; the next day the character reminds of the conversation; the promise to meet is fulfilled and broken with the replica; a conversation in a squad on the route. attach footage.
+- [ ] 5.4 `openspec validate conversation-context --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; расход на реплику вырос не более чем на 100 входных токенов; кадры 5.3 приложены.
+Exit Criterion: Strict verification passes; unittest passes; replica expense has grown no more than 100 input tokens; 5.3 frames are attached.

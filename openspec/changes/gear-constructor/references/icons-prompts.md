@@ -1,10 +1,10 @@
-# Задания для ImageGen: иконки вещей, все 75
+# ImageGen jobs: icons of things, all 75
 
-Готовые тексты по конвейеру [icons.md](icons.md). Здесь не нужно ничего придумывать при реализации: исполнитель переносит строки в `references/icons-prompts.json` и подставляет референсы. Генерирует Сергей.
+Ready-made texts on the conveyor [icons.md](icons.md). There is no need to invent anything in the implementation: the artist transfers the lines to `references/icons-prompts.json` and substitutes references. Sergey generates.
 
-Обозначения в строках ячеек: форма и деталь основы — из [models-v1.md](models-v1.md), раздел 2.1; детали переделки — раздел 2.2. Одежда показывается на нейтральном торсе-блоке без головы и рук.
+Markings in the rows of cells: the shape and detail of the base - from [models-v1.md](models-v1.md), section 2.1; details of the alteration - section 2.2. Clothing is shown on a neutral torso block without head and hands.
 
-## Шапка каждого листа
+## The hat of each leaf
 
 ~~~text
 Use case: illustration-story. Make ONE SQUARE atlas of exactly 25 square game item icons,
@@ -23,11 +23,11 @@ No letters, numbers, logos, watermarks, interface graphics, empty cells or dupli
 Output is the 5x5 item atlas alone.
 ~~~
 
-Для листов короче 25 ячеек добавляется строка: `Cells listed as backdrop are plain backdrop only, same gray, nothing in them.`
+For sheets shorter than 25 cells, a line is added: `Cells listed as backdrop are plain backdrop only, same gray, nothing in them.`
 
-## Лист P — пилот, 15 иконок
+## Leaf P – pilot, 15 icons
 
-Референсы: эталон стиля `hero-remote-mvp/references/visual/starter-equipment/pot-lid-shield-v1.png`; лист рендеров P.
+References: `hero-remote-mvp/references/visual/starter-equipment/pot-lid-shield-v1.png` style standard; render sheet P.
 
 ~~~text
 Row 1, column 1: door shield — narrow warehouse door plank with an uneven top, an iron handle and a latch on the front; iron rim around the edge, one iron bracket; grip straps on the back not visible.
@@ -48,9 +48,9 @@ Row 3, column 5: starter outfit — plain ochre cloth tunic with short sleeves, 
 Rows 4–5, all columns: backdrop.
 ~~~
 
-## Лист A — 25 иконок: оружие руки
+## List A - 25 icons: hand weapons
 
-Референсы: эталон стиля; лист рендеров A.
+References: style standard; rendering sheet A.
 
 ~~~text
 Row 1, column 1: oar club — long wooden oar with a broad flat blade; iron band and iron cap at the handle end.
@@ -80,9 +80,9 @@ Row 5, column 4: bow — wooden recurve bow with a taut string; wrapped grip at 
 Row 5, column 5: crossbow — wooden crossbow with two short iron prods, a stock and a string; wrapped grip.
 ~~~
 
-## Лист B — 25 иконок: вторая рука, лёгкая и тяжёлая одежда
+## B-sheet - 25 icons: second hand, light and heavy clothing
 
-Референсы: эталон стиля; лист рендеров B.
+References: style standard; rendering sheet B.
 
 ~~~text
 Row 1, column 1: sling — leather pouch sling with two cords; a cord loop at one end; wrapped grip.
@@ -112,9 +112,9 @@ Row 5, column 4: signboard armor outfit — hanging wooden signboard worn as a b
 Row 5, column 5: chainmail outfit — chainmail with a bib front, mantle, sleeves, skirt and collar; on a plain torso block.
 ~~~
 
-## Лист C — 10 иконок: тяжёлая одежда и безделушки
+## C-sheet - 10 icons: heavy clothing and trinkets
 
-Референсы: эталон стиля; лист рендеров C.
+References: style standard; render sheet C.
 
 ~~~text
 Row 1, column 1: shutter armor outfit — wooden window shutter worn as a breastplate in two halves, with a mantle and two pauldrons; iron hinges; on a plain torso block.
@@ -130,8 +130,8 @@ Row 2, column 5: key charm — brass key with a two-ward bit; leather cord throu
 Rows 3–5, all columns: backdrop.
 ~~~
 
-## Порядок
+## Order.
 
-1. Лист P: Сергей смотрит контакт-лист «рендер — рисунок». Если стиль или фон не совпали, правится только шапка.
-2. Листы A, B, C — после приёмки пилота.
-3. Непринятые ячейки собираются в дополнительный лист перегенерации из этих же строк.
+1. Page P: Sergey looks at the render-paint contact list. If the style or background doesn't match, only the cap is corrected.
+2. Lists A, B, C - after the pilot's acceptance.
+3. Unaccepted cells are collected in an additional regeneration sheet from the same rows.

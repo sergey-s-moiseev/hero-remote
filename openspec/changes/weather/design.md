@@ -1,63 +1,63 @@
-# Погода — дизайн
+# Weather - design
 
 ## Context
-Клиент: `CLOUD_COVER` — восемь значений, `WEATHER_INTERVAL = 480` тиков, слот считается от тика, дождь — `smoothstep(0.68, 0.98, clouds)` (`godot/surface_atmosphere.gd:5-6`, `:44-54`). Сервера погода не касается. Игровой день — `DAY_CYCLE_TICKS` (600 секунд реального времени, `hero_remote/world.py:17`): игровой час длится 25 секунд. Ночь уже влияет на бой и усталость (`_night_scale`), praying и отдых.
+Client: `CLOUD_COVER` - eight values, `WEATHER_INTERVAL = 480` tics, the slot is counted from tick, rain - `smoothstep(0.68, 0.98, clouds)` (`godot/surface_atmosphere.gd:5-6`, `:44-54`). The weather doesn't touch the server. Game day. `DAY_CYCLE_TICKS` (600 real-time seconds, `hero_remote/world.py:17` :: the game hour lasts 25 seconds. The night already affects the fight and fatigue.`_night_scale` ), praying and resting.
 
 ## Goals / Non-Goals
 Goals:
-- погода — факт сервера, одинаковый для всех зрителей и для рассказчика;
-- заметное, но не блокирующее влияние на поведение и реплики.
+- Weather is a server fact, the same for all viewers and for the narrator.
+- Notable but not blocking effects on behavior and cues.
 
 Non-Goals:
-- изменение урона, защиты и шансов боя от погоды;
-- сезоны, снег и ливни с наводнением;
-- погода в подземельях и интерьерах (там всегда «нет»);
-- прогноз погоды для игрока.
+- Changes in damage, protection and chances of fighting from weather
+- Seasons, snow and rainfall with flooding;
+- weather in dungeons and interiors (there is always no);
+- Weather forecast for the player.
 
 ## Decisions
 
-### 1. Модель
-`hero_remote/weather.py`: `weather_for(seed, tick)` → `(kind, since_tick, next_tick)`. Слот — 4 игровых часа (100 секунд реального времени). В начале слота с вероятностью 60 % вид сохраняется, иначе разыгрывается: ясно 0,45, облачно 0,25, дождь 0,18, туман 0,08, гроза 0,04. Генератор — `Random(f"weather:{seed}:{day}:{slot}")`. Первый слот нового мира — ясно или облачно. В подземельях и интерьерах вид «нет», но мировой прогноз считается вперёд, чтобы выход на поверхность не менял погоду задним числом.
+### 1. Model
+`hero_remote/weather.py`: `weather_for(seed, tick)` → `(kind, since_tick, next_tick)`. Slot — 4 game hours (100 seconds of real time). At the beginning of the slot with the probability of 60 % view is preserved, otherwise played out: clear 0,45, cloud 0,25, rain 0,18, fog 0,08, thunderstorm 0,04. Generator — `Random(f"weather:{seed}:{day}:{slot}")`. The first slot of the new world — clear or cloud — under the weather, the background is considered to be the number of the interior.
 
-### 2. Влияние на поведение (числа настраиваемые)
-- Скорость пути по поверхности: дождь ×0,85, туман ×0,9, гроза ×0,7.
-- Факты мозгу: `weather` входит в наблюдения путешествий, охоты, выбора занятия и возвращения; в таверне и гильдии повышается вес разговорных занятий в дождь и грозу, в ясный день — вылазок.
-- Герой и авантюристы в грозу предпочитают остаться в безопасной зоне, если нет поручения со сроком; решение принимает мозг — сервер лишь даёт факт и модификатор.
-- NPC реагируют простым мозгом изменения `npc-life`: в дождь, туман и грозу не занятые службой идут домой или в таверну; дежурные остаются.
-- Бой: без изменений.
+### 2. Influence on behavior (numbers customizable)
+- Speed of the path on the surface: rain ×0,85, fog ×0,9, thunderstorm ×0,7.
+- Facts to the brain: `weather` is included in the observation of travel, hunting, choosing occupation and return; in the tavern and guild, the weight of conversational classes increases in rain and thunderstorms, on a clear day - forays.
+- The hero and adventurers in a thunderstorm prefer to stay in the safe zone if there is no assignment with a deadline; the decision is made by the brain - the server only gives the fact and the modifier.
+- NPCs respond with the simple brain to changes in `npc-life`: in rain, fog and thunderstorms, those not engaged in the service go home or to the tavern; the dutymen remain.
+- Fight: No change.
 
-### 3. Реплики
-Рассказчик получает `weather` фактом сцены. Авторские реплики (по две на вид), правило неповтора общее, не чаще одной реплики о погоде на игровой час на персонажа:
+### 3. Remarks
+The narrator gets `weather` by the fact of the scene. Author's lines (two in appearance), the rule of non-repeat is general, no more than one line about the weather at game hour per character:
 
-| Вид | Реплики |
+| species | Remarks |
 |---|---|
-| ясно | «Ясно. Работать можно, отговорок нет.» — «Небо сегодня без замечаний.» |
-| облачно | «Небо как невыписанный бланк.» — «Облачно. В опись погоды не внесено.» |
-| дождь | «Дождь идёт по расписанию. Отчёт о нём будет завтра.» — «Промок — значит, работал.» |
-| туман | «Туман. Видно хуже, зато никто не видит, что герой промок.» — «В туман каждая вывеска читается дважды.» |
-| гроза | «Гром. Советую не спорить с небом.» — «Гроза. Мероприятие переносится.» |
+| clearly | "Okay. Work is possible, no excuses." "Heaven is no comment today." |
+| cloudily | "The sky is like an unwritten form." "Cloud. Not in the weather record." |
+| rain | "It's raining on schedule. It's going to be reported tomorrow." "Wet means it worked." |
+| fog | "Fog. You can see worse, but no one can see that the hero is wet." "In the fog, each sign reads twice." |
+| storm | "Thunder. Don't argue with the sky." "Thunderstorm. The event is being postponed." |
 
-### 4. Показ
-Клиент убирает `CLOUD_COVER` и рисует по `weather` из снимка: ясно и облачно — облачность неба, дождь — существующий дождь, туман — лёгкий туман по глубине на поверхности (видимость около 60 м), гроза — дождь в 1,6 раза плотнее и редкие вспышки (выключены при «Меньше движения»). Переход между видами — плавный за 10 секунд.
+### 4. Showdown
+The client removes `CLOUD_COVER` and draws from the picture `weather`: clear and cloudy - cloudy sky, rain - existing rain, fog - light fog on the surface (visibility about 60 m), thunderstorm - rain in 1,6 times denser and rare flashes (off at "Less Motion"). The transition between species - smooth in 10 seconds.
 
-### 5. Реакция окружения (дополнение Сергея 2026-11-30: «погодные явления никак не влияют на окружение»)
-Одна величина «влажность» `w` от 0 до 1 ведёт всё окружение: растёт до 1 за 20 секунд дождя или грозы (туман даёт 0,2), сохнет до нуля за 60 секунд после. Она действует только на поверхности.
+### 5. The reaction of the environment (Sergei 2026-11-30 addendum: “weather phenomena do not affect the environment in any way”)
+One `w` "humidity" from 0 to 1 drives the entire environment: it grows to 1 in 20 seconds of rain or thunderstorm (the fog gives 0,2), dries to zero in 60 seconds after. It acts only on the surface.
 
-- Мокрая земля и камень: цвет темнеет до 30 %, шероховатость падает с 0,9 до 0,35 — появляется блеск. Материалы пакета поверхностей принимают влажность параметром.
-- Лужи: 40 точек по seed на дорогах и площади; при `w ≥ 0,6` в них появляются отражающие плоскости с водным шейдером, исчезают по мере высыхания.
-- Капель с карнизов: 20 точек на крышах, струйки капель во время дождя.
-- Ветер: размах качания деревьев, травы, вывесок и флагов арены — 0,2 в ясную погоду, 0,4 в облачную, 0,6 в дождь, 1,0 в грозу.
-- Гроза: вспышка света сцены на 120 мс и гром через 1–3 секунды (новый звук `thunder`, процедурный); при «Меньше движения» гром остаётся, вспышка нет.
+- Wet earth and stone: the color darkens to 30%, roughness drops from 0,9 to 0,35, there is a shine. The materials of the surface package take the humidity parameter.
+- Meadows: 40 points by seed on roads and squares; with `w ≥ 0,6`, reflective planes with a water shader appear in them, disappear as they dry out.
+- Drop from the eaves: 20 points on the roofs, trickles of drops during rain.
+- Wind: the sweep of the trees, grass, signs and flags of the arena - 0,2 in clear weather, 0,4 in cloudy, 0,6 in rain, 1,0 in thunderstorms.
+- Thunderstorm: flash of scene light at 120 ms and thunder through 1–3 seconds (new `thunder` sound, procedural); with "Less Motion" thunder remains, flash no.
 
-Альтернатива — мокрые текстуры-копии для каждого материала: удваивает пакет поверхностей.
+The alternative is wet copy textures for each material: doubles the surface packet.
 
 ## Risks / Trade-offs
-- Слот в 100 секунд меняет погоду несколько раз за сессию: плавный переход и редкие реплики удерживают это от навязчивости.
-- Замедление пути в грозу затягивает поручения: мозг может переждать, срок поручения остаётся ответственностью игрока через знаки.
-- До изменения `npc-life` реакции NPC не работают: задача стоит в зависимости.
+- The slot in 100 seconds changes the weather several times per session: a smooth transition and rare replicas keep it from intrusive.
+- Slowing down the path into a thunderstorm delays orders: the brain can wait, the order period remains the responsibility of the player through signs.
+- Before changing `npc-life`, NPC reactions do not work: the task is dependent.
 
-## Принятые по умолчанию (спорные)
-- Пять видов и их вероятности; сохранение вида в следующем слоте с вероятностью 60 %.
-- Слот 4 игровых часа.
-- Бой не зависит от погоды.
-- Вспышки грозы выключаются вместе с «Меньше движения».
+## Default-accepted (controversial)
+- Five species and their probabilities; saving the view in the next slot with probability 60 %.
+- 4 slot game hours.
+- Fighting is not weather-dependent.
+- Thunderstorm flashes are turned off along with "Less Movement."

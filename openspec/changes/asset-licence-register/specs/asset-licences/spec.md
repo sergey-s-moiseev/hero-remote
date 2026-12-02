@@ -1,32 +1,32 @@
-# Лицензии на ассеты
+# Licenses for Assets
 
 ## ADDED Requirements
 
-### Requirement: Реестр лицензий
-В корне репозитория SHALL находиться `LICENCES.md`: по строке на каждую семью ассетов с путями, источником, условиями, статусом коммерческого использования (`да`, `нет`, `проверить`), атрибуцией и действием до продаж.
+### Requirement: Register of Licenses
+At the root of the repository SHALL be `LICENCES.md`: on the line for each family of assets with paths, source, conditions, commercial use status (`yes`, `no`, `verify`), attribution and action before sales.
 
-#### Scenario: Новый источник ассетов
-- **WHEN** задача добавляет файлы новой семьи ассетов или ассеты нового источника
-- **THEN** та же задача добавляет строку в `LICENCES.md`, и в изменении это указано в Impact
+#### Scenario: A New Source of Assets
+- **WHEN** add files to a new family of assets or new source assets
+- **THEN** the same task adds a string to `LICENCES.md`, and in the change it is specified in Impact.
 
-#### Scenario: Известные семьи
-- **WHEN** исполнитель открывает `LICENCES.md`
-- **THEN** в нём есть строки для шрифта, музыки, озвучки, портретов, моделей из Meshy, анимаций Mixamo, собственных моделей, звуковых эффектов, будущих иконок, референсов и движка
+#### Scenario: Famous families
+- **WHEN** the artist opens the `LICENCES.md`
+- **THEN** it has lines for font, music, voice acting, portraits, models from Meshy, Mixamo animations, own models, sound effects, future icons, references and engine.
 
-### Requirement: Строки без закрытых условий
-Каждая строка реестра со статусом `проверить` SHALL содержать ссылку на условия и что именно сверить. Каждая строка со статусом `нет` SHALL содержать действие до продаж.
+### Requirement: Lines without closed conditions
+Each line of the registry with `verify` status SHALL contain a link to the terms and what to check. Each line with `no` status must contain an action before sales.
 
-#### Scenario: Озвучка с ограничениями использования
-- **WHEN** исполнитель читает строку озвучки Silero `v5_6_ru`
-- **THEN** статус `проверить` и указано, что сверить: CC BY-NC 4.0 не покрывает продажи — нужна коммерческая лицензия у Silero или отключить серверную озвучку в продаваемой сборке
+#### Scenario: Voiceover with limited use
+- **WHEN** the performer reads the voice line Silero `v5_6_ru`
+- **THEN** `verify` status and indicated what to check: CC BY-NC 4.0 does not cover sales - you need a commercial license from Silero or disable server voiceover in the sold build
 
-#### Scenario: Клипы Mixamo
-- **WHEN** исполнитель читает строку анимаций Mixamo
-- **THEN** она ссылается на манифест клипов и требует перекачать каждый использованный клип с mixamo.com под аккаунтом Сергея до продаж; исходные FBX в репозиторий не добавляются
+#### Scenario: Mixamo clips
+- **WHEN** the artist reads the Mixamo animation line
+- **THEN** it refers to the clip manifest and requires you to download every used clip from mixamo.com under Sergey’s account before sales; the original FBX is not added to the repository
 
-### Requirement: Врата перед продажами
-`README.md` SHALL содержать раздел «Перед продажами» со ссылкой на реестр. Продажи SHALL NOT начинаться, пока в реестре остаются строки `проверить` без результата и строки `нет` без выполненного действия.
+### Requirement: The Gateway to Sales
+`README.md` SHALL contain a section "Before sales" with a reference to the registry. Sales SHALL NOT begin while the registry remains the lines `verify` without a result and the string `no` without a completed action.
 
-#### Scenario: Проверка перед запуском продаж
-- **WHEN** Сергей готовит первую продажу
-- **THEN** раздел ведёт его к реестру, и каждая строка `проверить` и `нет` прочитана заново с датой
+#### Scenario: Checking before launching sales
+- **WHEN** sergey is preparing the first sale
+- **THEN** the section leads it to the registry, and each line of `verify` and `no` is read again with a date.

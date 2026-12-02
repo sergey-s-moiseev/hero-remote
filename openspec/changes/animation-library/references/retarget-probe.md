@@ -1,76 +1,76 @@
-# Проба переноса клипов Mixamo на скелет персонажей
+# A sample of transferring Mixamo clips to the skeleton of characters
 
-Дата: 2026-11-29. Цель — узнать, хватает ли текущего скелета для библиотеки анимаций из Mixamo или его нужно менять. Проба одноразовая: скрипт [retarget_probe.py](retarget_probe.py) не игровой инструмент. Это офлайн-рендеры: они отвечают только на вопрос «легло или нет»; приёмка в живом клиенте остаётся задачей изменения.
+Date: 2026-11-29. The goal is to see if the current skeleton is enough for the Mixamo animation library or if it needs to be changed. One-time trial: the [retarget_probe.py](retarget_probe.py) script is not a gaming tool. These are offline renders: they only answer the question "easy or not"; receiving in a live client remains a change task.
 
-## Что сделано
+## What's done?
 
-- Тело: `godot/hero_catalog/male.glb`, скелет `Character`, 15 костей, rest-поза A-поза (руки под 30°), рост 1,0245 м в Blender.
-- Клипы: `.bench/mixamo-library/clips/*.fbx` (зеркало библиотеки Mixamo, единый скелет `mixamorig` из 65 костей, 30 кадров/с).
-- На каждый клип шесть равномерных кадров, рендер Workbench, вид в три четверти спереди. Листы: [1](probe/sheet_01_Walking.png), [2](probe/sheet_02_Writing.png), [3](probe/sheet_03_Injured_Walking.png), [4](probe/sheet_04_Bartending.png), [5](probe/sheet_05_Talking.png).
+- Body: `godot/hero_catalog/male.glb`, skeleton `Character`, 15 bones, rest posture A-pose (hands under 30°), growth 1,0245 m in Blender.
+- Clips: `.bench/mixamo-library/clips/*.fbx` (mirror of the Mixamo library, single skeleton of `mixamorig` from 65 bones, 30 frames / s).
+- For each clip, six even frames, a Workbench render, a three-quarter view at the front. Leafs: [1](probe/sheet_01_Walking.png), [2](probe/sheet_02_Writing.png), [3](probe/sheet_03_Injured_Walking.png), [4](probe/sheet_04_Bartending.png), [5](probe/sheet_05_Talking.png).
 
-## Соответствие костей
+## Bone matching
 
-| Кость персонажа | Источник | Комментарий |
+| Character bone | Source | Commentary |
 |---|---|---|
-| `hips` | `mixamorig:Hips` | поворот целиком; сдвиг × 0,5026 (отношение длины ног) |
-| `spine` | `Spine1`, `Spine2` | среднее (slerp 0,5) мировых поворотов |
-| `head` | `Head` | мировой поворот уже включает шею |
-| `upper_arm.L/R` | `LeftArm` / `RightArm` | с выравниванием A-поза → T-поза |
-| `forearm.L/R` | `LeftForeArm` / `RightForeArm` | то же выравнивание |
-| `hand.L/R` | `LeftHand` / `RightHand` | то же выравнивание |
+| `hips` | `mixamorig:Hips` | whole turn; shift × 0,5026 (leg length ratio) |
+| `spine` | `Spine1`, `Spine2` | Slerp 0,5 (average) of world turns |
+| `head` | `Head` | The world turn already involves the neck. |
+| `upper_arm.L/R` | `LeftArm` / `RightArm` | with alignment of the A-pose → T-pose |
+| `forearm.L/R` | `LeftForeArm` / `RightForeArm` | leveling |
+| `hand.L/R` | `LeftHand` / `RightHand` | leveling |
 | `thigh.L/R` | `LeftUpLeg` / `RightUpLeg` | |
 | `shin.L/R` | `LeftLeg` / `RightLeg` | |
 | `foot.L/R` | `LeftFoot` / `RightFoot` | |
 
-Не переносятся: ключицы (их движение уже входит в мировой поворот плеча), `Spine`, `Neck`, пальцы и носки стоп — у персонажа таких костей нет. Хват закрывается blend-формами `GripL`, `GripR`.
+Not tolerated: collarbone (their movement is already entering the world shoulder turn), `Spine`, `Neck`, fingers and foot socks - the character does not have such bones. The grip is closed by the blend-forms `GripL`, `GripR`.
 
-## Формулы
+## Formulas
 
-Все повороты считаются в мировых осях Blender.
+All turns are counted in the world axes of Blender.
 
-- Поворот источника относительно rest-позы: `D = Rs(t) · Rs(rest)⁻¹`.
-- Поворот кости персонажа: `Rt(t) = D · C · Rt(rest)`, где `C` — выравнивание (только для рук: минимальный поворот от направления кости в A-позе к направлению в T-позе), для остальных костей `C = I`.
-- Кости-дети следуют за родителем: локальная матрица `B = (Mp · Mp0⁻¹ · Mb0)⁻¹ · Mb`.
-- «На месте»: горизонтальный сдвиг таза за клип считается линейным и вычитается; поворот таза вокруг вертикали вычитается из всех костей, пока ось таза не отклонилась от вертикали больше чем на 35° (для поз лёжа поворот не трогаем).
+- Rotation of the source relative to rest posture: `D = Rs(t) · Rs(rest)⁻¹`.
+- Character bone rotation: `Rt(t) = D · C · Rt(rest)`, where `C` is alignment (hands only: minimal rotation from the direction of the bone in A-position to the direction in T-position), for the remaining bones of `C = I`.
+- Child bones follow the parent: the local matrix of `B = (Mp · Mp0⁻¹ · Mb0)⁻¹ · Mb`.
+- "In place": horizontal pelvic shift per clip is considered linear and subtracted; rotation of the pelvis around the vertical is subtracted from all bones until the axis of the pelvis has deviated from the vertical more than at 35° (for the supine position, turn is not touched).
 
-## Результат
+## The result
 
-| Клип | Легло | Наблюдение |
+| clip | Leglo. | Observation |
 |---|---|---|
-| Walking | да | шаг на месте; в этом клипе герой вертит головой — для базы походки выбрать другой вариант |
-| Injured_Walking | да | хромота с прижатой рукой |
-| Zombie_Walk | да | сгорбленная походка с вытянутыми руками |
-| Sword_And_Shield_Attack | да | глубокий выпад с замахом, корпус и ноги читаются |
-| Punching | да | удар рукой с дистанции |
-| Magic_Heal | да | каст двумя руками, читается как заклинание |
-| Talking | да | жест одной рукой, локоть сгибается |
-| Standing_Greeting | да | рука к голове |
-| Shaking_Head_No | да | движется только голова, руки на месте |
-| Laughing | да | голова назад, жесты руками |
-| Writing | да | сидя, наклон вперёд, рука пишет |
-| Sitting_Idle_4 | да | сидя прямо, руки на бёдрах |
-| Cards | да | раздача карт повторяющимся движением руки |
-| Drinking | да | рука поднимается ко рту, голова запрокидывается |
-| Laying_Sleeping | да | лежит на спине на уровне земли |
-| Praying_4 | да | на коленях, ладони сложены |
-| Bartending | да | разливает и подаёт, обе руки заняты |
-| Arm_Stretching | да | потягивание |
-| Pick_Up_Item | частично | это подбор на бегу; для «поднять с земли» нужен другой клип |
+| Walking | yes | step on the spot; in this clip, the hero turns his head - for the base of gait, choose another option |
+| Injured_Walking | yes | cleft-handed |
+| Zombie_Walk | yes | crooked-walk |
+| Sword_And_Shield_Attack | yes | deep slap with swing, body and legs read |
+| Punching | yes | distance-kick |
+| Magic_Heal | yes | caste with two hands, reads like a spell |
+| Talking | yes | gesture with one hand, the elbow bends |
+| Standing_Greeting | yes | head-to-head |
+| Shaking_Head_No | yes | Only the head moves, the hands move. |
+| Laughing | yes | head back, hand gestures |
+| Writing | yes | sitting, leaning forward, hand writing |
+| Sitting_Idle_4 | yes | sitting upright, hands on hips |
+| Cards | yes | hand-out |
+| Drinking | yes | The hand goes up to the mouth, the head rolls back. |
+| Laying_Sleeping | yes | lie-down |
+| Praying_4 | yes | kneeling, palms folded |
+| Bartending | yes | Pour and serve, both hands busy |
+| Arm_Stretching | yes | sipping |
+| Pick_Up_Item | partly | This is a pick-up on the run; to "lift from the ground" you need another clip |
 
-Сдвиг корпуса в исходных клипах за время показа (в метрах модели): Walking −0,66, Sword_And_Shield_Attack −1,14, Injured_Walking −0,73, Zombie_Walk −0,57, Pick_Up_Item −2,29. У жестов, сидячих и лежачих клипов сдвига нет.
+Shift of the body in the original clips during the show (in the meters of the model): Walking −0,66, Sword_And_Shield_Attack −1,14, Injured_Walking −0,73, Zombie_Walk −0,57, Pick_Up_Item −2,29. The gestures, sitting and recumbent clips do not shift.
 
-## Выводы
+## Conclusions
 
-1. **Скелет не меняем.** 15 костей достаточно для разговоров, эмоций, быта, работы, походок и боя. Шею и плечи не добавляем.
-2. **Клипы нужно приводить «на место».** В зеркале лежат клипы с движением корпуса по миру и поворотом; пайплайн обязан вычитать и то и другое.
-3. **Каждый клип просматривается перед включением.** Одинаковые по названию клипы различаются содержанием (`Walking` с оглядыванием, `Pick_Up_Item` на бегу). Инструмент пайплайна рендерит контактный лист, исполнитель выбирает по нему.
-4. **Руки короче, чем у источника.** Кисти не доходят до тех же точек относительно тела; на игровой камере это приемлемо, но жесты «рука к лицу» проверять в клиенте.
-5. **Порядок компонент кватерниона в Blender — `(w, x, y, z)`.** На этом споткнулась первая версия пробы (персонажи стояли спиной).
+1. **We don't change the skeleton.** 15 the bones are enough for conversations, emotions, everyday life, work, walks and combat. No neck and shoulders.
+2. **Z Clips must be brought "in place."** In the mirror are clips with the movement of the body around the world and turn; the pipeline must subtract both.
+3. **Each clip is viewed before inclusion.** The same title clips differ in content (see below).`Walking` looking back, `Pick_Up_Item` on the run. Pipeline tool renders the contact sheet, the performer chooses on it.
+4. **The arms are shorter than the source.** The brushes do not reach the same points relative to the body.; On a gaming camera, this is acceptable, but hand-to-face gestures are checked in the client.
+5. **The order of the quaternion component in Blender `(w, x, y, z)`.** This tripped the first version of the test (characters stood with their backs).
 
-## Что проба не проверяла
+## That the sample didn't check.
 
-- Воспроизведение и смешивание в Godot, скорость и плавность переходов.
-- Тела женского профиля и телосложения slim/fuller.
-- Одежду гардероба в новых позах: заломы, прорехи, пересечения в локтях и коленях.
-- Посадку на стулья таверны и гильдии, позу сна на кровати, хват оружия и предметов в новых позах.
-- Читаемость с игровой камеры и производительность при 20+ персонажах.
+- Reproduction and mixing in Godot, speed and smoothness of transitions.
+- The body of the female profile and slim/fuller physique.
+- Clothing wardrobe in new poses: crevices, holes, intersections in the elbows and knees.
+- Landing on the chairs of the tavern and guild, sleeping position on the bed, grip of weapons and objects in new poses.
+- Game camera readability and performance with 20+ characters.

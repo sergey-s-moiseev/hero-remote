@@ -1,24 +1,24 @@
-# Импульсы вселения — задачи
+# Inflammation impulses - tasks
 
-## 1. Сервер
-- [x] 1.1 `hero_remote/possession.py`: три импульса, плата праной только за применимый, доверие от нажатия не меняется, повтор доставки возвращает первый результат (design.md, решения 1, 5, 6).
-- [x] 1.2 «Осмотрись»: таблица по типам мест, вещь с шансом 35 % с поправками, одна вещь на точку в игровой день, детерминированный розыгрыш по seed, дню и точке; подсветка замеченного и мысль героя (решение 2).
-- [x] 1.3 «Загляни»: выбор ближайшего примечательного объекта в трёх метрах, факты по типам объектов, строки героя, короткий разговор перед человеком (решение 3).
-- [x] 1.4 «Развейся»: таблица «место → действие», монетка, открытка в дневнике, реакции окружающих (решение 4).
-- [x] 1.4а «Охота»: прерывание занятия, выбор ближайшего врага в полосе ±3 уровня (элита и босс — при здоровье от 70 %), бег ×1,5 с повышенным шансом засады, окончание вселения с причиной «охота», состояние «Ярость» в `world.py` (бонус урона `max(10, 0,6 × урон героя)`, добавка `max(5, 0,6 × урон противника)`, только атака, 20 тиков), память об исходе ярости, эпизод «Ярость» в дневнике (решения 4а, 4б).
-- [ ] 1.4б Баланс «Ярости»: длинные прогоны на трёх полосах уровней по четырём показателям design.md (решение 4б); правка коэффициентов и длительности по результату.
-- [x] 1.5 Решение героя через провайдера с кодами причин и локальной формулой; доверие по исходу; расход праны 1, 2, 3; запись в регистратор эпизодов (решение 5).
-- [x] 1.6 Снимок: состояние лепестков с причинами, ярлык результата; события `possession_impulse`.
-- [x] 1.7 Тесты на критический путь: неприменимый импульс бесплатен; находка детерминирована по дню и точке и не повторяется в тот же день; шанс с поправками не выше 70 %; «Загляни» выбирает ближайший объект и отказывает при пустоте рядом; доверие меняется только по исходу; повтор доставки идемпотентен; отказ не списывает ничего; «Охота» всегда принимается, ярость даёт ровно +10 и +5, длится 20 тиков и не позволяет не атаковать, вселение заканчивается в тик нажатия, поручение сохраняется.
+## 1. server
+- [x] 1.1 `hero_remote/possession.py`: three pulses, prana fee only for applicable, the trust from pressing does not change, the delivery repeat returns the first result (design.md, solutions 1, 5, 6).
+- [x] 1.2 "Look": table by type of places, thing with a chance 35% with corrections, one thing per point on the game day, deterministic draw by seed, day and point; highlighting the seen and the thought of the hero (solution 2).
+- [x] 1.3 "Look": the choice of the nearest remarkable object in three meters, facts by object types, hero lines, a short conversation in front of a person (solution 3).
+- [x] 1.4 "Distribute": table "place → action", coin, postcard in the diary, reactions of others (solution 4).
+- [x] 1.4a Hunting: interruption of occupation, selection of nearest enemy in lane ±3 level (the elite and the boss - in health from the 70 %), run ×1,5 with an increased chance of ambush, the end of the settlement with the cause of the "hunt", the state of "Fury" in `world.py` (damage bonus) `max(10, 0.6 × hero damage)` supplement `max(5, 0.6 × enemy damage)` ..only attack, 20 tics), a memory of the outcome of the rage, an episode of "Fury" in the diary (decisions 4a, 4b).
+- [ ] 1.4b Balance of "Fury": long runs on three bands of levels on four indicators design.md (solution 4b); editing coefficients and duration according to the result.
+- [x] 1.5 Hero solution through the provider with cause codes and local formula; trust in the outcome; prana consumption 1, 2, 3; recording in the episode recorder (solution 5).
+- [x] 1.6 Image: Status of petals with causes, result label; `possession_impulse` events.
+- [x] 1.7 Critical Path Tests: Unapplicable Impulse Free; The finding is determined by day and point and does not repeat on the same day.; no higher chance of amendment 70 %; “Look” selects the nearest object and refuses when there is a void nearby; Trust changes only in outcome.; re-delivery; rejection doesn't write anything off; "Hunting" is always accepted, rage gives exactly +10 and +5 lasts 20 tics and does not allow not to attack, the settlement ends in a pressing tick, the order is saved.
 
-## 2. Клиент
-- [x] 2.1 `index.html`, `play.css`, `play.js`: четыре лепестка («Охота» — последний) и выход; три состояния лепестка с причиной; ярлык результата; строки героя в ленте сцены; значок «Ярость» с отсчётом; 2D-режим — те же состояния текстом.
-- [x] 2.2 `godot/view.gd`: осмотр с подсветкой на 8 секунд; подсветка объекта «Загляни»; удовольствия по месту (блинчик, монетка, кружка, гладить зверя, пара па, любование) и реакции окружающих; открытка от первого лица в дневник.
-- [x] 2.3 Ярость в клиенте: красное гало у ног и красная подсветка материалов героя с пульсом 1,2 секунды, частые размашистые атаки, возврат камеры к наблюдению при выбросе, звук низкого гула, учёт «Меньше движения».
+## 2. Client
+- [x] 2.1 `index.html`, `play.css`, `play.js`: four petals ("Hunting" is the last) and the output; three petal states with the cause; the result label; hero lines in the scene tape; the "Rage" icon with the countdown; 2D mode - the same states in the text.
+- [x] 2.2 `godot/view.gd`: inspection with backlit on 8 seconds; illumination of the object "Look"; pleasure in place (pancake, coin, mug, stroke the beast, a couple of pas, admiration) and reactions of others; first-person card in the diary.
+- [x] 2.3 Client rage: red halo at the feet and red lighting of the hero’s materials with a pulse of 1,2 seconds, frequent sweeping attacks, camera return to observation when ejected, low hum sound, accounting for “Less movement”.
 
-## 3. Приёмка
-- [ ] 3.1 На стенде: прогулка вселением по деревне — «Загляни» у вывески и у человека, «Развейся» у колодца, у воды и у кота; двадцать «Осмотрись» в разных точках — находки с шансом, мысль каждый раз; отказ героя по смыслу; ничего не списывается за недоступный лепесток. «Охота» — в поле и в подземелье: срыв, выброс из тела, свечение, бой под «Яростью», эпизод в дневнике, возвращение к поручению. Приложить запись.
-- [ ] 3.2 Счётчики: импульсы по видам и результатам, находки на точку в день, обращения к провайдеру на импульс.
-- [ ] 3.3 `openspec validate possession-impulses --strict`, полный unittest, lean-review по diff.
+## 3. Acceptance
+- [ ] 3.1 On the stand: walk in the village - "Look" at the sign and at the person, "Distribute" at the well, at the water and at the cat; twenty "Look" at different points - finds with a chance, a thought every time; the hero's refusal in meaning; nothing is written off for an inaccessible petal. "Hunting" - in the field and in the dungeon: breakdown, ejection from the body, glow, fight under "Fury", an episode in the diary, return to the assignment.
+- [ ] 3.2 Counters: pulses by type and results, findings on a point per day, calls to the provider for an impulse.
+- [ ] 3.3 `openspec validate possession-impulses --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; запись 3.1 приложена.
+Exit Criterion: Strict check passes; unittest passes; 3.1 entry is attached.

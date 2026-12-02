@@ -1,16 +1,16 @@
-# Баланс под потолок 60: кривая, данжи и поручения
+# Balance under the ceiling 60: curve, dung and errands
 
 ## Why
-Потолок уровней стал 60 ([gear-expansion](../gear-expansion/proposal.md)), а мир рассчитан на прежнюю кривую ×1,5 без потолка: 29→30 стоит 3,4 млн опыта при лучшем повторяемом поручении в 78 опыта — крепость практически недостижима, полоса 25–30 пуста, выше 50 контента нет. Данжи разнесены по краям: погреб без уровня, Архив 5–25, крепость 30–50. Сергей: нужно сбалансировать текущие данжи и квесты под кап 60.
+The level ceiling has become 60 ([gear-expansion](../gear-expansion/proposal.md) ) and the world is designed to be on the previous curve ×1,5 without a ceiling: 29→30 worth 3,4 millions of experience with the best repeatable assignment in 78 experience - the fortress is almost unattainable, the strip 25–30 hollow, higher 50 no content. Danzhi is scattered around the edges: cellar without a level, Archive 5–25 fortress 30–50. Sergey: you need to balance the current dunges and quests under the cap 60.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-30; реализация не начата. Все числа настраиваемые и подтверждаются длинными прогонами.
+Status: Speck. Approved by Sergey as 2026-11-30 direction; no implementation started. All numbers are customizable and confirmed by long runs.
 
 ## What Changes
-- Кусочная кривая опыта вместо ×1,5 до бесконечности: рост замедляется на 15-м, 30-м и 45-м уровнях; потолок 60.
-- Полосы данжей: охота 1–4, погреб 3–8, Архив 5–25, поверхность 25–30 (доска гильдии), крепость 30–60 тремя этажами-полосами (30–40, 40–50, 50–60).
-- Награды поручений растут с полосой множителями, чтобы полоса сама себя кормила; опыт за врага масштабируется полосой.
-- Правила устаревания: отставший более чем на полосу данж не даёт ни лута, ни опыта (как ныне у Архива) — распространяется на погреб и крепость.
-- Целевой темп прописан по полосам и проверяется многодельными прогонами; тесты, зависящие от кривой и наград, перевыставляются по замерам.
+- A piecemeal experience curve instead of ×1,5 to infinity: growth slows down at 15-m, 30-m and 45-m levels; ceiling 60.
+- Dange strips: hunting 1–4, cellar 3–8, 5–25 Archive, surface 25–30 (guild board), fortress 30–60 three floors-lanes (30–40, 40–50, 50–60).
+- The rewards of the errands grow with a band multiplier to ensure the stripe feeds itself; the experience for the enemy is scaled by a band.
+- The rules of obsolescence: lagging behind more than a strip dange does not give either loot or experience (as now the Archive) - extends to the cellar and fortress.
+- The target pace is written in stripes and checked by multi-part runs; tests depending on the curve and rewards are re-measured.
 
 ## Impact
-Новая капабилити `progression-rebalance`; опирается на [guild-contract-board](../guild-contract-board/proposal.md) (непустая доска и тиры 25+/50+) и [gear-expansion](../gear-expansion/proposal.md) (кап 60, «Легендарное» на 50+). Затрагивает `hero_remote/progression.py` (`LEVEL_XP`, `MAX_HERO_LEVEL`), `hero_remote/local_quests.py` (полосы, награды), `hero_remote/campaign.py` (враги, устаревание, окно поручений), `hero_remote/world.py` (опыт за врага). Тесты `tests/test_fortress.py` и Sequence-зависимые тесты перевыставляются; ни один не отключается.
+The new capability `progression-rebalance`; leaning [guild-contract-board](../guild-contract-board/proposal.md) (non-empty board and dashes) 25+/50 + and [gear-expansion](../gear-expansion/proposal.md) (kapper) 60 "Legendary" on 50+). Touching. `hero_remote/progression.py` (`LEVEL_XP`, `MAX_HERO_LEVEL`), `hero_remote/local_quests.py` (strips, awards), `hero_remote/campaign.py` (enemies, obsolescence, errand window) `hero_remote/world.py` (experience for the enemy). Tests. `tests/test_fortress.py` and Sequence-dependent tests are oversold; None of them go off.

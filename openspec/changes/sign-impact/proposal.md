@@ -1,22 +1,22 @@
-# Знак бога: красивый, услышанный и осмысленный
+# God’s Word is beautiful, heard, and understood.
 
 ## Why
-Сергей о знаках: влияния некрасивые и практически не ощущаются героем — он не делает выводов или по крайней мере не пишет о них; неплохо, если после вмешательства он выдаёт фразу; вмешательство точно должно прерывать сон и в целом влиять на мозг героя — можно сразу после вмешательства отправлять в Jev и DeepSeek на разбор, что герой сделал так или не так и что привело к вмешательству бога.
+Sergey about the signs: the influences are ugly and practically not felt by the hero - he does not draw conclusions or at least does not write about them; it is good if after the intervention he gives a phrase; the intervention should definitely interrupt sleep and generally affect the hero's brain - you can immediately after the intervention send to Jev and DeepSeek for analysis, what the hero did this or that did not do and what led to the intervention of God.
 
-Как сейчас:
+Like now:
 
-- **Вид.** Знак — это цветные неосвещённые примитивы на 0,72 секунды: колечко-тор, для «молнии» четыре коробочки-отрезка, семь летящих чёрточек или монеток (`godot/sign_visuals.gd`).
-- **Реакция героя.** Герой выбирает толкование кодом (`_react_to_sign()`, `hero_remote/campaign.py`) и у него меняется доверие с кодом причины в записи `divine_attitude` (`_remember_sign()`). Фразы, привязанной к знаку, нет; вывода в дневнике нет.
-- **Сон.** Оплачиваемый отдых прерывает только эффект «молния» (`campaign.py:1238-1241`); остальные знаки спящий герой пропускает.
-- **Мозг.** После знака герой лишь перезапускает текущее намерение (`hero_policy.interrupt()`); осмысления случившегося нет.
+- **View.** A sign is a colored unlit primitive on 0,72 seconds: ring-torus, for "lightning" four boxes-piece, seven flying rods or coins (`godot/sign_visuals.gd`).
+- **The hero's reaction.** The hero chooses the interpretation of the code.`_react_to_sign()`, `hero_remote/campaign.py` ) and it changes its trust with the cause code in the record. `divine_attitude` (`_remember_sign()`). There is no phrase attached to the sign.; There's no diary.
+- **Sleep.** Paid rest interrupts only the effect of "lightning"`campaign.py:1238-1241`); The rest of the signs the sleeping hero misses.
+- **Brain.** After the sign, the hero only restarts the current intention.`hero_policy.interrupt()`); There's no understanding of what happened.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-30; реализация не начата.
+Status: Speck. Approved by Sergey as a 2026-11-30 direction; implementation has not started.
 
 ## What Changes
-- Новый визуальный язык знаков в стиле игры: хороший знак — столб тёплого света с мотыльками и кольцом на земле, плохой — небольшая тучка с мультяшной молнией; эффект знака — вторым слоем своим цветом. Герой телесно реагирует: выпрямляется и смотрит вверх или вздрагивает.
-- После каждого знака герой говорит фразу — уместную эффекту, ситуации и своему характеру; она остаётся в дневнике.
-- Любой знак будит героя; недоиспользованная часть оплаченного отдыха возвращается.
-- Разбор знака мозгом: сразу после толкования Jev определяет причину вмешательства, справедливость знака и вывод-правило, DeepSeek пишет фразу героя и запись в дневник; вывод остаётся в памяти, влияет на решения сутки и вспоминается в разговорах.
+- The new visual language of the characters is playful: the good sign is a column of warm light with moths and a ring on the ground, the bad sign is a small cloud with cartoon lightning, the sign effect is the second layer of its color, the hero bodily reacts: straightens up and looks up or flinches.
+- After each sign, the hero says a phrase appropriate to the effect, the situation, and his character; it remains in the diary.
+- Any sign wakes up the hero; the underutilized portion of the paid holiday returns.
+- Brain analysis: immediately after Jev interprets the reason for the intervention, the fairness of the sign and the conclusion-rule, DeepSeek writes the hero’s phrase and entry in the diary; the conclusion remains in memory, affects the decisions of the day and is recalled in conversations.
 
 ## Impact
-Расширяет `divine-intervention` (вид знака, реакция героя, пробуждение, разбор) и `character-memory` (урок знака). Зависит от [combat-presentation](../combat-presentation/proposal.md) (атлас эффектов, «Меньше движения») и [animation-library](../animation-library/proposal.md) (реакции). Затрагивает `godot/sign_visuals.gd`, `godot/view.gd`, `hero_remote/campaign.py`, `hero_remote/world.py`, `hero_remote/decisions.py`, `hero_remote/narrative.py`, `hero_remote/journal.py`, `hero_remote/static/play.js`. Дополнительные два обращения к моделям на знак; знаки редки (замер: два знака за 5,5 часов).
+Expanding. `divine-intervention` (Species of the sign, reaction of the hero, awakening, analysis) and `character-memory` (sign lesson) Depends on [combat-presentation](../combat-presentation/proposal.md) (Atlas of Effects, “Less Motion”) and [animation-library](../animation-library/proposal.md) (reactions). Touching. `godot/sign_visuals.gd`, `godot/view.gd`, `hero_remote/campaign.py`, `hero_remote/world.py`, `hero_remote/decisions.py`, `hero_remote/narrative.py`, `hero_remote/journal.py`, `hero_remote/static/play.js`. Two additional references to models on the sign; signs are rare (measuring: two signs for 5,5 hours).

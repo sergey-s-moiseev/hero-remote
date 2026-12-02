@@ -1,113 +1,113 @@
-# Занятость персонажей — серверный контракт `activity`
+# Character Employment – `activity` Server Contract
 
 ## ADDED Requirements
 
-### Requirement: Поле `activity` в снимке
-Сервер SHALL добавлять в снимок поле `activity` героя (в `Campaign.snapshot()`, `hero_remote/campaign.py:398`) и поле `activity` у каждой записи `npcs`, `party`, `guild_adventurers`, `shared_actors` и у каждого вида `street_looks`. Значения SHALL вычисляться из состояния мира в момент снимка; новых полей в сохранении и версии схемы не появляется.
+### Requirement: `activity` field in the image
+The server SHALL add a field to the image. `activity` hero `Campaign.snapshot()`, `hero_remote/campaign.py:398` ) and `activity` every record `npcs`, `party`, `guild_adventurers`, `shared_actors` and every species `street_looks`. Values must be calculated from the state of the world at the time of the photo; There are no new fields in the save and version of the scheme.
 
-#### Scenario: Снимок после обновления
-- **WHEN** клиент читает мир через `/api/world`
-- **THEN** у героя, у всех 20 записей `npcs`, у каждой записи `party`, `guild_adventurers`, `shared_actors` и `street_looks` есть строка `activity`
+#### Scenario: Picture after update
+- **WHEN** customers can read the world through `/api/world`
+- **THEN** the hero, all 20 records have `npcs`, each `party`, `guild_adventurers`, `shared_actors` and `street_looks` have a string `activity`.
 
-#### Scenario: Старое сохранение
-- **WHEN** сервер загружает мир, сохранённый до изменения
-- **THEN** мир открывается без миграции, а снимок уже содержит `activity`
+#### Scenario: Old Preservation
+- **WHEN** the server loads the world saved before the change.
+- **THEN** the world opens without migration, and the image already contains `activity`
 
-### Requirement: Закрытый список значений
-Сервер SHALL выдавать в `activity` только значения закрытого списка из 34: общие `idle`, `walk`, `run`, `combat`, `hunt`, `chest`, `pray`, `sleep`, `recover`, `sit`, `drink`, `cards`, `talk`, `listen`, `social`, `cower`, `serve`, `errand`; рабочие движения `hammer`, `sweep`, `tend_bar`, `write`, `pull`, `point`, `scan`, `salute`, `wave`, `beckon`, `dig`, `chop`, `harvest`, `pet`, `inspect`, `drill`.
+### Requirement: Closed list of values
+The server SHALL be issued in `activity` only the value of the closed list from 34 general `idle`, `walk`, `run`, `combat`, `hunt`, `chest`, `pray`, `sleep`, `recover`, `sit`, `drink`, `cards`, `talk`, `listen`, `social`, `cower`, `serve`, `errand`; labor `hammer`, `sweep`, `tend_bar`, `write`, `pull`, `point`, `scan`, `salute`, `wave`, `beckon`, `dig`, `chop`, `harvest`, `pet`, `inspect`, `drill`.
 
-#### Scenario: Незнакомое значение
-- **WHEN** клиент получает `activity`, которой нет в его таблице
-- **THEN** персонаж показывается в стойке `idle`, ошибка не прерывает сцену
+#### Scenario: The Unknown Meaning
+- **WHEN** the client receives a `activity` that is not in his table.
+- **THEN** character is shown in the `idle` rack, the error does not interrupt the scene
 
-### Requirement: Правило героя
-`activity` героя SHALL определяться первым сработавшим правилом: `combat`; `recover`; `pray`; `sleep`; `chest`; `walk`, а при `travel.reason == "night_escape"` — `run`; `hunt`; `drink` или `cards`; `talk` или `listen`; `talk`, если `_conversation()` называет говорящим героя; иначе `idle`.
+### Requirement: The Hero Rule
+`activity` the hero SHALL be defined by the first rule that works: `combat`; `recover`; `pray`; `sleep`; `chest`; `walk` and `travel.reason == "night_escape"` — `run`; `hunt`; `drink` or `cards`; `talk` or `listen`; `talk` if `_conversation()` phrase; otherwise `idle`.
 
-#### Scenario: Бой важнее застолья
-- **WHEN** герой сидит с кружкой и в этот момент начинается бой
-- **THEN** снимок отдаёт `combat`, пока `world.combat` не освободится
+#### Scenario: Fight is more important than feast
+- **WHEN** the hero sits with a mug and at this moment the fight begins.
+- **THEN** the image is given to `combat` until `world.combat` is released.
 
-#### Scenario: Ночное бегство
-- **WHEN** герой ночью убегает от врага к площади
-- **THEN** `activity` равно `run`, а не `walk`
+#### Scenario: The Night Escape
+- **WHEN** the hero runs away from the enemy to the square at night
+- **THEN** `activity` is `run`, not `walk`
 
-#### Scenario: Молитва
-- **WHEN** герой помолился в храме и `tick` меньше `prayer_until`
-- **THEN** `activity` равно `pray` на всё время молитвы
+#### Scenario: Prayer
+- **WHEN** hero prays in temple and `tick` is smaller than `prayer_until`
+- **THEN** `activity` is `pray` for all time of prayer.
 
-#### Scenario: Охота на месте
-- **WHEN** герой пришёл на место охоты по `pastime`, боя нет
-- **THEN** `activity` равно `hunt`, а с началом боя — `combat`
+#### Scenario: Hunting in place
+- **WHEN** hero came to the hunting site on `pastime`, no fight
+- **THEN** `activity` is equal to `hunt`, and at the beginning of the battle - `combat`.
 
-### Requirement: Занятость NPC
-`npcs[i].activity` SHALL определяться первым сработавшим правилом: `cower` в окно `attacked ≤ tick < flee`; `recover` в окно `flee ≤ tick < until`; `talk`, когда `_conversation()` называет говорящим этого NPC; `sleep` ночью вне дежурства; рабочее движение при `job == "work"`; `social` на перерыве в таверне; иначе `idle`.
+### Requirement: Employment of NPCs
+`npcs[i].activity` SHALL be determined by the first rule that has worked: `cower` window `attacked ≤ tick < flee`; `recover` window `flee ≤ tick < until`; `talk` when `_conversation()` he calls it the NPC who says it.; `sleep` night-out; labour-movement `job == "work"`; `social` tavern-break; otherwise `idle`.
 
-#### Scenario: Нападение на кузнеца
-- **WHEN** ночью враг задел Семёна
-- **THEN** две секунды его `activity` равно `cower`, затем на время лечения — `recover`
+#### Scenario: Attack on blacksmith
+- **WHEN** at night, the enemy hit Semyon.
+- **THEN** two seconds of his `activity` is `cower`, then `recover` during treatment.
 
-#### Scenario: Писарь говорит с героем
-- **WHEN** герой стоит у стойки гильдии и Фрол произносит реплику
-- **THEN** `activity` Фрола равно `talk`, а не `write`
+#### Scenario: The scribe speaks to the hero
+- **WHEN** the hero stands at the guild counter and Frol says a line.
+- **THEN** `activity` Frola is equal to `talk`, not `write`
 
-#### Scenario: Ночь
-- **WHEN** наступает ночь и Савва не заступил на дежурство
-- **THEN** его `activity` равно `sleep`, а у Агаты за стойкой — рабочее движение `tend_bar` или `sweep`
+#### Scenario: Night
+- **WHEN** the night came and Sava did not take up duty.
+- **THEN** `activity` is `sleep`, and Agatha has a `tend_bar` or `sweep` labor movement behind the counter.
 
-### Requirement: Рабочие движения NPC
-Рабочее движение SHALL выбираться из таблицы `NPC_WORK` по такту общей поверхности: `movements[(tick // 96 + crc32(id)) % len(movements)]`. Таблица SHALL давать каждому из 20 NPC от одного до трёх движений по решению 10 дизайна.
+### Requirement: NPC Work Movements
+The working motion SHALL be selected from the `NPC_WORK` table by the stroke of the common surface: `movements[(tick // 96 + crc32(id)) % len(movements)]`. The table should give each of the 20 NPC from one to three movements according to the solution of the 10 design.
 
-#### Scenario: Кузнец
-- **WHEN** Семён на работе
-- **THEN** его `activity` всегда `hammer`
+#### Scenario: Blacksmith
+- **WHEN** seeds at work.
+- **THEN** `activity` is always `hammer`.
 
-#### Scenario: Мастер причала
-- **WHEN** Степан на работе
-- **THEN** его `activity` чередуется между `pull` и `hammer` каждые 24 секунды
+#### Scenario: Master of the pier
+- **WHEN** stepan's at work.
+- **THEN** `activity` is alternated between `pull` and `hammer` every 24 second.
 
-#### Scenario: Два зрителя
-- **WHEN** два игрока смотрят на Степана в один момент
-- **THEN** оба снимка отдают одно и то же движение
+#### Scenario: Two viewers
+- **WHEN** two players are looking at Stepan at the same time.
+- **THEN** both pictures show the same movement.
 
-### Requirement: Спутники и гости
-`party[i].activity` SHALL следовать за героем: `combat` в бою, `walk` в пути, `sit` за столом, иначе `idle`. `guild_adventurers[i].activity` и `shared_actors[i].activity` SHALL вычисляться правилом героя для их собственного мира; для авантюриста, нанятого другим игроком, — правилом спутника у его предводителя.
+### Requirement: Satellites and guests
+`party[i].activity` SHALL follow the hero: `combat` in combat, `walk` in transit, `sit` at the table, otherwise `idle`. `guild_adventurers[i].activity` and `shared_actors[i].activity` must be calculated by the hero rule for their own world; for an adventurer hired by another player, by the companion rule of his leader.
 
-#### Scenario: Отряд в пути
-- **WHEN** герой идёт по дороге с двумя спутниками
-- **THEN** у обоих `activity` равно `walk`, а с началом боя — `combat`
+#### Scenario: A squad on the way
+- **WHEN** hero Walks on a Road with Two Satellites
+- **THEN** both `activity`s are `walk`s and `combat`s when the battle begins.
 
-#### Scenario: Гость мира
-- **WHEN** другой игрок дерётся поблизости
-- **THEN** его запись в `shared_actors` отдаёт `combat`
+#### Scenario: Guest of the World
+- **WHEN** another player fighting nearby
+- **THEN** his entry in `shared_actors` gives `combat`
 
-### Requirement: Жители улиц
-Каждая запись `street_looks` SHALL нести `activity: "errand"`.
+### Requirement: Street residents
+Each `street_looks` record SHALL carry a `activity: "errand"`.
 
-#### Scenario: Житель с корзиной
-- **WHEN** клиент читает `street_looks.villager_basket`
-- **THEN** запись содержит `activity` равное `errand`
+#### Scenario: Resident with basket
+- **WHEN** customer reads `street_looks.villager_basket`
+- **THEN** the record contains `activity` equal to `errand`.
 
-### Requirement: Флаг анимации в `/api/view`
-`GET /api/view` SHALL отдавать поле `animation` — `legacy` или `mixamo` — из переменной окружения `HERO_REMOTE_ANIMATION`, по умолчанию `ANIMATION_DEFAULT`. Неверное значение SHALL давать `legacy` и запись в журнал. Страница SHALL передавать значение сцене до её загрузки; параметр адреса `?animation=` SHALL иметь приоритет над полем.
+### Requirement: Animation flag in `/api/view`
+`GET /api/view` SHALL give the `animation` field — `legacy` or `mixamo` — from the `HERO_REMOTE_ANIMATION` environment variable, by default `ANIMATION_DEFAULT`. The wrong value must give `legacy` and the entry to the journal. The page must transmit the value of the scene before it loads; the `?animation=` address parameter must take precedence over the field.
 
-#### Scenario: Стенд по умолчанию
-- **WHEN** переменная не задана
-- **THEN** `/api/view` отдаёт `"animation": "legacy"`, сцена играет прежние позы
+#### Scenario: Stand by default
+- **WHEN** variable
+- **THEN** `/api/view` gives `"animation": "legacy"`, the scene plays the same poses
 
-#### Scenario: Сравнение на одном стенде
-- **WHEN** страница открыта с `?animation=mixamo`
-- **THEN** сцена работает на миксере, а соседняя вкладка без параметра — на прежних позах
+#### Scenario: Comparison on one stand
+- **WHEN** page open with `?animation=mixamo`
+- **THEN** the scene works on the mixer, and the adjacent tab without a parameter - on the former poses.
 
-### Requirement: Откат без пересборки
-Переменная `HERO_REMOTE_ANIMATION=legacy` и перезапуск сервера SHALL возвращать прежний вид персонажей без новой экспортной сборки.
+### Requirement: Recoil without reassembly
+The `HERO_REMOTE_ANIMATION=legacy` variable and server restart SHALL return the original character appearance without a new export build.
 
-#### Scenario: Откат на стенде
-- **WHEN** владелец выставил `HERO_REMOTE_ANIMATION=legacy` и перезапустил сервер
-- **THEN** после перезагрузки страницы персонажи анимированы как до изменения
+#### Scenario: Recoil at the stand
+- **WHEN** the owner set up `HERO_REMOTE_ANIMATION=legacy` and restarted the server.
+- **THEN** after the page reload, the characters are animated as before the change
 
-### Requirement: 2D-режим без сцены
-Страница без 3D-сцены SHALL работать как раньше: новые поля снимка игнорируются, статусные подписи не меняются.
+### Requirement: 2D mode without a scene
+A page without a 3D scene SHALL work as before: new fields are ignored, status signatures do not change.
 
-#### Scenario: Нет Godot-сборки
-- **WHEN** `/api/view` отдаёт `godot: false`
-- **THEN** игра рисуется на холсте и реагирует на команды, как до изменения
+#### Scenario: No Godot-built
+- **WHEN** `/api/view` gives `godot: false`
+- **THEN** the game is drawn on canvas and reacts to commands as before the change.

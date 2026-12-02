@@ -1,14 +1,14 @@
-# Архитектура web: карточка с шестью слотами
+# Web architecture: a card with six slots
 
 ## ADDED Requirements
 
-### Requirement: Шесть строк снаряжения
-Карточка героя SHALL показывать шесть строк слотов: правая рука, вторая рука, одежда и броня, голова, спина, аксессуар. Для вещей головы и спины без иконки SHALL показываться запасные пиктограммы `helmet` и `cape`.
+### Requirement: Six lines of equipment
+The hero card SHALL show six lines of slots: right hand, second hand, clothing and armor, head, back, accessory. For head and back items without an icon, spare pictograms `helmet` and `cape` should be shown.
 
-#### Scenario: Карточка
-- **WHEN** игрок открывает карточку героя с кастрюлей на голове и скатертью на спине
-- **THEN** видны шесть строк, строки головы и спины заполнены названиями, качеством и характеристиками
+#### Scenario: Card
+- **WHEN** the player opens the hero card with a pot on his head and a tablecloth on his back.
+- **THEN** six lines are visible, the lines of the head and back are filled with names, quality and characteristics.
 
-#### Scenario: 2D-режим
-- **WHEN** сцена недоступна
-- **THEN** те же шесть строк показываются в 2D
+#### Scenario: 2D mode
+- **WHEN** stageless
+- **THEN** the same six lines are shown in 2D.

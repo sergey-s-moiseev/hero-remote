@@ -1,127 +1,127 @@
-# Порядок симуляции
+# Simulation order
 
 ## Purpose
-Авторитетное игровое время и порядок событий обеспечивают предсказуемый бой, паузу и применение асинхронных решений независимо от скорости ответа AI.
+Authoritative game time and order of events ensure predictable combat, pause and application of asynchronous solutions regardless of the speed of the AI response.
 
 ## ADDED Requirements
 
-### Requirement: Тик и порядок событий
-Сервер SHALL использовать тик 250 мс. Команды и вмешательства обрабатываются перед игровыми фазами того же тика. Затем применяются результаты AI с проверкой зависимостей, завершаются перемещения и сделки, разрешается готовый боевой раунд, применяются последствия, публикуется снимок. Сервер сохраняет RNG и при перезапуске продолжает с сохранённого тика.
+### Requirement: Tick and order of events
+The server SHALL use the 250 tick ms. Commands and interventions are processed before the game phases of the same tick. Then the AI results are applied with dependency verification, movements and trades are completed, a ready-made combat round is allowed, consequences are applied, the picture is published. The server saves the RNG and, when restarted, continues from the saved tick.
 
-#### Scenario: Одновременный знак и удар
-- **WHEN** лечение и готовый удар попали в один тик
-- **THEN** лечение применяется до раунда; исход фиксируется один раз по серверному порядку
+#### Scenario: Simultaneous sign and kick
+- **WHEN** treatment and finished kick hit in one tic
+- **THEN** treatment is applied before the round; the outcome is recorded once in server order
 
-### Requirement: Порционный догон симуляции
-Сервер SHALL догонять пропущенные тики порциями не более 400 за один вызов синхронизации и продолжать догон следующими вызовами. Вмешательство игрока применяется к полностью догнанному состоянию мира.
+### Requirement: Portioned Dogon of Simulation
+The server SHALL catch up with missed tics in portions no more than 400 in one synchronization call and continue to catch up with the following calls.
 
-#### Scenario: Возобновление после простоя
-- **WHEN** мир накопил больше 400 пропущенных тиков
-- **THEN** один запрос продвигает его не более чем на 400 тиков, а последующие запросы продолжают догон, не блокируя остальные миры
+#### Scenario: Resume after downtime
+- **WHEN** the world has accumulated more 400 missed tics
+- **THEN** one request promotes it to no more than 400 ticks, and subsequent requests continue to catch up without blocking other worlds.
 
-#### Scenario: Вмешательство во время догона
-- **WHEN** игрок отправляет знак, пока мир не догнал текущее время
-- **THEN** сервер сначала доводит мир до актуального тика и только затем применяет вмешательство
+#### Scenario: Intervention during the Dogon
+- **WHEN** the player sends a sign before the world catches up with the current time.
+- **THEN** the server first brings the world to the actual tick and only then applies intervention.
 
-### Requirement: Момент записи события
-Сервер SHALL сохранять фактическое время события отдельно от активного тика. Порядок событий и расчёт игровых таймеров определяются игровым временем.
+### Requirement: The moment of recording the event
+The server SHALL keep the actual time of the event separate from the active tick, and the order of events and the calculation of game timers are determined by game time.
 
-#### Scenario: Перерыв между сессиями
-- **WHEN** следующее событие записано после возобновления игры
-- **THEN** его фактическое время отражает перерыв, а игровой тик учитывает только активное время
+#### Scenario: Break between sessions
+- **WHEN** the following event is recorded after the game is resumed
+- **THEN** its actual time reflects the break, and the game tick takes into account only active time
 
-### Requirement: День и ночь
-Игровые сутки SHALL длиться 10 активных минут. День с 05:00 до 23:00 занимает 7 минут 30 секунд. Ночь с 23:00 до 05:00 занимает 2 минуты 30 секунд. Сервер определяет фазу по активному тику и передаёт её и границы суток в снимке. Новый мир начинается днём. Самостоятельные наёмники используют фазу того же мира.
+### Requirement: Day and night
+The game day SHALL last 10 active minutes. The day from 05:00 to 23:00 takes 7 minutes of 30 seconds. The night from 23:00 to 05:00 takes 2 minutes of 30 seconds. The server determines the phase by the active tick and transmits it and the boundaries of the day in the image. The new world begins during the day. Self-driving mercenaries use the phase of the same world.
 
-#### Scenario: Уход до рассвета
-- **WHEN** игрок уходит ночью и позже возвращается
-- **THEN** мир показывает фазу, которой достиг на запущенном сервере за время отсутствия игрока.
+#### Scenario: Gone before dawn
+- **WHEN** the player leaves at night and returns later.
+- **THEN** the world shows the phase reached on the running server during the absence of the player.
 
-#### Scenario: Вечер застаёт героя в походе
-- **WHEN** начинается ночь
-- **THEN** начатый бой продолжается с ночными модификаторами. Герой и наёмники возвращаются в безопасное место без нового боя, в том числе из незавершённой групповой вылазки в Архивах. В городе и гильдии они общаются, отдыхают и лечатся до рассвета.
+#### Scenario: The evening catches the hero on the hike
+- **WHEN** night-time
+- **THEN** the hero and the mercenaries return to safety without a new fight, including from an unfinished group raid at the Archives, in the city and guild, they communicate, rest and be healed until dawn.
 
-#### Scenario: Ночной досуг
-- **WHEN** герой или наёмник закончил разговор или выпил эль, а до рассвета ещё есть время
-- **THEN** он выбирает следующее занятие. Разговор за столом бесплатен. Герой может снять комнату в таверне и лечь спать, если хватает денег и времени до рассвета. Наёмники между вылазками посещают таверну или общаются в гильдии.
+#### Scenario: Nighttime leisure
+- **WHEN** the hero or mercenary has finished the conversation or had a drink of ale, and there is still time before dawn.
+- **THEN** he chooses his next class, and the conversation at the table is free, and the hero can rent a room in the tavern and go to bed if he has enough money and time before dawn, and the mercenaries between trips visit the tavern or communicate in the guild.
 
-#### Scenario: Боевые модификаторы ночью
-- **WHEN** боевой раунд разрешается ночью
-- **THEN** атаки монстров на 25% сильнее. Это усиление не применяется к тренировочному противнику. «Усталость» снижает урон атак героя и наёмников на 25% и повышает получаемый ими боевой урон на 50%. На рассвете модификаторы прекращают действовать.
+#### Scenario: Combat Modifiers at Night
+- **WHEN** fighting round is allowed at night
+- **THEN** the monsters' attacks on 25% are stronger. This amplification does not apply to the training opponent. "Fatiguration" reduces the damage of the hero's attacks on the 25% and increases the combat damage they receive on the 50%. At dawn, the modifiers cease to operate.
 
-#### Scenario: Отдых в укрытии ночью
-- **WHEN** герой или наёмник проводит часть ночи на отдыхе в помещении
-- **THEN** здоровье постепенно восстанавливается, до 15% максимума за полную ночь. Открытая местность, дорога и бой не дают этого восстановления.
+#### Scenario: Resting in shelter at night
+- **WHEN** A hero or mercenary spends part of the night resting indoors
+- **THEN** and the health is slowly recovering, to the 15% maximum in a full night, and the open terrain, the road and the fight are not giving that recovery.
 
-### Requirement: Авторитетное перемещение
-Сервер SHALL определять проходимую траекторию, положение героя и момент прибытия. Снимок предоставляет клиенту данные для отображения текущего участка пути. Потеря доступности пути вызывает пересчёт либо пересмотр цели.
+### Requirement: Authoritative Relocation
+The server SHALL determine the path it's going to take, the hero's position, the moment it arrives, and the image provides the client with data to show the current path, and the loss of path availability causes the target to be recalculated or revised.
 
-#### Scenario: Продолжение на пути
-- **WHEN** герой движется по полю и последняя вкладка закрывается
-- **THEN** герой продолжает путь, а следующий снимок показывает текущий участок маршрута.
+#### Scenario: Continuing on the way
+- **WHEN** the hero moves through the field and the last tab closes.
+- **THEN** the hero continues on the way, and the next picture shows the current section of the route.
 
-#### Scenario: Загрузка посреди непрерывного участка
-- **WHEN** мир героя или самостоятельного искателя загружается посреди пути к цели
-- **THEN** сервер восстанавливает траекторию, тики начала и прибытия, конечную цель и оставшиеся остановки. Транзитные узлы не порождают события прибытия, а начало вылазки отмечается один раз.
+#### Scenario: Loading in the middle of a continuous section
+- **WHEN** the world of a hero or self-seeker loads in the middle of the path to the goal
+- **THEN** the server recovers the trajectory, the tics of the beginning and arrival, the final target and the remaining stops. The transit nodes do not generate the arrival events, and the start of the foray is marked once.
 
-#### Scenario: Смена пути после знака
-- **WHEN** герой принимает знак в движении и пересмотр меняет цель
-- **THEN** сервер начинает новый проходимый путь с текущего положения героя
+#### Scenario: Changing path after sign
+- **WHEN** the hero takes a sign in motion and the revision changes the goal.
+- **THEN** the server starts a new path from the current position of the hero.
 
-### Requirement: Бой с барьером решений
-Бой SHALL быть дискретным по раундам с непрерывной визуализацией. Активные участники локально выбирают действия по состоянию раунда. Решение противника им недоступно. Сервер разрешает раунд после минимальной длительности в 6 активных тиков, когда выборы готовы, либо по общему сроку в 3 секунды. Затем в стабильном порядке применяются зелья и защита, попытки побега, суммарный урон и одновременные поражения. При отсутствии локального выбора по истечении срока участник защищается.
+### Requirement: Fighting the Decision Barrier
+The fight SHALL be discrete in rounds with continuous visualization. Active participants locally select actions on the state of the round. The opponent's decision is not available to them. The server allows the round after the minimum duration in 6 active tics when the election is ready, or at a total time in 3 seconds. Then, potions and protection, escape attempts, total damage and simultaneous defeats are stably applied.
 
-#### Scenario: Медленный ответ наблюдателя
-- **WHEN** Jev ещё готовит предложение для раунда
-- **THEN** симуляция разрешает раунд по локальным действиям. Поздний ответ записывается для сравнения с исходным раундом и ревизией.
+#### Scenario: Slow response from the observer
+- **WHEN** Jev is still preparing a proposal for the round
+- **THEN** the simulation allows a round by local action, and the late response is recorded for comparison with the initial round and the audit.
 
-#### Scenario: Одновременная гибель
-- **WHEN** после суммарного урона герой и враг имеют 0 HP
-- **THEN** награда врага начисляется один раз, затем герой отправляется в госпиталь с обычным штрафом
+#### Scenario: Simultaneous death
+- **WHEN** after total damage, the hero and enemy have a 0 HP.
+- **THEN** the reward of the enemy is calculated once, then the hero goes to the hospital with the usual fine.
 
-#### Scenario: Раунд со спутниками
-- **WHEN** у героя есть спутники и раунд разрешается
-- **THEN** сервер применяет их поддержку одновременно с исходом раунда. После успешного побега поддержка пропускается. Износ, поломка и исчезновение боевых бонусов применяются до публикации снимка
+#### Scenario: Round with satellites
+- **WHEN** the hero has companions and a round is allowed.
+- **THEN** the server uses support for them at the same time as the outcome of the round. After a successful escape, support is skipped.
 
-#### Scenario: Пауза после победы
-- **WHEN** мир ставится на паузу после победы
-- **THEN** оставшееся время отображения тела измеряется активными тиками и сохраняется после возобновления
+#### Scenario: Pause after win
+- **WHEN** the world is put on pause after victory.
+- **THEN** the remaining body display time is measured by active tics and persists after resumption
 
-### Requirement: Предупреждение об опасном приёме
-Если опасный приём даёт участникам шанс отреагировать, сервер SHALL опубликовать наблюдаемую подготовку до выбора действия, на которое она влияет. Состояние указывает угрозу и связанные с ней допустимые наблюдения. Результат определяется в обычном порядке раунда. Сохранение удерживает подготовку, её срок и факт применения.
+### Requirement: Warning of dangerous reception
+If a dangerous technique gives participants a chance to react, the server SHALL publish the observed preparation before selecting the action it affects. The condition indicates the threat and the associated permissible observations. The result is determined in the normal order of the round. Preservation holds the preparation, its duration and the fact of application.
 
-#### Scenario: Продолжение после перезапуска
-- **WHEN** мир сохраняется во время подготовки рывка кабана и затем загружается
-- **THEN** подготовка восстанавливается с тем же оставшимся временем. Она даёт те же возможности реакции и разрешается один раз. Поздний снимок с уже известным исходом не создаёт новое предупреждение
+#### Scenario: Continuation after restart
+- **WHEN** peace is saved during the preparation of the boar's jerk and then loaded
+- **THEN** the preparation is restored with the same remaining time. It gives the same reaction possibilities and resolves once. A late picture with a known outcome does not create a new warning.
 
-#### Scenario: Движение без отдельного эффекта
-- **WHEN** противник поправляет каску или его крышка отскакивает после подтверждённого удара
-- **THEN** клиент воспроизводит движение в соответствии с событием. Оно не изменяет действия, время боя и урон
+#### Scenario: Movement without separate effect
+- **WHEN** the opponent corrects the helmet or his lid bounces after a confirmed blow
+- **THEN** the client is reproducing movement according to the event. It does not change the actions, the time of the battle or the damage.
 
-### Requirement: Порядок записи личного опыта
-Подтверждённый исход SHALL обновлять личную память и отношения на стороне симуляции. Снимок контекста реплики формируется сервером для конкретного события. Готовая реплика относится к этому событию и не изменяет его последствия.
+### Requirement: The order of recording personal experience
+The confirmed outcome SHALL update the personal memory and the simulation-side relationship, the replica context snapshot is generated by the server for the specific event, and the finished replica refers to the event and does not change the consequences.
 
-#### Scenario: Поздняя реплика о поражении
-- **WHEN** бой завершился поражением, а фоновый ответ ещё не пришёл
-- **THEN** состояние боя, личный опыт и отношения уже соответствуют исходу. Дневник показывает авторскую реакцию до появления допустимой реплики
+#### Scenario: A late remark on defeat
+- **WHEN** the battle ended in defeat, and the background response has not yet come.
+- **THEN** the battle state, personal experience and relationships are already matching the outcome.
 
-### Requirement: Изменение во время ожидания
-Вмешательство SHALL инвалидировать связанные решения ещё не разрешённого раунда и инициировать пересмотр без продления исходного deadline. Устаревший ответ отклоняется; при нехватке времени используется защита. Ожидание AI использует monotonic real-time, игровые cooldown — активное время. Пауза отменяет ожидание и помечает ответы устаревшими, а возобновление создаёт новый deadline.
+### Requirement: Changes in waiting time
+The intervention SHALL disable the associated decisions of the not yet authorized round and initiate a review without extending the original deadline. The outdated response is rejected; when time is short, protection is used. AI wait uses monotonic real-time, game cooldown uses active time. Pause cancels the wait and marks the answers with outdated, and renewal creates a new deadline.
 
-#### Scenario: Знак во время ожидания
-- **WHEN** герой получил молнию до ответа
-- **THEN** старое решение не исполняется, повторное ожидание не продлевает раунд бесконечно
+#### Scenario: Sign while waiting
+- **WHEN** hero gets lightning before answering
+- **THEN** the old decision is not executed, the second wait does not extend the round indefinitely.
 
-### Requirement: Подход к сундуку
-Сервер SHALL вести подход к сундуку по активным тикам. Открытие происходит после достижения конца подхода и при свободной комнате. Обычный сундук остаётся открытым до конца захода, а бой с мимиком привязан к месту сундука.
+### Requirement: Approach to the chest
+The server SHALL approach the chest by active tics, opening after reaching the end of the approach and with the room open, the ordinary chest remains open until the end of the call, and the fight with facial expressions is tied to the chest.
 
-#### Scenario: Снимок во время подхода
-- **WHEN** клиент получает фазу подхода, возврата или боя с мимиком
-- **THEN** он показывает соответствующую позицию героя в комнате и фактическое состояние сундука
+#### Scenario: A picture during the approach
+- **WHEN** the client receives the approach, return or combat phase with facial expressions
+- **THEN** it shows the corresponding position of the hero in the room and the actual state of the chest.
 
-### Requirement: Ночные смены горожан
-Большинство НПЦ SHALL отдыхать ночью. У назначенных дежурных работа занимает одну половину ночи. Из остальных один НПЦ может выходить на дежурство на одну половину ночи. Его личность и время дежурства меняются по ночам. Трактирщица может обслуживать гостей всю ночь.
+### Requirement: Night shifts of citizens
+Most NPCs SHALL rest at night, assigned duty officers have one half of the night, one NPC can go on duty for one half of the night, his personality and duty changes at night, the innkeeper can serve guests all night.
 
-#### Scenario: Дежурный закончил смену
-- **WHEN** заканчивается ночная смена
-- **THEN** НПЦ покидает рабочее место. Герой и самостоятельные наёмники проверяют его присутствие в момент оказания услуги или приёма отчёта. Пауза и загрузка сохранения сохраняют время смены.
+#### Scenario: On duty finished shift
+- **WHEN** night-shift
+- **THEN** the NPC leaves the workplace, the hero and the self-employed mercenaries check his presence when the service is rendered or the report is received, the pause and the download of the save save save time for the shift.

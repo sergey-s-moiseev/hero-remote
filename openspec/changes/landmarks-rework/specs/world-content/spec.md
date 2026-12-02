@@ -1,36 +1,36 @@
-# Мир и контент: площадь, торговцы и ансамбли
+# World and content: square, merchants and ensembles
 
 ## ADDED Requirements
 
-### Requirement: Рыночная площадь
-Рыночный двор SHALL быть площадью с аукционным помостом (колокол, доска лота), пятью лавками, весами, доской цен, скамьями и фонарями. Табличка с надписью «Аукцион» SHALL быть удалена.
+### Requirement: Market Square
+The market yard SHALL be an area with an auction platform (bell, lot board), five shops, a scale, a price board, benches and lanterns. The sign that says "Auction" should be removed.
 
-#### Scenario: Днём
-- **WHEN** герой приходит на Рыночный двор днём
-- **THEN** видны открытые лавки с товарами, торговцы за ними и помост аукциониста
+#### Scenario: By day
+- **WHEN** heroes come to the Market Court during the day
+- **THEN** you can see open shops with goods, traders behind them and the auctioneer's platform.
 
-### Requirement: Торговцы
-На площади SHALL работать пять именных торговцев с простым мозгом: аукционист, стрельник, травница, рыбница и гончар. Днём они SHALL стоять за лавками, вечером SHALL уходить в таверну или домой. Герой SHALL покупать зелья и боеприпасы на площади по своему решению.
+### Requirement: Merchants
+The square SHALL have five registered dealers with a simple brain: an auctioneer, a shooter, a herb, a fisherwoman and a potter, they should stand at the shops in the day, go to the tavern or home in the evening, the hero must buy potions and ammunition in the square according to his decision.
 
-#### Scenario: Стрельник
-- **WHEN** герою нужны стрелы и он на площади днём
-- **THEN** он покупает их у стрельника, а предложение видно в отдельном блоке рядом с лентой событий
+#### Scenario: The shooter
+- **WHEN** he needs arrows and he's in the square by day.
+- **THEN** he buys them from the shooter, and the offer is visible in a separate block next to the event tape.
 
-#### Scenario: Вечером
-- **WHEN** наступает вечер
-- **THEN** торговцы закрывают лавки и уходят, покупки на площади недоступны до утра
+#### Scenario: Tonight
+- **WHEN** evening
+- **THEN** the merchants close the shops and leave, shopping in the square is not available until the morning
 
-### Requirement: Ансамбли точек карты
-Гильдия SHALL быть комплексом за воротами со стеной: главный зал, тренировочный двор с галереей, двор дрессировщика, навес над доской поручений и колокольня. Каждая застава, кордон, портовое строение и вход в Архив SHALL быть ансамблем из главного объекта, трёх-четырёх подсобных предметов, участка земли, ночного света и знака принадлежности. Вывески SHALL NOT нести надписей.
+### Requirement: Ensembles of map points
+The guild SHALL be a complex behind the gate with a wall: the main hall, a training yard with a gallery, a trainer's yard, a canopy over the errand board and a bell tower. Each outpost, cordon, port building and entrance to the Archive should be an ensemble of the main object, three or four auxiliary objects, a plot of land, night light and a sign of belonging. Signs SHALL NOT bear inscriptions.
 
-#### Scenario: Западная застава
-- **WHEN** игрок смотрит на Западную заставу
-- **THEN** он видит сторожку с навесом, шлагбаум, фонарь, скамью и доску с печатью гильдии, а не одну сторожку
+#### Scenario: The Western Outpost
+- **WHEN** player looks at the West Outpost
+- **THEN** he sees a gatehouse with a canopy, a gate, a lantern, a bench and a board with the seal of the guild, not one gatehouse.
 
-#### Scenario: Гильдия
-- **WHEN** игрок смотрит на гильдию сверху
-- **THEN** видны ворота с флагами, зал, тренировочный двор с галереей, вольеры и колокольня
+#### Scenario: Guild
+- **WHEN** player looks at the guild from above
+- **THEN** visible gate with flags, hall, training yard with gallery, enclosures and bell tower
 
-#### Scenario: Порт ночью
-- **WHEN** наступает ночь
-- **THEN** на порту горит маяк и фонари у конторы, кран и ящики видны при свете
+#### Scenario: Port at night
+- **WHEN** nightfall
+- **THEN** at the port lighthouse and lanterns at the office, crane and boxes are visible in the light

@@ -8,14 +8,17 @@ import secrets
 import sqlite3
 import time
 import unicodedata
+from collections import Counter
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, field
 from functools import partial
 from logging import getLogger
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import RLock
+from threading import Lock, RLock
 
+from .admin_history import (AUDIT_TABLE, GOLD_TABLE, PRICES_TABLE, audit, audit_entries, gold_report,
+                            record_prices, utc_day, write_gold)
 from .balance import Balance, DEFAULT_BALANCE
 from .gods import GodPresence
 from .digest import AbsenceArchive, build_digest
@@ -84,9 +87,17 @@ class Session:
     fortress_demo: bool = False
     absence: AbsenceArchive = field(default_factory=AbsenceArchive)
     god: GodPresence | None = None
+    gold_changes: Counter = field(default_factory=Counter)
 
     def __post_init__(self):
         self.campaign.world.archive_events = self.archive_events
+        self.campaign.world.gold_changed = self.record_gold
+
+    def record_gold(self, source, amount):
+        if amount and getattr(self.campaign, "shared_world", None) is not None:
+            day = utc_day(self.campaign.world.event_clock()).isoformat()
+            self.gold_changes[day, source, amount > 0] += abs(amount)
+            self.dirty = True
 
     def archive_events(self, events):
         self.absence.collect(events, self.last_seen_at)
@@ -174,6 +185,7 @@ class SessionStore:
         self._restore = restore
         self._dump = dump
         self._lock = RLock()
+        self._trial_slot = Lock()
         self._sessions: dict[str, Session | None] = {}
         self._closed = False
         self._realm = SharedWorld(arena_pair_heroes=os.environ.get("HERO_REMOTE_ARENA_PAIR_HEROES", "1") != "0")
@@ -183,8 +195,12 @@ class SessionStore:
                     db.execute("PRAGMA journal_mode=WAL")
                 db.execute(_WORLD_TABLE)
                 db.execute(_BALANCE_TABLE)
+                db.execute(AUDIT_TABLE)
+                db.execute(GOLD_TABLE)
+                db.execute(PRICES_TABLE)
                 row = db.execute("SELECT data FROM game_balance WHERE id=1").fetchone()
                 self.balance = Balance(**json.loads(row[0])) if row else DEFAULT_BALANCE
+                record_prices(db, self.wall_clock(), self.balance)
                 worlds = db.execute("SELECT owner,name,gender,revision,data FROM worlds ORDER BY owner").fetchall()
             now = self.clock()
             for key, *row in worlds:
@@ -259,12 +275,54 @@ class SessionStore:
         with self._lock:
             return overview(self.list_heroes(), self._sessions, self._realm, self.clock(), self.wall_clock())
 
-    def prepare_fortress_demo(self, key):
+    def admin_audit(self, before):
+        with self._lock, self._db() as db:
+            return audit_entries(db, before)
+
+    def admin_gold(self, days):
+        with self._lock, self._db() as db:
+            return gold_report(db, self.wall_clock(), days)
+
+    def trial_balance(self, proposed, seconds, hero_id, expected_revision):
+        from .admin_trial import compare_balances
+
+        if not self._trial_slot.acquire(blocking=False):
+            raise SessionBusy("Другой пробный прогон ещё выполняется")
+        try:
+            with self._lock:
+                current = self.balance
+                if current.revision != expected_revision:
+                    return None
+                captured_at = self.wall_clock()
+                state, name = None, None
+                if hero_id is not None:
+                    session = self._sessions.get(hero_id)
+                    if session is None:
+                        raise SessionNotFound(hero_id)
+                    campaign = session.campaign
+                    realm = self._realm
+                    if (getattr(campaign, "shared_world", None) is not realm
+                            or campaign.shared_actor_id not in realm.players):
+                        raise ValueError("Для прогона выберите активного героя общего мира")
+                    if campaign.possession.active or campaign.arena_duel or realm.expedition_snapshot(campaign):
+                        raise ValueError("Герой занят во вселении, на арене или в совместной вылазке")
+                    data = dump_campaign(campaign)
+                    data["shared_roster_seed"] = realm.roster_seed
+                    state = (hero_id, realm.phase.tick, realm.roster_seed, json.dumps(data, allow_nan=False))
+                    name = session.name
+            return {**compare_balances(state, current, proposed, seconds, captured_at),
+                    "hero": name, "captured_at": captured_at}
+        finally:
+            self._trial_slot.release()
+
+    def prepare_fortress_demo(self, key, *, audited=False):
         with self._lock:
             source = self._get(key)
             campaign = source.campaign
             if source.fortress_demo:
                 raise ValueError("Герой уже находится в демо-мире")
+            if source.god and source.god.limbo_started_at is not None:
+                raise ValueError("Герой должен вернуться из лимба перед запуском демо")
             if not self._realm.compatible(campaign) or campaign.world.combat or campaign.possession.active:
                 raise ValueError("Завершите бой или вселение перед запуском демо")
             realm = campaign.shared_world
@@ -285,6 +343,9 @@ class SessionStore:
             successor = next((item for item in realm.players.values() if item is not source), None) if was_host else None
             with self._db() as db:
                 self._write_save(db, key, demo)
+                write_gold(db, source.gold_changes)
+                if audited:
+                    audit(db, self.wall_clock(), "fortress_demo", hero_id=key, name=source.name)
                 if successor:
                     successor_key = next(owner for owner, item in self._sessions.items() if item is successor)
                     self._write_save(db, successor_key, successor, shared_roster=True)
@@ -298,35 +359,56 @@ class SessionStore:
             self._mark_saved(demo)
             self._sessions[key] = demo
 
-    def delete_hero(self, key):
+    def delete_hero(self, key, *, audited=False):
         with self._lock:
+            saved = []
             with self._db() as db:
-                deleted = db.execute("DELETE FROM worlds WHERE owner=?", (key,)).rowcount
-                if not deleted:
+                row = db.execute("DELETE FROM worlds WHERE owner=? RETURNING name", (key,)).fetchone()
+                if row is None:
                     raise SessionNotFound("Гостевой мир не найден")
+                if session := self._sessions.get(key):
+                    write_gold(db, session.gold_changes)
+                if audited:
+                    audit(db, self.wall_clock(), "hero_deleted", hero_id=key, name=row[0])
                 remaining_host = self._realm.detach(key)
                 if remaining_host:
                     for owner, session in self._sessions.items():
                         if owner != key and session is not None and session.dirty:
                             self._write_save(db, owner, session)
+                            saved.append(session)
             self._sessions.pop(key, None)
-            if remaining_host:
-                for session in self._realm.players.values():
-                    if session.dirty:
-                        self._mark_saved(session)
+            for session in saved:
+                self._mark_saved(session)
 
-    def update_balance(self, balance, *, expected_revision=None):
+    def update_balance(self, balance, *, expected_revision=None, restored_from=None):
         with self._lock:
             if expected_revision is not None and self.balance.revision != expected_revision:
                 return False
+            if balance == self.balance:
+                return True
             with self._db() as db:
                 db.execute("INSERT INTO game_balance VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET data=excluded.data",
                            (json.dumps(asdict(balance)),))
+                action = "balance_restored" if restored_from is not None else "balance_updated"
+                audit(db, self.wall_clock(), action, previous=asdict(self.balance), current=asdict(balance),
+                      restored_from=restored_from)
+                record_prices(db, self.wall_clock(), balance)
             self.balance = balance
             for session in self._sessions.values():
                 if session is not None:
                     session.campaign.world.balance = balance
             return True
+
+    def restore_balance(self, entry_id, expected_revision):
+        with self._lock:
+            with self._db() as db:
+                row = db.execute("SELECT data FROM admin_audit WHERE id=? AND action IN (?, ?)",
+                                 (entry_id, "balance_updated", "balance_restored")).fetchone()
+            if row is None:
+                raise KeyError(entry_id)
+            balance = Balance(**json.loads(row[0])["previous"])
+            return balance if self.update_balance(balance, expected_revision=expected_revision,
+                                                   restored_from=entry_id) else None
 
     def create(self, name, gender, seed=None, *, owner=None, appearance=None, owner_token=None,
                god_id=None, god_name=None, account_created_at=None, backstory=""):
@@ -379,6 +461,8 @@ class SessionStore:
             with self._db() as db:
                 db.execute("INSERT INTO worlds VALUES (?, ?, ?, ?, ?)",
                            (key, name, gender, session.revision, _envelope(session, self._dump)))
+                if getattr(campaign, "shared_world", None) is self._realm and campaign.world.hero.gold:
+                    write_gold(db, {(utc_day(wall_now).isoformat(), "starting", True): campaign.world.hero.gold})
                 inactive_hosts = [(other_key, other) for other_key, other in self._sessions.items()
                                   if other and other.dirty and other.god and other.god.limbo_started_at is not None]
                 for other_key, other in inactive_hosts:
@@ -500,10 +584,12 @@ class SessionStore:
                             (_envelope(session, self._dump, shared_roster=shared_roster), key, session.revision))
         if cursor.rowcount != 1:
             raise SessionBusy("Мир уже обновился в другом процессе")
+        write_gold(db, session.gold_changes)
 
     def _mark_saved(self, session):
         session.revision += 1
         session.dirty = False
+        session.gold_changes.clear()
         session.save_at = self.clock() + SAVE_INTERVAL
 
     def _save_many(self, items):
@@ -939,6 +1025,15 @@ class SessionStore:
                     target.execute(_BALANCE_TABLE)
                     target.executemany("INSERT INTO game_balance VALUES (?, ?)",
                                        source.execute("SELECT id,data FROM game_balance"))
+                    target.execute(AUDIT_TABLE)
+                    target.executemany("INSERT INTO admin_audit VALUES (?, ?, ?, ?)",
+                                       source.execute("SELECT id,occurred_at,action,data FROM admin_audit"))
+                    target.execute(GOLD_TABLE)
+                    target.executemany("INSERT INTO admin_gold_flow VALUES (?, ?, ?, ?)",
+                                       source.execute("SELECT day,source,incoming,outgoing FROM admin_gold_flow"))
+                    target.execute(PRICES_TABLE)
+                    target.executemany("INSERT INTO admin_price_samples VALUES (?, ?, ?)",
+                                       source.execute("SELECT id,occurred_at,data FROM admin_price_samples"))
             else:
                 source.backup(target)
 

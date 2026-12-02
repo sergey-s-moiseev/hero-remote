@@ -1,25 +1,25 @@
-# Конструктор вещей (gear-constructor)
+# Designer of things (gear-constructor)
 
 ## Why
 
-Каталог снаряжения — 1000 записей «40 семейств × 5 уровней × 5 отделок» (`hero_remote/equipment.py:20-61`, `FAMILIES`, `_make_item`) — различается только числами и двадцатью общими подписями. Клиент рисует 38 моделей, отделка ничего не меняет, уровень сдвигает цвет на 3 % (`godot/equipment_visuals.gd:19`, `:77`, `build`, `_finish_item`), одежда десяти семейств отличается только фасоном туники (`SHAPE_STYLES`, `godot/assets/hero_avatar.gd:47`), в интерфейсе — горсть общих пиктограмм (`gearIcons`, `hero_remote/static/play.js:442`). Вещь не имеет ни происхождения, ни биографии, ни правила, поэтому герою нечего выбирать и нечего вспоминать. Решение Сергея: вещь = основа × переделка × происхождение × ранг, со следами событий на экземпляре.
+Equipment catalogue. 1000 notes40 families 5 level 5 finishing`hero_remote/equipment.py:20-61`, `FAMILIES`, `_make_item` ) is distinguished only by numbers and twenty common signatures. The client draws 38 models, the finish does not change anything, the level shifts the color to 3 % (`godot/equipment_visuals.gd:19`, `:77`, `build`, `_finish_item` The clothing of ten families differs only in the style of the tunic ()`SHAPE_STYLES`, `godot/assets/hero_avatar.gd:47` ), in the interface - a handful of common pictograms (`gearIcons`, `hero_remote/static/play.js:442`). The thing has no origin, no biography, no rule, so the hero has nothing to choose and nothing to remember. Sergei's solution: the thing = the basis × rework × origin × rank, with traces of events on the instance.
 
 ## What Changes
 
-- Модель вещи: рецепт с устойчивым идентификатором `base.conversion.origin.tier` и экземпляр из рецепта, прочности, качества и до трёх следов. Каталог 1000 записей уходит, стартовые три вещи остаются под прежними идентификаторами и именами.
-- Таблица контента v1: 64 основы, 14 переделок, 9 происхождений, 5 рангов, 72 пары с русскими названиями в шести падежах и подписями, 17 следов, 9 пулов добычи.
-- Сервер разыгрывает особые свойства экземпляра по качеству и считает эффекты семи механизмов; словарь тегов противников покрывает все 19 видов врагов.
-- Добыча по местам и происхождениям, запас кузнеца по городским происхождениям, цены по рангу, первые находки по сценарию: три вещи таверны и «Запасной выход» из первого сундука Архива.
-- Совместимость с классом задаёт переделка, а не форма; боеприпасы — базой.
-- Модели: конструктор из мешей основ, общих деталей переделок и девяти штампов на восьми общих материалах; одежда из восьми съёмных деталей; та же библиотека даёт реквизит NPC и десять снарядов заклинаний. Ключи посадки примерочной сохраняются.
-- Один вайп всех миров командой с резервной копией и повышением версии схемы; пространства имён seed — `equipment-v2:`, `smith-v2:` и `gift-v2:`.
-- Карточка вещи в интерфейсе: иконка из атласа ImageGen, подпись, происхождение, тексты выпавших свойств, ранг, следы.
-- Инструмент проверки текстов вещей: структурная проверка и редактор DeepSeek с отчётом в репозитории.
+- Model of the thing: a recipe with a stable `base.conversion.origin.tier` ID and a copy from the recipe, strength, quality and up to three traces. The 1000 catalog of records goes away, the starting three things remain under the same identifiers and names.
+- Content table v1: 64 Basis, 14 Reworkings, 9 Origins, 5 Ranks, 72 Pairs with Russian Names in Six Cases and Signatures, 17 Traces, 9 Pools of Mining.
+- The server plays out the particular properties of the instance in quality and counts the effects of seven mechanisms; the vocabulary of opponent tags covers all 19 types of enemies.
+- Mining by place and origin, blacksmith stock by urban origin, price by rank, first finds according to the scenario: three things tavern and "Spare exit" from the first chest of the Archive.
+- Class compatibility is defined by alteration, not form; ammunition by base.
+- Models: constructor of mixes of bases, general parts of alterations and nine stamps on eight common materials; clothing of eight removable parts; the same library gives the props of the NPC and ten projectiles of spells. The landing keys of the fitting room are preserved.
+- One Wipe of all worlds team with backup and upgraded version of the scheme; seed namespaces - `equipment-v2:`, `smith-v2:` and `gift-v2:`.
+- Card of the thing in the interface: icon from the ImageGen atlas, signature, origin, texts of lost properties, rank, traces.
+- Text-checking tool for things: structural verification and DeepSeek editor with a report in the repository.
 
-[equipment-fit](../equipment-fit/proposal.md) — приостановлено, накатывается после конструктора: правки примерочной откладываются до новых моделей и возвращаются отдельной фазой на них.
+[equipment-fit](../equipment-fit/proposal.md) - suspended, rolled after the designer: the adjustments of the fitting room are postponed to new models and returned in a separate phase on them.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-29; реализация не начата.
+Status: Speck. Approved by Sergey as a 2026-11-29 direction; implementation has not started.
 
 ## Impact
 
-Капабилити: `character-equipment` (модель вещи, контент, правила, добыча, модели), новая `enemy-tags`, `web-platform` (карточка, иконки, вайп, каталог примерочной), `narrative-humor` (проверка текстов). Затрагивает `hero_remote/equipment.py`, `inventory.py`, `campaign.py` (`_drop_loot`, `_smith_stock`, `_apply_sign_effect`, `_sync_equipment_bonuses`, `_repair_gear`, `advance`), `world.py` (`attack_damage`, `_resolve_round`, `_healing_gain`), `progression.py`, `store.py`, `session.py`, `solo_adventures.py`, `narrative.py`, `equipment_fit.py`, `static/play.js`, `static/play.css`, `godot/equipment_visuals.gd`, `godot/assets/hero_avatar.gd`, `godot/assets/catalog_hero.gd`, `tools/` и `tests/`. Требование «Процедурный каталог экипировки» изменения `hero-remote-mvp` перестаёт действовать. Память, привязанность и выбор мозгом — [gear-attachment](../gear-attachment/proposal.md); наборы движений в бою и бросок заклинания — [combat-presentation](../combat-presentation/proposal.md); момент находки и «Опись находок» — [item-journal](../item-journal/proposal.md).
+Capabiliti: `character-equipment` (model of things, content, rules, mining, models), new `enemy-tags`, `web-platform` (card, icons, wiping, fitting room catalog), `narrative-humor` (Text checkers) Touching. `hero_remote/equipment.py`, `inventory.py`, `campaign.py` (`_drop_loot`, `_smith_stock`, `_apply_sign_effect`, `_sync_equipment_bonuses`, `_repair_gear`, `advance`), `world.py` (`attack_damage`, `_resolve_round`, `_healing_gain`), `progression.py`, `store.py`, `session.py`, `solo_adventures.py`, `narrative.py`, `equipment_fit.py`, `static/play.js`, `static/play.css`, `godot/equipment_visuals.gd`, `godot/assets/hero_avatar.gd`, `godot/assets/catalog_hero.gd`, `tools/` and `tests/`. Requirement "Procedural equipment catalogue" changes `hero-remote-mvp` it stops acting. Memory, attachment, and choice by the brain [gear-attachment](../gear-attachment/proposal.md); sets of movements in battle and casting spells. [combat-presentation](../combat-presentation/proposal.md); The moment of discovery and "Inventory of finds" - [item-journal](../item-journal/proposal.md).

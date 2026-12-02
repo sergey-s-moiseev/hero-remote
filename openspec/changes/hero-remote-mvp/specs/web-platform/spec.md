@@ -1,168 +1,168 @@
-# Архитектура web
+# Web architecture
 
 ## Purpose
-Браузерный Godot-клиент и авторитетный Python backend с серверными AI-интеграциями и ограниченным производством ассетов.
+A browser-based Godot client and authoritative Python backend with server-based AI integrations and limited Asset production.
 
 ## ADDED Requirements
 
-### Requirement: Авторитетный сервер
-Python backend SHALL владеть состоянием мира, правилами, симуляцией, сессиями, памятью и вызовами AI. Godot отвечает за представление, анимации, камеру и разрешённые действия игрока.
+### Requirement: Authoritative server
+Python backend SHALL have the state of the world, rules, simulation, sessions, memory and AI calls. Godot is responsible for the presentation, animations, camera and allowed actions of the player.
 
-#### Scenario: Подмена клиента
-- **WHEN** клиент отправляет произвольный баланс золота или позицию героя
-- **THEN** сервер не принимает их как авторитетные изменения
+#### Scenario: Substituting for a customer
+- **WHEN** the client sends an arbitrary gold balance or hero position.
+- **THEN** the server does not accept them as authoritative changes.
 
-#### Scenario: Состояние экипировки и похода
-- **WHEN** сервер публикует снимок кампании
-- **THEN** клиент получает поручения, состав группы, видимые сундуки и противников, идентификаторы внешности героя, экипировку, качество, прочность и бонусы. Сцена и модель во вкладке экипировки используют тот же 3D-облик и комплект. Во фрейме и заголовке карточки отображается рисованный портрет. Решения о луте, ремонте, наборе и торговле остаются на сервере
+#### Scenario: The state of equipment and hike
+- **WHEN** the server publishes a campaign snapshot
+- **THEN** the client receives assignments, group composition, visible chests and opponents, hero identifiers, equipment, quality, strength and bonuses. The scene and model in the equipment tab use the same 3D look and kit. The frame and title of the card display a painted portrait. Loot, repair, recruitment and trading decisions remain on the server.
 
-### Requirement: Серверные секреты
-Ключи провайдеров AI SHALL оставаться на сервере; браузер получает снимки состояния и события через версионированный контракт, восстанавливаясь после разрыва соединения.
+### Requirement: Server Secrets
+The AI provider keys SHALL remain on the server; the browser receives state snapshots and events through a versioned contract, recovering from a connection break.
 
-#### Scenario: Временная потеря связи
-- **WHEN** запрос обновления мира завершается ошибкой
-- **THEN** клиент показывает «Нет соединения» в индикаторе состояния и пишет подробности в консоль браузера. После успешного обновления индикатор снова показывает состояние мира.
+#### Scenario: Temporary loss of communication
+- **WHEN** the request for updates ends in an error
+- **THEN** the client shows "No connection" in the status indicator and writes details to the browser console. After a successful update, the indicator again shows the state of the world.
 
-#### Scenario: Переподключение
-- **WHEN** клиент пропустил события
-- **THEN** получает актуальный снимок и курсор без повторного применения наград
+#### Scenario: Reconnect
+- **WHEN** client missed out on
+- **THEN** receives a current snapshot and cursor without reapplying rewards
 
-### Requirement: Целевая платформа
-MVP SHALL запускаться в настольном web-браузере, использовать подходящий web renderer Godot и ограниченные сцены, текстуры и освещение. Поддерживаемые браузеры и измеримые бюджеты загрузки и кадров утверждаются после ранней технической проверки.
+### Requirement: Target platform
+MVP SHALL run in a desktop web browser, use a suitable web renderer Godot and limited scenes, textures and lighting. Supported browsers and measurable download and frame budgets are approved after an early technical review.
 
-#### Scenario: Первый вертикальный срез
-- **WHEN** герой загружен в тестовую сцену браузера
-- **THEN** проверены загрузка, анимации, звук после действия пользователя, сворачивание вкладки и возобновление
+#### Scenario: The first vertical slice
+- **WHEN** hero uploaded to the test scene of the browser
+- **THEN** checked download, animations, sound after user action, tab folding and resuming
 
-### Requirement: Стартовый редактор героя
-Браузер SHALL открывать редактор для гостя без мира. В редакторе можно задать имя, выбрать телосложение и его детали, форму головы, лицо, причёску, тон кожи и цвет волос. Имя и внешность рандомизируются отдельно. Круглый рисованный портрет и карточки показывают выбранное сочетание лица и причёски.
+### Requirement: Hero's Starting Editor
+The browser SHALL open the editor to a visitor without a saved world. In the editor, you can specify the name, you can select the physique and its details, the shape of the head, the face, the hairstyle, the skin tone and the hair color. Name and appearance are randomized separately. A round drawn portrait and cards show the chosen combination of face and hairstyle.
 
-#### Scenario: Первая сборка героя
-- **WHEN** гость выбирает лицо и причёску и нажимает «Войти в город»
-- **THEN** редактор показывает выбранное сочетание до отправки запроса. Сервер создаёт мир с этим обликом, а браузер открывает игровую сцену
+#### Scenario: The first build of the hero
+- **WHEN** guest chooses face and hairstyle and clicks "Enter the city"
+- **THEN** the editor shows the selected combination before sending the request. The server creates a world with this appearance, and the browser opens the game scene.
 
-#### Scenario: Возврат в существующий мир
-- **WHEN** у гостя уже есть сохранение
-- **THEN** браузер сразу открывает его мир
+#### Scenario: Return to the existing world
+- **WHEN** the guest already has a saved world
+- **THEN** the browser immediately opens the world.
 
-### Requirement: Полный выбор внешности
-Начальный выбор нового героя SHALL использовать лицо `0` и причёску `2` соответствующего профиля. Полный каталог редактора предлагает по десять лиц и десять причёсок, включая вариант без волос, а также по четыре тона кожи и четыре цвета волос. [Каталог частей](../character-equipment/spec.md)
+### Requirement: Complete selection of appearance
+The initial selection of the new hero SHALL use the face of the `0` and the `2` hairstyle of the corresponding profile.The complete editor's catalog offers ten faces and ten hairstyles, including the hairless option, as well as four skin tones and four hair colors. [Catalog of parts](../character-equipment/spec.md)
 
-#### Scenario: Начальный облик профиля
-- **WHEN** гость впервые открывает редактор для выбранного профиля
-- **THEN** показана эталонная пара лица `0` и причёски `2` этого профиля. Гость может выбрать любое доступное сочетание
+#### Scenario: The initial profile look
+- **WHEN** the guest opens the editor for the first time for the selected profile
+- **THEN** this is a `0` reference face pair and a `2` hairstyle in this profile.
 
-### Requirement: Живой предпросмотр при создании
-Редактор SHALL показывать героя в стартовой одежде и спокойной анимации с учётом системной настройки уменьшенного движения. Оба профиля используют общее [визуальное направление](../visual-direction/spec.md). В крупном плане лицо и причёска живой модели соответствуют рисованному портрету выбранного облика. Модель поворачивается перетаскиванием или стрелками.
+### Requirement: Live preview when creating
+The editor SHALL show the character in the starting clothes and calm animation, taking into account the system setting of reduced motion. Both profiles use the common [visual direction](../visual-direction/spec.md). In close terms, the face and hairstyle of the live model correspond to the painted portrait of the chosen look. The model is rotated by drag and drop or arrows.
 
-#### Scenario: Осмотр внешности
-- **WHEN** игрок открывает раздел лица или волос
-- **THEN** камера приближает модель. Возврат к телу показывает героя в полный рост
+#### Scenario: Examination of appearance
+- **WHEN** player opens a section of face or hair
+- **THEN** the camera brings the model closer. The return to the body shows the hero in full growth.
 
-#### Scenario: 3D-превью недоступно
-- **WHEN** браузер не может загрузить сцену редактора
-- **THEN** редактор сообщает об этом и сохраняет возможность выбрать внешность и войти в город
+#### Scenario: 3D preview not available
+- **WHEN** browser cannot load the editor's scene
+- **THEN** the editor reports this and retains the ability to choose the appearance and enter the city.
 
-### Requirement: Портреты для палитры внешности
-Полный каталог редактора SHALL иметь рисованный портрет для каждого доступного сочетания профиля, лица, причёски, тона кожи и цвета волос. Вариант без волос использует один портрет для всех цветов волос при одинаковом остальном выборе. Иллюстрации сохраняют выбранные признаки и визуальную манеру проекта. Раздел лица показывает варианты с текущей причёской, раздел волос показывает варианты с текущим лицом. Круглый портрет использует тот же вариант.
+### Requirement: Portraits for palette of appearance
+The full editor's catalog SHALL have a hand-drawn portrait for every available combination of profile, face, hairstyle, skin tone and hair color. The hairless version uses one portrait for all hair colors with the same other choice. The illustrations retain the selected features and visual style of the project. The face section shows options with the current hairstyle, the hair section shows options with the current face. The round portrait uses the same option.
 
-#### Scenario: Смена цвета или профиля
-- **WHEN** игрок меняет тон кожи, цвет волос или профиль модели
-- **THEN** живая модель и рисованные портреты отражают новый выбор. У варианта без волос смена цвета волос не меняет иллюстрацию
+#### Scenario: Change of color or profile
+- **WHEN** the player changes skin tone, hair color or profile of the model
+- **THEN** the hairless version, the hairless model, the painted portraits, the hair color changes the illustration.
 
-### Requirement: Покрытие портретной матрицы
-В полной матрице система SHALL разрешать 1480 различных сочетаний портрета на профиль. На каждое лицо приходится 144 сочетания с волосами и четыре без волос. Десять лиц на двух профилях дают 2960 сочетаний.
+### Requirement: Covering the portrait matrix
+In a full matrix, the system SHALL allow 1480 to have different portrait combinations per profile. For each face, there are 144 hair combinations and four hairless ones. Ten faces on two profiles give 2960 pairings.
 
-#### Scenario: Один облик на трёх поверхностях
-- **WHEN** игрок меняет лицо, причёску или палитру, затем открывает созданного героя
-- **THEN** предпросмотр, портрет в редакторе и портрет в игре используют те же идентификаторы профиля, деталей и палитры
+#### Scenario: One appearance on three surfaces
+- **WHEN** the player changes his face, hairstyle or palette, then opens the created hero.
+- **THEN** preview, Editor’s Portrait and in-game Portrait use the same profile, detail and palette identifiers
 
-### Requirement: Ассеты и звук
-Производство SHALL использовать Godot, Meshy, Blender и Mixamo с проверкой масштаба, материалов, скелета и анимаций. Suno используется для заранее подготовленной музыки; звуковые эффекты добавляются отдельно. Происхождение и условия использования ассетов фиксируются.
+### Requirement: Assets and sound
+Production SHALL use Godot, Meshy, Blender and Mixamo with scale, materials, skeleton and animations. Suno is used for pre-prepared music; sound effects are added separately. Origin and conditions of use of assets are recorded.
 
-#### Scenario: Импорт персонажа
-- **WHEN** базовое тело без экипировки проходит через Meshy, подготовку в Blender и анимации Mixamo
-- **THEN** оно проверяется в браузере вместе с отдельной экипировкой согласно character-equipment до массового производства; негуманоидные анимации имеют отдельный план
+#### Scenario: Character Import
+- **WHEN** basic body without equipment passes through Meshy, training in Blender and animation Mixamo
+- **THEN** it is checked in the browser along with individual equipment according to character-equipment prior to mass production; non-humanoid animations have a separate plan.
 
-### Requirement: Миграция и версия каталога
-Сохранение SHALL содержать schema_version, rules_version, catalog_version и fit-profile. Перед миграцией сохраняется резервная копия; применяется только явная миграция. При неизвестном item_id запись сохраняется в карантине, не продаётся и не теряется. Для визуально недоступного outfit используется совместимый базовый вид без смены статистики. Неподдерживаемая схема или несовместимый клиент блокируют ready без изменения исходного сохранения.
+### Requirement: Migration and catalog version
+The save SHALL contain schema_version, rules_version, catalog_version and fit-profile. Before the migration, a backup is saved; only explicit migration is applied. If the item_id is unknown, the record is quarantined, not sold or lost. For the visually unavailable outfit, a compatible base view is used without changing statistics. An unsupported scheme or incompatible client is blocked ready without changing the original save.
 
-#### Scenario: Удалённый ассет
-- **WHEN** старое сохранение ссылается на недоступную одежду
-- **THEN** данные не удаляются, отображается проверенный базовый вид либо понятная ошибка загрузки
+#### Scenario: Remote Asset
+- **WHEN** an older save refers to unavailable clothing
+- **THEN** data is not deleted, a verified basic view or an understandable download error is displayed
 
-#### Scenario: Версия сохранения до введения качества
-- **WHEN** совместимое сохранение содержит предмет без поля качества
-- **THEN** сервер восстанавливает базовое качество по каталогу. Если у старой надетой вещи сохранена нулевая прочность, её слот освобождается
+#### Scenario: Preservation version before quality is introduced
+- **WHEN** a compatible save contains an item without a quality field
+- **THEN** the server restores the basic quality from the catalog, and if the old thing is kept at zero strength, the slot is released.
 
-#### Scenario: Сохранённый знак старого формата
-- **WHEN** совместимое сохранение хранит боевой знак только как число зарядов
-- **THEN** сервер восстанавливает прежнюю силу эффекта и остаток попаданий. Новые знаки хранят применённую силу на момент принятия.
+#### Scenario: A preserved sign of the old format
+- **WHEN** a compatible save stores the battle mark only as the number of charges
+- **THEN** the server restores the effect and the residue of the hits, and the new signs store the applied force at the time of adoption.
 
-### Requirement: Согласованная версия браузера и сцены
-HTML-клиент SHALL получать номер контракта из `/api/version` и адрес сборки из `/api/view`. Ресурсы Godot размещаются под версионированным путём `/scene/vN/`. После сообщения о несовместимой версии heartbeat клиент проверяет версию и перезагружает страницу.
+### Requirement: Consistent version of the browser and scene
+The HTML client SHALL receive the contract number from `/api/version` and the build address from `/api/view`. Godot resources are placed under the `/scene/vN/` versioning path. After reporting an incompatible version of heartbeat, the client checks the version and reloads the page.
 
-#### Scenario: Обновление открытой вкладки
-- **WHEN** сервер начал отдавать новый контракт
-- **THEN** вкладка загружает новую сборку и продолжает сохранённую кампанию
+#### Scenario: Update to the Open Tab
+- **WHEN** the server has started to give a new contract
+- **THEN** tab loads a new build and continues the saved campaign
 
-### Requirement: Кэширование статики
-Версионированная сборка сцены `/scene/vN/` SHALL отдаваться с публичным кэшем на 3600 секунд, статика арта, музыки, звуковых эффектов и шрифтов — на 300 секунд. Ответы API и HTML не кэшируются. Сжатый вариант пакета сцены выбирается по числовому q-value заголовка Accept-Encoding.
+### Requirement: Caching statics
+Versioned scene assembly `/scene/vN/` SHALL be given with public cache on 3600 seconds, static art, music, sound effects and fonts on 300 seconds. API and HTML responses are not cached. The compressed version of the scene packet is selected by the numerical q-value header Accept-Encoding.
 
-#### Scenario: Повторный визит
-- **WHEN** браузер повторно запрашивает сцену той же версии и статику
-- **THEN** ресурсы берутся из кэша, а ответы API остаются некэшированными
+#### Scenario: A second visit
+- **WHEN** the browser requests the same version scene and statics again.
+- **THEN** resources are taken from the cache, and API responses remain uncached.
 
-#### Scenario: Отказ от сжатия
-- **WHEN** клиент передаёт `gzip;q=0` или `gzip;q=0.0`
-- **THEN** сервер отдаёт несжатый пакет сцены
+#### Scenario: Compression rejection
+- **WHEN** the client transmits `gzip;q=0` or `gzip;q=0.0`
+- **THEN** the server delivers an uncompressed scene packet
 
-### Requirement: Обновление стенда
-Стенд SHALL запускать FastAPI и экспорт Godot из одного Docker-образа. После сборки новой сцены приложение пересоздаётся с текущим образом. Релиз проверяется через `/health`, `/api/version`, `/api/view` и загрузку объявленного пакета сцены. Сохранения и общий баланс остаются в PostgreSQL.
+### Requirement: Update of the stand
+The booth SHALL run FastAPI and export Godot from one Docker image. Once the new scene is assembled, the app is recreated with the current image. The release is verified through `/health`, `/api/version`, `/api/view` and the load of the announced scene package. The saves and overall balance remain in PostgreSQL.
 
-#### Scenario: Обновление через HTTPS
-- **WHEN** приложение пересоздаётся в существующем Compose-проекте с прокси Caddy
-- **THEN** прежний HTTPS-адрес обслуживает новый контракт и его сцену. Браузер продолжает предъявлять cookie того же мира, а том базы сохраняется
+#### Scenario: Update via HTTPS
+- **WHEN** the application is recreated in the existing Compose project with Caddy proxy
+- **THEN** the old HTTPS address serves the new contract and its scene. The browser continues to present cookies of the same world, and the database is stored
 
-### Requirement: Панель администратора
-Панель SHALL требовать учётные данные администратора. Она показывает сохранённые миры, параметры баланса и агрегированные расходы ИИ. Новые параметры баланса действуют со следующего подходящего действия. Стартовое золото применяется при создании героя.
+### Requirement: Administrator Panel
+The panel SHALL require the administrator's credentials. It shows saved worlds, balance parameters, and aggregated AI spending. The new balance parameters are effective from the following suitable action. Starting gold is used when creating a hero.
 
-#### Scenario: Изменение перерыва между лечениями
-- **WHEN** администратор меняет баланс во время перерыва после лечения
-- **THEN** срок уже начатого перерыва сохраняется, следующий использует новый параметр
+#### Scenario: Changing the break between treatments
+- **WHEN** administrator changes balance during break after treatment
+- **THEN** the time of the break already started is saved, the next one uses a new parameter.
 
-### Requirement: Время в API событий
-Снимок состояния и страницы дневника SHALL передавать один и тот же момент события в поле `occurred_at_ms` в миллисекундах от начала эпохи Unix. Для событий из совместимых старых сохранений поле может быть пустым. Клиент отображает время по правилам [дневника](../narrative-humor/spec.md).
+### Requirement: Time in the Event API
+The status shot and the diary page SHALL transmit the same event moment in the `occurred_at_ms` field in milliseconds from the beginning of the Unix era. For events from compatible old saves, the field may be empty. The client displays the time according to the rules of the [diary](../narrative-humor/spec.md).
 
-#### Scenario: Сверка дневника с лентой
-- **WHEN** событие доступно в обоих ответах API
-- **THEN** оба ответа возвращают одинаковое время события
+#### Scenario: Convergence of the diary with the tape
+- **WHEN** the event is available in both API responses
+- **THEN** both responses return the same time of the event.
 
-### Requirement: Публикация реплик
-Снимок состояния и страницы дневника SHALL публиковать игровой факт и отображаемую реплику с именем говорящего. Поля внутреннего контекста, включая личные воспоминания, оценки отношений и данные для промпта, остаются на сервере.
+### Requirement: Publication of replicas
+The status shot and diary page SHALL publish game fact and a displayable cue with the speaker's name. Internal context fields, including personal memories, relationship evaluations and data for the prompt, remain on the server.
 
-#### Scenario: Герой комментирует решение
-- **WHEN** сервер публикует событие с реакцией героя
-- **THEN** клиент получает факт и текст реакции под именем героя без внутреннего контекста генерации
+#### Scenario: Hero comments on decision
+- **WHEN** server publishes an event with a hero reaction
+- **THEN** the client receives the fact and text of the reaction under the name of the hero without the internal context of the generation.
 
-### Requirement: Панель текущей реплики
-Клиент SHALL показывать текущую реплику в панели у нижней ленты событий. На широком экране панель расположена справа от ленты и равна ей по высоте. На узком экране панели могут располагаться вертикально. Панель показывает портрет, имя говорящего и текст. При отсутствии рисованного портрета доступного персонажа панель использует запасной. Для героя и авантюристов она также показывает уровень и пиктограмму класса. Длинная реплика прокручивается внутри панели.
+### Requirement: Current dialogue panel
+The client SHALL show the current line next to the lower event feed. On wide screens, place it to the right at the same height. On narrow screens, the panels may stack. Show the speaker’s portrait, name, and text, using a fallback when a painted portrait is unavailable. Also show the level and class icon for heroes and adventurers. Scroll long lines within the panel.
 
-#### Scenario: Внешность говорящего
-- **WHEN** в панели появляется реплика НПЦ или авантюриста
-- **THEN** портрет использует те же черты лица, причёску и цвета кожи и волос, что и модель говорящего. Если портрет этого сочетания недоступен, панель показывает имя и текст
+#### Scenario: The Appearance of the Speaker
+- **WHEN** in the panel appears a replica of the NPC or adventurer
+- **THEN** the portrait uses the same facial features, hairstyle, and skin and hair colors as the speaker's model, and if the portrait of this combination is not available, the panel shows the name and text.
 
-#### Scenario: Разговор в зале гильдии
-- **WHEN** герой находится рядом с двумя беседующими авантюристами или авантюристом и работником гильдии
-- **THEN** панель может показать ближайшую реплику. Разговор с героем имеет приоритет. Соседняя беседа не задерживает действия героя
+#### Scenario: A Conversation in the Guild Hall
+- **WHEN** the hero is next to two conversing adventurers or an adventurer and a guild worker.
+- **THEN** the panel can show the closest line. The conversation with the hero takes priority. The neighbor conversation doesn't delay the hero's actions.
 
-### Requirement: Музыка зоны
-Клиент SHALL переключать циклическую музыку между городом, окрестностями, ночной поверхностью и подземельем. При смене зоны или времени суток треки плавно смешиваются. Вход у сторожки включает подземный трек после смены сцены. Выключенный звук и скрытая вкладка приостанавливают музыку.
+### Requirement: Music of the Zone
+The client SHALL switch the cyclic music between the city, the neighborhood, the night surface and the dungeon. When changing the zone or the time of day, the tracks blend smoothly. The entrance at the gatehouse includes an underground track after the stage change. The sound is turned off and the hidden tab pauses the music.
 
-#### Scenario: Спуск и возвращение
-- **WHEN** герой входит в подземелье и позже возвращается на поверхность
-- **THEN** клиент плавно сменяет музыку поверхности на Behind the Sealed Door и возвращает наружный трек при выходе
+#### Scenario: Descent and Return
+- **WHEN** the hero enters the dungeon and later returns to the surface.
+- **THEN** the client smoothly changes the surface music on Behind the Sealed Door and returns the outdoor track when exiting.
 
-#### Scenario: Сумерки и рассвет
-- **WHEN** на поверхности наступают сумерки или герой выходит из подземелья ночью
-- **THEN** клиент включает The Watchman's Lullaby из `/music/night.mp3`. С рассветом возвращается дневная музыка текущей зоны. В подземелье в обе фазы суток играет подземная тема
+#### Scenario: Twilight and Dawn
+- **WHEN** on the surface comes twilight or the hero comes out of the dungeon at night
+- **THEN** the client includes The Watchman's Lullaby from `/music/night.mp3`. At dawn, the daytime music of the current zone returns.

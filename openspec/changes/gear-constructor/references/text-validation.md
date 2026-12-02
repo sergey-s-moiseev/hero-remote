@@ -1,78 +1,78 @@
-# Проверка текстов вещей
+# Checking the text of things
 
-Тексты вещей — названия в падежах, подписи, фразы происхождений, тексты правил, следы — проходят две проверки: структурную (код, без модели) и редакторскую (DeepSeek). Отчёт сохраняется в репозитории. Инструмент — `tools/validate_gear_texts.py`, читает `hero_remote/gear_content.json`.
+Texts of things -- case names, signatures, origin phrases, rule texts, footprints -- go through two checks: structural (code, no model) and editorial (DeepSeek). The report is stored in a repository. The tool is `tools/validate_gear_texts.py`, reads `hero_remote/gear_content.json`.
 
-## 1. Структурная проверка
+## 1. Structural audit
 
-`python tools/validate_gear_texts.py --structure` — выходит с кодом 1 и печатает список нарушений `id: что не так`.
+`python tools/validate_gear_texts.py --structure` – comes with the code 1 and prints a list of violations `id: issue`.
 
-| Группа | Что проверяется |
+| Group | What's being tested |
 |---|---|
-| Идентификаторы | уникальны; только `[a-z_]`; каждая пара ссылается на существующие основу и переделку; каждый пул — на существующую пару и происхождение |
-| Полнота | ≥ 24 основ, ≥ 60 пар, ≥ 16 следов, ровно 9 происхождений и 7 типов правил; каждая пара хотя бы в одном пуле; каждая основа с `projectile` входит в набор из ≥ 10 снарядов |
-| Падежи | у каждой вещи шесть непустых форм; в именительном игра отображает имя с заглавной, в JSON регистр сохраняется; формы не совпадают полностью; во всех формах одна грамматическая основа (проверяет редактор) |
-| Названия | заголовок в кавычках уникален; длина заголовка ≤ 40 знаков; нет цифр, латиницы внутри кириллических слов, точки с запятой |
-| Подписи | 12–90 знаков, заканчиваются точкой, уникальны; нет цифр и смешения письменностей |
-| Одобренные | пять названий из плана присутствуют дословно: «Запасной выход», «Последняя печать», «Посох, который прописали», «Парадный доспех для задних рядов», «Фонарь для тайных операций»; три стартовые вещи — под прежними именами из `ITEM_NAMES` (`hero_remote/inventory.py:20-22`) |
-| Происхождения | `rule` — один из семи типов; у `vs_tag` перечислены теги словаря, текст правила содержит их названия в родительном падеже; `phrase` непустая, со строчной |
-| Следы | `phrase` начинается с «с » или «со »; `name` и `note` непустые, `note` ≤ 80 знаков |
-| Запрещённое | слово «манчкин» (в любой форме, для интерфейса) — в текстах для игрока его нет |
-| Сборка | для каждой вещи, происхождения и следа собираются полные названия во всех шести падежах: `name(case) + " " + origin.phrase + " " + scar.phrase` — без двойных пробелов и склеек |
+| Identifiers | unique; only `[a-z_]`; each pair refers to existing foundations and reworkings; each pool refers to existing pairs and origins |
+| Completeness | ≥ 24 basics, ≥ 60 pair, ≥ 16 tracks, exactly 9 origins and 7 rule types; each pair in at least one pool; each base with `projectile` is included in a set of ≥ 10 projectiles |
+| Padets. | each thing has six non-empty forms; in the nominative game displays the name with the capital, in JSON the register is saved; the forms do not coincide completely; in all forms one grammatical basis (checks the editor) |
+| Names. | header in quotation marks is unique; header length ≤ 40 characters; no numbers, Latin alphabet inside Cyrillic words, semicolon |
+| Signatures | 12–90 characters, ending with a point, are unique; no numbers and no writing mix |
+| Approved | Five names from the plan are literally: "Space exit", "Last seal", "Standard that was prescribed", "Front Armor for the Back Rows", "Lightlight for covert operations"; three starting things - under the former names from `ITEM_NAMES` (`hero_remote/inventory.py:20-22`) |
+| Origins | `rule` is one of seven types; `vs_tag` lists dictionary tags, the rule text contains their names in the genitive case; `phrase` is non-empty, with lowercase |
+| Traces. | `phrase` begins with "c" or "c"; `name` and `note` are non-empty, `note` ≤ 80 characters |
+| Prohibited | the word "Munchkin" (in any form, for the interface) - in the texts for the player it is not |
+| Assembly | For each thing, origin and trace, full names are collected in all six cases: `name(case) + " " + origin.phrase + " " + scar.phrase` - without double spaces and glues |
 
-Смешение письменностей проверяется как в рассказчике: в одном слове не встречаются буквы кириллицы и латиницы одновременно.
+The mixing of writings is checked as in the narrator: in one word, the letters of the Cyrillic alphabet and the Latin alphabet do not occur simultaneously.
 
-## 2. Редакторская проверка DeepSeek
+## 2. DeepSeek's Editorial Review
 
-`python tools/validate_gear_texts.py --editor` читает ключ так же, как сервер (`load_credential("deepseek")`, `hero_remote/credentials.py`), шлёт таблицу одним запросом (≈ 2 тыс. знаков входа, лимит выхода 4 тыс. токенов, одна попытка) и пишет `reports/text-validation.json`. Модель и адрес — те же, что у рассказчика (`DeepSeekNarrator.url`, `hero_remote/narrative.py:698`). Входные данные — только тексты контента, без кода и данных игроков.
+`python tools/validate_gear_texts.py --editor` reads the key in the same way as the server (`load_credential("deepseek")`, `hero_remote/credentials.py`), sends the table with one request (~ 2 thousand signage, 4 limit of thousands of tokens, one attempt) and writes `reports/text-validation.json`. The model and address are the same as the narrator (`DeepSeekNarrator.url`, `hero_remote/narrative.py:698`).
 
-Промпт (отталкивается от «Редакторского промпта для подготовки каталога», `openspec/changes/hero-remote-mvp/design.md:103-122`):
+Prompt (starting from the "Editorial Prompt for catalog preparation", `openspec/changes/hero-remote-mvp/design.md:103-122`):
 
 ~~~text
-Ты редактор экипировки Hero Remote, сатирической фэнтези-RPG о самостоятельных
-авантюристах. Герой и мастера относятся к своим вещам всерьёз. Юмор рождается из
-канцелярии подвига, из бытовых предметов вместо реликвий и из учреждений города:
-порт любит описи, гильдия — печати, госпиталь хочет, чтобы герои уходили пешком.
+You edit equipment for The Wayward, a satirical fantasy RPG about independent
+adventurers. The hero and craftspeople take their possessions seriously. The humor comes
+from bureaucratic heroics, household objects pressed into service, and the town’s institutions.
+The port loves inventories, the guild loves seals, and the hospital wants heroes to walk out.
 
-На входе — таблица вещей: id, название в именительном падеже, заголовок, подпись,
-кто выдал вещь, правило вещи. Проверь каждую строку по пяти пунктам:
-1. Тон: мир воспринимается всерьёз, шутка не объясняется, нет каламбура ради каламбура.
-2. Правдоподобие учреждения: вещь могла быть выдана именно этим местом, подпись
-   не противоречит правилу.
-3. Читаемость: по названию понятен предмет, по заголовку — его роль; подпись
-   короче 90 знаков и стоит отдельным смыслом, а не пересказывает название.
-4. Повторы: один и тот же мотив (печать, опись, по расписанию, «сдано») не должен
-   стоять в соседних строках одного пула.
-5. Чужое: название или подпись похожи на карту из игры Munchkin либо на название
-   из другой известной игры — отметь отдельно.
+You receive an item table with ID, nominative name, title, caption, issuing institution,
+and item rule. Check every row against five criteria.
+1. Tone. Treat the world seriously. Leave the joke implicit and skip gratuitous puns.
+2. Institution. Check that this place could plausibly issue the item and that the caption
+   agrees with the rule.
+3. Readability. The name identifies the item and the title shows its role. Keep the caption
+   under 90 characters and give it a separate idea.
+4. Repetition. Keep motifs such as seals, inventories, schedules, and “turned in”
+   out of adjacent rows in the same pool.
+5. Similarity. Flag names or captions that resemble a card from Munchkin or a name
+   from another established game.
 
-Не предлагай новых вещей. Правку предлагай минимальную и только если строка
-не проходит пункт. Для одобренных пяти вещей («Запасной выход», «Последняя печать»,
-«Посох, который прописали», «Парадный доспех для задних рядов», «Фонарь для тайных
-операций») предлагай только правку подписи при явном дефекте.
+Keep the existing items. Propose the smallest correction only if the row fails a check.
+For the five approved items (Emergency Exit, Last Seal, Prescription Staff,
+Ceremonial Armor for the Back Rows, and Lantern for Covert Operations),
+edit only the caption and only to fix a clear flaw.
 
-Верни JSON: {"items":[{"id":"door.guard","verdict":"ok|edit|reject",
+Return JSON: {"items":[{"id":"door.guard","verdict":"ok|edit|reject",
 "field":"caption","proposed":"…","reason":"tone|institution|clarity|duplicate|foreign"}],
-"motifs":["печать: seal.trinket, seal.blunt"]}
+"motifs":["seal: seal.trinket, seal.blunt"]}
 ~~~
 
-Список `motifs` — повторы мотивов, которые редактор увидел; в отчёт попадает как есть.
+The `motifs` list is a replay of the motives that the editor saw; the report gets as is.
 
-## 3. Отчёт
+## 3. Report.
 
-`python tools/validate_gear_texts.py --report` собирает два файла в `openspec/changes/gear-constructor/reports/`:
+`python tools/validate_gear_texts.py --report` collects two files in `openspec/changes/gear-constructor/reports/`:
 
-- `text-validation.json` — машина: `content_sha256`, дата, счётчики, структурные нарушения, вердикты редактора, решения по каждой правке;
-- `text-validation.md` — человек: шапка с отпечатком контента, итог структурной проверки, таблица «id | вердикт | поле | предложение | решение», список повторов мотивов.
+- `text-validation.json` – machine: `content_sha256`, date, counters, structural violations, editorial verdicts, decisions on each edit;
+- `text-validation.md` - person: a content print cap, the result of a structural check, the table "id | verdict | field | sentence | solution", a list of repetitions of motives.
 
-Решение по правке — `applied` (текст в контенте исправлен) или `declined` с причиной одним предложением. После правок контента отчёт пересобирается: отпечаток в шапке должен совпасть с текущим `gear_content.json`.
+The solution to edit is `applied` (text in content corrected) or `declined` with a single sentence reason. After editing the content, the report is reassembled: the print in the header must match the current `gear_content.json`.
 
-## 4. Правило выпуска
+## 4. Issue rule
 
-Задача выпуска изменения не отмечается выполненной, пока одновременно:
+The task of issuing a change is not noted as completed while simultaneously:
 
-1. `--structure` выходит с кодом 0;
-2. `reports/text-validation.md` существует, его `content_sha256` совпадает с текущим контентом (проверяет `--report --check`);
-3. в отчёте нет вердиктов `reject` и `edit` без решения: каждая правка либо применена, либо отклонена с причиной;
-4. каждое отклонение правки редактора подтверждено Сергеем в задаче (его ответ под отчётом). Без подтверждения текст правится по предложению.
+1. `--structure` comes with the code 0;
+2. `reports/text-validation.md` exists, its `content_sha256` matches the current content (checks `--report --check`);
+3. No `reject` or `edit` verdicts are issued without a decision: each edit is either applied or rejected with a reason.
+4. Each deviation of the editor's edit is confirmed by Sergey in the problem (his answer is under the report).
 
-Проверка не отключается на время разработки: без ключа DeepSeek `--editor` печатает причину и выходит с кодом 2, а правило выпуска считается невыполненным.
+The check is not disabled during development: without the DeepSeek key, `--editor` prints the cause and comes out with the code 2, and the release rule is considered unfulfilled.

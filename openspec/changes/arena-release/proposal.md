@@ -1,16 +1,16 @@
-# Арена в этом релизе
+# Arena in this release
 
 ## Why
-Игрок может прервать текущее занятие героя и отправить его на отдельную арену после короткого поиска соперника. Правила вызова и призов описаны в [спеке арены](specs/arena-duel/spec.md).
+The player can interrupt the hero’s current occupation and send him to a separate arena after a short search for an opponent. Call rules and prizes are described in [playground](specs/arena-duel/spec.md).
 
 ## What Changes
-- Модуль арены на сервере: проверка права на вызов, выбор сопоставимого авантюриста или отдельного спарринг-партнёра, атомарный запуск матча, бой 1 на 1 обычными правилами раунда, итог, возвращение, восстановление после перезапуска.
-- Приз: золото всегда; с шансом 0,15 — «Эпическая» вещь, с шансом 0,02 — «Легендарная», со следом арены.
-- Кнопка «Отправить на арену» стоит после «Вселиться» и доступна при запасе от 75 праны. Ширина блока и фрейма сохраняется.
-- Герой останавливается на месте вызова. Эффект поиска длится четыре секунды, затем герой переносится на арену.
-- Каждый матч идёт в собственном экземпляре арены, как вылазка в подземелье: одновременных матчей может быть сколько угодно, без очереди и состояния «занято». Кольцо на общей карте — вход и место в деревне. Два героя, чьи поиски пересеклись, дерутся друг с другом.
-- Площадка «Сыпучий круг» — точка поверхности выше гильдии, за дорогой, ближе к горам; шесть новых моделей: круг, забор, столбы с флагами, скамьи, столик судьи, ворота. На матч собираются до двенадцати зрителей из свободных NPC и жителей.
-- Дневник и память: один эпизод на матч; герой и соперник помнят исход.
+- The arena module on the server: call eligibility check, selection of a comparable adventurer or individual sparring partner, atomic match launch, 1 fight on 1 with the usual rules of the round, the result, return, recovery after restart.
+- Prize: Gold always; with a chance 0,15 - "Epic" thing, with a chance 0,02 - "Legendary", with a trace of the arena.
+- The Send to Arena button is after the Inhabitation button and is available with 75 Prana stock. The block width and frame are saved.
+- The hero stops at the scene of the call, and the search effect lasts four seconds, and then the hero is transported to the arena.
+- Each match is played in its own copy of the arena, like a dungeon trip: there can be all kinds of simultaneous matches, without a queue and a state of "busy." The ring on the common map is the entrance and the place in the village. Two heroes whose search crossed, fight each other.
+- The Flush Circle is a surface point above the guild, behind the road, closer to the mountains; six new models: a circle, a fence, flag posts, benches, a referee table, a gate, for the match, up to twelve spectators from free NPCs and residents.
+- Diary and Memory: One episode per match; hero and opponent remember the outcome.
 
 ## Impact
-Расширяет `arena-duel` и `divine-intervention` (кнопка в блоке вмешательств). Зависит от [animation-library](../animation-library/proposal.md) и [combat-presentation](../combat-presentation/proposal.md) для показа боя, от [npc-life](../npc-life/proposal.md) для зрителей, от [gear-constructor](../gear-constructor/proposal.md) для вещи-приза и нового следа. Затрагивает `hero_remote/terrain.py`, `hero_remote/campaign_map.py`, `hero_remote/world.py`, `hero_remote/campaign.py`, `hero_remote/session.py`, `hero_remote/store.py`, новый `hero_remote/arena.py`, `hero_remote/static/index.html`, `play.js`, `play.css`, `godot/terrain_view.gd`, `godot/view.gd`, новый `tools/build_arena_assets.py` и `godot/assets/arena/`.
+Expanding. `arena-duel` and `divine-intervention` (button in the intervention block). Depends on [animation-library](../animation-library/proposal.md) and [combat-presentation](../combat-presentation/proposal.md) for the show of battle, from [npc-life](../npc-life/proposal.md) for the audience, from [gear-constructor](../gear-constructor/proposal.md) for a prize thing and a new trail. Touching. `hero_remote/terrain.py`, `hero_remote/campaign_map.py`, `hero_remote/world.py`, `hero_remote/campaign.py`, `hero_remote/session.py`, `hero_remote/store.py` new `hero_remote/arena.py`, `hero_remote/static/index.html`, `play.js`, `play.css`, `godot/terrain_view.gd`, `godot/view.gd` new `tools/build_arena_assets.py` and `godot/assets/arena/`.

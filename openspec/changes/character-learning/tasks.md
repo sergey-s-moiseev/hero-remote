@@ -1,17 +1,17 @@
-## 1. Личность и общение
-- [x] Каноническая память и проверка близости.
-- [x] Двусторонние эпизоды и признаки социального контекста.
-- [x] Исходы помощи в группе и приметы в повествовании.
+## 1. Personality and communication
+- [x] Canonical Memory and Intimacy Testing.
+- [x] Bilateral episodes and signs of social context.
+- [x] The outcomes of the help in the group and signs in the narrative.
 
-## 2. Практика и развитие
-- [x] Склонности, практические навыки и охотник с питомцем.
-- [x] Горизонты игровых исходов, учебные пробы и headless-репетиция.
-- [x] A/B с измерением роли студента, покрытия и воспроизводимости.
+## 2. Practice and development
+- [x] Inclinations, practical skills and a hunter with a pet.
+- [x] Horizons of game outcomes, training tests and headless rehearsal.
+- [x] A/B with student role, coverage and reproducibility measurements.
 
-## 3. Общая поверхность
-- [x] Общий цикл, единый состав авантюристов и присутствие героев.
-- [x] Взаимодействие героев, совместная вылазка и восстановление.
-- [x] Проверка сохранений, тесты и сборка веб-клиента.
+## 3. General surface area
+- [x] The general cycle, the single composition of adventurers and the presence of heroes.
+- [x] Interaction of heroes, joint sortie and restoration.
+- [x] Savings verification, tests and build of a web client.
 
-## Результат проверки
-В трёх часовых прогонах холодные решения и реплей совпали. Студент изменил 17 решений и выполнил 25 безопасных проб. У героев 155 побед и 58 сданных поручений. В базовом прогоне у героев 138 побед и 65 поручений. У авантюристов 146 поручений против 142. Строгая проверка числа поручений героя пока выявляет отклонение.
+## Results of the verification
+In three hour runs, cold decisions and replays matched. The student changed 17 decisions and performed 25 safe tests. The heroes of 155 wins and 58 handed over errands. In the basic run of 138 heroes victories and 65 errands. The adventurers of 146 have errands against 142. The stringent check of the hero's assignment numbers so far reveals deviation.

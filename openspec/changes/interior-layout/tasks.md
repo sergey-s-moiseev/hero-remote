@@ -1,22 +1,22 @@
-# Просторные интерьеры — задачи
+# Spacious interiors - challenges
 
-## 1. План деревни
-- [x] 1.1 `hero_remote/terrain.py`: новые `TOWN_BUILDINGS` и `TOWN_VISITS` по design.md (решения 1, 5); `STREET_LOOPS`, `ROADS`, реквизит и посты дозора перекреплены; между постройками не меньше 4 м.
-- [x] 1.2 `hero_remote/campaign_map.py`: координаты мест и рёбра по новому плану; маршрутник работает; ids мест не меняются.
+## 1. Plan for the village
+- [x] 1.1 `hero_remote/terrain.py`: new `TOWN_BUILDINGS` and `TOWN_VISITS` by design.md (solutions 1, 5); `STREET_LOOPS`, `ROADS`, props and watch posts are overlaid; between buildings at least 4 m.
+- [x] 1.2 `hero_remote/campaign_map.py`: coordinates of places and edges according to the new plan; router works; ids of places do not change.
 
-## 2. Интерьеры
-- [ ] 2.1 `godot/town.gd`: перегородки с дверными проёмами, лестница, перила, мебель и размеченные точки по таблицам design.md; вместимость в `rooms`.
-- [ ] 2.2 Граф ходьбы каждого интерьера и движение моделей через дверные узлы (`godot/view.gd`, `godot/street_life.gd`).
-- [ ] 2.3 Личное пространство: занятие точек по seed, дистанция до героя 1,5 м, проход 0,6 м; посадка героя и спутников за отдельным столом.
-- [x] 2.4 Первое лицо: столкновение камеры со стенами и перегородками, проходимые проёмы; потолок скрыт только с камеры наблюдения.
+## 2. Interiors
+- [ ] 2.1 `godot/town.gd`: partitions with doorways, stairs, railings, furniture and marked points according to the design.md tables; capacity in `rooms`.
+- [ ] 2.2 Walking graph of each interior and movement of models through the door assemblies (`godot/view.gd`, `godot/street_life.gd`).
+- [ ] 2.3 Personal space: taking up points by seed, distance to the hero 1,5 m, passage 0,6 m; landing of the hero and satellites at a separate table.
+- [x] 2.4 First person: Camera collision with walls and partitions, passable openings; ceiling is hidden only from the surveillance camera.
 
-## 3. Вместимость и публика
-- [x] 3.1 Факт вместимости для простого мозга NPC: кто не поместился в таверну — идёт в гильдию, на скамьи арены или домой (с изменением `npc-life`).
+## 3. Capacity and public
+- [x] 3.1 The capacity fact for the simple brain NPC: who does not fit in the tavern – goes to the guild, on the benches of the arena or home (with a change of `npc-life`).
 
-## 4. Приёмка
-- [x] 4.1 Тесты, зависящие от плана и маршрутов, перевыставлены после замеров; новые тесты на критический путь: между постройками ≥ 4 м, маршрутник связен, вместимость соответствует таблице.
-- [ ] 4.2 На стенде: вечер в таверне с двадцатью персонажами — все сидят или стоят по точкам, никто не обступает героя; наверху три комнаты; дом с общей комнатой и спальней; госпиталь с палатой; вселение — стены solid, двери проходимы; план деревни сверху. Замер кадра в наполненной таверне (+0,5 мс к прежнему). Приложить запись и кадры.
-- [ ] 4.3 Три задания для ImageGen добавлены в `surfaces-and-biomes/references/imagegen-textures.md`.
-- [ ] 4.4 `openspec validate interior-layout --strict`, полный unittest, lean-review по diff.
+## 4. Acceptance
+- [x] 4.1 Tests depending on the plan and routes are re-exposed after measurements; new tests for the critical path: between buildings ≥ 4 m, the router is connected, the capacity corresponds to the table.
+- [ ] 4.2 On the stand: an evening in a tavern with twenty characters - everyone is sitting or standing at points, no one is encircling the hero; upstairs three rooms; a house with a common room and bedroom; hospital with a ward; the settlement - solid walls, doors are passable; the village plan on top. The measurement of the frame in a filled tavern (+0,5 ms to the former). Attach recording and footage.
+- [ ] 4.3 Three ImageGen tasks added to `surfaces-and-biomes/references/imagegen-textures.md`
+- [ ] 4.4 `openspec validate interior-layout --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; запись 4.2 и замер приложены.
+Exit Criterion: Strict check passes; unittest passes; 4.2 record and measurement is attached.

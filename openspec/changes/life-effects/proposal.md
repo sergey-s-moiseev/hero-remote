@@ -1,15 +1,15 @@
-# Состояния от жизни: бафы и дебафы от взаимодействия с миром
+# Conditions of life: buffs and debuffes from interaction with the world
 
 ## Why
-Сегодня временные эффекты — только знаки бога: 13 храмовых благословений и 12 проклятий боссов (`hero_remote/status_effects.py`). Быстные поступки героя ничего не меняют: выпитая кружка, сон в таверне, разговор, поражение, дождь проходят бесследно для чисел. Сергей: нужны дебафы от взаимодействия с миром — например, опъянение после алкоголя у героя или авантюриста, баф «отдых» на пару минут, повышающий обучаемость, после сна в таверне, — и ещё пара десятков бафов и дебафов.
+Today, the temporary effects are only signs of God: 13 of temple blessings and 12 of boss curses (`hero_remote/status_effects.py`). The hero's quick actions do not change anything: drinking a mug, sleeping in a tavern, talking, defeat, rain pass without a trace for numbers. Sergey: you need debuffes from interacting with the world - for example, intoxication after alcohol from a hero or an adventurer, a buff of "rest" for a couple of minutes, increasing learning, after sleeping in a tavern, and a couple of dozen buffs and debufs.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-30; реализация не начата. Все числа и длительности настраиваемые.
+Status: Speck. Approved by Sergey as 2026-11-30 direction; implementation not started. All numbers and durations are customizable.
 
 ## What Changes
-- Каталог из 29 состояний от жизни: еда и питьё, сон и отдых, погода, общение, бои и походы, гильдия и вера, настроение. Каждый — с источником, длительностью и числами.
-- Опъянение в три ступени по числу кружек; похмелье наутро; «Отдых» после сна в таверне повышает обучаемость на пару минут; разбуженный знаком спит плохо и это тоже состояние.
-- Состояния действуют на героя и на всех авантюристов, видны в строке состояний со значком и отсчётом, попадают в факты решений мозга и в реплики.
-- Шесть новых характеристик для состояний: обучаемость, отвага, общительность, находчивость, цены, износ.
+- A catalog of 29 states of life: food and drink, sleep and rest, weather, communication, fighting and hiking, guild and faith, mood, each with a source, duration and numbers.
+- Drinking in three steps by the number of mugs; hangover in the morning; “Rest” after sleeping in a tavern increases learning for a couple of minutes; awakened by a sign sleeps poorly and this is also a condition.
+- States act on the hero and on all adventurers, are visible in the string of states with a badge and a countdown, fall into the facts of brain decisions and into replicas.
+- Six new characteristics for states: learning, courage, sociability, resourcefulness, prices, wear and tear.
 
 ## Impact
-Новая капабилити `life-effects`; расширяет `agent-decisions` (состояния в фактах решений) и `web-platform` (строка состояний). Связано с [weather](../weather/proposal.md), [sign-impact](../sign-impact/proposal.md) (разбитый сон и обида после знака), [possession-impulses](../possession-impulses/proposal.md) («Ярость», «Развеялся»), [npc-life](../npc-life/proposal.md) (пьяный NPC идёт домой), [character-learning](../character-learning/proposal.md) (обучаемость). Затрагивает `hero_remote/status_effects.py`, `hero_remote/world.py`, `hero_remote/campaign.py`, `hero_remote/solo_adventures.py`, `hero_remote/learning.py`, `hero_remote/learning_student.py`, `hero_remote/narrative.py`, `hero_remote/static/play.js`, `play.css`.
+The new capability `life-effects`; expand `agent-decisions` (States of the decisions) and `web-platform` (state line). Related to [weather](../weather/proposal.md), [sign-impact](../sign-impact/proposal.md) (a broken dream and resentment after the sign) [possession-impulses](../possession-impulses/proposal.md) ("Fury," "Dispersed") [npc-life](../npc-life/proposal.md) (Drunk NPC Goes Home) [character-learning](../character-learning/proposal.md) (learning ability). Touching. `hero_remote/status_effects.py`, `hero_remote/world.py`, `hero_remote/campaign.py`, `hero_remote/solo_adventures.py`, `hero_remote/learning.py`, `hero_remote/learning_student.py`, `hero_remote/narrative.py`, `hero_remote/static/play.js`, `play.css`.

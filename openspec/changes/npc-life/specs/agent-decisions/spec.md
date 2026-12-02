@@ -1,14 +1,14 @@
-# DecisionProvider и привычки: модель только для заметного
+# DecisionProvider and Habits: A Model Only for Observables
 
 ## ADDED Requirements
 
-### Requirement: Модель — только для заметных решений NPC
-Именные NPC SHALL сохранять разум, память и обращение к провайдеру для разговоров о поручениях, реакции на посетителя и оценки знака. Повседневная рутина SHALL решаться простым мозгом без обращения к провайдеру.
+### Requirement: Model – only for notable NPC solutions
+Name-named NPCs SHALL retain the mind, memory and call to the provider for conversations about errands, reactions to the visitor and mark evaluations. The daily routine must be handled by the simple brain without going to the provider.
 
-#### Scenario: Посетитель с поручением
-- **WHEN** герой приходит к писарю сдать поручение
-- **THEN** писарь отвечает по существу через провайдера, как прежде
+#### Scenario: Visitor with an errand
+- **WHEN** the hero comes to the clerk to hand over the commission
+- **THEN** the clerk responds essentially through the provider as before.
 
-#### Scenario: Обычный рабочий час
-- **WHEN** проходит рабочий час без посетителей и событий
-- **THEN** занятие писаря меняется только по расписанию, без обращений к провайдеру
+#### Scenario: Normal working hours
+- **WHEN** an hour of work goes by without visitors and events
+- **THEN** the scribe’s work is changed only on schedule, without contacting the provider

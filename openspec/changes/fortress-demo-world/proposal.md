@@ -1,15 +1,15 @@
-# Демо-мир для крепости
+# Demo world for the fortress
 
 ## Why
-Крепость «Горный Затвор» (уровни 30–50) симулируется целиком, но в игре её никто не видел: с 29-го на 30-й уровень нужно 3,4 млн опыта, а ключ выдаётся только за пять поручений. Сергей не может судить о крепости, не увидев её. Нужно дать ему способ открыть её на стенде за минуту, не меняя правил игры и не трогая чужие миры.
+The Fortress of the Mountain Shutter (levels of 30–50) is simulated in its entirety, but no one saw it in the game: from 29-th to 30-th level, you need 3,4 million experience, and the key is issued only for five errands. Sergey can not judge the fortress without seeing it. You need to give him a way to open it on the stand in a minute without changing the rules of the game and without touching other worlds.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-29; реализация не начата.
+Status: Speck. Approved by Sergey as a 2026-11-29 direction; implementation has not started.
 
 ## What Changes
-- Административное действие «Демо крепости» для выбранного героя: 30-й уровень, постоянный ключ, деньги, зелья, снаряжение, герой оказывается у ворот и заходит в крепость сам.
-- Действие доступно только при включённой переменной окружения `HERO_REMOTE_DEMO_WORLDS=1` (на стенде; по умолчанию выключено) и требует явного подтверждения идентификатором героя.
-- Демонстрационный мир помечается событием в журнале и виден в списке героев администрации; удаляется существующим действием удаления.
-- Кнопка на странице администрации.
+- Administrative action "Demo of the fortress" for the chosen hero: 30-th level, permanent key, money, potions, equipment, the hero is at the gate and enters the fortress himself.
+- The action is only available when the `HERO_REMOTE_DEMO_WORLDS=1` environment variable is turned on (on the stand; turned off by default) and requires explicit confirmation by the hero ID.
+- The demo world is marked by an event in the journal and seen in the administration's Heroes list; removed by an existing removal action.
+- The button is on the administration page.
 
 ## Impact
-Новая капабилити `demo-worlds`. Изменение добавляет административный маршрут, подготовку отдельной кампании, кнопку и настройку окружения стенда. Необязательная метка в конверте сохранения отличает демо при перезапуске. Общие правила игры и баланс сохраняются.
+The new capability `demo-worlds`. The change adds an administrative route, a separate campaign preparation, a button and setting up the stand environment.The optional tag in the save envelope distinguishes the demo when restarted.The general rules of the game and the balance are maintained.

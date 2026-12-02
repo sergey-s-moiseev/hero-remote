@@ -1,223 +1,223 @@
-# Модульные персонажи и пародийная экипировка
+# Modular characters and parody equipment
 
 ## Purpose
-Сменные части тела и отдельное снаряжение позволяют собирать индивидуальных героев на общем скелете и менять вещи во время игры.
+Replaceable body parts and separate equipment allow you to collect individual heroes on a common skeleton and change things during the game.
 
 ## ADDED Requirements
 
-### Requirement: Базовые тела для Meshy
-Каждое задание Meshy на генерацию экипируемого персонажа SHALL явно требовать базовое тело без одежды, обуви, брони, головного убора, рюкзака, аксессуаров, оружия и предметов в руках. Одежда и ремни не должны быть нарисованы в текстуре тела или слиты с его геометрией. Тело является нейтральной стилизованной технической заготовкой без детализированной интимной анатомии; игровое отображение получает отдельную базовую одежду.
+### Requirement: Basic Bodies for Meshy
+Each Meshy task to generate an outfitted character SHALL explicitly require a base body without clothes, shoes, armor, headdress, backpack, accessories, weapons and items in hand. Clothing and straps must not be drawn in body texture or fused with its geometry. The body is a neutral stylized technical workpiece without detailed intimate anatomy; the game mapping gets a separate base clothing.
 
-#### Scenario: Задание на героиню
-- **WHEN** готовится запрос или референс Meshy для базовой героини
-- **THEN** он задаёт нейтральное тело без экипировки и свободные руки; одетый концепт используется только как ориентир стиля, а не как цель генерации единого меша
+#### Scenario: A Task for the Hero
+- **WHEN** Meshy request or reference for the base character is being prepared
+- **THEN** it defines a neutral body without equipment and free hands; the concept is used only as a reference point of style, not as a goal of generating a single mesh.
 
-#### Scenario: Встроенная одежда
-- **WHEN** результат Meshy содержит несъёмные сапоги, ремни, меч или нарисованную рубаху
-- **THEN** он не принимается как базовое тело и исправляется в Blender либо генерируется заново
+#### Scenario: Built-in clothing
+- **WHEN** Meshy result contains non-removable boots, belts, sword or painted shirt
+- **THEN** it is not accepted as a base body and is corrected in Blender or regenerated.
 
-### Requirement: Универсальность и совместимость
-Базовые тела SHALL иметь документированные пропорции, масштаб, ориентацию, согласованную нейтральную позу и совместимый контракт скелета. Каждая поддерживаемая форма тела имеет идентификатор посадки; предмет указывает поддерживаемые формы или отдельные подогнанные варианты. Универсальность не означает автоматическую совместимость произвольных тел с любой одеждой.
+### Requirement: Universality and compatibility
+Base bodies SHALL have documented proportions, scale, orientation, agreed neutral posture and a compatible skeleton contract. Each supported body shape has a fit ID; the item indicates supported shapes or individual fit variants. Universality does not mean automatic compatibility of arbitrary bodies with any clothing.
 
-#### Scenario: Мужское и женское тело
-- **WHEN** один тип одежды используется на двух поддерживаемых базовых телах
-- **THEN** выбирается проверенный вариант посадки для каждого тела, сохраняющий силуэт и корректную деформацию
+#### Scenario: The Male and Female Body
+- **WHEN** one type of clothing is used on two supported base bodies
+- **THEN** a proven landing option is selected for each body, preserving the silhouette and correct deformation
 
-#### Scenario: Подготовка двух профилей
-- **WHEN** художник подбирает силуэт, пропорции и материалы мужского и женского профилей
-- **THEN** художник сверяет оба профиля с одной парой полнофигурных концептов. [Общие референсы](../../references/visual/hero-pair/README.md)
+#### Scenario: Preparing two profiles
+- **WHEN** the artist selects the silhouette, proportions and materials of male and female profiles
+- **THEN** the artist compares both profiles with one pair of full-figure concepts. [General references](../../references/visual/hero-pair/README.md)
 
-### Requirement: Контрольные силуэты примерочной
-Примерочная SHALL показывать три телосложения для каждого профиля. Каждый вариант имеет свою проверенную посадку стартовой туники, брюк и сапог. «Крепкое» расширяет плечи и увеличивает объём торса и рук героя. У «Стройного» торс уже и сохраняет объём в профиль. Три варианта героини различаются объёмом груди и контуром торса. Во всех мужских вариантах используются уменьшенные голова и кисти и удлинённые ноги из утверждённой примерки.
+### Requirement: Control silhouettes of fitting
+The fitting room SHALL show three physiques for each profile. Each variant has its own proven fit of a starting tunic, trousers and boots. Strong expands the shoulders and increases the volume of the torso and arms of the hero. Slimy's torso already retains the volume in profile. Three variants of the heroine differ in the volume of the chest and the contour of the torso. All male versions use a reduced head and hands and elongated legs from approved fitting.
 
-#### Scenario: Осмотр предельных телосложений
-- **WHEN** художник сравнивает «Стройное», «Среднее» и «Крепкое» спереди и сбоку
-- **THEN** силуэты различимы при одном масштабе и освещении. Стык шеи с воротником сохраняет цельный контур
+#### Scenario: Inspection of the limiting physiques
+- **WHEN** the artist compares “Stroy”, “Mediocre” and “Stroy” from the front and side
+- **THEN** the silhouettes are visible at the same scale and lighting, the neck junction with the collar retains a solid contour.
 
-### Requirement: Каталог частей героя
-Каталог SHALL содержать по 10 визуально различных вариантов торса, пары рук, пары ног, головы, причёски и лица для мужского и женского профилей. Это 20 вариантов на тип и 120 вариантов всего. Пара конечностей считается одним вариантом. Голова задаёт форму черепа и челюсти, лицо отдельно задаёт черты. Варианты отличаются формой, силуэтом или набором черт. Перекраска сама по себе не считается новым вариантом.
+### Requirement: Catalog of parts of the hero
+The catalog SHALL contain, according to 10, visually different torso, pair of arms, pair of legs, head, hairstyle and face for male and female profiles. This is a 20 variant for the type and 120 variants of all. A pair of limbs is considered one variant. The head defines the shape of the skull and jaw, the face defines the features separately. The variants differ in shape, silhouette or sets of traits. Painting itself is not considered a new option.
 
-#### Scenario: Замена одной части
-- **WHEN** сборщик подставляет другое лицо, причёску или пару рук того же профиля
-- **THEN** меняется только выбранная часть. Остальные пять вариантов и экипировка сохраняются
+#### Scenario: Replacement of one part
+- **WHEN** the collector substitutes another face, hairstyle or pair of hands of the same profile
+- **THEN** only the selected part changes. The remaining five options and equipment are retained.
 
-### Requirement: Идентификаторы лиц и причёсок
-Для каждого профиля каталог SHALL использовать идентификаторы `0–9` для лиц и причёсок. Причёска `1` обозначает отсутствие волос и входит в десять вариантов. Лица `0`, `3`, `5` сохраняют спокойный, суровый и мягкий облики. Причёски `0`, `2`, `8` сохраняют короткий, длинный и кудрявый варианты.
+### Requirement: Face and hairstyle identifiers
+For each profile, the catalog SHALL use `0–9` identifiers for faces and hairstyles. Hairstyle `1` indicates no hair and is included in ten options. Faces `0`, `3`, `5` keep calm, harsh and soft appearances. Hairstyles `0`, `2`, `8` keep short, long and curly options.
 
-#### Scenario: Загрузка детали из пилота
-- **WHEN** сборщик получает идентификатор лица или причёски, доступной в пилоте
-- **THEN** идентификатор выбирает соответствующие черты или силуэт волос в расширенном каталоге
+#### Scenario: Downloading part from the pilot
+- **WHEN** the collector receives the identity of the face or hairstyle available in the pilot
+- **THEN** identifier selects the appropriate hair features or silhouette in the extended catalog
 
-### Requirement: Палитра кожи и волос
-Каждый профиль SHALL применять четыре тона кожи и четыре цвета волос при сборке. Тона кожи `0–3` идут в порядке «Тёплый», «Светлый», «Медный», «Тёмный». Цвета волос `0–3` идут в порядке «Тёмный каштан», «Каштан», «Рыжий», «Медовый». Палитра действует на все варианты лица и волос с одного набора значений.
+### Requirement: Palette of skin and hair
+Each profile SHALL apply four skin tones and four hair colors when assembled. `0–3` skin tones go in the order of "Warm", "Bright", "Bronze", "Dark". The hair color `0–3` is in the order of "Dark chestnut", "Chestnut", "Red", "Honey". The palette acts on all face and hair variants with one set of values.
 
-#### Scenario: Палитра поверх выбранного облика
-- **WHEN** игрок применяет один из четырёх тонов кожи или четырёх цветов волос
-- **THEN** материал выбранной части меняется по палитре, а геометрия, посадка и идентификаторы деталей сохраняются. У варианта без волос цвет волос не влияет на внешний вид
+#### Scenario: Palette over the selected appearance
+- **WHEN** player uses one of four skin tones or four hair colors
+- **THEN** the material of the selected part varies according to the palette, and the geometry, fit and identifiers of the parts are preserved.
 
-### Requirement: Стыки и деформация частей
-Части одного профиля SHALL независимо совмещаться на общем скелете. Для шеи, плеч, таза, лица и волос заданы опорные координаты, границы стыков и правила материала. Руки сохраняют хват и крепления предметов, ноги — опору стоп и посадку обуви. Граница стыка сохраняется при анимации. Волосы имеют правила скрытия под головным убором.
+### Requirement: Joints and deformation of parts
+The parts of the same profile SHALL be independently aligned on a common skeleton. The neck, shoulders, pelvis, face and hair are given reference coordinates, joint boundaries and material rules. The arms retain the grip and attachment of objects, the legs retain the support of the feet and the fitting of shoes. The boundary of the joint is preserved in animation. The hair has rules for hiding under the headgear.
 
-#### Scenario: Разные головы и лица
-- **WHEN** каждое лицо и каждая причёска примеряются на все головы своего профиля
-- **THEN** черты и линия волос встают на место. В нейтральной позе и движении нет видимых щелей, наложения поверхностей и отрыва от головы
+#### Scenario: Different Heads and Faces
+- **WHEN** every face and every hairstyle fits on all the heads of their profile
+- **THEN** the lines and the lines of the hair fall into place, and in neutral posture and movement, there are no visible slits, no overlapping of surfaces, no separation from the head.
 
-#### Scenario: Крупный план лица
-- **WHEN** игрок смотрит на лицо спереди и в три четверти в редакторе
-- **THEN** участки глаз и переносицы образуют цельную внешнюю поверхность без двойных контуров и тёмных швов. Суровое лицо различимо по прикрытым векам, сведённым бровям и опущенным уголкам рта. Мягкое лицо различимо по открытому взгляду и улыбке
+#### Scenario: Close-up face plan
+- **WHEN** the player looks at the face from the front and three-quarters in the editor.
+- **THEN** the eye areas and noses form a solid outer surface, with no double contours or dark seams, the hard face is visible from the covered eyelids, the brows, the corners of the mouth, and the soft face is visible from the open look and smile.
 
-#### Scenario: Разные пропорции под стартовой одеждой
-- **WHEN** герой собран из крайних по силуэту вариантов торса, рук и ног
-- **THEN** нижний слой и стартовый комплект подходят, маски закрывают нужные части, скалка и крышка удерживаются в руках, стопы остаются на земле при ходьбе
+#### Scenario: Different proportions under the starting clothes
+- **WHEN** the hero is assembled from extreme silhouette options of the torso, arms and legs
+- **THEN** the bottom layer and the starting set fit, the masks cover the desired parts, the roller and lid are held in the hands, the feet remain on the ground when walking
 
-### Requirement: Проверка каталога частей
-Проверка SHALL охватывать идентификаторы и количество вариантов, попарную совместимость соседних частей и крайние по силуэту сборки в анимациях. Вся комбинация наследует подтверждённую совместимость каждого стыка. Godot загружает выбранные части и переиспользует общие ресурсы, соблюдая бюджеты web-сборки.
+### Requirement: Checking the Parts Catalogue
+Verification SHALL cover identifiers and number of variants, pairwise compatibility of adjacent parts and extreme silhouette assemblies in animations. The whole combination inherits the confirmed compatibility of each joint. Godot downloads selected parts and reuses the common resources, respecting the budgets of web-build.
 
-#### Scenario: Приёмка нового варианта
-- **WHEN** в каталог добавляют вариант торса, рук, ног, головы, причёски или лица
-- **THEN** его проверяют со всеми соседними вариантами профиля, со стартовым комплектом и в покрывающих его движениях. В игровом кадре и модели экипировки он различим и сохраняет общий стиль
+#### Scenario: Accepting a new version
+- **WHEN** add to the catalogue the option of torso, hands, legs, head, hairstyle or face
+- **THEN** it's tested with all the neighboring profiles, with the start kit and the movements that cover it, and in the game frame and the equipment model, it's distinguishable and retains the overall style.
 
-#### Scenario: Встреча двух героев одного профиля
-- **WHEN** в кадре стоят высокий узкоплечий персонаж и коренастый широкоплечий персонаж
-- **THEN** рост, плечи и причёска различимы в сцене. Отличия лица видны при близком осмотре модели. Снаряжение совпадает с формой тела и сохраняет точки крепления
+#### Scenario: Meeting of two heroes of the same profile
+- **WHEN** in the frame are a tall narrow-shouldered character and a stocky broad-shouldered character
+- **THEN** the height, shoulders and hairstyle are visible in the scene, the facial differences are visible when you look closely at the model, the equipment matches the shape of the body and retains the attachment points.
 
-### Requirement: Раздельное производство в Blender
-Тело, одежда, головные уборы, обувь, рюкзаки, оружие и прочие предметы SHALL быть отдельными управляемыми ассетами. Blender используется для очистки и подгонки импортируемых моделей, подготовки скелета, весов и точек крепления. Godot собирает процедурные жёсткие предметы на тех же точках крепления. Деформируемая одежда согласована со скелетом тела; жёсткие предметы имеют согласованные pivot и точки крепления.
+### Requirement: Separate production in Blender
+Body, clothing, hats, shoes, backpacks, weapons and other items SHALL be separate controlled assets. Blender is used to clean and fit imported models, prepare the skeleton, weights and attachment points. Godot collects procedural rigid objects at the same attachment points. Deformable clothing is coordinated with the body skeleton; rigid objects have agreed pivot and attachment points.
 
-#### Scenario: Подготовка скалки и одежды
-- **WHEN** подготавливаются рубаха, скалка и крышка-щит
-- **THEN** рубаха деформируется с телом, а скалка и крышка используют собственную геометрию и настроенные крепления без слияния с телом
+#### Scenario: Preparing roller coasters and clothes
+- **WHEN** shirt, roller and shield cover are prepared
+- **THEN** shirt deforms with the body, and the roller and lid use their own geometry and tuned mounts without merging with the body
 
-#### Scenario: Экспорт текстурированных ассетов
-- **WHEN** часть тела или предмет импортируется в Godot
-- **THEN** текстуры совпадают с UV-развёрткой. Видимые поверхности имеют назначенные материалы. Отделка сохраняет различие ткани, кожи, дерева и металла при смене освещения и в крупном плане
+#### Scenario: Export of textured assets
+- **WHEN** body part or object imported into Godot
+- **THEN** textures match UV scans, visible surfaces have assigned materials, finishes retain the difference between fabric, leather, wood and metal when changing lights and in the big picture.
 
-### Requirement: Экипировка самой игрой
-Godot SHALL собирать внешний вид по серверному состоянию экипировки и менять отдельные элементы без повторной генерации тела и без сброса личности или прогресса. Предметы имеют метаданные слота, совместимости, варианта посадки и крепления; визуальные слоты могут быть подробнее существующих слотов характеристик. Надевание определяется решениями героя и правилами, а не прямым управлением игрока.
+### Requirement: Equipment with the game itself
+Godot SHALL collect the appearance of the server state of the equipment and change the individual elements without regeneration of the body and without resetting the identity or progress. Items have slot metadata, compatibility, fitting and mounting options; visual slots can be more than existing feature slots. Wearing is determined by the decisions of the hero and rules, not direct control of the player.
 
-#### Scenario: Смена оружия
-- **WHEN** герой самостоятельно меняет скалку на половник
-- **THEN** клиент снимает старую модель и крепит новую с корректным хватом, сохраняя тело, одежду и состояние персонажа
+#### Scenario: A change of arms
+- **WHEN** the hero himself changes the roller to the ladle
+- **THEN** the client removes the old model and fastens the new one with the correct grip, preserving the body, clothes and condition of the character.
 
-#### Scenario: Смена экипировки после общей вылазки
-- **WHEN** герой меняет оружие после похода с наёмником
-- **THEN** новый комплект влияет на доступные действия и ключ боевой привычки. Профиль, память об общем бое и отношение к спутнику сохраняются
+#### Scenario: Change of equipment after a general sortie
+- **WHEN** hero changes weapons after going on a trip with a mercenary
+- **THEN** the new kit affects the available activities and the key to the combat habit, profile, memory of the general combat and attitude to the satellite are preserved.
 
-#### Scenario: Неподдерживаемая комбинация
-- **WHEN** для выбранной одежды нет совместимой посадки на тело или сочетание слоёв
-- **THEN** комбинация не применяется до подготовки проверенного варианта; одежда не растягивается произвольно поверх несовместимой модели
+#### Scenario: Unsupported combination
+- **WHEN** for the chosen clothing there is no compatible fit on the body or combination of layers
+- **THEN** the combination is not applied until the tested variant is prepared; the clothing is not stretched arbitrarily over the incompatible model
 
-#### Scenario: Снаряжение на модели
-- **WHEN** герой меняет оружие или одежду в текущем мире
-- **THEN** сцена и модель в раскрываемом разделе героя используют тот же серверный комплект и тот же профиль тела. Улучшенные варианты отличаются материалами или деталями геометрии
+#### Scenario: Equipment on the model
+- **WHEN** heroes change weapons or clothes in the world
+- **THEN** the scene and model in the hero drop-down section use the same server kit and the same body profile.
 
-#### Scenario: Цепочка и двуручный хват
-- **WHEN** герой носит цепочку и держит двуручное оружие
-- **THEN** цепочка привязана к шее в текущей позе. Обе руки держат древко перед корпусом с учётом телосложения.
+#### Scenario: Chain and two-handed grip
+- **WHEN** hero wears chain and holds two-handed weapons
+- **THEN** the chain is tied to the neck in the current position, and both hands hold the pole in front of the body, taking into account the build.
 
-#### Scenario: Различимые варианты посадки
-- **WHEN** отображаются герой и героиня в одном комплекте
-- **THEN** причёска, пропорции плеч и бёдер, линия груди и посадка корпуса позволяют различить их силуэты. Одежда и доспех подогнаны под каждый профиль
+#### Scenario: Distinct landing options
+- **WHEN** the hero and the heroine are in one set.
+- **THEN** hairstyle, shoulder and hip proportions, chest line and body fit allow you to distinguish between their silhouettes, and the clothing and armor are tailored to each profile.
 
-#### Scenario: Пустой слот
-- **WHEN** вещь ломается и освобождает слот
-- **THEN** обе модели убирают оружие или щит из руки. При поломке одежды обе модели показывают нижний слой без брони. В панели соответствующий слот отмечен как свободный
+#### Scenario: Empty slot
+- **WHEN** the thing breaks down and frees up the slot
+- **THEN** both models remove the weapon or shield from their hand, and when the clothes break, both models show the bottom layer without armor, and the corresponding slot is marked as free.
 
-#### Scenario: Оружие в ладони
-- **WHEN** герой или спутник держит оружие, включая посох, лук или арбалет
-- **THEN** рукоять совмещается с ладонью. Ориентация зависит от типа оружия и следует за рукой в сцене и в портрете экипировки
+#### Scenario: Weapons in the palm of your hand
+- **WHEN** A hero or companion holds weapons, including a staff, bow or crossbow
+- **THEN** the orientation depends on the type of weapon and follows the hand in the scene and in the portrait of the equipment.
 
-#### Scenario: Стрелковый выстрел
-- **WHEN** сервер разрешает атаку со стрелой, болтом или камнем
-- **THEN** сцена показывает соответствующий снаряд и анимацию выстрела. При использовании двуручного оружия предмет второй руки скрывается
+#### Scenario: Shooting shot
+- **WHEN** the server allows an attack with an arrow, bolt or stone
+- **THEN** the scene shows the appropriate projectile and animation of the shot, and when using a two-handed weapon, the object of the second hand is hidden.
 
-#### Scenario: Сон в таверне
-- **WHEN** герой спит в комнате на втором этаже
-- **THEN** модель в комнате показывает нижний слой одежды без оружия, щита, брони и аксессуаров. Состояние слотов хранится в сохранении. После сна модель отображает надетые вещи
+#### Scenario: Sleep in a tavern
+- **WHEN** hero sleeps in a room on the second floor
+- **THEN** the model in the room shows the bottom layer of clothing without weapons, shields, armor and accessories. The state of the slots is stored in storage. After sleep, the model displays the clothes worn.
 
-#### Scenario: Посетители за столом
-- **WHEN** герой или искатель приключений сидит за столом в таверне или гильдии
-- **THEN** модель держит кружку вместо оружия и щита. Персонаж поднимает кружку ко рту и жестикулирует свободной рукой. Надетые вещи снова отображаются, когда персонаж встаёт
+#### Scenario: Visitors at the table
+- **WHEN** A hero or adventurer sits at a table in a tavern or guild.
+- **THEN** the model holds a mug instead of a weapon and a shield, the character raises the mug to his mouth and gestures with his free hand, and the clothes are displayed again when the character stands up.
 
-### Requirement: Отображение косметики парикмахерской
-Каталог SHALL задавать устойчивые идентификаторы поддерживаемых причёсок, бород, рисунков на теле и макияжа. Рисунки и макияж используют отдельные косметические слои. Головной убор скрывает или заменяет меш волос по правилам посадки, а одежда скрывает рисунок на покрытой части тела. Снятие экипировки восстанавливает видимость выбранного облика.
+### Requirement: Displaying hairdresser's cosmetics
+The catalogue SHALL provide stable identifiers for the hairstyles, beards, body designs and makeup that are supported. Drawings and makeup use separate cosmetic layers. Headgear hides or replaces the hair mix according to the rules of fitting, and clothing hides the pattern on the covered body part. Removing the equipment restores the appearance of the chosen look.
 
-#### Scenario: Рисунок под одеждой
-- **WHEN** герой с рисунком на предплечье надевает рукава и затем снимает их
-- **THEN** закрытая часть рисунка исчезает под рукавом и снова видна на открытой коже. Идентификатор рисунка сохраняется
+#### Scenario: Drawing under clothes
+- **WHEN** the hero with a drawing on his forearm puts on his sleeves and then removes them
+- **THEN** the closed part of the drawing disappears under the sleeve and is again visible on the open skin.
 
-### Requirement: Комичное снаряжение
-Каталог экипировки SHALL поддерживать пародийно-комические предметы с понятным боевым назначением: скалка вместо меча, крышка кастрюли вместо щита и другие бытовые предметы. Стартовый проверочный набор включает скалку и крышку-щит. Комизм не отменяет корректного хвата, крепления и читаемости силуэта.
+### Requirement: Comic equipment
+The catalogue of equipment SHALL support parody-comic items with clear combat purpose: a roller-pin instead of a sword, a pan lid instead of a shield and other household items. The starting test set includes a roller-pin and a shield lid. Comism does not negate the correct grip, fastening and readability of the silhouette.
 
-#### Scenario: Бытовой герой
-- **WHEN** персонаж экипирован скалкой и крышкой
-- **THEN** предметы визуально узнаваемы, соответствуют ролям оружия и защиты и используют подходящие боевые анимации
+#### Scenario: A domestic hero
+- **WHEN** character equipped with a roller and a lid
+- **THEN** objects are visually recognizable, match weapons and defense roles, and use suitable combat animations
 
-### Requirement: Проверка посадки в движении
-Каждая поддерживаемая комбинация тела, одежды и предметов SHALL пройти проверку в Blender и в Godot web на ожидании, ходьбе, атаке, защите, получении урона, поражении, взаимодействии и сидячем отдыхе. Недопустимы заметные на игровой камере пересечения, оголение из-за деформации, отрыв предметов от рук и проваливание оружия в голову или корпус. Видимые дефекты в крупных превью также исправляются.
+### Requirement: Checking landing in motion
+Every supported body, clothing and item combination SHALL be tested in Blender and Godot on waiting, walking, attacking, defending, taking damage, defeat, interacting and sitting down. Inadmissible intersections, exposure due to deformation, detachment of objects from hands and the fall of weapons into the head or body are also corrected in large previews.
 
-#### Scenario: Проверка комплекта
-- **WHEN** стартовый комплект надевается на каждое поддерживаемое тело
-- **THEN** проверяются все перечисленные позы и переходы; при проблемах корректируются веса, посадка, крепление, хват или анимация до принятия ассета
+#### Scenario: Checking the kit
+- **WHEN** the starting kit is worn on each supported body.
+- **THEN** check all of the listed postures and transitions; if problems are adjusted weights, landing, fastening, grip or animation before taking the asset
 
-#### Scenario: Покой, ходьба и жест в примерочной
-- **WHEN** художник проигрывает покой, ходьбу и приветственный жест на контрольных телосложениях
-- **THEN** в покое и при ходьбе ладони повёрнуты к корпусу. При жесте манжеты находятся выше сгиба локтя, рукав сохраняет посадку, пальцы и подол двигаются без растянутых участков
+#### Scenario: Peace, walking and gesture in the fitting room
+- **WHEN** the artist plays rest, walking and a welcoming gesture on the control physique
+- **THEN** when you're walking and at rest, your palms are facing the body, and when you gesture, the cuffs are above the elbow, the sleeve keeps the landing, the fingers and the hem move without stretching.
 
-#### Scenario: Скрытые участки тела
-- **WHEN** одежда закрывает участок тела и используется маска скрытия для предотвращения пересечений
-- **THEN** скрываются только документированные покрытые участки, а при снятии или замене одежды видимость восстанавливается корректно
+#### Scenario: Hidden areas of the body
+- **WHEN** clothing covers the area of the body and a mask is used to prevent crossings
+- **THEN** only documented covered areas are hidden, and when removing or replacing clothes, visibility is restored correctly.
 
-### Requirement: Процедурный каталог экипировки
-Каталог SHALL создавать 1000 новых записей из 40 семейств, пяти уровней и пяти вариантов отделки. Идентификатор определяется семейством, уровнем и отделкой. Запись задаёт характеристики, бонус и визуальное представление. Метка качества добычи хранится отдельно. Снаряжение выдаётся из обычных боёв, сундуков, боссов и обновляемого запаса кузни. Старые идентификаторы стартовых предметов сохраняют смысл.
+### Requirement: Procedural catalogue of equipment
+The catalogue SHALL create new 1000 records from 40 families, five levels and five trim options. The ID is defined by family, level and finish. The record sets the characteristics, bonus and visual representation. The tag for the quality of the prey is stored separately. The equipment is issued from conventional combat, chests, bosses and an updated stock of forges. Old starter identifiers retain meaning.
 
-#### Scenario: Экипировка спутника
-- **WHEN** в сцене появляется спутник
-- **THEN** маг и лекарь узнаваемы по ткани и посохам, воин и паладин по тяжёлой броне и щиту, охотница по коже и луку
+#### Scenario: Satellite Equipment
+- **WHEN** satellite appears in the scene
+- **THEN** magician and healer are recognizable by the fabric and staff, a warrior and paladin by heavy armor and shield, a hunter by skin and bow.
 
-#### Scenario: Новая вещь в сохранении
-- **WHEN** сохраняется герой с процедурной вещью
-- **THEN** при загрузке восстанавливаются та же вещь, её качество, прочность и визуальный комплект
+#### Scenario: The New Thing to Keep
+- **WHEN** hero with procedural thing is preserved
+- **THEN** when loading, the same thing is restored, its quality, strength and visual set.
 
-### Requirement: Различимость снаряжения
-Семейства экипировки SHALL различаться на игровой камере по силуэту или крупной детали. Отделка и цвет могут уточнять вариант внутри семейства. Особая находка получает собственные название, узнаваемую деталь, происхождение и ясное игровое назначение. Карточка вещи показывает назначение отдельно от короткой авторской подписи.
+### Requirement: Distinct equipment
+The equipment families SHALL be distinguished on the game camera by silhouette or large detail. The finish and color can clarify the option within the family. The special find gets its own name, recognizable detail, origin and clear game purpose. The item card shows the purpose separately from the short author's signature.
 
-#### Scenario: Два узнаваемых щита
-- **WHEN** два разных щита показаны на герое с игровой камеры при одинаковом освещении и без цвета
-- **THEN** игрок различает формы по контуру или крупной детали. Цвет отделки и подпись не являются единственными отличиями
+#### Scenario: Two recognizable shields
+- **WHEN** two different shields are shown on the hero from the game camera in the same light and without color
+- **THEN** the player distinguishes the shapes by contour or large detail, the color of the finish and the signature are not the only differences.
 
-#### Scenario: Запасной выход
-- **WHEN** герой находит щит «Запасной выход»
-- **THEN** игрок узнаёт в нём обломок двери с ручкой и щеколдой. В карточке видно, где появилась вещь, что она даёт и чем связана с персонажем или делом при наличии подтверждённой связи
+#### Scenario: A back-up exit
+- **WHEN** hero finds the shield "Spare exit"
+- **THEN** the player recognizes the piece of door with the handle and the chip, and the card shows where the thing came from, what it gives, and what it's connected to, if there's a confirmed connection.
 
-### Requirement: Выбор вещи для дела
-Герой и авантюристы SHALL оценивать особые свойства экипировки в контексте своей цели, роли и опыта. Фактический эффект задаёт сервер. Если персонаж оставил вещь из-за её пользы для текущего дела, причину можно показать в карточке или дневнике по данным решения.
+### Requirement: Selecting Things for Business
+The hero and the adventurer SHALL evaluate the special properties of the equipment in the context of their purpose, role and experience. The actual effect is set by the server. If the character left the thing because of its usefulness for the current case, the reason can be shown in a card or diary based on the decision data.
 
-#### Scenario: Лада готовится к разведке
-- **WHEN** у Лады есть подходящая для разведки куртка и более тяжёлый доспех с лучшей защитой
-- **THEN** оценка учитывает требования выбранного маршрута. Если Лада оставляет куртку ради разведки, игрок видит эту причину
+#### Scenario: Lada is preparing for exploration
+- **WHEN** lada has a reconnaissance jacket and heavier armor with better protection.
+- **THEN** if Lada leaves his jacket for reconnaissance, the player sees that reason.
 
-### Requirement: Переиспользование ассетов экипировки
-Семейство SHALL переиспользовать совместимые меши, детали и материалы между вариантами. Крупные особенности передаются геометрией. Разрешение текстур и дополнительные карты выбираются по результату в Godot web. Перед расширением каталога проверяются читаемость, посадка, размер добавки к web-сборке и нагрузка в сцене с отрядом.
+### Requirement: Reuse of equipment
+The family SHALL reuse compatible mixes, parts and materials between options. Major features are transmitted by geometry. Texture resolution and additional maps are selected based on the result in the Godot web. Before expanding the catalog, readability, landing, size of the add-on to the web-assembly and load in the scene with the squad are checked.
 
-#### Scenario: Два варианта одной отделки
-- **WHEN** из того же меша создаётся другой цвет и вариант отделки
-- **THEN** модель использует общую геометрию и совместимые карты. Новые текстуры или материалы добавляются только для подтверждённой видимой разницы
+#### Scenario: Two variants of one finish
+- **WHEN** from the same mix, a different color and finishing option are created
+- **THEN** the model uses common geometry and compatible maps, and new textures or materials are added only for the confirmed apparent difference.
 
-#### Scenario: Снаряжение в движении и крупном плане
-- **WHEN** пилотные вещи показаны на игровом отдалении, в карточке и в движении с отрядом
-- **THEN** различительные детали остаются читаемыми, крепления держатся, а размер web-сборки и время кадра сравниваются с исходной сценой
+#### Scenario: Equipment in motion and close-up
+- **WHEN** pilot items are shown at the game distance, in the card and in motion with the squad
+- **THEN** distinctive details remain readable, mounts are held, and the size of the web-assembly and frame time are compared with the original scene
 
-### Requirement: Хват одноручного топора
-Одноручный топор SHALL крепиться рукоятью в правой ладони. В стойке ожидания режущая кромка обращена вниз.
+### Requirement: The grip of a one-handed axe
+The one-handed axe SHALL be mounted with a handle in the right hand, and in the waiting area, the cutting edge faces down.
 
-#### Scenario: Осмотр топора в руке
-- **WHEN** герой держит одноручный топор в сцене или на портрете экипировки
-- **THEN** рукоять проходит через сомкнутый хват и следует за кистью при движении.
+#### Scenario: Inspection of an axe in hand
+- **WHEN** the hero holds a one-handed axe in a scene or on a portrait of equipment
+- **THEN** the handle passes through the closed grip and follows the brush when moving.
 
-### Requirement: Крепление экипировки у противников и НПЦ
-Оружие, щиты, одежда и рабочий инвентарь SHALL сохранять точки крепления у противников и НПЦ в стойке и при движении. Рукояти мечей и молотов проходят через кисть поперёк предплечья. Длинные посохи держатся под углом к руке.
+### Requirement: Fixing equipment from opponents and SPC
+Weapons, shields, clothing and work equipment SHALL keep the mounting points of opponents and NPCs in the stand and when moving. The arms of swords and hammers pass through the wrist across the forearms. The long staffs are held at an angle to the hand.
 
-#### Scenario: Удар костяного караульного
-- **WHEN** караульный стоит или атакует в Архивах
-- **THEN** рукоять меча остаётся в правой руке, а клинок уходит от предплечья и перемещается вместе с рукой.
+#### Scenario: Bone guard strike
+- **WHEN** guards stand or attack in Archives
+- **THEN** the sword's handle remains in the right hand, and the blade moves away from the forearm and moves with the hand.

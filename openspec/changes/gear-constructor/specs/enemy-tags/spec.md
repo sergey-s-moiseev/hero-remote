@@ -1,25 +1,25 @@
-# Теги противников
+# Opponent tags
 
 ## ADDED Requirements
 
-### Requirement: Словарь тегов
-`hero_remote/enemy_tags.py` SHALL сопоставлять каждому виду противника кортеж тегов из списка `beast`, `vermin`, `undead`, `construct`, `mimic`, `bureaucrat`; первый тег — главный. Словарь SHALL содержать русские названия тегов в именительном и родительном падежах.
+### Requirement: Dictionary of tags
+`hero_remote/enemy_tags.py` SHALL match each enemy type of tuple tags from the list `beast`, `vermin`, `undead`, `construct`, `mimic`, `bureaucrat`; the first tag is the main one. The dictionary should contain Russian tag names in nominative and genitive cases.
 
-#### Scenario: Все виды покрыты
-- **WHEN** исполнитель сверяет словарь с `ENEMIES` в `hero_remote/world.py`
-- **THEN** каждый из 19 видов имеет хотя бы один тег
+#### Scenario: All species covered
+- **WHEN** the artist compares the dictionary with `ENEMIES` in `hero_remote/world.py`
+- **THEN** each of the 19 species has at least one tag.
 
-#### Scenario: Главный тег для следа
-- **WHEN** герой побеждает костяного караульного
-- **THEN** главный тег `undead` выбирает след «царапина от кости»
+#### Scenario: The main tag for the trail
+- **WHEN** hero defeats the bone guard
+- **THEN** `undead` main tag selects a "scratch from the bone" trace
 
-### Requirement: Единый читатель тегов
-Правила вещей, карточка и следы SHALL читать теги только из словаря. Правило `vs_tag` SHALL прибавлять бонус, когда у противника есть хотя бы один тег из списка правила.
+### Requirement: Single tag reader
+Rules of things, cards and footprints SHALL read tags only from the dictionary. The `vs_tag` rule should add a bonus when an opponent has at least one tag from the rule list.
 
-#### Scenario: Два тега у врага
-- **WHEN** у противника есть теги `construct` и `bureaucrat`, а вещь бьёт по `bureaucrat`
-- **THEN** бонус применяется один раз
+#### Scenario: Two tags at the enemy
+- **WHEN** the enemy has the tags `construct` and `bureaucrat`, and the thing hits `bureaucrat`.
+- **THEN** bonus is applied once
 
-#### Scenario: Тег не входит
-- **WHEN** у противника только `beast`, а вещь бьёт по `undead`
-- **THEN** бонуса нет
+#### Scenario: Tag doesn't go in
+- **WHEN** the enemy only has `beast`, and the thing hits `undead`.
+- **THEN** no bonus

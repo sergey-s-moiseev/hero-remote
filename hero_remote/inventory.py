@@ -1,5 +1,6 @@
 """Рюкзак, торговые цены и экипировка автономного героя."""
 from dataclasses import dataclass
+from math import ceil
 from random import Random
 
 from .equipment import (CATALOG, FAMILIES, GEAR_SCARS, GEAR_SCAR_INDEX, RECIPE_CATALOG, RECIPE_ORIGINS, RECIPE_PAIRS,
@@ -252,6 +253,10 @@ def describe_item(item, rarity=None, *, visual=False, context: RuleContext | Non
 
 def shop_price(item):
     return BUY_PRICE[item] if item in BUY_PRICE else SELL_PRICE[item] * 3
+
+
+def repair_price(missing, factor=1):
+    return ceil(missing * factor / 2)
 
 
 def max_durability(item, rarity=None, property_ids=()):

@@ -1,131 +1,131 @@
-# Контент v2 — задел: голова и спина, 38 пар
+# Content v2 – hit: head and back, 38 pair
 
-Готовые строки для переноса в `hero_remote/gear_content.json` (версия 2). Имена в именительном падеже; остальные падежи — авторской правкой по образцу `content-v1.md`. Подпись — до 90 знаков. В конце — списки идей для расширения остальных слотов до целей таблицы design.md.
+Ready-made lines for transfer to `hero_remote/gear_content.json` (2 version) Names in nominative case; other cases are copyrighted on the model `content-v1.md`. Signature to 90 characters. At the end, lists of ideas to expand the remaining slots to the purposes of the design.md table.
 
-## 1. Голова: hood (8)
+## 1. Head: hood (8)
 
-| Пара | Название | Подпись |
+| Pair | Name of name | Signed |
 |---|---|---|
-| `colpak.hood` | колпак «Ночная смена» | Пекарский. Думать в нём проще, чем без него. |
-| `platok.hood` | платок «По-рабочему» | Повязан наспех. Идеи из-под него не выветриваются. |
-| `podshlemn.hood` | подшлемник «Тишина» | Уши внутри. Мысли снаружи. |
-| `shlypa.hood` | шляпа «Осмотр места» | Поля равные. Ветер проверял. |
-| `kolpak_zh.hood` | колпак «Устав очага» | От горна не спасает, но обязывает. |
-| `chepec.hood` | чепец «Выписной» | Госпиталь выдаёт каждому, кто задержался. |
-| `kapyushon.hood` | капюшон «Не опознан» | Лицо не рассматривалось. Дело закрыто. |
-| `tubeteika.hood` | тюбетейка «Сборы» | Держится сама. Объяснений не требует. |
+| `colpak.hood` | Night shift cap | It's easier to think in him than without him. |
+| `platok.hood` | handkerchief | It's a hasty one. It doesn't wear out ideas. |
+| `podshlemn.hood` | slug-lap | The ears are inside. The thoughts are outside. |
+| `shlypa.hood` | "Site Survey" hat | The fields are equal. |
+| `kolpak_zh.hood` | hearth-cap | He does not save from the horn, but he obliges. |
+| `chepec.hood` | "Discharge" cap | The hospital gives out to anyone who is delayed. |
+| `kapyushon.hood` | hooded "Unidentifiable" | No face has been tried. Case closed. |
+| `tubeteika.hood` | skullcap | She's holding on to herself. |
 
-## 2. Голова: cap (7)
+## 2. Head: cap (7)
 
-| Пара | Название | Подпись |
+| Pair | Name of name | Signed |
 |---|---|---|
-| `kaska.cap` | каска «По наряду» | Наряд выписан на голову. Остальное — по ситуации. |
-| `treuh.cap` | треух «Северный объезд» | Уши завязаны. Советы туда не долетают. |
-| `vedro.cap` | ведро «Стандарт прочности» | Эмалированное. Проверено бытовыми нагрузками. |
-| `taz.cap` | таз «Оборонительная чаша» | Отражает и град, и упрёки. |
-| `povazka.cap` | повязка «Дозор не спит» | Глаза открыты. Остальное приложится. |
-| `beret.cap` | берет «Склад ума» | Смят правильно. Мысли держатся. |
-| `kartuz.cap` | картуз «Прибытие по форме» | Козырёк наведён на дело. |
+| `kaska.cap` | "At the same time" helmet | The outfit is on your head. The rest is on the situation. |
+| `treuh.cap` | "Northern Detour" triumph | The ears are tied. The Soviets don't get there. |
+| `vedro.cap` | "Standard of Strength" bucket | Enameled, checked by household loads. |
+| `taz.cap` | pelvis "Defense Chalice" | It reflects both hail and reproach. |
+| `povazka.cap` | "Watch doesn't sleep" dressing | Eyes open. The rest will come. |
+| `beret.cap` | takes "The Warehouse of Mind" | Crumple right. Thoughts hold. |
+| `kartuz.cap` | "Arrival by Form" cartridge | The visor is on the case. |
 
-## 3. Голова: helm (7)
+## 3. Head: helm (7)
 
-| Пара | Название | Подпись |
+| Pair | Name of name | Signed |
 |---|---|---|
-| `kastryulya.helm` | кастрюля «Заслуги по званию» | Крышка отдельно. Звание — внутри. |
-| `gorshok.helm` | ночной горшок «Ночная вахта» | Служба такая: и ночью кто-то должен. |
-| `durchlag.helm` | дуршлаг «Трезвый расчёт» | Лишние мысли стекают. Остальное — по уставу. |
-| `shlem.helm` | шлем «Выдан под расписку» | Размер головы внесён в ведомость. |
-| `korona.helm` | корона бутафорская «Претензии» | Фольга. Но осанка уже царственная. |
-| `kashtan.helm` | кашпот «Дежурный тонус» | Цветок прилагается. Отдельным приказом. |
-| `lyuka.helm` | крышка люка «Тяжёлый верх» | Снизу подошва. Сверху — решение. |
+| `kastryulya.helm` | "Merit by rank" pot | The lid is separate. The rank is inside. |
+| `gorshok.helm` | night-pot | The service is like this: at night someone has to. |
+| `durchlag.helm` | "Sober Calculation" | The rest is by statute. |
+| `shlem.helm` | "Out of receipt" helmet | Head size is on the record. |
+| `korona.helm` | crown of the propagandist "Claims" | But the posture is already regal. |
+| `kashtan.helm` | squashpot "On-duty tone" | The flower is attached, by separate order. |
+| `lyuka.helm` | lid of the "Heavy Top" hatch | The bottom of the sole. The top is the solution. |
 
-## 4. Спина: cloak (16)
+## 4. Back: cloak (16)
 
-| Пара | Название | Подпись |
+| Pair | Name of name | Signed |
 |---|---|---|
-| `skatert.cloak` | скатерть «Сама накрылась» | Бахрома по подолу. Обед прилагается отдельно. |
-| `meshok.cloak` | мешок «С заводской маркой» | Один шов. Два назначения. |
-| `meshkovina.cloak` | мешковина «Рабочая мантия» | Дышит. Всё остальное — терпит. |
-| `zname.cloak` | знамя «Сделано вручную» | Древко второе. Первое унесло ветром. |
-| `ovchina.cloak` | овчина «Пастуший пафос» | Тёплая. Считает овец сама. |
-| `popona.cloak` | попона «Конный досуг» | К коню не прилагается. Проверено. |
-| `parusina.cloak` | парусина «Попутный покрой» | Шилась из запасного паруса. Запас кончился. |
-| `polotentse_s.cloak` | полотенце «Продолжение компресса» | Сухим было только начало. |
-| `krylya.cloak` | крылья «Для отчёта» | Бумажные. Полёт прилагается в описи. |
-| `kover.cloak` | ковёр «Летающий, по слухам» | Слухи проверяются отдельно. Свисает внушительно. |
-| `shkura.cloak` | шкура «Аргумент веса» | Прежний владелец был того же мнения. |
-| `fartuk_s.cloak` | фартук «Задний ход» | Впереди третий. Сзади — первый. |
-| `rybachka.cloak` | плащ рыбацкий «Мокрое дело» | Дождь обходит стороной. Владельца тоже. |
-| `velev.cloak` | велюр «Приём у начальства» | Мягкий. Входить разрешено. |
-| `lasuty.cloak` | лоскутное «Бюджет чудес» | Сшито из остатков. Чудеса — по остаточному принципу. |
-| `kleyonka.cloak` | клеёнка «Непромокаемый авторитет» | Отчитаться можно под любым ливнем. |
+| `skatert.cloak` | "It's all covered" | The dining is provided separately. |
+| `meshok.cloak` | factory-mark bag | One stitch, two appointments. |
+| `meshkovina.cloak` | "Working robe" bag | He breathes. He tolerates everything else. |
+| `zname.cloak` | "Manually Made" banner | Tree two, the first one blown away by the wind. |
+| `ovchina.cloak` | Sheepskin "Shepherd Paphos" | She's warm, counting sheep. |
+| `popona.cloak` | "Leisure of Horses" | It's not attached to the horse. |
+| `parusina.cloak` | squirrel | I was sewn from a spare sail, I ran out of stock. |
+| `polotentse_s.cloak` | Towel "Continuation of the compress" | Dry was just the beginning. |
+| `krylya.cloak` | Reporting wings | Paper. The flight is in the inventory. |
+| `kover.cloak` | "Flying, Rumor has it" carpet | Rumors are checked separately. It hangs impressively. |
+| `shkura.cloak` | "Weight Argument" skin | The former owner had the same opinion. |
+| `fartuk_s.cloak` | "Rearway" apron | There's three ahead. There's one behind. |
+| `rybachka.cloak` | fisherman's cloak "Wet business" | The rain is bypassing the owner. |
+| `velev.cloak` | velour "Appointment to the Chiefs" | It's soft, it's allowed in. |
+| `lasuty.cloak` | quirky | Made from remnants. Miracles are residual. |
+| `kleyonka.cloak` | "Impossible Authority" | You can report under any rainfall. |
 
-## 5. Идеи расширения остальных слотов (до целей design.md)
+## 5. Ideas for expanding other slots (up to design.md goals)
 
-- **`main_hand` (+40):** цеп «Аргумент на длину руки», серп «Жатва по плану», багор «Долгая рука закона», ухват «Хват чугунной дипломатии», пест «Тяжёлое слово», лопата-совок «Перемены», короткое весло «Мнение берегов», гармонь «Кнопочный довод», балалайка «Три струны правды», ломик «Отмыкает обсуждения».
-- **`off_hand` (+27):** крышка люка «Канализационная оборона», поддон «Подставка для аргументов», бадья «Запас доводов», веер «Холодная голова», миска «Двойное назначение».
-- **`outfit` (+33):** тулуп «Зимний режим», роба кузнечная «Искры — мимо кармана», безрукавка «Свобода локтей», юбка-фартук «Хозяйственный уклад», жилет «Со значками по годам».
-- **`accessory` (+38):** перстень-печатка «Кому положено», серьга «Морская учётная», платок носовой «Чистые намерения», лапка кролика «Сдача счастья», свисток «Вызов на разговор», зеркальце «Осмотр последствий», кошелёк «Учёт вероятностей», лента «Отметка праздника», зуб зверя «Улика победы», пуговица «Служебная».
+- **`main_hand` (+40):** chain Argument for the length of the hand, sickle Harvest according to plan, bagor Long arm of the law, grip "Cast iron diplomacy", pestle "Heavy word", shovel-scoop "Change", short paddle "Opinion of the banks", harmon "Button argument", balalaika "Three strings of truth", a slice "Clocks discussions".
+- **`off_hand` (+27):** hatch cover "Sewage defense", pallet "Argument stand", badja "Reserve of arguments", fan "Cold head", bowl "Dual purpose".
+- **`outfit` (+33):** toelip "Winter mode", robe blacksmith "Sparks - past the pocket", sleeveless "Freedom of elbows", skirt-fart "Economic Style", vest "With badges by year".
+- **`accessory` (+38):** seal ring "Who is entitled", earring "Marine Accounting", handkerchief "Pure intentions", rabbit leg "Give happiness", whistle "Call to talk", mirror "Consequences", wallet "Consideration of probabilities", tape "Festival mark", tooth of the beast "Evidence of victory", button "Official".
 
-## 6. Иконки: два новых листа
+## 6. Icons: Two new sheets
 
-Листы D (25) и E (13) по шапке из [icons-prompts.md](../gear-constructor/references/icons-prompts.md); ячейки — пары головы и спины из этого файла, строка ячейки собирается так же: `Row R, column C: <object> — <large form>; <characteristic detail>; <conversion parts>.` Пример: `Row 1, column 1: saucepan helm — deep steel saucepan worn upside down as a helmet, handle up; iron rim, one bracket; leather chin strap.`
+Sheets D (25) and E (13) on the cap from [icons-prompts.md](../gear-constructor/references/icons-prompts.md); cells are pairs of head and back from this file, the cell string is collected the same way: `Row R, column C: <object> — <large form>; <characteristic detail>; <conversion parts>.` Example: `Row 1, column 1: saucepan helm — deep steel saucepan worn upside down as a helmet, handle up; iron rim, one bracket; leather chin strap.`
 
-## 7. Классовые сеты: 5 × 6 предметов
+## 7. Class sets: 5 × 6 items
 
-Формы основ переиспользуют существующие (в скобках), новых моделей нет; у всех предметов сета общая отделка и эмблема. Ранги 4–5, добыча — элита, боссы, сундуки; правила и бонусы — design.md, решение 7.
+Basic shapes reuse existing (in brackets), new models are not; all items in the set share a common finish and emblem: 4–5 rank, prey - elite, bosses, chests; rules and bonuses - design.md, 7 solution.
 
-### «Наряд по форме» — рыцарь
+### "Outfit in uniform" - knight
 
-| Слот | Пара | Название | Подпись |
+| Slot | Pair | Name of name | Signed |
 |---|---|---|---|
-| main | `parade_sword.slash` (меч) | меч «Салют наличному составу» | Блестит по уставу. Режет по необходимости. |
-| off | `parade_shield.guard` (щит) | щит «Вышит по описи» | Герб нанесён с двух сторон. На случай обхода. |
-| outfit | `parade_uniform.heavy` (кираса) | мундир «Строевая выправка» | Глажка проверяется на построении. |
-| head | `parade_helm.helm` (шлем) | шлем «Кокарда на месте» | Кокарда сияет. Остальное — под ней. |
-| back | `parade_cloak.cloak` (плащ) | плащ «Шеренга по линии» | Полы по ветру. Строй — по расписанию. |
-| accessory | `honor_badge.trinket` (знак) | знак «Носить обязательно» | Снятие карается докладом. |
+| main | `parade_sword.slash` (sword) | "Salute to the Cash" sword | It's shining by the rules, it's cutting when it's necessary. |
+| off | `parade_shield.guard` (shield) | "Embroidered on the inventory" shield | The coat of arms is on both sides, in case of a roundabout. |
+| outfit | `parade_uniform.heavy` (kiras) | "Stroying alignment" uniform | Ironing is tested on construction. |
+| head | `parade_helm.helm` (helmet) | "Cocarda in place" helmet | Cockard shines. The rest is underneath. |
+| back | `parade_cloak.cloak` (coat) | "Shereng's Cloak on the Line" | Floors by the wind. Build them by schedule. |
+| accessory | `honor_badge.trinket` (sign) | "Wearing mandatory" sign | Withdrawal is punishable by a report. |
 
-### «Лабораторный регламент» — маг
+### "Laboratory Regulations" - Magician
 
-| Слот | Пара | Название | Подпись |
+| Slot | Pair | Name of name | Signed |
 |---|---|---|---|
-| main | `merka_staff.cast` (посох) | посох «Мера чудес» | Отмечен делениями. Чудо — до риски. |
-| off | `flask_focus.focus` (фокус) | колба «Осадок мнений» | Взбалтывать перед спором. |
-| outfit | `lab_robe.cloth` (халат) | халат «Пролитое — в ведомость» | Пятна занесены в реестр опытов. |
-| head | `voronka_hood.hood` (колпак) | колпак-воронка «Мысли стекают» | Куда надо — туда и стекают. |
-| back | `patch_cloak.cloak` (плащ) | плащ «Издержки опыта» | Каждая заплата — проведённый опыт. |
-| accessory | `formula_ring.trinket` (печатка) | печатка «Формула при себе» | На случай внезапной проверки. |
+| main | `merka_staff.cast` (staff) | "Measure of Miracles" staff | It's marked by divisions. It's a miracle to risk. |
+| off | `flask_focus.focus` (focus) | "Sludge of Opinions" flask | To shake before an argument. |
+| outfit | `lab_robe.cloth` (robe) | The "Splitted on the Record" | The spots are on the test register. |
+| head | `voronka_hood.hood` (cap) | The Funnel Cap "Thoughts Flow Down" | Wherever they go, they go. |
+| back | `patch_cloak.cloak` (coat) | "Experience Costs" cloak | Every single payment is an experience. |
+| accessory | `formula_ring.trinket` (print) | Formula stamp | In case of a surprise check. |
 
-### «Санитарный минимум» — лекарь
+### "Sanitary minimum" - healer
 
-| Слот | Пара | Название | Подпись |
+| Slot | Pair | Name of name | Signed |
 |---|---|---|---|
-| main | `scale_staff.cast` (посох) | посох «Взвешенный подход» | На весах дважды в день. |
-| off | `sterile_tray.guard` (поддон) | поддон «Инструмент подан» | Стерильно. По крайней мере, на вид. |
-| outfit | `sanitary_robe.cloth` (роба) | роба «Чистое — сверху» | Верхний слой меняется первым. |
-| head | `med_hood.hood` (чепец) | чепец «Прописан сверху» | Рецепция начинается с головы. |
-| back | `sanitary_cloak.cloak` (плащ) | плащ «Смена белья» | Выдаётся при каждом обходе. |
-| accessory | `duty_badge.trinket` (бейдж) | бейдж «Дежурство не кончилось» | Смены отменили. Дежурство осталось. |
+| main | `scale_staff.cast` (staff) | The "Weighted Approach" staff | On scales twice a day. |
+| off | `sterile_tray.guard` (pan) | "Tool served" pallet | Sterile, at least in appearance. |
+| outfit | `sanitary_robe.cloth` (robe) | "Clean from above" robe | The top layer changes first. |
+| head | `med_hood.hood` (cap) | "Principled from above" cap | The reception starts with the head. |
+| back | `sanitary_cloak.cloak` (coat) | "Change of laundry" | It's issued every time you go around. |
+| accessory | `duty_badge.trinket` (badge) | "The duty is not over" badge | Shifts have been cancelled. |
 
-### «Рабочая незаметность» — специалист
+### “Working invisibility” – a specialist
 
-| Слот | Пара | Название | Подпись |
+| Slot | Pair | Name of name | Signed |
 |---|---|---|---|
-| main | `stylus.thrust` (стилет) | стилет «Тонкая запись» | Входит без заявки. Выходит — с ней. |
-| off | `fan.guard` (веер) | веер «Холодный отказ» | Обмахнулся — и нет тебя. |
-| outfit | `plain_jacket.light` (куртка) | куртка «Нигде не встречали» | Примет не имеет. Проверяли. |
-| head | `kepka.cap` (кепка) | кепка «Лицо в тени описи» | Козырёк по погоде настроен. |
-| back | `nobody_cloak.cloak` (плащ) | плащ «Не запомнили» | Описание примет: плащ. |
-| accessory | `lockpick_charm.trinket` (отмычка) | отмычка «Право на вход» | Выдаётся тем, кого не было. |
+| main | `stylus.thrust` (stile) | "Thin Recording" stiletto | It goes in without a request. It comes out with it. |
+| off | `fan.guard` (fan) | Cold Failure fan | I missed you, and you're gone. |
+| outfit | `plain_jacket.light` (jacket) | "Nowhere to Meet" jacket | No sign, we checked. |
+| head | `kepka.cap` (cap) | "Face in the shadow of the inventory" cap | Weather visor is set. |
+| back | `nobody_cloak.cloak` (coat) | "Not Remembered" Cloak | The description will be: a cloak. |
+| accessory | `lockpick_charm.trinket` (key key) | "Right of entry" key | It's given to those who haven't been. |
 
-### «Полевая форма» — охотник
+### "Field Shape" - Hunter
 
-| Слот | Пара | Название | Подпись |
+| Slot | Pair | Name of name | Signed |
 |---|---|---|---|
-| main | `boar_spear.polearm` (копьё) | копьё «Секач учтён» | Графа «кабан» заполнена заранее. |
-| off | `call_focus.focus` (манок) | манок «Зверь отзывается» | Не всякий. Но каждый второй. |
-| outfit | `camo_coat.light` (плащ-маскировка) | плащ «Среди кустов — свой куст» | Рисунок сверялся с местностью. |
-| head | `mask_cap.cap` (сетка) | накомордник «Сетка от комара» | Комар учтён. Зверь — тем более. |
-| back | `hide_cloak.cloak` (накидка) | накидка «Запах чужой» | Пахнет скотным двором. Зверь верит. |
-| accessory | `track_charm.trinket` (значок) | значок «Чужой след» | Чужой след ведёт к моему отчёту. |
+| main | `boar_spear.polearm` (spear) | Spear "Sekach accounted for" | The "boar" box is filled in in advance. |
+| off | `call_focus.focus` (moonoc) | "The Beast Responds" manok | Not all of them, but every other. |
+| outfit | `camo_coat.light` (Cloak-Cloak) | The cloak "Among the bushes - his bush" | The drawing was checked against the terrain. |
+| head | `mask_cap.cap` (grid) | mosquito-net | The mosquito is counted. The beast is even more so. |
+| back | `hide_cloak.cloak` (cloak) | "Smell of a Stranger" cape | It smells like cattle yards, the beast believes. |
+| accessory | `track_charm.trinket` (Icon) | "Alien Trail" badge | An alien trail leads to my report. |

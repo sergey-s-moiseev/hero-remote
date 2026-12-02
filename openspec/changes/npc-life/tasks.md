@@ -1,23 +1,23 @@
-# Жизнь NPC — задачи
+# The life of NPCs is a challenge
 
-## 1. Простой мозг
-- [x] 1.1 `hero_remote/npc_brain.py`: `decide()` по design.md (решения 1–3): расписание таблицей, потребности, роль, погода, посетитель, детерминированный вечерний выбор.
-- [x] 1.2 `campaign.py`: `_npc_routines()` заменяется вызовом простого мозга; `npc_jobs` уступает место `activity`; потребности сохраняются.
-- [x] 1.3 Переходы пешком (решение 4): `walk` с `from`, `to` и прогрессом; `_npc_at_office()` ложен в пути.
+## 1. Simple brain.
+- [x] 1.1 `hero_remote/npc_brain.py`: `decide()` by design.md (1–3 solutions): schedule table, needs, role, weather, visitor, deterministic evening selection.
+- [x] 1.2 `campaign.py`: `_npc_routines()` is replaced by a simple brain call; `npc_jobs` is replaced by `activity`; needs are maintained.
+- [x] 1.3 Walk crossings (4 solution): `walk` with `from`, `to` and progress; `_npc_at_office()` is false en route.
 
-## 2. Жители
-- [x] 2.1 `VILLAGERS` (решение 5): десять жителей, внешность через `street_looks`, тот же мозг с ролью `villager`.
-- [x] 2.2 Снимок: `activity` для именных NPC и `extras` для жителей.
+## 2. Residents
+- [x] 2.1 `VILLAGERS` (5 solution): ten inhabitants, appearance via `street_looks`, same brain with the role of `villager`.
+- [x] 2.2 Photo: `activity` for NPC and `extras` for residents.
 
-## 3. Клиент
-- [x] 3.1 `godot/view.gd`, `godot/town.gd`: NPC по `activity` — работа, перерыв, обед, таверна (посадка за свободные столы), дом, сон на кровати, патруль; ходьба по маршруту перехода.
-- [x] 3.2 `godot/street_life.gd`: жители ведутся по позициям сервера; животные — по фактам снимка (решение 6).
-- [x] 3.3 Реплики жителей: шестнадцать авторских строк, показ при проходе героя рядом с лимитом.
+## 3. Client
+- [x] 3.1 `godot/view.gd`, `godot/town.gd`: NPC by `activity` – work, break, lunch, tavern (landing at free tables), house, sleep on the bed, patrol; walking along the crossing route.
+- [x] 3.2 `godot/street_life.gd`: Residents are led by server positions; animals are led by the facts of the image (solution 6).
+- [x] 3.3 Residents' Replicas: sixteen author's lines, showing when passing the hero near the limit.
 
-## 4. Тесты и приёмка
-- [x] 4.1 Тесты на критический путь: расписание по часам для каждой роли, детерминированность вечернего выбора, реакция на погоду, ложный `_npc_at_office()` в пути, размер снимка.
-- [ ] 4.2 Счётчики: распределение занятий по часам; обращения к провайдеру по рутине — ноль.
-- [ ] 4.3 На стенде: день — кузнец куёт, писарь пишет; вечер — общительные в таверне, служба за стойкой; ночь — деревня спит, дозорный патрулирует; дождь — перерывы дома; жители ходят и говорят; кот спит на крыльце. Приложить кадры.
-- [ ] 4.4 `openspec validate npc-life --strict`, полный unittest, lean-review по diff.
+## 4. Tests and acceptances
+- [x] 4.1 Critical Track Tests: Timetable for each role, evening selection determinism, weather response, false `_npc_at_office()` en route, image size.
+- [ ] 4.2 Counters: the distribution of classes by the hour; calls to the provider on a routine - zero.
+- [ ] 4.3 On the stand: day - the blacksmith knits, the clerk writes; evening - sociable in the tavern, service at the counter; night - the village sleeps, the watchman patrols; rain - breaks at home; residents walk and talk; the cat sleeps on the porch. Apply footage.
+- [ ] 4.4 `openspec validate npc-life --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; обращения по рутине равны нулю; кадры 4.3 приложены.
+Exit Criterion: Strict check passes; unittest passes; routine calls are zero; 4.3 frames are attached.

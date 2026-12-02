@@ -1,53 +1,53 @@
-# Момент находки, опись и выбор снаряжения — дизайн
+# The moment of discovery, inventory and choice of equipment - design
 
 ## Context
-- Подбор добычи: `_collect_loot` в `hero_remote/campaign.py` около 5372 спрашивает мозг «взять или оставить» и сразу надевает улучшение; событие `loot` попадает в ленту, где для редких вещей уже есть особая окраска (`hero_remote/static/play.js` около 339).
-- Карточка героя: вкладки `sheet-gear-tab`, `sheet-bag-tab`, `sheet-skills-tab`, `sheet-party-tab` и панели с теми же именами (`hero_remote/static/index.html:382-436`).
-- Знаки: `campaign.intervene(kind, request_id, now)` (`hero_remote/campaign.py:1215`) вызывает `world.intervene` с набором дополнительных эффектов по контексту (`_sign_effects`, `:1244`), прерывает политику героя и тем заставляет его заново истолковать намерение. Цена, перерыв и доверие — по спеке божественной праны; вселение блокирует знаки.
-- Событие раунда, лента и 2D-режим получают одни и те же факты с сервера.
+- Prey picking: `_collect_loot` in `hero_remote/campaign.py` near 5372 asks the brain to "take or leave" and immediately puts on the improvement; the `loot` event hits the tape where there is already a special coloring for rare things (`hero_remote/static/play.js` near 339).
+- Hero Card: tabs `sheet-gear-tab`, `sheet-bag-tab`, `sheet-skills-tab`, `sheet-party-tab` and panels with the same names (`hero_remote/static/index.html:382-436`).
+- Signs: `campaign.intervene(kind, request_id, now)` (`hero_remote/campaign.py:1215`) invokes `world.intervene` with a set of additional contextual effects (`_sign_effects`, `:1244`), interrupts the hero's politics and thereby forces him to reinterpret the intention. Price, break and trust - on the specter of divine prana; the indwelling blocks the signs.
+- Round event, tape and 2D mode receive the same facts from the server.
 
 ## Goals / Non-Goals
 Goals:
-- находка читается как событие, а не строка;
-- у игрока копится видимый список найденного, который переживает продажу;
-- в ленте видно, какую вещь герой выбрал и почему.
+- The find reads as an event, not a string.
+- The player has a visible list of found that is going through a sale.
+- The film shows what the hero chose and why.
 
 Non-Goals:
-- награды за заполнение описи, продажа вещей из описи, обмен между игроками;
-- любые новые источники праны или изменение цены и перерыва знака;
-- заставка или зум камеры при находке: камера наблюдения остаётся.
+- awards for filling out the inventory, selling things from the inventory, exchange between players;
+- any new sources of prana or changes in price and break of the mark;
+- screensaver or zoom camera on finding: the surveillance camera remains.
 
 ## Decisions
 
-### 1. Что считается находкой для показа
-Полный показ получает вещь, которую герой надел после сравнения с текущей экипировкой. Если герой оставил свою вещь, её сравнение и находка не появляются в ленте или сводке. Подобранная вещь остаётся в рюкзаке и описи по обычным правилам.
+### 1. What is considered a find for display
+The full display is a piece of clothing that the hero wears after comparing it to his current gear, and if the character leaves his own piece, the comparison and the find don't appear in the tape or the summary, and the piece is left in the backpack and inventory according to the usual rules.
 
-### 2. Момент находки — только показ
-Клиент по событию `loot` с флагом `showcase: true` играет поверх движения верхнюю половину тела: наклон за вещью и жест «показать» (клипы подъёма и показа из библиотеки анимаций; пока их нет — существующие процедурные руки), вещь видна в поднятой руке 1,5 с (настраиваемое), карточка стоит рядом с героем 5 с (настраиваемое) или до нажатия. Звук — существующие `loot.wav` и `rare_loot.wav`. Сервер ничего не ждёт: флаг лишь сообщает, что находку стоит показать.
+### 2. The moment of discovery is just a show.
+Event client `loot` flag-headed `showcase: true` plays on top of the movement of the upper half of the body: tilt after thing and gesture “show” (clips of lifting and display from the animation library); While they are not present - existing procedural hands - the thing is visible in the raised hand 1,5 c (configurable), the card is next to the hero 5 (c) or (c) before the scaling. Sound - existing `loot.wav` and `rare_loot.wav`. The server doesn’t expect anything: the flag only tells you that the find is worth showing.
 
-Карточка показывает то же, что карточка вещи из gear-constructor: название, качество, ранг, характеристики, правило, происхождение, следы, подпись.
+The card shows the same thing as the card of the thing from the gear-constructor: name, quality, rank, characteristics, rule, origin, traces, signature.
 
-### 3. «Опись находок» — данные
-- Единица описи — силуэт: пара «основа × переделка». Ранги и происхождения не создают новых записей; найденные происхождения и следы отмечаются внутри записи.
-- Запись появляется, когда герой впервые берёт вещь этого силуэта в руки: поднимает добычу, покупает, выигрывает в карты, получает наградой. Оставленная на земле и добыча спутников не считаются.
-- Хранится в данных кампании (`discovered: {silhouette: {first_tick, first_place, origins, scars}}`) и сохраняется; старые сохранения без поля читаются как пустая опись.
-- Сервер отдаёт `item_journal` (список записей) и `item_journal_total` (сколько силуэтов в каталоге) в снимке; записывает событие `item_discovered`.
+### 3. "Findings inventory" -- data
+- The unit of inventory is a silhouette: a base × rework pair. Ranks and origins do not create new records; found origins and traces are marked inside the record.
+- The recording appears when the hero first takes the piece of this silhouette in his hands: picks up the prey, buys, wins the cards, receives the reward. Left on the ground and the mining of satellites do not count.
+- Stored in campaign data (`discovered: {silhouette: {first_tick, first_place, origins, scars}}`) and saved; old fieldless saves read like a blank inventory.
+- The server gives `item_journal` (record list) and `item_journal_total` (how many silhouettes are in the directory) in the image; records the event `item_discovered`.
 
-### 4. «Опись находок» — интерфейс
-Пятая вкладка «Опись» в карточке героя после «Снаряжения», «Рюкзака», «Навыков» и «Отряда». Сетка иконок по доменам основ; ненайденные — тёмный силуэт иконки того же силуэта без подписи. Наведение или нажатие открывают карточку: название, подпись, где и когда найдено, собранные штампы и следы. Иконки — из атласа изменения gear-constructor; пока атласа нет — действующие пиктограммы. Это DOM-разметка, поэтому 2D-режим показывает то же самое без отдельной работы.
+### 4. "Findings inventory" - interface
+The fifth tab, "Invention," in the hero card after "Equipment," "Backpack," "Skills," and "Squad," grid icons by base domains; unfound icons by dark silhouette of the same silhouette without a caption. Hovering or tapping opens the card: name, signature, where and when found, stamps and traces collected. Icons from the change-constructor atlas; while the atlas are not in effect. This is DOM markup, so 2D shows the same work.
 
-### 5. Выбор снаряжения
-Герой сразу сравнивает допустимые вещи по рейтингу в текущих условиях. При смене или сохранении надетой вещи после находки сервер записывает `gear_choice` с выбранной вещью и причиной. Лента и дневник показывают выделенное цветом название, пиктограмму и короткую авторскую реплику. У знаков остаются обычные функции. Сохранение со старым незавершённым выбором сразу переоценивает вещи в слоте.
+### 5. Choice of equipment
+The hero immediately compares the permissible things by rating in the current environment. When you change or save the item after finding the server writes `gear_choice` with the chosen item and the reason. The tape and diary show the colored name, the icon and the short author's replica. The characters have normal functions. Save with the old unfinished selection immediately overestimates the things in the slot.
 
-### 6. Счётчики
-Сервер считает: `item_discovered`, `loot_showcase` (сколько находок получили флаг). Метрик на клиенте нет.
+### 6. Counters.
+The server reads: `item_discovered`, `loot_showcase` (how many finds got the flag).
 
 ## Risks / Trade-offs
-- Показ находки поверх движения может не совпасть с тем, что герой уже ушёл: жест играется только верхней половиной тела.
-- Вкладка «Опись» до появления иконок выглядит бедно: пиктограммы — временная мера, задача приёмки иконок — в gear-constructor.
+- The display of the find on top of the movement may not coincide with the fact that the hero has already left: the gesture is played only by the upper half of the body.
+- The tab "Inscription" before the appearance of icons looks poor: pictograms are a temporary measure, the task of accepting icons is in a gear-constructor.
 
-## Принятые по умолчанию (спорные)
-- Порог полного показа — «Необычное», а не «Редкое»: иначе показ будет редкостью.
-- Запись описи — на силуэт, а не на рецепт: иначе опись распухнет до сотен почти одинаковых строк.
-- Оставленная добыча не считается находкой.
-- Наград за заполнение описи нет.
+## Default-accepted (controversial)
+- The threshold for a full screening is “Unusual” and not “Rare”: otherwise, the screening will be rare.
+- The inventory is written on a silhouette, not a recipe: otherwise the inventory will swell up to hundreds of almost identical lines.
+- The abandoned mining is not considered a find.
+- There's no reward for filling out the inventory.

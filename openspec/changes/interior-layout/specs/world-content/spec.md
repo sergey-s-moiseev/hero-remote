@@ -1,21 +1,21 @@
-# Мир и контент: план деревни и вместимость
+# World and Content: Village Plan and Capacity
 
 ## ADDED Requirements
 
-### Requirement: План деревни
-Постройки деревни SHALL стоять не ближе четырёх метров друг к другу; площадь SHALL остаться центром. Улицы, дороги, точки визита, реквизит и посты дозора SHALL быть перекреплены к новому плану. Идентификаторы мест и рёбра маршрута SHALL сохранить связность.
+### Requirement: Village plan
+The village's buildings SHALL be no closer than four meters apart; the square should remain the center; the streets, roads, points of entry, props and watch stations should be attached to the new plan; the location and edge identifiers of the route should remain connected.
 
-#### Scenario: Сверху
-- **WHEN** игрок открывает карту деревни
-- **THEN** между любыми двумя постройками видно не меньше четырёх метров, и от площади можно дойти до каждого здания
+#### Scenario: Top of the line
+- **WHEN** player opens up a map of the village
+- **THEN** between any two buildings you can see at least four meters, and from the square you can walk to each building.
 
-#### Scenario: Маршруты
-- **WHEN** исполнитель проверяет маршрутник после перекрепления
-- **THEN** каждое место достижимо от площади, и идентификаторы мест не изменились
+#### Scenario: Routes
+- **WHEN** the performer checks the router after re-attachment
+- **THEN** each seat is achievable from the square and the location identifiers have not changed
 
-### Requirement: Вместимость
-Каждое помещение SHALL иметь вместимость по таблице design.md. Сервер SHALL сообщать занятость помещения; NPC, не поместившиеся в таверну, SHALL направляться в гильдию, на скамьи арены или домой.
+### Requirement: Capacity
+Each room SHALL have a design.md capacity. The server must report the occupancy of the room; NPCs that do not fit in the tavern must be sent to the guild, to the arena benches or home.
 
-#### Scenario: Переполненная таверна
-- **WHEN** в таверне заняты все места
-- **THEN** следующий NPC идёт в гильдию или домой, а не встаёт в зале вплотную к другим
+#### Scenario: A crowded tavern
+- **WHEN** tavern full-time
+- **THEN** next NPC goes to the guild or home, rather than standing in the hall close to the others

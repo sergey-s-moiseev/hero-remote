@@ -1,15 +1,15 @@
-# Поверхности, биомы и затопленный погреб
+# Surfaces, biomes and flooded cellar
 
 ## Why
-Гильдия, дома и большинство поверхностей выглядят бедно: на всё окружение есть всего три растровые текстуры по 256 пикселей — трава, брусчатка и вода (`godot/assets/environment/`); стены зданий, гильдии и интерьеров — плоские цвета. Земля биомов — плоские оттенки с мелким зерном (`ground.gdshader`: цвета `track`, `sand`, `mud`). Мини-данж «Старый погреб» оказывается под водой. Сергей перечислил это 2026-11-30: текстуры гильдии, домов и большинства поверхностей некрасивые и бедные (кроме брусчатки), текстуры биомов невыразительные, а погреб раз уж под водой — сделать затопленным: потёки на стенах и лужи на полу.
+The guild, houses and most surfaces look poor: there are only three raster textures for the entire environment. 256 pixels - grass, paving stones and water (`godot/assets/environment/`); The walls of buildings, guilds and interiors are flat colors. The land of biomes - flat shades with small grains (`ground.gdshader` colours `track`, `sand`, `mud`). The mini-dunge "Old Cellar" is underwater. Sergei listed it. 2026-11-30 : the textures of the guild, houses and most surfaces are ugly and poor (except paving stones), the texture of biomes are expressionless, and the cellar once under water - make it flooded: streams on the walls and puddles on the floor.
 
-Статус: спека. Утверждена Сергеем как направление 2026-11-30; реализация не начата. Бюджеты настраиваемые.
+Status: Speck. Approved by Sergey as 2026-11-30; no implementation started. Customizable budgets.
 
 ## What Changes
-- Пакет рукописных поверхностей: 18 текстур 512×512 без швов для штукатурки, брёвен, крыш, камня гильдии, панелей, полов, травы и лесной подстилки. Задания для ImageGen на все текстуры и на семь видов переделки написаны заранее ([imagegen-textures.md](references/imagegen-textures.md)); восемь простых материалов остаются процедурным резервом.
-- Текстуры накладываются на дома, гильдию, интерьеры и землю; для архитектуры — трипланарное отображение, чтобы обойтись без правки развёрток.
-- Биомы получают свои текстуры вместо плоских цветов, крупную вариацию яркости против плиточности и больше разбросанных деталей; по три новых предмета на побережье, в лесу и в каменоломне.
-- Погреб становится затопленным: мокрый кирпич, полоса потёков на стенах, капель в шести точках каждой комнаты, лужи на полу и стоячая вода в двух нижних комнатах; поверхность воды больше не режет интерьер.
+- Handwritten surfaces: 18 512×512 textures without stitches for plaster, logs, roofs, guild stone, panels, floors, grass and forest litter. Tasks for ImageGen for all textures and seven reworks are written in advance ([imagegen-textures.md](references/imagegen-textures.md)); eight simple materials remain procedural reserve.
+- Textures are superimposed on houses, guilds, interiors and land; for architecture, a triplanar display to do without editing sweeps.
+- Biomes get their textures instead of flat colors, a large variation in brightness versus tileness, and more scattered details; three new items on the coast, in the forest and in the quarry.
+- The cellar becomes flooded: wet brick, a strip of streams on the walls, drops at six points in each room, puddles on the floor and standing water in the two lower rooms; the surface of the water no longer cuts the interior.
 
 ## Impact
-Расширяет `visual-direction`. Связано с [weather](../weather/proposal.md) (мокрые поверхности используют те же материалы) и [gear-constructor](../gear-constructor/proposal.md) (общая палитра дерева, железа и латуни). Затрагивает `godot/town.gd`, `godot/place_details.gd`, `godot/terrain_view.gd`, `godot/assets/environment/ground.gdshader`, новые `godot/assets/surfaces/` и `tools/build_surface_textures.py`. Сервер не меняется.
+Expanding. `visual-direction`. Related to [weather](../weather/proposal.md) (Wet surfaces use the same materials) and [gear-constructor](../gear-constructor/proposal.md) (The total palette of wood, iron and brass). Touching. `godot/town.gd`, `godot/place_details.gd`, `godot/terrain_view.gd`, `godot/assets/environment/ground.gdshader` new `godot/assets/surfaces/` and `tools/build_surface_textures.py`. The server doesn't change.

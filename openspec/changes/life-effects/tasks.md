@@ -1,26 +1,26 @@
-# Состояния от жизни — задачи
+# Conditions of life - challenges
 
-## 1. Система
-- [x] 1.1 `hero_remote/status_effects.py`: `LIFE_EFFECTS` с полями `tone` и слотами, `ActiveEffect.level` и `granted_tick`; 29 состояний жизни и «Ярость» из `possession-impulses` по design.md (решения 1, 3).
-- [x] 1.2 `hero_remote/world.py`: слоты состояний жизни с заменой, шесть новых характеристик (`learning`, `courage`, `social`, `find`, `price`, `wear`) и их чтение; сохранение и чтение состояний.
-- [x] 1.3 `learning_student.py`, `learning.py`, `learning_teacher.py`: важность образцов и вес урока умножаются на `1 + learning / 100` в пределах 0,25–3 (решение 7).
-- [ ] 1.4 Точки наложения в `campaign.py`, `solo_adventures.py`, `guild_cards.py`: кружки и обед, сон и пробуждение, лечение, бои и отступления, разговоры и обещания, молитва и знаки, поручение и безделье, новая вещь; погода — после изменения `weather`.
+## 1. System system
+- [x] 1.1 `hero_remote/status_effects.py`: `LIFE_EFFECTS` with `tone` fields and slots, `ActiveEffect.level` and `granted_tick`; 29 of life states and "Fury" from `possession-impulses` by design.md (solutions 1, 3).
+- [x] 1.2 `hero_remote/world.py`: Slots of life states with replacement, six new characteristics (`learning`, `courage`, `social`, `find`, `price`, `wear`) and their reading; saving and reading states.
+- [x] 1.3 `learning_student.py`, `learning.py`, `learning_teacher.py`: The importance of the samples and the weight of the lesson are multiplied by `1 + learning / 100` within 0,25–3 (7 solution).
+- [ ] 1.4 Overlapping points in `campaign.py`, `solo_adventures.py`, `guild_cards.py`: mugs and lunch, sleep and awakening, treatment, fights and retreats, talk and promises, prayer and signs, errands and idleness, new thing; weather - after the change of `weather`.
 
-## 2. Мозг и речь
-- [x] 2.1 Активные состояния — в фактах решений мозга; пьяный и напуганный герой решает иначе (решение 5).
-- [x] 2.2 Рассказчик: заметные состояния как факт сцены; авторские строки для опъянения, похмелья, ссоры, вдохновения, обиды после знака.
-- [ ] 2.3 Противодействия (design.md, решение 8): одиннадцать действий (`seek_shelter`, `take_road`, `sober_up`, `get_treated`, `rest`, `sleep`, `surface_break`, `make_peace`, `no_cards`, `take_quest`) в списках вариантов мозга, их исполнение в `campaign.py` и `solo_adventures.py`, веса локальной оценки, смещения выбора положительными состояниями; NPC под дождём идут под крышу (с `npc-life`); строка героя и запись «Заметил → сделал».
-- [x] 2.4 Память и выводы (решение 9): события наложения и снятия с причиной и итогом; разбор после заметных отрицательных состояний (Jev — причина и правило, DeepSeek — текст) через механизм правил изменения sign-impact; признаки состояний в регистраторе эпизодов; воспоминания о состояниях в разговорах.
+## 2. Brain and speech
+- [x] 2.1 Active states are in the facts of the brain’s decisions; drunken and frightened heroes decide otherwise (5 solution).
+- [x] 2.2 Narrator: notable states as a fact of a scene; author's lines for intoxication, hangover, quarrels, inspiration, resentment after a sign.
+- [ ] 2.3 Counteractions (design.md, solution) 8 ): eleven actions (`seek_shelter`, `take_road`, `sober_up`, `get_treated`, `rest`, `sleep`, `surface_break`, `make_peace`, `no_cards`, `take_quest` ) in the lists of brain variants, their execution in `campaign.py` and `solo_adventures.py` , weights of local assessment, displacement of choice by positive states; NPCs go under the roof in the rain (with the `npc-life`); Hero line and the record "Noticed → did".
+- [x] 2.4 Memory and Conclusions (9 solution): Overlay and withdrawal events with cause and outcome; parsing after noticeable negative states (Jev - cause and rule, DeepSeek - text) through the mechanism of sign-impact change rules; state signs in the episode recorder; memories of states in conversations.
 
-## 3. Интерфейс
-- [x] 3.1 Атлас значков состояний `godot/assets/status-icons.png` (код, numpy).
-- [x] 3.2 `play.js`, `play.css`: строка состояний с значком, названием, отсчётом и цветом тона; ступени опъянения; не более пяти строк, остальные по нажатию; 2D-режим — та же строка.
-- [x] 3.3 «Промок» на герое — блеск одежды; «Ярость» — по изменению possession-impulses.
+## 3. Interface.
+- [x] 3.1 Atlas of `godot/assets/status-icons.png` state icons (code, numpy).
+- [x] 3.2 `play.js`, `play.css`: a string of states with an icon, name, countdown and color of tone; stages of intoxication; no more than five lines, the rest by pressing; 2D mode - the same string.
+- [x] 3.3 "Wet" on the hero - the shine of clothes; "Fury" - by changing possession-impulses.
 
-## 4. Приёмка
-- [ ] 4.1 Тесты на критический путь: ступени опъянения и похмелье; «Отдых» после сна и «Разбитый сон» после пробуждения знаком; обучаемость умножает важность образцов в заданных пределах; состояния сохраняются и восстанавливаются; событийные состояния снимаются только своим событием; под дождём герой выбирает крышу, с похмельем — госпиталь; вес противодействия падает вдвое при поручении с близким сроком.
-- [ ] 4.2 Длинные прогоны до и после по design.md (решение 10): доля времени под состояниями, доход и опыт в пределах ±10 %, обучаемость в пределах ±25 %.
-- [ ] 4.3 На стенде: герой выпивает три кружки — три ступени в строке и реплика; утром похмелье — идёт в госпиталь; сон — «Отдых»; знак будит — «Разбитый сон»; дождь — «Промок» и герой уходит под крышу; три победы — «В азарте»; после проигрыша в карты не играет день; строка состояний в 3D и 2D. Приложить запись.
-- [ ] 4.4 `openspec validate life-effects --strict`, полный unittest, lean-review по diff.
+## 4. Acceptance
+- [ ] 4.1 Tests for critical path: stages of intoxication and hangover; "Rest" after sleep and "Broken dream" after waking up with a sign; learning multiplies the importance of samples within specified limits; states are preserved and restored; event states are removed only by their event; in the rain the hero chooses a roof, with a hangover - a hospital; the weight of the opposition falls twice when instructed with a close deadline.
+- [ ] 4.2 Long run before and after design.md (10 solution): share of time under states, income and experience within ±10%, learning within ±25%.
+- [ ] 4.3 On the stand: the hero drinks three mugs - three steps in a line and a replica; in the morning a hangover - goes to the hospital; sleep - "Rest"; the sign wakes up - "Broken Dream"; rain - "Wet" and the hero goes under the roof; three victories - "In excitement"; after losing the card does not play the day; a string of states in 3D and 2D.
+- [ ] 4.4 `openspec validate life-effects --strict`, full unittest, lean-review by diff.
 
-Критерий выхода: строгая проверка проходит; unittest проходит; запись 4.3 и прогоны 4.2 приложены.
+Exit Criterion: Strict check passes; unittest passes; 4.3 recording and 4.2 runs are attached.

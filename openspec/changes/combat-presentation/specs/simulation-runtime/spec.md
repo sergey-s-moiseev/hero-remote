@@ -1,40 +1,40 @@
-# Порядок симуляции: факты раунда для подачи боя
+# The order of the simulation: facts of the round for the submission of the fight
 
 ## ADDED Requirements
 
-### Requirement: Факты раунда
-Событие `round_resolved` SHALL содержать идентификатор противника, `movesets` для участников, `spell` с актёром и видом эффекта заклинания и `care` с видом восстановления. Кампания добавляет место боя, а для наземной встречи указывает позицию противника. Набор движений героя и спутников SHALL браться из надетой вещи, без оружия — `blunt`.
+### Requirement: Facts of the round
+The `round_resolved` event SHALL contain the enemy ID, `movesets` for participants, `spell` with actor and type of spell effect, and `care` with a recovery view. The campaign adds the battlefield, and for a ground meeting indicates the enemy position. The set of hero and satellite movements must be taken from the wearable, without weapons, `blunt`.
 
-#### Scenario: Рыцарь применяет простую магию
-- **WHEN** рыцарь с одним или более очками магии оплачивает урок у Ярины в гильдии
-- **THEN** «Кремнёвая искра» за 14 золота или «Слово стойкости» за 18 становятся доступны в бою и на арене. Искра наносит небольшой урон, слово восстанавливает часть здоровья. Оба заклинания зависят от магии и делят четырёхраундовое восстановление с «Веским ударом».
+#### Scenario: The Knight Uses Simple Magic
+- **WHEN** knight with one or more magic points pays for a lesson from Yarina in the guild
+- **THEN** the "silicon spark" behind 14 gold or the "word of resilience" behind 18 are available in combat and in the arena. The spark does little damage, the word restores some health. Both spells depend on magic and share a four-round recovery with "Big Strike."
 
-#### Scenario: Маг изучает бытовое заклинание
-- **WHEN** маг проходит урок у Ярины за 12 золота
-- **THEN** «Бытовое заклинание» становится доступно. Урок оплачивается один раз и сохраняется после загрузки. Выбор класса и очки магии сами по себе заклинаний не открывают.
+#### Scenario: The magician learns a household spell
+- **WHEN** magician takes a lesson in Yarina for 12 gold
+- **THEN** the "household spell" is made available. The lesson is paid once and saved after download. Class selection and magic glasses alone do not open spells.
 
-#### Scenario: Событие раунда мага
-- **WHEN** герой-маг с посохом применяет «Бытовое заклинание» против крысы
-- **THEN** событие содержит `movesets` с `cast` у героя и `blunt` у крысы и `spell` с одной из десяти баз-снарядов
+#### Scenario: The Magician's Round Event
+- **WHEN** A magician with a staff applies a “household spell” against a rat
+- **THEN** the event contains `movesets` with `cast` in the hero and `blunt` in the rat and `spell` with one of ten base shells.
 
-#### Scenario: Без оружия
-- **WHEN** у героя нет оружия в правой руке и он атакует
-- **THEN** его набор движений в событии — `blunt`
+#### Scenario: No weapons
+- **WHEN** he has no weapon in his right hand and he is attacking.
+- **THEN** his set of movements in the event - `blunt`
 
-### Requirement: Предмет броска воспроизводим
-Предмет броска SHALL выбираться боевым генератором мира и записываться в событие. Модель SHALL NOT выбирать или называть предмет.
+### Requirement: The subject of the throw reproduce
+The subject of the throw SHALL be selected by the war generator of the world and recorded in the event. The model SHALL NOT choose or name the object.
 
-#### Scenario: Повтор того же мира
-- **WHEN** мир с тем же seed проходит тот же раунд
-- **THEN** записан тот же предмет броска
+#### Scenario: Repeat the same world
+- **WHEN** the world with the same seed goes through the same round.
+- **THEN** same-thrower
 
-### Requirement: Наборы врагов
-Таблица `ENEMY_MOVESETS` SHALL задавать набор движений каждого вида противника по design.md; чучело обходится без набора. Наборы SHALL читаться подачей боя и рассказчиком.
+### Requirement: Enemy Sets
+The `ENEMY_MOVESETS` table SHALL set the set of movements of each enemy species according to design.md; the stuffed one does not set. The sets should be read by the pitch of the fight and the narrator.
 
-#### Scenario: Костяной караульный
-- **WHEN** караульный бьёт героя
-- **THEN** событие называет его набор `slash`, и он играет клип клинка
+#### Scenario: Bone guard
+- **WHEN** guard-off
+- **THEN** the event calls it the `slash` set and he plays the blade clip
 
-#### Scenario: Кабан
-- **WHEN** кабан-секач бьёт героя
-- **THEN** событие называет набор `blunt`, движение остаётся процедурным
+#### Scenario: Boar
+- **WHEN** boar-shokach hits hero
+- **THEN** the event is called a `blunt` set, the motion remains procedural.
