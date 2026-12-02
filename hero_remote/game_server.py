@@ -2,6 +2,7 @@
 import asyncio
 from base64 import b64decode
 from binascii import Error as Base64Error
+from collections import OrderedDict
 import os
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -251,6 +252,7 @@ def create_app(path=None, *, postgres_dsn=None):
         submit_teacher = None
         submit_sign_analysis = None
         submit_impulse = None
+        submit_gazette = None
         impulse_router = None
         narrator = None
         narrative_limit = os.environ.get("HERO_REMOTE_NARRATIVE_BUDGET_USD")
@@ -327,6 +329,10 @@ def create_app(path=None, *, postgres_dsn=None):
                     def submit_sign_analysis(world_id, facts, fallback):
                         return submit(analyze_sign, world_id, facts, fallback)
 
+                if narrator:
+                    def submit_gazette(digest, gender, world_id):
+                        return submit(narrator.edit_gazette, digest, gender, world_id, monotonic() + 4.5)
+
                 if impulse_router:
                     def submit_impulse(world_id, observation, decision_id):
                         work = partial(impulse_router.decide, observation, decision_id,
@@ -343,6 +349,8 @@ def create_app(path=None, *, postgres_dsn=None):
             app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, submit_teacher=submit_teacher,
                                            submit_sign_analysis=submit_sign_analysis, submit_impulse=submit_impulse)
             app.state.journal = NarrativeJournal(narrator, save_line=app.state.store.save_generated_line)
+            app.state.submit_gazette = submit_gazette
+            app.state.gazettes = OrderedDict()
         except BaseException:
             if teacher_pool:
                 teacher_pool.shutdown(wait=True, cancel_futures=True)
@@ -721,11 +729,31 @@ def create_app(path=None, *, postgres_dsn=None):
                             secure=request.url.scheme == "https", max_age=31536000)
         return with_journal(request, owner, invoke(store.read, owner))
 
+    async def with_edited_gazette(request, owner, snapshot):
+        if not (digest := snapshot.get("digest")) or not (submit := request.app.state.submit_gazette):
+            return snapshot
+        world_id = _owner_key(owner)
+        key = (world_id, digest["id"])
+        editions = request.app.state.gazettes
+        if key not in editions:
+            if not (work := submit(digest, snapshot["gender"], world_id)):
+                return snapshot
+            editions[key] = asyncio.wrap_future(work)
+            if len(editions) > NarrativeJournal.WORLD_CACHE_LIMIT:
+                editions.popitem(last=False)
+        editions.move_to_end(key)
+        try:
+            edited = await asyncio.wait_for(asyncio.shield(editions[key]), timeout=4.5)
+        except TimeoutError:
+            return snapshot
+        return {**snapshot, "digest": edited}
+
     @app.get("/api/world")
     async def read(request: Request, hero_owner: str | None = Cookie(default=None)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
-        return with_journal(request, hero_owner, invoke(request.app.state.store.read, hero_owner))
+        snapshot = with_journal(request, hero_owner, invoke(request.app.state.store.read, hero_owner))
+        return await with_edited_gazette(request, hero_owner, snapshot)
 
     @app.post("/api/world/reset")
     async def reset_world(command: ResetWorld, request: Request, response: Response):
@@ -805,8 +833,9 @@ def create_app(path=None, *, postgres_dsn=None):
         result = invoke(request.app.state.store.heartbeat, hero_owner, command.tab_id, command.seq,
                         command.visible_ready, client_version=command.client_version,
                         dialogue_seq=command.dialogue_seq, dialogue_finished_seq=command.dialogue_finished_seq)
-        return with_journal(request, hero_owner, result, dialogue_seq=command.dialogue_seq if command.visible_ready else None,
-                            dialogue_line=command.dialogue_line, visible=command.visible_ready)
+        snapshot = with_journal(request, hero_owner, result, dialogue_seq=command.dialogue_seq if command.visible_ready else None,
+                                dialogue_line=command.dialogue_line, visible=command.visible_ready)
+        return await with_edited_gazette(request, hero_owner, snapshot)
 
     @app.post("/api/intervention")
     async def intervene(command: Intervention, request: Request, hero_owner: str | None = Cookie(default=None)):

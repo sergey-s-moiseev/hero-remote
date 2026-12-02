@@ -1,6 +1,7 @@
 """A bounded account of the events since the player's last visit."""
 
 from copy import deepcopy
+import re
 
 from .campaign_map import PLACES
 from .flavor import ENEMY_NAMES
@@ -10,6 +11,95 @@ from .progression import CLASS_NAMES
 
 
 ABSENCE_SECONDS = 6 * 60 * 60
+_EDITORIAL_LITERAL = re.compile(
+    r"«[^»]+»|\d+(?:[\u202f\u00a0.,]\d+)*(?:\s+"
+    r"(?:раза? (?:в храме|вне храма)|поручени[еяй]|подземн\w+ вылаз\w+|"
+    r"бо[йяё]в?|круж\w+ эля|человек|золотых))?\b"
+)
+_EDITORIAL_MARKER = re.compile(r"\[\d+\]")
+_EDITORIAL_WORD = re.compile(r"[^\W\d_]+")
+_EDITORIAL_REFERENCE = {
+    "actor": "имя человека в именительном падеже",
+    "enemy": "имя противника в именительном падеже",
+    "item": "название предмета в именительном падеже",
+    "festival": "название праздника в именительном падеже",
+    "place": "название места в именительном падеже",
+}
+
+
+def _editorial_hint(value):
+    if isinstance(value, dict):
+        return _EDITORIAL_REFERENCE[value["kind"]]
+    if value.startswith("«"):
+        return "название в кавычках"
+    return re.sub(r"\d+(?:[\u202f\u00a0.,]\d+)*", "число", value)
+
+
+def edit_digest(digest, gender, rewrite):
+    """Give the editor readable facts and put original links and figures back into the copy."""
+    blocks = [digest["lead"], *(story["parts"] for story in digest["stories"])]
+    paragraphs, tokens, originals, structure = [], [], [], []
+
+    def encode(parts):
+        parts = [part for part in parts if isinstance(part, str) or "extra" not in part]
+        literals = []
+
+        def marker(value):
+            key = f"[{len(literals)}]"
+            literals.append(value)
+            return key
+
+        text = ""
+        for part in parts:
+            if isinstance(part, str):
+                text += _EDITORIAL_LITERAL.sub(lambda m: marker(m[0]), part)
+            else:
+                text += marker(part)
+        index = len(paragraphs)
+        paragraphs.append({"text": text.strip(), "markers": {
+            f"[{i}]": _editorial_hint(value) for i, value in enumerate(literals)
+        }})
+        tokens.append(literals)
+        originals.append(parts)
+        return index
+
+    for block in blocks:
+        structure.append((encode(block), [encode(part["extra"]) for part in block
+                                          if isinstance(part, dict) and "extra" in part]))
+
+    result = rewrite({"gender": gender, "paragraphs": paragraphs})
+    if not isinstance(result, list) or len(result) != len(paragraphs):
+        return digest
+    decoded = []
+    for paragraph, line, literals, original in zip(paragraphs, result, tokens, originals):
+        line = line.strip() if isinstance(line, str) else ""
+        prose = _EDITORIAL_MARKER.sub("", line)
+        if (not line or line == paragraph["text"] or not line.isprintable() or len(line) > len(paragraph["text"]) + 28
+                or not re.search(r"[а-яё]", prose, re.IGNORECASE)
+                or any(c.isnumeric() or c in "<>[]{}" or c.isascii() and c.isalpha() for c in prose)
+                or _EDITORIAL_MARKER.findall(line) != list(paragraph["markers"])):
+            decoded.append(original)
+            continue
+        text_parts = []
+        start = 0
+        for match, literal in zip(_EDITORIAL_MARKER.finditer(line), literals):
+            if isinstance(literal, str) and literal[0].isdigit():
+                unit = _EDITORIAL_WORD.search(literal)
+                following = _EDITORIAL_WORD.match(line[match.end():].lstrip())
+                if unit and following and unit[0].casefold() == following[0].casefold():
+                    text_parts = None
+                    break
+            text_parts.extend((line[start:match.start()], literal))
+            start = match.end()
+        decoded.append([*text_parts, line[start:]] if text_parts is not None else original)
+
+    if decoded == originals:
+        return digest
+    edited = [[*decoded[main], *({"extra": [" ", *decoded[extra]]} for extra in extras)]
+              for main, extras in structure]
+    return {**digest, "lead": edited[0], "stories": [
+        {**story, "parts": parts} for story, parts in zip(digest["stories"], edited[1:])
+    ]}
 
 
 def _number(amount, singular, few, many):
@@ -123,7 +213,7 @@ def _item_ref(fact):
     return _ref("item", card["name"], item={**card, "item": item, "rarity": rarity})
 
 
-def build_digest(events, last_seen_at, now, *, name="Герой", gender="male", archive=None):
+def build_digest(events, last_seen_at, now, *, name="Герой", gender="male", hero_actor_id=None, archive=None):
     if last_seen_at is None or now - last_seen_at < ABSENCE_SECONDS:
         return None
     data = AbsenceArchive(archive.dump() if archive else None)
@@ -159,10 +249,9 @@ def build_digest(events, last_seen_at, now, *, name="Герой", gender="male",
                 "party_formed": "Среди спутников в новом отряде — "}[company["scene"]]
         social.extend([line, _ref("actor", company["name"], id=company["id"]), "."])
     if (drinks := counts.get("drinks")):
-        context = "За всё это время" if company and company["scene"] == "tavern_chat" else "В таверне"
-        social.append(f"{' ' if social else ''}{context} выпил{ending} {_number(drinks, 'кружку', 'кружки', 'кружек')} эля.")
+        social.append(f"{' ' if social else ''}В таверне выпил{ending} {_number(drinks, 'кружку', 'кружки', 'кружек')} эля.")
     if social:
-        stories.append({"heading": "Знакомые лица", "parts": social})
+        stories.append({"kind": "company", "heading": "Знакомые лица", "parts": social})
 
     road = []
     if (delves := counts.get("delves")):
@@ -188,7 +277,7 @@ def build_digest(events, last_seen_at, now, *, name="Герой", gender="male",
         else:
             road.extend(line)
     if road:
-        stories.insert(0, {"heading": "Полевые заметки", "parts": road})
+        stories.insert(0, {"kind": "expedition", "heading": "Полевые заметки", "parts": road})
 
     town = []
     if (festival := highlights.get("festival")) and festival["name"]:
@@ -201,8 +290,11 @@ def build_digest(events, last_seen_at, now, *, name="Герой", gender="male",
     if (news := highlights.get("town")):
         secondary = [" "] if town else []
         if news["kind"] == "beacon_progress":
-            secondary.extend([_ref("actor", news["name"], id=news["actor"]),
-                         " — среди тех, кто вновь зажёг маяк." if news["completed"] else " — среди тех, кто восстанавливает маяк."])
+            actor_id = "hero" if news["actor"] == hero_actor_id else news["actor"]
+            if news["completed"]:
+                secondary.extend(["Маяк снова зажгли. Среди участников — ", _ref("actor", news["name"], id=actor_id), "."])
+            else:
+                secondary.extend(["Восстановлением маяка занимается и ", _ref("actor", news["name"], id=actor_id), "."])
         elif news["kind"] == "honor_season":
             secondary.extend([_ref("actor", news["name"]), f" возглавляет доску почёта. Приз — {news['prize']} золотых."])
         else:
@@ -212,6 +304,6 @@ def build_digest(events, last_seen_at, now, *, name="Герой", gender="male",
         else:
             town.extend(secondary)
     if town:
-        stories.append({"heading": "В городе", "parts": town})
+        stories.append({"kind": "town", "heading": "В городе", "parts": town})
     return {"id": str(int(last_seen_at * 1000)), "duration": _duration(now - last_seen_at),
             "published_at": int(now * 1000), "lead": lead, "stories": stories}

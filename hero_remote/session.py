@@ -26,7 +26,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 105
+CLIENT_VERSION = 106
 ANIMATION_DEFAULT = "mixamo"
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
@@ -91,7 +91,9 @@ class Session:
 
     def digest(self, now):
         return build_digest(self.campaign.world.events, self.last_seen_at, now,
-                            name=self.name, gender=self.gender, archive=self.absence)
+                            name=self.name, gender=self.gender,
+                            hero_actor_id=getattr(self.campaign, "shared_actor_id", None) or "hero",
+                            archive=self.absence)
 
     def mark_seen(self, now):
         self.last_activity_at = self.last_seen_at = now

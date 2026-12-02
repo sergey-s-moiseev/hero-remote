@@ -3191,6 +3191,11 @@ function showDigestReference(trigger, part, snapshot, pinned = false) {
   if (typeof art === "string") {
     picture.src = art;
     picture.alt = "";
+    if (part.kind === "actor") {
+      const actor = digestActor(part, snapshot);
+      const look = actor?.look || actor;
+      picture.addEventListener("error", () => { picture.src = genericPortrait(look?.gender); }, {once: true});
+    }
   }
   const title = document.createElement("strong");
   title.textContent = label;
@@ -3260,6 +3265,15 @@ function renderDigest(digest, snapshot) {
   appendDigestParts(lead, digest.lead, snapshot);
   el("absence-digest-stories").replaceChildren(...digest.stories.map(story => {
     const section = document.createElement("section");
+    if (["expedition", "company", "town"].includes(story.kind)) {
+      const engraving = document.createElement("img");
+      engraving.className = "digest-engraving";
+      engraving.src = assetUrl(`/art/gazette/${story.kind}.webp`);
+      engraving.alt = "";
+      engraving.width = 88;
+      engraving.height = 60;
+      section.append(engraving);
+    }
     const title = document.createElement("h3");
     title.textContent = story.heading;
     const paragraph = document.createElement("p");
