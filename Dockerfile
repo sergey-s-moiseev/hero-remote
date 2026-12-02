@@ -20,7 +20,7 @@ CMD ["python", "-m", "uvicorn", "hero_remote.game_server:app", "--host", "0.0.0.
 
 FROM runtime AS speech
 USER root
-RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0'
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 'torch==2.15.0'
 COPY requirements-tts.txt ./
 RUN pip install --no-cache-dir -r requirements-tts.txt \
     && chown -R hero:hero /app/.bench

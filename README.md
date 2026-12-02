@@ -1,6 +1,6 @@
 # The Wayward
 
-[Official site · wayward.moses-team.ru](https://wayward.moses-team.ru/) · [License](LICENSE)
+[Official site](https://wayward.moses-team.ru/) · [License](LICENSE)
 
 ![Two adventurers walk through Orakulovo at dusk](hero_remote/static/art/landing/orakulovo-at-dusk.webp)
 
