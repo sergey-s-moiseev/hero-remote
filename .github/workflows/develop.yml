@@ -1,0 +1,107 @@
+name: Deploy develop
+
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hero-remote-develop
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+
+      - name: Install Godot and Blender
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          godot=Godot_v4.6.3-stable
+          godot_release=https://github.com/godotengine/godot-builds/releases/download/4.6.3-stable
+          blender=blender-5.1.2-linux-x64
+          curl --fail --silent --show-error --location --retry 3 -O "$godot_release/$godot"_linux.x86_64.zip
+          curl --fail --silent --show-error --location --retry 3 -O "$godot_release/$godot"_export_templates.tpz
+          curl --fail --silent --show-error --location --retry 3 -O "https://download.blender.org/release/Blender5.1/$blender.tar.xz"
+          sha256sum --check <<'CHECKSUMS'
+          d0bc2113065e481c9c2c2b2c37daa4e8be3fe9e27f0ab9ab0b6096e9a37907f3  Godot_v4.6.3-stable_linux.x86_64.zip
+          3fbe2c0e2dec9d537ab9ec97bcf8da91dcf23357fc51f67092dd068d839290a8  Godot_v4.6.3-stable_export_templates.tpz
+          aaccb355f50183979b698bcce7467103a76261b5fa59f4972295842662a285fb  blender-5.1.2-linux-x64.tar.xz
+          CHECKSUMS
+          unzip -q "${godot}_linux.x86_64.zip"
+          unzip -q "${godot}_export_templates.tpz"
+          templates="$HOME/.local/share/godot/export_templates"
+          mkdir -p "$templates" "$RUNNER_TEMP/hero-build-bin"
+          mv templates "$templates/4.6.3.stable"
+          tar -xf "$blender.tar.xz"
+          ln -s "$RUNNER_TEMP/${godot}_linux.x86_64" "$RUNNER_TEMP/hero-build-bin/godot"
+          ln -s "$RUNNER_TEMP/$blender/blender" "$RUNNER_TEMP/hero-build-bin/blender"
+          printf '%s\n' "$RUNNER_TEMP/hero-build-bin" >> "$GITHUB_PATH"
+
+      - name: Export the game
+        shell: bash
+        run: |
+          ./tools/export_web.sh
+          test -s .bench/godot/index.pck
+          test -s .bench/godot/profile/index.pck
+
+      - name: Run Python tests
+        run: |
+          python -m pip install -r requirements-postgres.txt
+          python -m unittest discover -s tests
+
+      - name: Build the container
+        shell: bash
+        run: |
+          docker build --target speech --tag "hero-remote:$GITHUB_SHA" .
+          docker run --rm --entrypoint python "hero-remote:$GITHUB_SHA" -c \
+            'import torch; assert torch.version.cuda is None'
+          docker build --file .github/jev-tunnel.Dockerfile --tag "hero-remote-jev-tunnel:$GITHUB_SHA" .github
+
+      - name: Ship the image and deploy over SSH
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+        run: |
+          umask 077
+          test -n "$DEPLOY_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          test -n "$JEV_API_KEY"
+          test -n "$DEEPSEEK_API_KEY"
+          test -n "$SMTP_USERNAME"
+          test -n "$SMTP_PASSWORD"
+          package=$(mktemp -d)
+          trap 'rm -rf -- "$package"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$package/ssh_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$package/known_hosts"
+          printf '%s\n' "$GITHUB_SHA" > "$package/revision"
+          printf '%s' "$JEV_API_KEY" > "$package/jev_key"
+          printf '%s' "$DEEPSEEK_API_KEY" > "$package/deepseek_key"
+          printf '%s' "$SMTP_USERNAME" > "$package/smtp_username"
+          printf '%s' "$SMTP_PASSWORD" > "$package/smtp_password"
+          unset DEPLOY_KEY DEPLOY_KNOWN_HOSTS JEV_API_KEY DEEPSEEK_API_KEY SMTP_USERNAME SMTP_PASSWORD
+          cp compose.yaml compose.ai.yaml compose.accounts.yaml "$package/"
+          cp .github/compose.deploy.yaml "$package/compose.deploy.yaml"
+          docker save "hero-remote:$GITHUB_SHA" "hero-remote-jev-tunnel:$GITHUB_SHA" | gzip -1 > "$package/image.tar.gz"
+          tar -C "$package" -cf - revision image.tar.gz jev_key deepseek_key \
+            smtp_username smtp_password compose.yaml compose.ai.yaml compose.accounts.yaml compose.deploy.yaml |
+            ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$package/known_hosts" -i "$package/ssh_key" \
+              sergey@171.22.75.30 deploy

@@ -254,10 +254,13 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
         if spool := os.environ.get("HERO_REMOTE_OTP_SPOOL"):
             send_code = development_outbox(spool)
         else:
+            smtp_password = os.environ.get("HERO_REMOTE_SMTP_PASSWORD")
+            if smtp_password_file := os.environ.get("HERO_REMOTE_SMTP_PASSWORD_FILE"):
+                smtp_password = Path(smtp_password_file).read_text(encoding="utf-8")
             send_code = smtp_sender(os.environ["HERO_REMOTE_SMTP_HOST"], int(os.environ.get("HERO_REMOTE_SMTP_PORT", "587")),
                                     os.environ["HERO_REMOTE_SMTP_FROM"],
                                     username=os.environ.get("HERO_REMOTE_SMTP_USERNAME"),
-                                    password=os.environ.get("HERO_REMOTE_SMTP_PASSWORD"))
+                                    password=smtp_password)
 
     def current_account(request: Request):
         accounts = request.app.state.accounts
