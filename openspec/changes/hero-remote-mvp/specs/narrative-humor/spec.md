@@ -253,3 +253,11 @@ Author and generated dialogues SHALL consider the chosen gender of the hero when
 #### Scenario: Hero returns to the familiar NPC
 - **WHEN** NPC recalls a previous meeting or talks about the hero’s action in the past tense
 - **THEN** the author's replica is chosen in the appropriate form, the generator gets the gender of the hero and the speaker separately from the fact of the event, the diary and voiceover use the chosen replica.
+
+### Requirement: Journal errors during heartbeat
+
+If a journal entry cannot be rendered, the server SHALL log the error and omit the event from the heartbeat response. The server SHALL still return the snapshot and its other entries. Training entries identify the action recorded by the simulation.
+
+#### Scenario: One journal entry fails
+- **WHEN** the journal cannot render an event during heartbeat
+- **THEN** the heartbeat returns the snapshot and the server logs the failure

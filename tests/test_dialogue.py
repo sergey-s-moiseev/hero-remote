@@ -4,6 +4,7 @@ from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 from xml.etree.ElementTree import fromstring
 
 from hero_remote.campaign import ADVENTURERS, NPCS, Campaign, Quest
@@ -365,6 +366,29 @@ class DialogueTest(unittest.TestCase):
             text = {event["seq"]: event["text"] for event in result["events"]}
             for event, expected in practice:
                 self.assertIn(expected, text[event.seq])
+
+    def test_journal_failure_does_not_interrupt_heartbeat(self):
+        broken = self.campaign.world.record("adventurer_solo_practice", "party_lada", action="strike")
+        kept = self.campaign.world.record("victory", "hero", gold=1, xp=1)
+        app = create_app(self.store.path)
+        app.state.store = self.store
+        journal = app.state.journal = NarrativeJournal()
+        self.addCleanup(journal.close)
+        heartbeat = next(route.endpoint for route in app.routes if route.path == "/api/heartbeat")
+        command = Heartbeat(tab_id="journal", seq=1, visible_ready=True, client_version=CLIENT_VERSION)
+        original_entry = journal.entry
+
+        def entry(event, *args, **kwargs):
+            if event["seq"] == broken.seq:
+                raise ValueError("invalid journal entry")
+            return original_entry(event, *args, **kwargs)
+
+        with patch.object(journal, "entry", side_effect=entry), self.assertLogs("hero_remote.game_server", level="ERROR"):
+            snapshot = run(heartbeat(command, SimpleNamespace(app=app), self.owner))
+        for field in ("events", "feed"):
+            seqs = {event["seq"] for event in snapshot[field]}
+            self.assertIn(kept.seq, seqs)
+            self.assertNotIn(broken.seq, seqs)
 
     def test_journal_includes_level_and_actual_item_rarity(self):
         journal = NarrativeJournal()

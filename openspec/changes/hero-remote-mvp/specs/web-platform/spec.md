@@ -16,6 +16,10 @@ Python backend SHALL have the state of the world, rules, simulation, sessions, m
 - **WHEN** the server publishes a campaign snapshot
 - **THEN** the client receives assignments, group composition, visible chests and opponents, hero identifiers, equipment, quality, strength and bonuses. The scene and model in the equipment tab use the same 3D look and kit. The frame and title of the card display a painted portrait. Loot, repair, recruitment and trading decisions remain on the server.
 
+#### Scenario: Restore an adventurer's position after missed snapshots
+- **WHEN** the client missed snapshots and the server reports a stationary adventurer with no remaining travel segments to play
+- **THEN** the model resumes at the server position and the travel clock resumes from the server tick
+
 ### Requirement: Server Secrets
 The AI provider keys SHALL remain on the server; the browser receives state snapshots and events through a versioned contract, recovering from a connection break.
 
