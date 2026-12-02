@@ -1,8 +1,26 @@
 # The Wayward
 
-The Wayward is a browser game experiment created by **Sergei Moiseev** and inspired by tabletop fantasy parodies.
+[Official site · wayward.moses-team.ru](https://wayward.moses-team.ru/) · [License](LICENSE)
 
-You create an adventurer, give them a past, and become their god. They choose their own quests, companions, and fights. You can send a sign now and then. Their journal records what happened next.
+![Two adventurers walk through Orakulovo at dusk](hero_remote/static/art/landing/orakulovo-at-dusk.webp)
+
+**The Wayward** is a browser RPG experiment by **Sergei Moiseev**, inspired by tabletop parodies of fantasy role-playing games. It takes its cues from the moments when a simple quest turns into an argument about the reward, or when the hero brings a kitchen utensil to a fight and somehow wins.
+
+## A hero with a life of their own
+
+You create an adventurer, give them a past, and become their god. Your hero has a temperament and remembers what happens to them. A bad fight can make them more cautious. A good companion can change who they want beside them next time. The other adventurers have lives and priorities of their own, so the town keeps moving even when you close the tab.
+
+- **Give your hero a past.** Choose a look and write or generate a backstory. That history helps shape the character they become.
+- **Earn their trust.** They can pray to you, and you can answer with a sign. The way you intervene shapes how they remember you and how much they trust you.
+- **Read what happened.** Your hero chooses quests, companions, and fights. The journal follows the choices they made and what came of them.
+
+![Adventurers discuss a guild contract by lantern light](hero_remote/static/art/landing/guild-table.webp)
+
+## About the author
+
+I'm **Sergei Moiseev**, the creator of The Wayward. I wanted to see what a fantasy RPG would look like if the hero had their own reasons for taking a quest and the player had to earn their trust. I'm building the character simulation and the world of Orakulovo around that idea. The humor comes from watching people with strong opinions try to make a living in a town that expects them to be heroes.
+
+[Sergei Moiseev on GitHub](https://github.com/sergey-s-moiseev)
 
 ## What is in this repository
 
@@ -24,7 +42,7 @@ python -m hero_remote --demo --seed 42
 python -m uvicorn hero_remote.game_server:app --host 127.0.0.1 --port 8876
 ```
 
-Open [the landing page](http://localhost:8876/) or [API documentation](http://localhost:8876/docs). The local service uses SQLite by default.
+The self-hosted service serves the landing page at `/` and API documentation at `/docs`. It uses SQLite by default.
 
 For a smoke test that does not require Godot exports or the production art library, run:
 
