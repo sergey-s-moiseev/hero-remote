@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=99">
-<script src="/play.js?v=99" defer></script>
+<link rel="stylesheet" href="/play.css?v=105">
+<script src="/play.js?v=105" defer></script>
 </head>
 <body>
 <main>
@@ -208,7 +208,7 @@
         </div>
         <div id="map-weather" class="map-weather">
           <button id="map-weather-open" class="map-action" type="button" aria-label="Погода и события"
-                  aria-describedby="map-weather-tooltip" aria-haspopup="dialog" aria-controls="weather-dialog">
+                  aria-describedby="map-weather-tooltip" aria-disabled="true">
             <svg aria-hidden="true"><use id="map-weather-icon" href="/art/sheet-icons.svg?v=96#weather-clear"/></svg>
           </button>
           <div id="map-weather-tooltip" class="map-weather-popup hud-ink" role="tooltip">
@@ -368,7 +368,7 @@
     <div class="weather-card-body">
       <p id="weather-card-story"></p>
       <section id="weather-card-benefits" class="weather-card-benefits" aria-labelledby="weather-card-benefits-title" hidden>
-        <h3 id="weather-card-benefits-title"></h3>
+        <h3 id="weather-card-benefits-title">Что даёт</h3>
         <p id="weather-card-benefit"></p>
       </section>
       <div id="weather-card-event-meta" class="weather-card-event-meta" hidden>
@@ -486,31 +486,28 @@
     </div>
   </dialog>
   <dialog id="absence-digest" aria-labelledby="absence-digest-title">
-    <header class="digest-header">
-      <h2 id="absence-digest-title"></h2>
+    <header class="digest-masthead">
       <form method="dialog">
-        <button type="submit" class="sheet-close" aria-label="Закрыть сводку" autofocus>
-          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        <button type="submit" class="digest-close" aria-label="Закрыть выпуск" autofocus>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="m6 6 12 12M18 6 6 18"/>
+          </svg>
         </button>
       </form>
+      <h2 id="absence-digest-title">Вести Оракулова</h2>
+      <div class="digest-edition">
+        <span id="absence-digest-duration"></span>
+        <time id="absence-digest-date"></time>
+      </div>
     </header>
-    <div class="digest-body">
-      <ol id="absence-digest-rows"></ol>
-      <section id="absence-digest-detail" hidden>
-        <button type="button" id="absence-digest-back">← К вестям</button>
-        <h3 id="absence-digest-story-title"></h3>
-        <p id="absence-digest-story-note"></p>
-        <article class="item-card" id="absence-digest-item" hidden>
-          <header class="item-card-header"><div class="item-card-identity"></div></header>
-          <div class="item-card-body"></div>
-        </article>
-        <ol id="absence-digest-story"></ol>
-        <p id="absence-digest-status" role="status"></p>
-      </section>
-    </div>
+    <article class="digest-body">
+      <p id="absence-digest-lead"></p>
+      <div id="absence-digest-stories"></div>
+    </article>
     <footer class="digest-footer">
       <form method="dialog"><button type="submit">Продолжить игру</button></form>
     </footer>
+    <div id="digest-reference" popover="manual" role="tooltip"></div>
   </dialog>
   <dialog id="quest-book" aria-labelledby="quest-book-title">
     <header class="quest-book-header">

@@ -146,6 +146,7 @@ class World:
         self.events: list[Event] = []
         self.event_offset = 0
         self.event_clock = None
+        self.archive_events = None
         self.season_event = None
         self.combat: Combat | None = None
         self.rage = None
@@ -731,7 +732,8 @@ class World:
             xp = scale_reward(50 if enemy.kind in ELITE_SKILLS else 10, xp_multiplier)
             gold = scale_reward(gold, gold_multiplier)
         reward = self.distribute_rewards(xp, gold, companions)
-        self.record("victory", "hero", enemy=enemy.actor_id, level=enemy.level, **reward)
+        self.record("victory", "hero", enemy=enemy.actor_id, level=enemy.level,
+                    max_hp=enemy.max_hp, attack=enemy.damage, **reward)
 
     def distribute_rewards(self, xp, gold, companions):
         if companions:

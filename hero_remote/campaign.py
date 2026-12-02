@@ -372,6 +372,8 @@ def _trim_events(world, limit=HISTORY_LIMIT):
         # Страховка: ожидающий знак не обрезаем, даже если он старше лимита.
         excess = min(excess, pending.seq - 1 - world.event_offset)
     if excess > 0:
+        if world.archive_events:
+            world.archive_events(world.events[:excess])
         del world.events[:excess]
         world.event_offset += excess
 
@@ -4955,8 +4957,10 @@ class Campaign:
         abandon_local_goal = interrupted or self.retreating
         if abandon_local_goal:
             self.journey = None
-        if self.delve_level:
-            self.world.record("delve_finished", "hero", delve_id=self.delve_id)
+        if self.delve_level or self.cellar_level:
+            site = ("old_cellar" if self.cellar_level else "fortress_gate"
+                    if "fortress_gate" in self.occupancies else "dungeon_entry")
+            self.world.record("delve_finished", "hero", delve_id=self.delve_id, site=site)
         self.occupancies.clear()
         self.ambush = None
         self.room_kills.clear()
@@ -7620,7 +7624,7 @@ class Campaign:
         self.durability[slot] = capacity if durability is None else min(capacity, durability)
         self._sync_equipment_bonuses()
         event = self.world.record("equipped", "hero", slot=slot, item=item, rarity=self.equipment_rarity[slot],
-                                  uid=self.equipment_uid[slot])
+                                  uid=self.equipment_uid[slot], property_ids=self.equipment_properties[slot])
         stack = self._worn_stack(slot)
         if stack.uid not in self._worn_uids:
             self._worn_uids.add(stack.uid)

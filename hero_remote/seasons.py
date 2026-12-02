@@ -180,7 +180,8 @@ def synchronize(host, adventurers, tick):
     if board.festival != current or board.season != number:
         if board.festival:
             finished = FESTIVALS[board.season % len(FESTIVALS)]
-            _write_news(host, "festival_ended", festival=finished.id, title=finished.title, visitors=len(board.visitors))
+            _write_news(host, "festival_ended", festival=finished.id, title=finished.title, location=finished.location,
+                        visitors=len(board.visitors))
         board.festival = current
         board.visitors.clear()
         if festival:

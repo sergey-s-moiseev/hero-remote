@@ -896,7 +896,8 @@ function renderTargetPortrait(kind) {
   if (source && image.getAttribute("src") !== source) image.src = source;
   image.hidden = !source;
   avatar.querySelector("span").hidden = Boolean(source);
-  window.heroRemoteTargetPreview = source ? "" : kind;
+  worldTarget = kind;
+  syncTargetPreview();
 }
 
 const itemInspection = el("item-inspection");
@@ -2842,19 +2843,10 @@ const mapWeather = {
   clear: ["Ясно", "weather-clear"], cloudy: ["Облачно", "weather-cloud"],
   rain: ["Дождь", "weather-rain"], fog: ["Туман", "weather-fog"], storm: ["Гроза", "storm"],
 };
-const weatherNotes = {
-  clear: ["Сухая дорога и хорошая видимость.", "Днём ясная погода добавляет 5 отваги и 5% общительности."],
-  cloudy: ["Облака закрывают солнце, но дороги сухие."],
-  rain: ["Дождь прибивает пыль, мостовая темнеет и покрывается лужами.",
-    "Герой движется по открытой местности на 15% медленнее. Под дождём одежда промокает."],
-  fog: ["Дымка стелется по земле и скрывает дальние ориентиры.",
-    "Путь по открытой местности замедляется на 10%. Туман снижает находчивость и мешает сбежать."],
-  storm: ["Ливень, сильный ветер и вспышки над дорогой.",
-    "Герой движется по открытой местности на 30% медленнее. Гроза снижает отвагу на 15."],
-};
 const weatherDialog = el("weather-dialog");
-el("map-weather-open").addEventListener("click", () => {
-  if (!state) return;
+const mapWeatherButton = el("map-weather-open");
+mapWeatherButton.addEventListener("click", () => {
+  if (!state || !shownFestival(state)) return;
   for (const panel of hudPanels) panel.open = false;
   closeJournal(false);
   closeStatusTooltip();
@@ -2893,28 +2885,36 @@ function renderMapWeather(snapshot) {
   event.textContent = festival?.title ?? "";
   event.hidden = !festival;
   el("map-weather").toggleAttribute("data-festival", Boolean(festival));
-  if (weatherDialog.open) renderWeatherCard(snapshot);
+  mapWeatherButton.setAttribute("aria-disabled", String(!festival));
+  mapWeatherButton.setAttribute("aria-label", festival ? `О событии «${festival.title}»` : "Текущая погода");
+  if (festival) {
+    mapWeatherButton.setAttribute("aria-haspopup", "dialog");
+    mapWeatherButton.setAttribute("aria-controls", "weather-dialog");
+  } else {
+    mapWeatherButton.removeAttribute("aria-haspopup");
+    mapWeatherButton.removeAttribute("aria-controls");
+  }
+  if (weatherDialog.open) {
+    if (festival) renderWeatherCard(snapshot);
+    else weatherDialog.close();
+  }
 }
 
 function renderWeatherCard(snapshot) {
   const festival = shownFestival(snapshot);
   const weather = snapshot.surface_clock?.weather ?? snapshot.weather?.kind;
   const weatherName = mapWeather[weather]?.[0] ?? "Погода неизвестна";
-  const [weatherStory, weatherEffect] = weatherNotes[weather] ?? [""];
-  const artwork = festival?.id ?? (["rain", "fog", "storm"].includes(weather) ? "weather-wet" : "weather-clear");
   const art = el("weather-card-art");
-  const src = assetUrl(`/art/events/${artwork}.webp`);
+  const src = assetUrl(`/art/events/${festival.id}.webp`);
   if (art.getAttribute("src") !== src) art.src = src;
-  el("weather-card-kicker").textContent = festival ? `Событие сезона · ${weatherName}` : "Погода на поверхности";
-  el("weather-card-title").textContent = festival?.title ?? weatherName;
-  el("weather-card-story").textContent = festival ? festival.story ?? festival.description : weatherStory;
-  const benefit = festival ? festival.benefit : weatherEffect;
-  el("weather-card-benefits").hidden = !benefit;
-  el("weather-card-benefits-title").textContent = festival ? "Что даёт" : "Как влияет";
-  el("weather-card-benefit").textContent = benefit ?? "";
-  el("weather-card-event-meta").hidden = !festival?.place;
-  el("weather-card-place").textContent = festival?.place ?? "";
-  const quest = festival?.quest;
+  el("weather-card-kicker").textContent = `Событие сезона · ${weatherName}`;
+  el("weather-card-title").textContent = festival.title;
+  el("weather-card-story").textContent = festival.story ?? festival.description;
+  el("weather-card-benefits").hidden = !festival.benefit;
+  el("weather-card-benefit").textContent = festival.benefit ?? "";
+  el("weather-card-event-meta").hidden = !festival.place;
+  el("weather-card-place").textContent = festival.place ?? "";
+  const quest = festival.quest;
   const questLine = el("weather-card-quest");
   questLine.hidden = !quest;
   questLine.textContent = quest ? `Поручение «${quest.title}» · с ${quest.level}-го уровня${quest.place !== festival.place
@@ -3116,132 +3116,175 @@ function updateSceneSnapshot(snapshot) {
 }
 
 const digestDialog = el("absence-digest");
-const digestList = el("absence-digest-rows");
-const digestDetail = el("absence-digest-detail");
-const digestBack = el("absence-digest-back");
-const digestBody = digestList.parentElement;
-let digestOpener;
-let digestScroll = 0;
-let digestRequest = 0;
-const digestIcons = {harvest: "sun", fair: "coin", ship: "lantern", cards: "book", honor: "spark"};
+const digestTooltip = el("digest-reference");
+const digestDate = new Intl.DateTimeFormat("ru-RU", {day: "numeric", month: "long", year: "numeric"});
 let shownDigest;
+let digestReference;
+let worldTarget = "";
 
-function closeDigestStory() {
-  digestRequest++;
-  digestDetail.hidden = true;
-  digestList.hidden = false;
-  digestBody.scrollTop = digestScroll;
-  digestOpener?.focus({preventScroll: true});
-  digestOpener = undefined;
+function syncTargetPreview() {
+  const storyTarget = digestReference?.part.kind === "enemy" && digestReference.part.id;
+  const kind = storyTarget || worldTarget;
+  window.heroRemoteTargetPreview = targetPortraits.has(kind) ? "" : kind;
 }
 
-async function openDigestStory(row, opener) {
-  const request = ++digestRequest;
-  digestOpener = opener;
-  digestScroll = digestBody.scrollTop;
-  digestList.hidden = true;
-  digestDetail.hidden = false;
-  const title = el("absence-digest-story-title");
-  const note = el("absence-digest-story-note");
-  const card = el("absence-digest-item");
-  const story = el("absence-digest-story");
-  const feedback = el("absence-digest-status");
-  title.textContent = row.title;
-  title.hidden = Boolean(row.item);
-  note.textContent = row.note;
-  card.hidden = !row.item;
-  story.replaceChildren();
-  feedback.textContent = "";
-  digestBody.scrollTop = 0;
-  digestBack.focus({preventScroll: true});
-  if (row.item) {
-    renderItemCard(card, foundItemDetails(row.item, "Находка"));
-    return;
-  }
+function digestActor(part, snapshot) {
+  const actor = part.id === "hero" ? {...snapshot, ...snapshot.hero, class: snapshot.hero_class}
+    : [...(snapshot.party || []), ...(snapshot.guild_adventurers || []), ...(snapshot.shared_actors || []),
+      ...(snapshot.npcs || []), ...(snapshot.extras || [])]
+      .find(person => part.id ? person.id === part.id : (person.name || person.speaker_name) === part.label);
+  return actor;
+}
 
-  feedback.textContent = "Открываем дневник…";
-  try {
-    const page = await api(`/api/journal?before=${row.seq + 1}`);
-    if (request !== digestRequest) return;
-    const target = page.events.find(event => event.seq === row.seq);
-    if (!target) {
-      feedback.textContent = "Эта запись уже ушла в архив.";
-      return;
+function digestFacts(part, snapshot) {
+  const stats = [];
+  let art;
+  let note;
+  let label = part.label;
+  if (part.kind === "actor") {
+    const actor = digestActor(part, snapshot);
+    label ||= actor?.name || actor?.speaker_name || actor?.label || "Авантюрист";
+    art = speakerPortrait(actor?.look || actor);
+    if (actor?.class) stats.push(actor.class);
+    if (actor?.level) stats.push(`Ур. ${actor.level}`);
+    if (actor?.hp != null) stats.push(`Здоровье ${actor.hp}/${actor.max_hp}`);
+  } else if (part.kind === "item") {
+    const item = part.item;
+    const icon = itemIcon(item.item, item);
+    art = itemPicture(icon, itemArt(item.item, item, icon));
+    if (item.slot && qualityNames[item.rarity]) stats.push(qualityNames[item.rarity]);
+    stats.push(...itemStats(item).filter(pair => !String(pair[1]).startsWith("undefined"))
+      .slice(0, 4).map(pair => pair.join(" ")));
+    note = item.description || item.special_properties?.[0]?.text;
+  } else if (part.kind === "enemy") {
+    art = targetPortraits.get(part.id);
+    if (part.level) stats.push(`Ур. ${part.level}`);
+    if (part.hp != null) stats.push(`Здоровье ${part.hp}`);
+    if (part.attack != null) stats.push(`Урон ${part.attack}`);
+  } else if (part.kind === "festival") {
+    if (Object.hasOwn(festivalNames, part.id)) art = assetUrl(`/art/events/${part.id}.webp`);
+    if (part.place) stats.push(part.place);
+    if (part.visitors != null) stats.push(`Посетителей — ${part.visitors}`);
+  } else if (part.kind === "place") {
+    const place = snapshot.known_map?.nodes?.find(node => node.id === part.id);
+    if (place?.zone === "dungeon") stats.push("Подземелье");
+    else if (place) stats.push("Окрестности Оракулова");
+  }
+  return {label, art, stats, note};
+}
+
+function hideDigestReference() {
+  if (!digestReference) return;
+  digestReference.trigger.removeAttribute("aria-describedby");
+  digestReference = null;
+  digestTooltip.hidePopover();
+  syncTargetPreview();
+}
+
+function showDigestReference(trigger, part, snapshot, pinned = false) {
+  if (!digestDialog.open) return;
+  if (digestReference?.trigger !== trigger) hideDigestReference();
+  digestReference = {trigger, part, snapshot, pinned};
+  const {label, art, stats, note} = digestFacts(part, snapshot);
+  const picture = typeof art === "string" ? document.createElement("img") : art ||
+    sheetIcon(part.kind === "enemy" ? "paw" : part.kind === "place" ? "lantern" : "party");
+  if (typeof art === "string") {
+    picture.src = art;
+    picture.alt = "";
+  }
+  const title = document.createElement("strong");
+  title.textContent = label;
+  const details = document.createElement("div");
+  details.append(title);
+  for (const value of [stats.join(" · "), note].filter(Boolean)) {
+    const line = document.createElement("p");
+    line.textContent = value;
+    details.append(line);
+  }
+  digestTooltip.replaceChildren(picture, details);
+  if (!digestTooltip.matches(":popover-open")) digestTooltip.showPopover();
+  trigger.setAttribute("aria-describedby", digestTooltip.id);
+  const anchor = trigger.getBoundingClientRect();
+  const {offsetWidth: width, offsetHeight: height} = digestTooltip;
+  digestTooltip.style.left = `${Math.max(8, Math.min(anchor.left, document.documentElement.clientWidth - width - 8))}px`;
+  digestTooltip.style.top = `${anchor.bottom + height + 14 <= innerHeight
+    ? anchor.bottom + 6 : Math.max(8, anchor.top - height - 6)}px`;
+  syncTargetPreview();
+}
+
+function appendDigestParts(container, parts, snapshot) {
+  for (const part of parts) {
+    if (typeof part === "string") {
+      container.append(part);
+      continue;
     }
-    const match = target.kind === "arena_finished" && target.details?.match_id;
-    const events = page.events.filter(event => event.seq === row.seq ||
-      (match ? event.details?.match_id === match : target.episode?.id && event.episode?.id === target.episode.id));
-    const entries = journalItems(events.reverse());
-    story.replaceChildren(...entries);
-    feedback.textContent = entries.length ? "" : "Подробности этого события не сохранились.";
-  } catch {
-    if (request === digestRequest) feedback.textContent = "Дневник сейчас недоступен. Можно вернуться к вестям и попробовать ещё раз.";
+    if (part.extra) {
+      const detail = document.createElement("span");
+      detail.className = "digest-extra";
+      appendDigestParts(detail, part.extra, snapshot);
+      container.append(detail);
+      continue;
+    }
+    const trigger = document.createElement("a");
+    trigger.href = "#digest-reference";
+    trigger.className = "digest-reference";
+    const actor = part.kind === "actor" && !part.label ? digestActor(part, snapshot) : null;
+    trigger.textContent = part.label || actor?.name || actor?.speaker_name || "Авантюрист";
+    const show = (pinned = false) => showDigestReference(trigger, part, snapshot, pinned);
+    trigger.addEventListener("pointerenter", event => { if (event.pointerType !== "touch") show(); });
+    trigger.addEventListener("pointerleave", () => {
+      if (digestReference?.trigger === trigger && !digestReference.pinned && !trigger.matches(":focus-visible")) hideDigestReference();
+    });
+    trigger.addEventListener("focus", () => { if (trigger.matches(":focus-visible")) show(); });
+    trigger.addEventListener("blur", () => { if (digestReference?.trigger === trigger) hideDigestReference(); });
+    trigger.addEventListener("click", event => {
+      event.preventDefault();
+      if (digestReference?.trigger === trigger && digestReference.pinned) hideDigestReference();
+      else show(true);
+    });
+    container.append(trigger);
   }
 }
 
-function renderDigest(digest) {
-  if (!digest || digest.id === shownDigest?.id || document.hidden) return;
-  shownDigest = digest;
-  el("absence-digest-title").textContent = digest.title;
-  closeDigestStory();
-  digestBody.scrollTop = 0;
-  digestList.replaceChildren(...digest.rows.map(row => {
-    const item = document.createElement("li");
-    if (row.item?.rarity) item.dataset.rarity = row.item.rarity;
-    const caption = document.createElement("div");
+function renderDigest(digest, snapshot) {
+  if (!digest || digest.id === shownDigest || document.hidden) return;
+  shownDigest = digest.id;
+  hideDigestReference();
+  el("absence-digest-duration").textContent = `За ${digest.duration}`;
+  const date = new Date(digest.published_at);
+  const edition = el("absence-digest-date");
+  edition.dateTime = date.toISOString();
+  edition.textContent = digestDate.format(date);
+  const lead = el("absence-digest-lead");
+  lead.replaceChildren();
+  appendDigestParts(lead, digest.lead, snapshot);
+  el("absence-digest-stories").replaceChildren(...digest.stories.map(story => {
+    const section = document.createElement("section");
     const title = document.createElement("h3");
-    const note = document.createElement("p");
-    title.className = "digest-row-title";
-    note.className = "digest-row-note";
-    note.textContent = row.note;
-    if (row.action) {
-      const action = document.createElement("button");
-      action.type = "button";
-      action.className = "digest-action";
-      action.textContent = row.title;
-      action.setAttribute("aria-label", `${row.title}. ${row.action}`);
-      action.addEventListener("click", () => openDigestStory(row, action));
-      title.append(action);
-    } else {
-      title.textContent = row.title;
-    }
-    caption.append(title, note);
-    if (row.image) {
-      const image = document.createElement("img");
-      image.className = "digest-postcard";
-      image.alt = row.title;
-      image.hidden = true;
-      image.src = row.image;
-      caption.append(image);
-      image.decode().then(() => { image.hidden = false; }, () => image.remove());
-    }
-    const icon = row.item ? itemIcon(row.item.item, row.item) : digestIcons[row.icon] || row.icon;
-    const art = row.item && itemArt(row.item.item, row.item, icon);
-    const visual = art ? itemPicture(icon, art) : sheetIcon(icon);
-    if (art) visual.classList.add("digest-item-art");
-    if (row.thumbnail) {
-      const thumbnail = artwork(icon, row.thumbnail);
-      thumbnail.classList.add("digest-item-art");
-      item.append(thumbnail, caption);
-      return item;
-    }
-    item.append(visual, caption);
-    return item;
+    title.textContent = story.heading;
+    const paragraph = document.createElement("p");
+    appendDigestParts(paragraph, story.parts, snapshot);
+    section.append(title, paragraph);
+    return section;
   }));
   if (!digestDialog.open) digestDialog.showModal();
 }
 
-digestBack.addEventListener("click", closeDigestStory);
+digestDialog.addEventListener("pointerdown", event => {
+  if (!event.target.closest(".digest-reference")) hideDigestReference();
+});
 digestDialog.addEventListener("cancel", event => {
-  if (digestDetail.hidden) return;
-  event.preventDefault();
-  closeDigestStory();
+  if (digestReference) {
+    event.preventDefault();
+    hideDigestReference();
+  }
 });
 digestDialog.addEventListener("close", () => {
-  digestRequest++;
+  hideDigestReference();
   if (document.activeElement === document.body) el("hero-heading").focus();
   syncDialogue();
 });
+window.addEventListener("resize", hideDigestReference);
 
 function render(snapshot) {
   if (state && snapshot.revision < state.revision) return;
@@ -3253,7 +3296,7 @@ function render(snapshot) {
   updateSceneSnapshot(snapshot);
   el("welcome").hidden = true;
   el("game").hidden = false;
-  renderDigest(snapshot.digest);
+  renderDigest(snapshot.digest, snapshot);
   syncDialogue();
   renderConversationThread(state);
   renderMarketAuction(state);
@@ -3341,7 +3384,8 @@ function render(snapshot) {
       if (source && image.getAttribute("src") !== source) image.src = source;
       image.hidden = !source;
       portrait.querySelector("span").hidden = Boolean(source);
-      window.heroRemoteTargetPreview = "";
+      worldTarget = "";
+      syncTargetPreview();
     } else {
       renderTargetPortrait(kind);
     }
@@ -3354,7 +3398,8 @@ function render(snapshot) {
     health.value = fight.enemy_hp;
     el("target-health-value").textContent = `${fight.enemy_hp} / ${fight.enemy_max_hp}`;
   } else {
-    window.heroRemoteTargetPreview = "";
+    worldTarget = "";
+    syncTargetPreview();
   }
   const chest = state.chests?.find(entry => entry.location === state.location);
   const activity = el("activity");
@@ -4442,6 +4487,10 @@ async function start() {
                    typeof event.data.target === "string" && typeof event.data.image === "string" &&
                    event.data.image.startsWith("data:image/png;base64,")) {
           targetPortraits.set(event.data.target, event.data.image);
+          if (digestReference?.part.kind === "enemy" && digestReference.part.id === event.data.target) {
+            const {trigger, part, snapshot, pinned} = digestReference;
+            showDigestReference(trigger, part, snapshot, pinned);
+          }
           if (state?.combat?.enemy_id.split("-")[0] === event.data.target) renderTargetPortrait(event.data.target);
         } else if (event.data === "hero-remote-impact") {
           playSound("hit");
