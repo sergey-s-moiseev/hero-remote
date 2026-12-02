@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 from hashlib import sha256
 from hmac import digest
+from os import environ
 import re
 from pathlib import Path
 from secrets import randbelow, token_urlsafe
@@ -109,12 +110,16 @@ class Accounts:
         self.secret = secret
         self.send_code = send_code
         self.now = now
-        self.stage_test_otp = stage_test_otp
+        self.stage_test_emails = set()
+        if stage_test_otp:
+            self.stage_test_emails.add(STAGE_TEST_EMAIL)
+            extra_emails = environ.get("HERO_REMOTE_STAGE_TEST_EMAILS", "")
+            self.stage_test_emails.update(normalize_email(email) for email in extra_emails.split(",") if email.strip())
         with self.db_factory() as db:
             for statement in SCHEMA:
                 db.execute(statement)
-            if stage_test_otp:
-                self._ensure_account(db, STAGE_TEST_EMAIL, now())
+            for email in sorted(self.stage_test_emails):
+                self._ensure_account(db, email, now())
 
     @staticmethod
     def _ensure_account(db, email, now):
@@ -127,7 +132,7 @@ class Accounts:
     def request_code(self, email):
         email = normalize_email(email)
         now = self.now()
-        stage_test = self.stage_test_otp and email == STAGE_TEST_EMAIL
+        stage_test = email in self.stage_test_emails
         code = STAGE_TEST_CODE if stage_test else f"{randbelow(1_000_000):06d}"
         with self.db_factory() as db:
             allowed = db.execute("""
@@ -147,7 +152,7 @@ class Accounts:
 
     def verify(self, email, code):
         email = normalize_email(email)
-        stage_code = self.stage_test_otp and email == STAGE_TEST_EMAIL and code == STAGE_TEST_CODE
+        stage_code = email in self.stage_test_emails and code == STAGE_TEST_CODE
         if CODE_PATTERN.fullmatch(code) is None and not stage_code:
             return None
         now = self.now()

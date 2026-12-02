@@ -1,9 +1,11 @@
 from datetime import UTC, datetime
 from json import loads
+from os import environ
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 from hero_remote.accounts import Accounts
 from hero_remote.campaign import Campaign
@@ -20,6 +22,22 @@ def utc(year, month, day):
 
 
 class GodOnboardingTest(TestCase):
+    def test_stage_allowlist_adds_accounts_only_when_stage_otp_is_enabled(self):
+        with TemporaryDirectory() as folder, patch.dict(environ, {"HERO_REMOTE_STAGE_TEST_EMAILS": " Player@Example.test "}):
+            store = SessionStore(Path(folder) / "worlds")
+            try:
+                sent = {}
+                stage = Accounts(store.account_db, b"t" * 32, sent.__setitem__, stage_test_otp=True)
+                stage.request_code("player@example.test")
+                self.assertNotIn("player@example.test", sent)
+                regular = Accounts(store.account_db, b"t" * 32, sent.__setitem__)
+                self.assertIsNone(regular.verify("player@example.test", "0000"))
+                account, token = stage.verify("player@example.test", "0000")
+                self.assertEqual(stage.lookup(token), account)
+                self.assertIsNone(stage.verify("player@example.test", "0000"))
+            finally:
+                store.close()
+
     def test_stage_code_only_unlocks_the_designated_test_account_once(self):
         with TemporaryDirectory() as folder:
             store = SessionStore(Path(folder) / "worlds")
