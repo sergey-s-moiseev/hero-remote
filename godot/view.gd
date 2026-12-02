@@ -1515,6 +1515,7 @@ func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delt
 				_load_walk_route(walk.solo_route, leg)
 				break
 	if not walk.solo_leg.is_empty():
+		walk.erase("synced_stop")
 		var leg: Dictionary = walk.solo_leg
 		var route: WalkRoute = walk.solo_route
 		var goal := _leg_fraction(leg, walk.solo_tick) * route.length
@@ -1523,19 +1524,19 @@ func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delt
 		if walk.solo_distance >= route.length:
 			walk.last_end = int(leg.end_tick)
 			walk.solo_leg = {}
-	elif next.is_empty() and walk.table_walk.is_empty():
+	elif standing is Array and walk.table_walk.is_empty():
+		var at := Vector3(standing[0], floor_y, standing[1])
+		model.position = model.position.move_toward(at, 3.0 * delta)
+	elif next.is_empty() and walk.table_walk.is_empty() and not walk.in_bed:
 		var at := Vector3(point[0], floor_y, point[1])
-		if standing is Array:
-			at = Vector3(standing[0], floor_y, standing[1])
-		var at_guild: bool = outing.location == "guild_board" and guild != null \
-			and model.position.distance_to(guild.position) < guild_radius
+		var at_guild: bool = (outing.location == "guild_board" and guild != null
+			and model.position.distance_to(guild.position) < guild_radius)
 		# If the server no longer has the missed legs, resume from its stationary position.
-		if not model.position.is_equal_approx(at) and not at_guild:
+		if not model.position.is_equal_approx(at) and not at_guild and walk.get("synced_stop") != outing.location:
 			walk.solo_tick = float(outing.tick)
 			walk.last_end = int(outing.tick)
 			model.position = at
-		elif standing is Array:
-			model.position = model.position.move_toward(at, 3.0 * delta)
+			walk.synced_stop = outing.location
 	if outing.location == "guild_board" and next.is_empty() and walk.solo_leg.is_empty():
 		walk.guild_distance = walk.guild.length
 	model.visible = _adventurer_visible(model.position, true)
