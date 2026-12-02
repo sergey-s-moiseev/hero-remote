@@ -1523,15 +1523,19 @@ func _update_solo_walk(model: Node3D, walk: Dictionary, outing: Dictionary, delt
 		if walk.solo_distance >= route.length:
 			walk.last_end = int(leg.end_tick)
 			walk.solo_leg = {}
-	elif standing is Array and walk.table_walk.is_empty():
-		var at := Vector3(standing[0], floor_y, standing[1])
-		model.position = model.position.move_toward(at, 3.0 * delta)
-	else:
-		var at := Vector3(point[0], 0, point[1])
-		# Recovery and portal exits are server-side scene transitions.
-		if not model.position.is_equal_approx(at) and (outing.location == "hospital" or outing.location == "dungeon_entry"
-				or outing.location == "fortress_gate"):
+	elif next.is_empty() and walk.table_walk.is_empty():
+		var at := Vector3(point[0], floor_y, point[1])
+		if standing is Array:
+			at = Vector3(standing[0], floor_y, standing[1])
+		var at_guild: bool = outing.location == "guild_board" and guild != null \
+			and model.position.distance_to(guild.position) < guild_radius
+		# If the server no longer has the missed legs, resume from its stationary position.
+		if not model.position.is_equal_approx(at) and not at_guild:
+			walk.solo_tick = float(outing.tick)
+			walk.last_end = int(outing.tick)
 			model.position = at
+		elif standing is Array:
+			model.position = model.position.move_toward(at, 3.0 * delta)
 	if outing.location == "guild_board" and next.is_empty() and walk.solo_leg.is_empty():
 		walk.guild_distance = walk.guild.length
 	model.visible = _adventurer_visible(model.position, true)

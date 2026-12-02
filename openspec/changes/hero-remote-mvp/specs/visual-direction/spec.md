@@ -277,6 +277,19 @@ The mini-map SHALL show the hero and known landmarks. Destination is indicated n
 ### Requirement: Details upon request
 The HUD sections SHALL update the contents of the image. In the hero section, experience, gold, class and its limitations, abilities, rank, guild skills, companions and pets, equipment and backpack are available. The settings include sound inclusion, separate volume of music with effects and dialogue, AI consumption.
 
+#### Scenario: Signing out from settings
+- **WHEN** a signed-in player opens the settings dialog
+- **THEN** the Sign out button appears at the right edge of the account section.
+
+#### Scenario: First visit with sound
+- **WHEN** a player opens the game without saved sound preferences
+- **THEN** sound is enabled, music and effects are set to 10%, and dialogue is set to 70%
+- **AND** playback starts as soon as the browser permits audio, including after a player interaction if required.
+
+#### Scenario: Returning with saved sound preferences
+- **WHEN** a player reloads after changing the sound switch or either slider
+- **THEN** the game restores their saved settings.
+
 #### Scenario: Inspection of equipment
 - **WHEN** player reveals "Equipment" in the hero section
 - **THEN** you can see the full-figure model, the names, the quality, the strength and the bonuses of the current items.

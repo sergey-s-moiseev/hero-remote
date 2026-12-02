@@ -731,30 +731,44 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
                     actor = event["details"]["_reaction"]["actor"]
                     journal.reaction(event, world_id, snapshot["name"], hero_gender=snapshot["gender"],
                                      recent_lines=recent_speech(snapshot["events"], actor, event["seq"]))
+        events = []
         for event in snapshot["events"]:
-            if not any(event["details"].get(key) for key in ("speech", "_reaction", "silent_turn_in", "_silent_arrival")):
-                journal.offer(event, world_id, generate=visible and snapshot["tick"] - event["tick"] < 12 / TICK_SECONDS)
-            reaction = event["details"].get("_reaction")
-            if reaction and not event["details"].get("speech") and not reaction_is_nearby(snapshot, reaction):
-                event["speech_nearby"] = False
-            present_journal_event(journal, event, world_id, snapshot["name"])
-        recent = {event["seq"]: event for event in snapshot["events"]}
+            try:
+                if not any(event["details"].get(key) for key in ("speech", "_reaction", "silent_turn_in", "_silent_arrival")):
+                    journal.offer(event, world_id, generate=visible and snapshot["tick"] - event["tick"] < 12 / TICK_SECONDS)
+                reaction = event["details"].get("_reaction")
+                if reaction and not event["details"].get("speech") and not reaction_is_nearby(snapshot, reaction):
+                    event["speech_nearby"] = False
+                present_journal_event(journal, event, world_id, snapshot["name"])
+            except Exception:
+                LOG.exception("Не удалось оформить событие %s", event["seq"])
+                continue
+            events.append(event)
+        snapshot["events"] = events
+        recent = {event["seq"]: event for event in events}
         for index, event in enumerate(snapshot["party_interactions"]):
             members = ", ".join(event["details"]["members"]) if event["kind"] == "party_formed" else event["details"]["companion"]
             label = "Группа собралась" if event["kind"] == "party_formed" else "Совместный поход"
             snapshot["party_interactions"][index] = {"seq": event["seq"], "tick": event["tick"],
                                                        "text": f"{label} · {members}"}
-        for index, event in enumerate(snapshot.get("feed", ())):
+        feed = []
+        for event in snapshot.get("feed", ()):
             loot = event.pop("loot_summary", ())
             if decorated := recent.get(event["seq"]):
-                event = snapshot["feed"][index] = decorated.copy()
+                event = decorated.copy()
             else:
-                present_journal_event(journal, event, world_id, snapshot["name"])
+                try:
+                    present_journal_event(journal, event, world_id, snapshot["name"])
+                except Exception:
+                    LOG.exception("Не удалось оформить событие ленты %s", event["seq"])
+                    continue
             if escapees := event["details"].get("escaped"):
                 event["text"] = "Герой отступил." if "hero" in escapees else "Противник сбежал."
             for item in loot:
                 pickup = {"kind": "loot", "seq": event["seq"], "details": item}
                 event["items"] = [*event["items"], *journal_items(pickup)]
+            feed.append(event)
+        snapshot["feed"] = feed
         return snapshot
 
     def present_journal_event(journal, event, world_id, hero_name):

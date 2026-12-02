@@ -1,7 +1,8 @@
-"""Расчёт эффектов происхождения вещи без состояния кампании."""
+"""Equipment effects evaluated from the current rule context."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from types import MappingProxyType
 
 from .enemy_tags import ENEMY_TAGS
@@ -30,6 +31,19 @@ class RuleContext:
     hp: int = 0
     max_hp: int = 0
     guarding: bool = False
+    zone: str | None = None
+    in_party: bool = False
+
+    @cached_property
+    def affix_conditions(self):
+        conditions = {"always", "night" if self.at_night else "day",
+                      "quest" if self.on_quest else "free",
+                      "party" if self.in_party else "solo"}
+        if self.zone:
+            conditions.add(self.zone)
+        if self.location in _COAST_PLACES:
+            conditions.add("coast")
+        return frozenset(conditions)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +55,9 @@ class GearModifiers:
     regen: int = 0
     flee: int = 0
     find: int = 0
+    attack: int = 0
+    strike: int = 0
+    magic: int = 0
 
     def __post_init__(self):
         object.__setattr__(self, "vs_kind", MappingProxyType(dict(self.vs_kind)))
@@ -73,8 +90,13 @@ def set_bonuses(progress):
 
 
 def rule_bonus(item, context: RuleContext) -> dict[str, int]:
-    """Оценить правило по полям `slot`, `rule` и `tags` описания вещи."""
+    """Resolve one equipment property against the supplied context."""
     rule = item.get("rule")
+    if rule == "affix":
+        result = dict(damage=0, armor=0, bonus=0, healing=0)
+        if item["conditions"] <= context.affix_conditions:
+            result.update(item["effects"])
+        return result
     damage = armor = bonus = healing = 0
     if (
         (rule == "on_quest" and context.on_quest)
