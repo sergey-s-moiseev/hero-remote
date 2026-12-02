@@ -176,6 +176,9 @@ class StatusEffectsTest(unittest.TestCase):
             with self.subTest(member=member):
                 campaign = Campaign()
                 campaign.party = [member, "party_klim" if member == "party_taya" else "party_taya"]
+                for actor_id, specialization in (("party_taya", "class_mage"), ("party_klim", "class_healer")):
+                    solo = independent_campaign(campaign, actor_id, ADVENTURERS[actor_id])
+                    solo.world.hero.specialization = specialization
                 campaign._start_combat("boar", 0)
                 world = campaign.world
                 world.apply_status("temple", "valor", "caretaker")

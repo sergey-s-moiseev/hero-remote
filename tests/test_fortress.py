@@ -220,7 +220,8 @@ class FortressTest(unittest.TestCase):
         elapsed = (parts[-1].tick - accepted) * TICK_SECONDS
         daylight = (daylight_before(parts[-1].tick) - daylight_before(accepted)) * TICK_SECONDS
         self.assertGreaterEqual(elapsed, 3600)
-        self.assertLessEqual(daylight, 7200 + 2 * DAYLIGHT_TICKS * TICK_SECONDS)
+        # Only the hero starts at level 30 in this fixture. Supporting adventurers start at level 1.
+        self.assertLessEqual(daylight, 7200 + 4 * DAYLIGHT_TICKS * TICK_SECONDS)
         self.assertEqual(sum(campaign.fortress_hunt_kills.values()),
                          sum(len(quest.hunt_route) for quest in FORTRESS_QUESTS.values()) * HUNT_PACK_SIZE)
         effect = campaign.world.status_effects[FORTRESS_KEY_EFFECT]

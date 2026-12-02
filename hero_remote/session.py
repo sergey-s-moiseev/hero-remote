@@ -430,6 +430,8 @@ class SessionStore:
             campaign.hero_gender = gender
             if self._realm.compatible(campaign):
                 campaign.god_id, campaign.god_name = god_id, god_name
+                for stock in campaign.adventurer_stock.values():
+                    stock["gold"] = self.balance.starting_gold
                 if backstory:
                     campaign.set_backstory(backstory)
             if appearance is not None:
@@ -555,9 +557,14 @@ class SessionStore:
             versions = (envelope["schema"], envelope["rules"], envelope["catalog"])
             if versions != (SCHEMA_VERSION, RULES_VERSION, CATALOG_VERSION):
                 raise IncompatibleSave("Версия мира требует миграции сохранения")
-            campaign = self._restore(envelope["state"])
+            state = envelope["state"]
+            campaign = self._restore(state)
             campaign.hero_gender = gender
             campaign.world.balance = self.balance
+            if self._realm.compatible(campaign):
+                initialized = state.get("adventurer_stock", {}).keys() | state.get("solo_worlds", {}).keys()
+                for member in campaign.adventurer_stock.keys() - initialized:
+                    campaign.adventurer_stock[member]["gold"] = self.balance.starting_gold
             campaign.world.event_clock = self.wall_clock
             if hasattr(campaign, "learning"):
                 campaign.learning.submit = self._submit_teacher

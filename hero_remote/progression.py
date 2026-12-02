@@ -157,17 +157,6 @@ def class_candidates(aptitudes, *, animals=0):
                  and (key != "class_hunter" or animals >= HUNTER_AFFINITY))
 
 
-def preferred_adventurer_class(personality, background):
-    """Начальная профессия учитывает прежнюю подготовку именованного персонажа."""
-    affinity = aptitude_affinities(personality)
-    affinity[CLASSES[background].aptitude] += 35
-    animals = animal_affinity(personality)
-    options = class_candidates(affinity, animals=animals)
-    if "class_hunter" in options:
-        return "class_hunter"
-    return background if background in options else options[0]
-
-
 def skill_rank(experience):
     return sum(experience >= threshold for threshold in MASTERY_THRESHOLDS)
 

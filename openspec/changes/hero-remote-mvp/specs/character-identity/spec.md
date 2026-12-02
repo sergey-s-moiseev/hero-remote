@@ -68,20 +68,20 @@ A hero, every mercenary, and every name NPC SHALL have five basic traits: courag
 - **WHEN** two characters with different traits get the same situation.
 - **THEN** the solutions use their own traits and experiences, and the differences are tested by a series of scenarios.
 
-### Requirement: Experienced Guild Adventurers
-The world SHALL include the level 20 healer Nevea, the level 40 wizard Velmir, and the level Zlata 60 knight. Nevea starts with rare fourth-ranking gear and the skill of 1/3. Welmir receives the epic fifth-ranked gear and 2/3 prowesss. Zlata receives the full gold kit "Outure in Shape" and the skill of 3/3. All three mastered three guildies and specialization lessons.
+### Requirement: Guild Adventurer Starting Progression
+Every guild adventurer SHALL start at level 1 with zero experience, no class, no completed training, and no learned spells or skill mastery. Adventurers SHALL receive the same starting health, equipment, potion, and configured gold as a new hero. They SHALL earn equipment, training, and levels through play. Named adventurers retain their identities, personalities, and commission preferences.
 
-#### Scenario: Meeting at the board of the guild
-- **WHEN** the hero visits the guild to reach a level suitable for hiring an experienced adventurer.
-- **THEN** the experienced adventurer goes about his business and goes on his own trips on his own schedule, you can hire him when the hero is behind his starting level by a maximum of five levels.
+#### Scenario: Starting a new roster
+- **WHEN** a world first creates its guild roster
+- **THEN** every adventurer, including Neveya, Velmir, and Zlata, starts with 100 health, a rolling pin, a pot lid, starter clothing, one potion, and the configured starting gold.
 
-#### Scenario: A Self-Order
-- **WHEN** it’s time for an adventurer’s own adventure.
-- **THEN** he chooses the available errand according to his profile and level. Neveya takes over the affairs of the hospital and the temple. Velmir works with the mentor, the coal-burner and the pier. Zlata helps the town hall and the watchmen. The adventurer himself goes to the errand, performs it and receives the award. In the world diary you see who took and who handed over the errand.
+#### Scenario: Taking an independent commission
+- **WHEN** an adventurer chooses an eligible independent commission
+- **THEN** the adventurer travels to the site, completes the commission, and earns its reward. Neveya favors hospital and temple work, Velmir favors training and port work, and Zlata favors town hall and watch commissions.
 
-#### Scenario: Downloading the existing world
-- **WHEN** the server opens up a save created before the advent of experienced adventurers
-- **THEN** three of them appear with the levels and equipment specified, and the equipment, skills and progress of their subsequent forays are preserved.
+#### Scenario: Loading a saved roster
+- **WHEN** the server loads a saved roster
+- **THEN** it restores saved levels, equipment, and training. An adventurer without saved progress receives the starting state.
 
 ### Requirement: Sustainability and Change
 The system SHALL separate a stable profile from a state and experience. Fear, confidence, preferences, attitudes and beliefs can change over events. Five traits, priority, sociability, caution and oddity remain stable in defeat, class change and between hikes.
@@ -91,7 +91,7 @@ The system SHALL separate a stable profile from a state and experience. Fear, co
 - **THEN** recording the event and reaction; persistent traits remain constant in the MVP; changing moods, preferences, and attitudes
 
 ### Requirement: Class selection
-The hero SHALL start without a class and distribute the scores of the characteristics. The initial propensity for one of the four characteristics depends on the random grain of the hero and participates in the allocation of points and the first choice of class along with character and experience. After admission, he chooses from the classes associated with his highest characteristic. Admission, deferrals and paid change of class are described in the [developmental rules](../../mvp-rules.md).
+Heroes and guild adventurers SHALL start without a class. Each character's seed, personality, and experience influence aptitude allocation and class selection. An eligible character chooses from the classes associated with their highest aptitude. The [progression rules](../../mvp-rules.md) describe eligibility, deferrals, and paid class changes.
 
 #### Scenario: Specialization
 - **WHEN** admission is reached by level or number of hikes and available destinations are identified

@@ -22,7 +22,8 @@ class PartyInventoryTest(unittest.TestCase):
         self.assertTrue(campaign._check_party())
         self.assertEqual(len(campaign.party), 2)
         self.assertEqual(hero.gold, 120)
-        self.assertTrue(all(campaign.adventurer_stock[member]["gold"] == 54 for member in campaign.party))
+        self.assertTrue(all(campaign.adventurer_stock[member]["gold"] == campaign.world.balance.starting_gold + 40
+                            for member in campaign.party))
         self.assertFalse(campaign._check_party())
         self.assertEqual(hero.gold, 120)
 
@@ -103,11 +104,12 @@ class PartyInventoryTest(unittest.TestCase):
         campaign.location = "field"
         stock = campaign.adventurer_stock["party_lada"]
         stock["pet"] = "rat"
+        starting_gold = stock["gold"]
         amount = campaign.world.hero.gold
         old_target = campaign._guild_target()
         campaign.world.tick = 119
         campaign.advance(30)
-        self.assertEqual(stock["gold"], 6)
+        self.assertEqual(stock["gold"], starting_gold - 8)
         self.assertEqual(stock["pet_rank"], 1)
         self.assertEqual(campaign.world.hero.gold, amount)
         self.assertEqual(campaign._guild_target(), old_target)

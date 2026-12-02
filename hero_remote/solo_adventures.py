@@ -8,10 +8,8 @@ from random import Random
 from .campaign_map import (
     ARRIVALS, GUILD_INTERIOR, GUILD_PLACES, PLACES, POSITIONS, SAFE_ZONES, SURFACE, UNDERGROUND, VISITS,
 )
-from .equipment import GEAR_CONTENT, ammunition_for
-from .inventory import GEAR, add, count, gear_allowed, remove
-from .progression import (CLASSES, MASTERY_THRESHOLDS, PREFERRED_SKILLS, SPELL_LESSONS, allocate_aptitudes,
-                          class_combat_abilities, next_level_xp, preferred_adventurer_class)
+from .inventory import GEAR, add, count, remove
+from .progression import allocate_aptitudes, next_level_xp, starting_vocation
 from .terrain import ENCOUNTERS, TOWN_BUILDINGS
 from .world import RECOVERY_DESTINATION, RECOVERY_TICKS, TICK_SECONDS
 
@@ -56,10 +54,10 @@ def next_outing_tick(seed, member, tick, trips=0):
 
 
 def _start(campaign, member, adventurer, stock):
-    from .campaign import LESSONS
-
     seed = Random(f"solo-campaign:{campaign.seed}:{member}").getrandbits(63)
     solo = type(campaign)(seed, solo_adventurer=True)
+    solo.hero_gender = adventurer.gender
+    solo.world.balance = campaign.world.balance
     solo._surface_host, solo._surface_actor = campaign, member
     solo.world.phase_clock = campaign.world
     if shared := getattr(campaign, "shared_world", None):
@@ -69,37 +67,9 @@ def _start(campaign, member, adventurer, stock):
     solo.minds["hero"] = campaign.minds[member]
     solo.location = BOARD
     hero = solo.world.hero
-    hero.specialization = preferred_adventurer_class(solo.minds["hero"], adventurer.specialization)
-    hero.level = stock["level"]
-    hero.hp = hero.max_hp = 100 + 5 * (hero.level - 1)
-    if adventurer.starting_level > 1:
-        hero.specialization = adventurer.specialization
-        profile = CLASSES[hero.specialization]
-        mind = solo.minds["hero"]
-        mind.preferences.setdefault(PREFERRED_SKILLS[profile.ability], 80)
-        hero.aptitudes = allocate_aptitudes(mind, hero.level, focus=profile.aptitude)
-        hero.guild_training = len(LESSONS)
-        lessons = SPELL_LESSONS.get(hero.specialization, ())
-        hero.learned_spells = [lesson.id for lesson in lessons]
-        rank = adventurer.starting_level // 20
-        hero.skill_experience = dict.fromkeys(
-            (profile.ability, *(lesson.action for lesson in lessons)), MASTERY_THRESHOLDS[rank - 1])
-        solo.practiced_abilities.update(class_combat_abilities(hero))
-    else:
-        hero.aptitudes = allocate_aptitudes(solo.minds["hero"], hero.level)
-    for item in adventurer.equipment.values():
-        item = GEAR_CONTENT["adventurers"].get(item, item)
-        if item in GEAR and gear_allowed(item, hero.specialization):
-            solo._equip_upgrade(item, rarity=adventurer.starting_rarity)
-    if hero.specialization == "class_hunter":
-        ammunition = ammunition_for(solo.equipment["main_hand"])
-        solo.ammunition[ammunition or "arrow"] = 8
-        if ammunition is None:
-            solo._equip_upgrade(GEAR_CONTENT["adventurers"]["hunter_fallback"])
-    for stack in solo.backpack:
-        solo._forget_item(stack.uid)
-    solo.backpack.clear()
-    hero.potions = 0
+    _load_earnings(solo, stock)
+    hero.hp = hero.max_hp
+    hero.aptitudes = allocate_aptitudes(solo.minds["hero"], hero.level, vocation=starting_vocation(seed))
     return solo
 
 
@@ -206,7 +176,6 @@ def advance_outings(campaign, roster, now):
             if waiting:
                 if solo is None:
                     solo = independent_campaign(campaign, member, adventurer)
-                    _load_earnings(solo, stock)
                 if solo.location not in GUILD_PLACES:
                     continue
                 destination = BOARD if reserved else _guild_wait_destination(solo, tick)
@@ -215,7 +184,8 @@ def advance_outings(campaign, roster, now):
                 continue
             if solo is None:
                 solo = independent_campaign(campaign, member, adventurer)
-            _load_earnings(solo, stock)
+            else:
+                _load_earnings(solo, stock)
             stock["night_social" if night else "outing"] = True
 
         solo.world.set_paused(False, now)
