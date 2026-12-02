@@ -34,6 +34,7 @@ from .ledger import LedgerError, PostgresLedger, SQLiteBudget, daily_campaign_us
 from .narrative import NarrativeJournal, journal_items, saved_generated_speech
 from .postgres import configured_dsn
 from .session import ANIMATION_DEFAULT, CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
+from .spellbook import BOOKS as SPELLBOOKS
 from .world import TICK_SECONDS
 
 
@@ -967,6 +968,10 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
         result = invoke(request.app.state.store.control_possession, hero_owner, command.tab_id, command.control_id,
                         command.action, command.impulse, command.request_id)
         return with_journal(request, hero_owner, result)
+
+    @app.get("/api/spellbook")
+    def spellbook():
+        return {specialization: [asdict(spell) for spell in spells] for specialization, spells in SPELLBOOKS.items()}
 
     return app
 

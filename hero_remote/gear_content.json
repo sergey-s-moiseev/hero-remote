@@ -968,7 +968,7 @@
   {"id": "pestle", "name": "пест", "kind": "household", "material": "iron", "color": "#8d9698", "domain": "kitchen", "length": 0.46, "model": "ladle"},
   {"id": "scoop", "name": "совок", "kind": "household", "material": "wood", "color": "#9a6a38", "domain": "farm", "length": 1.3, "model": "shovel"},
   {"id": "short_oar", "name": "короткое весло", "kind": "household", "material": "wood", "color": "#b07a3c", "domain": "port", "length": 1.3, "model": "oar"},
-  {"id": "accordion", "name": "гармонь", "kind": "household", "material": "paper", "color": "#d9c9a4", "domain": "office", "length": 0.38, "model": "ledger"},
+  {"id": "accordion", "name": "гармонь", "kind": "household", "material": "paper", "color": "#d9c9a4", "domain": "office", "length": 0.38},
   {"id": "balalaika", "name": "балалайка", "kind": "ordinary", "material": "wood", "color": "#8a6a3e", "domain": "war", "length": 1.36, "model": "staff"},
   {"id": "baton", "name": "дубинка", "kind": "ordinary", "material": "iron", "color": "#717789", "domain": "war", "length": 0.56, "model": "dagger"},
   {"id": "manhole", "name": "крышка люка", "kind": "household", "material": "wood", "color": "#96652f", "domain": "port", "length": 0.5, "model": "barrel_lid"},

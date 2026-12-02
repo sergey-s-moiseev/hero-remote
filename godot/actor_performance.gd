@@ -6,6 +6,7 @@ signal sound_cue(name: String)
 const EncounterModel = preload("res://encounter_model.gd")
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const CombatFx = preload("res://combat_fx.gd")
+const SpellVisuals = preload("res://spell_visuals.gd")
 
 const ATTACKS := ["attack", "strike", "magic"]
 const HERO_CONTACT := 0.24
@@ -41,6 +42,7 @@ var impact_overlays := Node3D.new()
 var overlays_visible := true
 var movesets := {}
 var spells: Array = []
+var book_casts := {}
 var care := {}
 var allies := {}
 var blood := true
@@ -126,6 +128,7 @@ func play_round(details: Dictionary, enemy: Node3D, enemy_id: String, ranged := 
 	movesets = details.get("movesets", {})
 	var spell: Variant = details.get("spell", [])
 	spells = spell if spell is Array else []
+	book_casts = details.get("spellbook_casts", {})
 	care = details.get("care", {})
 	allies = actors
 	enemy_defeated = bool(details.get("enemy_defeated", false))
@@ -202,7 +205,7 @@ func animate_round(delta: float, hero: Node3D) -> void:
 	var direction := hero.position.direction_to(opponent_position)
 	if previous == 0.0:
 		_present_round_start(hero)
-	var hero_strike := _accent(round_age, hero_contact, 0.17, 0.22) if hero_action in ATTACKS else 0.0
+	var hero_strike := _accent(round_age, hero_contact, 0.17, 0.22) if hero_action in ["attack", "strike"] else 0.0
 	var enemy_strike := _accent(round_age, ENEMY_CONTACT, 0.18, 0.24) if enemy_action in ATTACKS else 0.0
 	var hero_recoil := _accent(round_age, ENEMY_CONTACT + 0.043, 0.04, 0.19) if damage.has("hero") else 0.0
 	var enemy_recoil := _accent(round_age, hero_contact + 0.045, 0.04, 0.23) if damage.has(opponent_id) else 0.0
@@ -224,7 +227,7 @@ func animate_round(delta: float, hero: Node3D) -> void:
 	if opponent is EncounterModel:
 		_present_opponent_motion(opponent, direction, enemy_strike, enemy_recoil)
 	_present_spells(previous, hero)
-	if previous < 0.50 and round_age >= 0.50 and not care.is_empty():
+	if previous < 0.50 and round_age >= 0.50 and _legacy_care():
 		var tint := Color("#ffe993") if care.get("hero") == "knight_ward" else Color("#a8e5bd")
 		fx.burst(hero.position + Vector3.UP * 1.05, 5, tint, .43, .54)
 		sound_cue.emit("combat_heal")
@@ -262,6 +265,8 @@ func _present_opponent_motion(model: Node3D, direction: Vector3, strike: float, 
 
 func _present_spells(previous: float, hero: Node3D) -> void:
 	for spell in spells:
+		if book_casts.has(spell.actor):
+			continue
 		var actor: Node3D = hero if spell.actor == "hero" else opponent if spell.actor == opponent_id else allies.get(spell.actor)
 		if not is_instance_valid(actor):
 			continue
@@ -275,10 +280,44 @@ func _present_spells(previous: float, hero: Node3D) -> void:
 			sound_cue.emit("cast_charge")
 		if previous < release and round_age >= release:
 			fx.throw_object(spell.object, origin, target, tint)
+	for caster in book_casts:
+		var style := SpellVisuals.profile(String(book_casts[caster]))
+		if style.is_empty():
+			continue
+		var actor: Node3D = hero if caster == "hero" else opponent if caster == opponent_id else allies.get(caster)
+		if not is_instance_valid(actor):
+			continue
+		var origin := actor.global_position + Vector3.UP * 1.08
+		var element: String = style[0]
+		var power: float = style[2]
+		var release := .42 if actor == opponent else .24
+		var recipient := opponent if actor == opponent else hero
+		if previous == 0.0:
+			fx.magic.pulse(origin, element, .64 * power, .28, false, .65)
+			sound_cue.emit("cast_charge")
+		match style[1]:
+			"projectile":
+				if previous < release and round_age >= release:
+					var target := hero.global_position if actor == opponent else to_global(opponent_position)
+					fx.magic.projectile(origin, target + Vector3.UP * .85, element, power)
+			"heal":
+				if previous < .36 and round_age >= .36:
+					fx.magic.heal(recipient.global_position, element, power)
+					sound_cue.emit("combat_heal")
+			"ward":
+				if previous < .36 and round_age >= .36:
+					fx.magic.ward(recipient.global_position, element, power)
+
+
+func _legacy_care() -> bool:
+	for actor in care:
+		if not book_casts.has(actor):
+			return true
+	return false
 
 
 func _present_round_start(hero: Node3D) -> void:
-	if "bandage" in care.values():
+	if "bandage" in care.values() and _legacy_care():
 		fx.bandage(hero.position + Vector3.UP * .74)
 	if care.get("hero") == "knight_ward":
 		fx.burst(hero.position + Vector3.UP * .84, 0, Color("#ffd875"), .48, .42)
@@ -298,10 +337,13 @@ func _present_hit(target: Node3D, direction: Vector3, kind: String, blocked: boo
 	var at := target.position + Vector3.UP * 0.88
 	var moveset: String = movesets.get("hero" if target == opponent else opponent_id, "blunt")
 	var magical := hero_action == "magic" if target == opponent else enemy_action == "magic"
+	if target == opponent and book_casts.has("hero") and magical:
+		sound_cue.emit("projectile_hit")
+		return
 	var heavy := moveset in ["blunt", "polearm", "two_handed"]
 	var tint := Color("#cfa0f2") if magical else Color("#ffd993")
 	fx.burst(at, 5 if blocked else 2 if magical or heavy else 4, tint, .30, .55)
-	var flash := 0.42 if less_motion else 0.84
+	var flash := 0.25 if less_motion else 0.55
 	fx.burst(at, 8, Color(Color("#fff8e9"), flash), .08, .31)
 	fx.flash(at, flash)
 	fx.splatter(at, direction, kind, blood, enemy_defeated and target == opponent)
@@ -316,27 +358,15 @@ func camera_kick() -> float:
 
 
 func _elite_pulse(at: Vector3, skill: String) -> void:
-	var ring := MeshInstance3D.new()
-	var shape := TorusMesh.new()
-	shape.inner_radius = 0.42
-	shape.outer_radius = 0.50
-	shape.rings = 28
-	shape.ring_segments = 6
-	ring.mesh = shape
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var tint := Color("#fdb35d") if skill == "quake" else Color("#7ae0b3")
-	if skill == "mend_interrupted":
-		tint = Color("#a8a6b4")
-	material.albedo_color = tint
-	ring.material_override = material
-	add_child(ring)
-	ring.position = at + Vector3.UP * (0.09 if skill == "quake" else 0.48)
-	var pulse := ring.create_tween().set_parallel()
-	pulse.tween_property(ring, "scale", Vector3(6, 0.4, 6) if skill == "quake" else Vector3(2, 1, 2), 0.32)
-	pulse.tween_property(material, "albedo_color:a", 0.0, 0.32)
-	pulse.chain().tween_callback(ring.queue_free)
+	var base := to_global(at) + Vector3.UP * .07
+	match skill:
+		"quake":
+			fx.magic.pulse(base, "water", 5.4, .49, true, .69, Color("#e8a46b"))
+			fx.magic.pulse(base, "dust", 4.6, .42, true, .32)
+		"mend":
+			fx.magic.heal(base, "nature", 1.24)
+		"mend_interrupted":
+			fx.magic.impact(base + Vector3.UP * .86, "arcane", .85)
 
 
 func animate_talk(delta: float, hero: Node3D) -> void:

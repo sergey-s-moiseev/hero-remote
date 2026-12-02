@@ -64,6 +64,7 @@ from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, HUNTER_AFFINITY, MA
 from .solo_adventures import (PATRONS, PATRON_NAMES, advance_outings, end_hire, independent_campaign, next_outing_tick,
                               outing_snapshot)
 from .sign_impact import ACTIVITY, LESSONS as SIGN_LESSONS, authored_lesson, authored_text, decision_bias
+from .spellbook import BOOKS as SPELLBOOKS, CATALOGUE as SPELL_CATALOGUE, study_choice
 from .status_effects import (ActiveEffect, EFFECTS, FORTRESS_KEY_EFFECT, LIFE_EFFECTS, LIFE_ICON_INDEX,
                              PARTY_ABILITIES, PURPOSE_COOLDOWN_SECONDS, TEMPLE_BLESSINGS, TONIC_EFFECTS)
 from .terrain import ENCOUNTERS, HOSPITAL_BEDS, HUNTING_GROUNDS, ROOM_CAPACITY, TAVERN_BED_X, TAVERN_LEGACY_BED
@@ -582,7 +583,7 @@ class Campaign:
                       "round_start_tick": fight.start_tick, "telegraph": telegraph,
                       "level": enemy.level, "attack": enemy.damage, "elite": self._elite_dungeon(self.location),
                       "elite_skill": world.elite_skill(), "slot": fight.room_slot,
-                      "night_empowered": night_empowered}
+                      "night_empowered": night_empowered, "rear_line": list(fight.rear_line)}
             if night_empowered:
                 effects.append({"id": "night_enemy_strength", "name": "Ночное усиление врага",
                                 "icon": "sword", "kind": "curse",
@@ -592,6 +593,12 @@ class Campaign:
                 combat.update(rarity=QUESTS[self.location].rarity)
             elif self.location in FORTRESS_GUARD_ROOMS:
                 combat.update(rarity="legendary" if enemy.kind == "fortress_castellan" else "epic")
+            if enemy.kind in {"boss", "overseer", "fortress_castellan"}:
+                combat["rank"] = "boss"
+            elif combat.get("rarity"):
+                combat["rank"] = combat["rarity"]
+            elif combat["elite"] or enemy.kind in ELITE_SKILLS:
+                combat["rank"] = "elite"
         trip = self._travel_snapshot(self.travel)
         plan = self._dungeon_plan()
         floor = FORTRESS_ROOMS.get(self.location)
@@ -648,7 +655,7 @@ class Campaign:
                             for enemy_id, corpse in self.corpses.items()],
                 "hero": dict(asdict(hero), next_level_xp=hero.next_level_xp),
                 "appearance": self.appearance.copy(),
-                "god_name": self.god_name, "backstory": self.backstory,
+                "god_name": self.god_name, "god_disposition": world.sign_disposition(), "backstory": self.backstory,
                 "hero_class": profile.name if profile else None, "hero_class_icon": profile.icon if profile else None,
                 "aptitudes": [{"name": name, "points": world.hero.aptitudes.get(key, 0)}
                               for key, name in APTITUDES.items()],
@@ -1082,7 +1089,7 @@ class Campaign:
                 other = match.opponent(actor)
                 keys = {actor: "hero", other["id"]: "arena-opponent"}
                 presentation = {key: {keys[who]: value for who, value in facts[key].items()}
-                                for key in ("choices", "damage", "care", "hp")}
+                                for key in ("choices", "damage", "care", "hp", "spellbook_casts")}
                 movesets = {keys[fighter["id"]]: fighter["equipment_details"].get("main_hand", {}).get(
                     "visual", {}).get("moveset", "blunt") for fighter in match.fighters}
                 campaign.world.record("arena_round", "hero", match_id=match.id, round_id=facts["round_id"],
@@ -4012,6 +4019,8 @@ class Campaign:
                                                            episode_id=episode_id, policy_kind="combat")
                 self._record_choice(member, "party_combat", aid, source or "provider")
                 action = aid.action_id
+                if specialization in SPELLBOOKS and member not in fight.rear_line:
+                    fight.rear_line.append(member)
                 if action == "assist_attack":
                     if ammunition_for(weapon):
                         stock = self.adventurer_stock[member]
@@ -4019,6 +4028,7 @@ class Campaign:
                         action = "assist_hunt" if pet else "assist_shoot"
                     elif shape in ("staff", "wand", "mage_staff") and "magic" in class_combat_abilities(companion):
                         action = "assist_spell"
+                action = world.set_support_spell(member, companion, action)
                 fight.assistance[member] = action
                 if row_id is not None:
                     self._combat_learning[member] = PendingCombatDecision(row_id, round_token, action, False)
@@ -4037,6 +4047,9 @@ class Campaign:
                 rank = skill_rank(healer.skill_experience.get("first_aid", 0))
                 fight.healer_support[member] = 3 + healer.aptitudes.get("care", 0) // 3 + 2 * rank
         own_pet, rank = self._own_pet()
+        if (world.hero.specialization in SPELLBOOKS and "hero" not in fight.rear_line
+                and any(member not in fight.rear_line for member in fight.assistance)):
+            fight.rear_line.append("hero")
         if own_pet and rank and world.actors[fight.enemy_id].kind != "training":
             fight.pet_support[own_pet] = max(rank, fight.pet_support.get(own_pet, 0))
         if world.local_night_ticks_left and enemy.kind != "training":
@@ -4114,6 +4127,8 @@ class Campaign:
                 lessons = self.minds["hero"].combat_lessons.get(enemy_kind, ())
                 facts["combat_lessons"] = sorted(lessons)
                 facts["exit_available"] = "flee" in options
+                if (ward := world.hero_spell("defend", incoming=incoming)) and "defend" in options:
+                    facts["spell_ward"] = ward.power
                 if actor.specialization == "class_mage" and fight.previous_actions.get(fight.enemy_id) == "defend":
                     facts["guarded_damage"] = {action: world.attack_damage(actor, enemy, action, True, guarding=True)
                                                for action in options if action in ATTACKS}
@@ -5597,6 +5612,10 @@ class Campaign:
             self._move(destination)
             return
         stock = self._surface_host.adventurer_stock[self._surface_actor]
+        if destination == "guild_training":
+            self.world.hero.gold = stock["gold"]
+            if self._buy_spell_lesson():
+                stock["gold"] = self.world.hero.gold
         if (destination == "guild_board" and self._surface_tick() + TABLE_SCENE_TICKS <= stock["next_outing_tick"]
                 and (self.world.tick + self.seed) % TABLE_SCENE_TICKS == 0):
             self.pastime = {"action": "guild_chat", "target": destination, "until": 0}
@@ -5785,6 +5804,11 @@ class Campaign:
         lesson = next((lesson for lesson in SPELL_LESSONS.get(hero.specialization, ())
                        if lesson.id not in hero.learned_spells and hero.gold >= lesson.cost + reserve
                        and hero.aptitudes.get("magic", 0) >= lesson.magic_required), None)
+        if lesson is None and hero.specialization in SPELLBOOKS:
+            last = hero.last_spell_lesson_tick
+            budget = hero.gold - (2 * reserve + BUY_PRICE["potion"])
+            if budget > 0 and (last is None or self.world.tick - last >= DAY_CYCLE_TICKS // 2):
+                lesson = study_choice(hero, self.minds["hero"], budget, in_party=bool(self.party))
         return lesson if lesson and self._surface_host._npc_at_office("guild_instructor", "guild_training") else None
 
     def _buy_spell_lesson(self):
@@ -5797,8 +5821,13 @@ class Campaign:
             return False
         world.hero.gold -= lesson.cost
         world.hero.learned_spells.append(lesson.id)
-        world.record("spell_learned", "hero", spell=lesson.id, skill=lesson.name, cost=lesson.cost)
-        self._queue_practice(lesson.action)
+        event = world.record("spell_learned", "hero", spell=lesson.id, skill=lesson.name, cost=lesson.cost)
+        self.minds["hero"].remember(f"spell:{self._shared_event_id(event)}", "spell_learned",
+                                    ("guild_training", lesson.id), important=True)
+        if lesson.id not in SPELL_CATALOGUE:
+            self._queue_practice(lesson.action)
+        else:
+            world.hero.last_spell_lesson_tick = world.tick
         return True
 
     def _guild_target(self):
@@ -6740,7 +6769,10 @@ class Campaign:
         return (*players, *host.solo_worlds.values())
 
     def _recovering_at_hospital(self):
-        return self.location == RECOVERY_DESTINATION and self.world.tick < self.world.recovery_end_tick
+        world = self.world
+        return (self.location == RECOVERY_DESTINATION and not self.travel and not world.combat
+                and (world.tick < world.recovery_end_tick
+                     or (0 < world.hero.hp * 4 <= world.hero.max_hp and world.tick < world.healing_ready_tick)))
 
     def _assign_hospital_bed(self):
         occupied = {guest.hospital_bed for guest in self._bed_guests() if guest._recovering_at_hospital()}

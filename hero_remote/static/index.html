@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Самовольцы</title>
-<link rel="stylesheet" href="/play.css?v=112&amp;rev=creator">
-<script src="/i18n.js?v=112&amp;rev=creator" defer></script>
-<script src="/god-onboarding.js?v=112&amp;rev=creator" defer></script>
-<script src="/play.js?v=112&amp;rev=creator" defer></script>
+<link rel="icon" type="image/png" sizes="96x96" href="/art/branding/favicon.png?v=114">
+<link rel="stylesheet" href="/play.css?v=114&amp;rev=codex">
+<script src="/i18n.js?v=114&amp;rev=codex" defer></script>
+<script src="/god-onboarding.js?v=114&amp;rev=codex" defer></script>
+<script src="/play.js?v=114&amp;rev=codex" defer></script>
 </head>
 <body>
 <main>
@@ -38,10 +39,6 @@
       <path class="sound-on" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
       <path class="sound-off" d="m16 9 5 6m0-6-5 6"/>
     </svg>
-  </button>
-  <span id="account-logout-home" hidden></span>
-  <button id="account-logout" class="account-logout" type="button" aria-label="Выйти" hidden>
-    <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/art/sheet-icons.svg#exit"/></svg>
   </button>
 
   <section id="auth-gate" class="auth-gate" aria-labelledby="auth-title" hidden>
@@ -154,8 +151,8 @@
           <p class="hero-class">
             <span id="hero-class-icon" class="hero-class-icon" aria-hidden="true"></span>
             <span id="specialization" class="hero-specialization"></span>
-            <span class="hero-patron" hidden></span>
           </p>
+          <p class="hero-patron" hidden><span class="hero-patron-icon" aria-hidden="true"></span><span class="hero-patron-name"></span></p>
           <div class="health">
             <meter id="health" min="0" max="100" value="100" aria-label="Здоровье"></meter>
             <span id="health-value" aria-hidden="true"></span>
@@ -205,7 +202,7 @@
         <div id="target-portrait" aria-hidden="true"><img alt="" hidden><span>◆</span></div>
         <div class="target-identity">
           <h3 id="target-name"></h3>
-          <p id="target-level"></p>
+          <p class="target-details"><span id="target-rank" role="img" hidden></span><span id="target-level"></span></p>
         </div>
         <div class="health">
           <meter id="target-health" min="0" max="1" value="0" aria-label="Здоровье цели"></meter>
@@ -225,8 +222,8 @@
             <p class="hero-class">
               <span class="hero-class-icon" aria-hidden="true"></span>
               <span class="hero-specialization"></span>
-              <span class="hero-patron" hidden></span>
             </p>
+            <p class="hero-patron" hidden><span class="hero-patron-icon" aria-hidden="true"></span><span class="hero-patron-name"></span></p>
             <div class="health">
               <meter min="0" max="100" value="100" aria-label="Здоровье"></meter>
               <span aria-hidden="true"></span>
@@ -528,12 +525,20 @@
       </div>
       <div class="settings-section" role="group" aria-label="Изображение">
         <label class="settings-toggle" for="less-motion">
-          <span>Облегчённая графика <small>Меньше теней, вспышек, частиц и движения.</small></span>
+          <span>Облегчённая графика <small>Убирает декоративные эффекты и уменьшает движение.</small></span>
           <input id="less-motion" type="checkbox">
         </label>
         <label class="settings-toggle" for="combat-blood">
           <span>Кровь в бою</span><input id="combat-blood" type="checkbox" checked>
         </label>
+      </div>
+      <div class="settings-section settings-account">
+        <span id="settings-connection"></span>
+        <span id="account-logout-home" hidden></span>
+        <button id="account-logout" class="account-logout" type="button" aria-label="Выйти" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/art/sheet-icons.svg#exit"/></svg>
+          <span>Выйти</span>
+        </button>
       </div>
     </div>
   </dialog>
@@ -659,13 +664,20 @@
           <h3 id="aptitudes-heading">Характеристики</h3>
           <ul id="aptitudes" class="skill-cards"></ul>
         </section>
-        <section class="skill-ability" aria-label="Умение класса и питомец">
+        <section id="skill-ability" aria-label="Умение класса и питомец">
           <ul id="class-ability" class="skill-cards"></ul>
           <p id="no-class-ability" class="sheet-note" hidden>Класс ещё не выбран.</p>
         </section>
         <section id="skill-spells" aria-labelledby="skill-spells-heading" hidden>
           <h3 id="skill-spells-heading">Заклинания</h3>
-          <ul id="spell-cards" class="skill-cards"></ul>
+          <div class="spell-overview">
+            <ul id="spell-cards" class="skill-cards"></ul>
+            <button id="spellbook-toggle" type="button" aria-haspopup="dialog" aria-controls="spellbook" hidden>
+              <span class="spellbook-seal"><svg aria-hidden="true"><use href="/art/sheet-icons.svg#book"/></svg></span>
+              <span class="skill-label"><strong>Книга заклинаний</strong><small id="spellbook-count" class="sheet-counter"></small></span>
+              <span class="spellbook-enter" aria-hidden="true">→</span>
+            </button>
+          </div>
         </section>
         <section id="skill-guild" aria-labelledby="guild-skill-heading">
           <header class="skill-heading">
@@ -753,6 +765,24 @@
     </dialog>
   </dialog>
 
+  <dialog id="spellbook" aria-labelledby="spellbook-title">
+    <div class="spellbook-tools">
+      <form method="dialog"><button class="spellbook-control" autofocus>← К персонажу</button></form>
+      <h2 id="spellbook-title">Книга заклинаний</h2>
+      <p id="spellbook-progress" class="spellbook-progress"></p>
+    </div>
+    <p id="spellbook-status" role="status" hidden></p>
+    <div class="spellbook-spread">
+      <ol id="spellbook-left" class="spellbook-page"></ol>
+      <ol id="spellbook-right" class="spellbook-page"></ol>
+    </div>
+    <div class="spellbook-navigation">
+      <button id="spellbook-prev" class="spellbook-control" type="button" aria-label="Предыдущий разворот">←</button>
+      <output id="spellbook-pagination" aria-live="polite"></output>
+      <button id="spellbook-next" class="spellbook-control" type="button" aria-label="Следующий разворот">→</button>
+    </div>
+    <aside id="spellbook-tooltip" role="tooltip" hidden></aside>
+  </dialog>
 </main>
 
 <small id="app-build" hidden></small>

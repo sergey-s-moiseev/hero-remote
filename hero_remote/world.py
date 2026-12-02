@@ -13,6 +13,7 @@ from .equipment import PROJECTILE_BASES
 from .gear_rules import GearModifiers
 from .local_quests import scale_reward
 from .progression import ability_wait, class_candidates, class_combat_abilities, next_level_xp, skill_rank
+from .spellbook import ATTACK_EFFECTS, CATALOGUE as SPELLS, HEAL_EFFECTS, WARD_EFFECTS, best_spell, spell_bonus
 from .status_effects import (ActiveEffect, BOSS_CURSES, EFFECTS, LIFE_EFFECTS, MAX_INCOMING_REDUCTION,
                              PARTY_BLESSINGS, STATUS_BONUS_LIMITS)
 
@@ -89,6 +90,7 @@ class Actor:
     last_respec_at: float | None = None
     skill_experience: dict[str, int] = field(default_factory=dict)
     learned_spells: list[str] = field(default_factory=list)
+    last_spell_lesson_tick: int | None = None
     pet: str | None = None
     pet_rank: int = 0
     pet_training_trip: int | None = None
@@ -130,10 +132,24 @@ class Combat:
     previous_actions: dict = field(default_factory=dict)
     previous_damage: dict = field(default_factory=dict)
     movesets: dict[str, str] = field(default_factory=dict)
+    caster_support: dict[str, str] = field(default_factory=dict)
+    support_spell_ready: dict[str, int] = field(default_factory=dict)
+    rear_line: list[str] = field(default_factory=list)
 
 
 class World:
     SIGNS_LIMIT = 256  # максимум запомненных знаков; самые старые вытесняются
+
+    def sign_disposition(self):
+        recent = list(self._signs.values())[-32:]
+        if len(recent) < 3:
+            return "unknown"
+        helpful = sum(event.details["kind_of_sign"] == "positive" for event in recent)
+        if helpful * 3 >= len(recent) * 2:
+            return "helpful"
+        if helpful * 3 <= len(recent):
+            return "harsh"
+        return "mixed"
 
     def __init__(self, seed=0):
         self.balance = DEFAULT_BALANCE
@@ -280,6 +296,40 @@ class World:
         self.combat.assistance.clear()
         self.combat.pet_support.clear()
         self.combat.healer_support.clear()
+        self.combat.caster_support.clear()
+        self.combat.rear_line.clear()
+
+    def hero_spell(self, action, *, guarded=None, incoming=0):
+        fight = self.combat
+        if not fight:
+            return None
+        if action == "magic":
+            guarded = fight.previous_actions.get(fight.enemy_id) == "defend" if guarded is None else guarded
+            return best_spell(self.hero, ATTACK_EFFECTS, guarded=guarded, interrupt=self.elite_skill() == "mend")
+        if action == "first_aid":
+            return best_spell(self.hero, HEAL_EFFECTS, deficit=self.hero.max_hp - self.hero.hp)
+        if action == "defend" and incoming and fight.round_id >= self.hero.next_ability_round:
+            return best_spell(self.hero, WARD_EFFECTS, incoming=incoming)
+        return None
+
+    def support_spell(self, member, caster, action):
+        fight = self.combat
+        if fight.round_id < fight.support_spell_ready.get(member, 0):
+            return None
+        if action == "assist_heal":
+            return best_spell(caster, HEAL_EFFECTS, deficit=self.hero.max_hp - self.hero.hp)
+        if action == "assist_guard":
+            return best_spell(caster, WARD_EFFECTS, incoming=self.actors[fight.enemy_id].damage)
+        if action in ("assist_attack", "assist_spell"):
+            return best_spell(caster, ATTACK_EFFECTS, guarded=fight.previous_actions.get(fight.enemy_id) == "defend",
+                              interrupt=self.elite_skill() == "mend")
+        return None
+
+    def set_support_spell(self, member, caster, action):
+        if spell := self.support_spell(member, caster, action):
+            self.combat.caster_support[member] = spell.id
+            return "assist_spell" if spell.effect in ATTACK_EFFECTS else action
+        return action
 
     @property
     def rage_active(self):
@@ -419,7 +469,7 @@ class World:
         skill, interval = special
         return skill if fight.round_id % interval == 0 else None
 
-    def attack_damage(self, actor, target, action, defending=False, *, guarding=False, opening=None):
+    def attack_damage(self, actor, target, action, defending=False, *, guarding=False, opening=None, spell=None):
         if actor.kind == "training":
             return 0
         mastery = skill_rank(actor.skill_experience.get(action, 0))
@@ -431,6 +481,8 @@ class World:
             strength = (10 if actor.specialization else 6) + actor.aptitudes.get("magic", 0)
             if actor.specialization == "class_knight":
                 strength = 6 + actor.aptitudes.get("magic", 0) // 2
+            elif actor is self.hero and (spell := spell or self.hero_spell(action, guarded=defending or None)):
+                strength = spell.power + spell_bonus(actor, spell) + actor.level // 3
         strength += actor.skill_bonuses.get(action, 0) + mastery
         if actor.specialization == "class_hunter" and opening:
             strength += 2 + 2 * skill_rank(actor.skill_experience.get("distract", 0))
@@ -441,7 +493,8 @@ class World:
         else:
             strength = self._night_scale(strength, NIGHT_MOB_ATTACK_PERCENT)
         if defending:
-            if action != "magic" or actor.specialization != "class_mage" or mastery < 3:
+            if not (spell and spell.effect == "pierce") and (
+                    action != "magic" or actor.specialization != "class_mage" or mastery < 3):
                 strength = (strength * (4 + mastery) // 7 if action == "magic" and actor.specialization == "class_mage"
                             else strength // 2)
                 strength -= int(target.guild_training >= 2) + target.skill_bonuses.get("defend", 0)
@@ -507,9 +560,10 @@ class World:
         # Presentation samples from the battle's state without advancing its RNG.
         visual_rng = Random(0)
         visual_rng.setstate(self.rng.getstate())
-        return [{"actor": actor, "object": "knight_spark" if actor == "hero"
-                 and self.hero.specialization == "class_knight" else visual_rng.choice(
-                     [item for item in PROJECTILE_BASES if item not in recent[actor]])} for actor in casters]
+        return [{"actor": actor, "object": "arcane_bolt" if actor in fight.caster_support else
+                 "knight_spark" if actor == "hero" and self.hero.specialization == "class_knight" else
+                 visual_rng.choice([item for item in PROJECTILE_BASES if item not in recent[actor]])}
+                for actor in casters]
 
     def _round_presentation(self, fight, enemy, escaped):
         movesets = {actor: fight.movesets.get(actor, "blunt")
@@ -539,6 +593,8 @@ class World:
         first_aid = 0
         hero_drank_potion = False
         hero_opening = bool(self.hero.distraction)
+        hero_spell = self.hero_spell(choices["hero"])
+        spells_cast = {}
         for actor in participants:
             action = choices[actor.actor_id]
             bonus = actor.distraction
@@ -549,7 +605,9 @@ class World:
             if action == "first_aid":
                 first_aid = self._apply_healing(actor, self.first_aid_health())
             if action in (*DIRECTIONS, "first_aid"):
-                actor.next_ability_round = fight.round_id + ability_wait(actor, action) + self.effect_modifier("ability_wait")
+                spell = hero_spell if actor is self.hero else None
+                wait = spell.rounds if spell else ability_wait(actor, action)
+                actor.next_ability_round = fight.round_id + wait + self.effect_modifier("ability_wait")
                 if action == "distract":
                     actor.distraction = 1.0 if actor.specialization else 0.8
             if action == "flee":
@@ -576,19 +634,27 @@ class World:
                     defending = False
                 damage[target.actor_id] = self.attack_damage(
                     actor, target, action, defending, guarding=target_action in ("defend", "flee"),
-                    opening=actor is self.hero and hero_opening)
+                    opening=actor is self.hero and hero_opening, spell=hero_spell if actor is self.hero else None)
             attack_power = {"assist_attack": 2, "assist_spell": 3, "assist_shoot": 3, "assist_hunt": 4}
+            support = {member: SPELLS[spell] for member, spell in fight.caster_support.items()}
+            for member, spell in support.items():
+                fight.support_spell_ready[member] = fight.round_id + spell.rounds
+                spells_cast[member] = spell.id
             attacks = sum(attack_power.get(action, 0) for action in fight.assistance.values())
+            attacks += sum(max(1, spell.power // 4) for spell in support.values() if spell.effect in ATTACK_EFFECTS)
             guards = sum(action == "assist_guard" for action in fight.assistance.values())
+            guards += sum(spell.power // 2 for spell in support.values() if spell.effect in WARD_EFFECTS)
             healing = sum(fight.healer_support.get(member, 3) for member, action in fight.assistance.items()
                           if action == "assist_heal")
+            healing += sum(spell.power // 2 for spell in support.values() if spell.effect in HEAL_EFFECTS)
             if attacks:
                 attacks = max(1, attacks + self.effect_modifier("party_damage"))
                 attacks = self._night_scale(attacks, FATIGUE_ATTACK_PERCENT)
                 guarded = choices[fight.enemy_id] == "defend"
                 pet_damage = fight.pet_support.get("rat", 0) + (fight.pet_support.get("bat", 0) if guarded else 0)
+                piercing = sum(max(1, spell.power // 4) for spell in support.values() if spell.effect == "pierce")
                 damage[fight.enemy_id] = damage.get(fight.enemy_id, 0) + pet_damage + (
-                    max(1, attacks // 2) if guarded else attacks)
+                    max(1, (attacks - piercing) // 2) + piercing if guarded else attacks)
             elif choices["hero"] in ATTACKS:
                 pet_damage = fight.pet_support.get("rat", 0)
                 if choices[fight.enemy_id] == "defend":
@@ -613,7 +679,7 @@ class World:
                     burst //= 3
                 damage["hero"] = damage.get("hero", 0) + burst
             elif skill == "mend":
-                if attacks:
+                if attacks or (hero_spell and hero_spell.effect == "interrupt"):
                     skill = "mend_interrupted"
                 else:
                     enemy.hp = min(enemy.max_hp, enemy.hp + 7 + 2 * enemy.level)
@@ -625,10 +691,13 @@ class World:
         self._apply_sign_damage(damage, "hero", self.sign_effects)
         self._apply_sign_damage(damage, fight.enemy_id, fight.sign_effects)
         companion_damage = {}
-        allies = tuple(member for member in fight.companions if member in fight.assistance)
-        if allies and damage.get("hero") and (skill == "quake" or fight.round_id % 3 == 0):
+        allies = tuple(member for member in fight.companions if member in fight.assistance
+                       and (skill == "quake" or member not in fight.rear_line))
+        hero_rear = "hero" in fight.rear_line
+        if allies and damage.get("hero") and (skill == "quake" or hero_rear or fight.round_id % 3 == 0):
             member = allies[(fight.round_id // 3 - 1) % len(allies)]
-            amount = max(1, damage["hero"] // 2)
+            amount = max(1, damage["hero"] * (2 if hero_rear and skill != "quake" else 1)
+                         // (3 if hero_rear and skill != "quake" else 2))
             companion_damage[member] = self.fatigue_damage_taken(amount)
             damage["hero"] = max(0, damage["hero"] - amount)
             uncovered_damage -= max(1, uncovered_damage // 2)
@@ -641,6 +710,15 @@ class World:
             guarded = self.ability_guard(self.hero, choices["hero"], damage["hero"])
             ability_guard = damage["hero"] - guarded
             damage["hero"] = guarded
+        if not escaped:
+            if choices["hero"] == "defend" and (ward := self.hero_spell("defend", incoming=damage.get("hero", 0))):
+                hero_spell = ward
+                absorbed = min(max(0, damage["hero"] - 1), ward.power + spell_bonus(self.hero, ward))
+                damage["hero"] -= absorbed
+                ability_guard += absorbed
+                self.hero.next_ability_round = fight.round_id + ward.rounds
+            if hero_spell:
+                spells_cast["hero"] = hero_spell.id
         for actor_id, amount in damage.items():
             target = self.actors[actor_id]
             target.hp = max(0, target.hp - amount)
@@ -656,17 +734,23 @@ class World:
             if (enemy.kind in ELITE_SKILLS and choices[enemy.actor_id] in ATTACKS and damage.get("hero")
                     and "boss" not in self.status_effects and self.rng.randrange(4) == 0):
                 self.apply_status("boss", self.rng.choice(tuple(BOSS_CURSES)), enemy.actor_id)
+        presentation = self._round_presentation(fight, enemy, escaped)
+        if hero_spell and hero_spell.effect in ATTACK_EFFECTS:
+            for visual in presentation["spell"]:
+                if visual["actor"] == "hero":
+                    visual["object"] = "arcane_bolt"
         self.record("round_resolved", "hero", encounter_id=fight.encounter_id, enemy_id=fight.enemy_id,
                     round_id=fight.round_id, choices=dict(choices), damage=damage, escaped=escaped,
                     assistance=dict(fight.assistance), elite_skill=skill, room_slot=fight.room_slot,
                     enemy_defeated=enemy.hp == 0, hero_defeated=self.hero.hp == 0, hero_hp_before=hero_hp_before,
-                    **self._round_presentation(fight, enemy, escaped),
+                    **presentation,
                     **({"potion_used": True} if hero_drank_potion else {}),
                     **({"opening_exploited": True} if opening_exploited else {}),
                     **({"companion_damage": companion_damage} if companion_damage else {}),
                     **({"party_healing": party_healing} if party_healing else {}),
                     **({"party_guard": party_guard} if party_guard else {}),
                     **({"ability_guard": ability_guard} if ability_guard else {}),
+                    **({"spellbook_casts": spells_cast} if spells_cast else {}),
                     **({"first_aid": first_aid} if first_aid else {}))
         if escaped or self.hero.hp == 0 or enemy.hp == 0:
             self.combat = None
@@ -690,6 +774,7 @@ class World:
             fight.assistance.clear()
             fight.pet_support.clear()
             fight.healer_support.clear()
+            fight.caster_support.clear()
 
     @staticmethod
     def sign_modifier(signs, name):
@@ -804,7 +889,9 @@ class World:
         care = hero.aptitudes.get("care", 0)
         bonus = hero.skill_bonuses.get("healing", 0)
         if hero.specialization == "class_healer":
-            return self._healing_gain(hero, 28, hero.max_hp * (14 + 3 * mastery) // 100 + care + bonus)
+            spell = self.hero_spell("first_aid")
+            learned = (spell.power + spell_bonus(hero, spell)) // 2 if spell else 0
+            return self._healing_gain(hero, 28, hero.max_hp * (14 + 3 * mastery) // 100 + care + bonus + learned)
         medicine = 5 + care + bonus + mastery
         return self._healing_gain(hero, 10, medicine)
 

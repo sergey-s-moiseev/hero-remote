@@ -62,6 +62,7 @@ def dump_world(world):
         combat["assistance"] = {}
         combat["pet_support"] = {}
         combat["healer_support"] = {}
+        combat["caster_support"] = {}
     return {
         **{name: getattr(world, name) for name in _WORLD_FIELDS},
         "rng": world.rng.getstate(),
@@ -93,7 +94,8 @@ def load_world(data):
                             if effect["expires_tick"] is None or effect["expires_tick"] > world.tick}
     world.healing_ready_tick = data.get("healing_ready_tick", 0)
     world.regeneration_ready_tick = data.get("regeneration_ready_tick")
-    world.actors = {key: Actor(**actor) for key, actor in data["actors"].items()}
+    world.actors = {key: Actor(**{name: value for name, value in actor.items() if name != "requested_spell"})
+                    for key, actor in data["actors"].items()}
     world.hero = world.actors["hero"]
     if world.hero.specialization == "class_trickster" and "distract" in world.hero.skill_experience:
         world.hero.skill_experience = world.hero.skill_experience.copy()

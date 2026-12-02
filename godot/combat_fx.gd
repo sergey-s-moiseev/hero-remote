@@ -6,7 +6,8 @@ const FRAME := Vector2(64, 56)
 const MAX_SPRITES := 12
 const STATUS_ORBIT_SECONDS := 12.0
 const STATUS_MARKER := preload("res://assets/fx/status_marker.gdshader")
-const IMPACT_FLARE := preload("res://assets/fx/impact_flare.gdshader")
+const SpellVisuals := preload("res://spell_visuals.gd")
+const BURSTS := ["arcane", "light", "dust", "nature", "strike", "water", "arcane", "dust", "light"]
 const COLORS := {"rat": "#9c454b", "bat": "#9c454b", "boar": "#9c454b", "mimic": "#9c454b",
 	"dungeon": "#9c454b", "warden": "#9c454b", "fungus": "#70734f", "sporeling": "#70734f",
 	"forest": "#70734f", "crawler": "#b9aa6f", "training": "#d3bf76"}
@@ -16,42 +17,34 @@ var sprites: Array[Sprite3D] = []
 var status_icons: Array[MeshInstance3D] = []
 var status_signature: Array = []
 var status_angle := 0.0
-var reduced := false
+var magic := SpellVisuals.new()
+var reduced := false:
+	set(value):
+		reduced = value
+		magic.reduced = value
+		for icon in status_icons:
+			icon.visible = not reduced
+		if reduced:
+			for sprite in sprites:
+				if is_instance_valid(sprite):
+					sprite.queue_free()
+			sprites.clear()
+
+
+func _ready() -> void:
+	add_child(magic)
 
 
 func burst(at: Vector3, band: int, tint: Color, lifetime: float, size: float) -> void:
-	if not reduced and band in [0, 5, 8]:
-		_flare(at, tint, size * (1.9 if band == 8 else 2.2), maxf(.22, lifetime), band == 5)
-	var effect := _sprite(at, band, 0, tint, size)
-	if effect == null:
-		return
-	var timeline := effect.create_tween().set_parallel()
-	timeline.tween_method(_frame.bind(effect, band), 0.0, 7.99, lifetime)
-	timeline.tween_property(effect, "modulate:a", 0.0, lifetime * .55).set_delay(lifetime * .45)
-	timeline.chain().tween_callback(effect.queue_free)
-
-
-func _flare(at: Vector3, tint: Color, size: float, lifetime: float, circular: bool) -> void:
-	var paint := ShaderMaterial.new()
-	paint.shader = IMPACT_FLARE
-	paint.set_shader_parameter("tint", tint)
-	paint.set_shader_parameter("circular", circular)
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * size
-	var flare := MeshInstance3D.new()
-	flare.mesh = quad
-	flare.material_override = paint
-	flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(flare)
-	flare.position = at
-	var pulse := flare.create_tween()
-	pulse.tween_method(func(age: float): paint.set_shader_parameter("age", age), 0.0, 1.0, lifetime)
-	pulse.tween_callback(flare.queue_free)
+	magic.pulse(to_global(at), BURSTS[clampi(band, 0, BURSTS.size() - 1)], size * 2.2,
+		maxf(.16, lifetime), false, .70 * tint.a, Color(tint, 1.0))
 
 
 func splatter(at: Vector3, direction: Vector3, enemy_kind: String, blood: bool, defeated: bool) -> void:
 	var tint := Color(COLORS.get(enemy_kind, "#d7b285"))
-	if reduced or not blood or not COLORS.has(enemy_kind) or enemy_kind == "training":
+	if reduced:
+		return
+	if not blood or not COLORS.has(enemy_kind) or enemy_kind == "training":
 		burst(at, 2, tint, .35, .44)
 		return
 	var count := 9 if defeated else 6
@@ -77,11 +70,9 @@ func splatter(at: Vector3, direction: Vector3, enemy_kind: String, blood: bool, 
 
 func throw_object(shape: String, origin: Vector3, target: Vector3, color: Color) -> void:
 	var projectile: Node3D
-	if shape == "knight_spark":
-		projectile = _sprite(origin, 0, 4, color, .22, false)
-		if projectile == null:
-			burst(target, 0, color, .24, .32)
-			return
+	if shape in ["knight_spark", "arcane_bolt"]:
+		magic.projectile(to_global(origin), to_global(target), "light" if shape == "knight_spark" else "arcane", .72)
+		return
 	else:
 		projectile = EquipmentVisual.projectile(self, shape)
 	projectile.position = origin
@@ -105,6 +96,8 @@ func flash(at: Vector3, strength: float) -> void:
 
 
 func bandage(at: Vector3) -> void:
+	if reduced:
+		return
 	var mesh := TorusMesh.new()
 	mesh.inner_radius = 0.31
 	mesh.outer_radius = 0.35
@@ -165,6 +158,7 @@ func show_statuses(ring: Node3D, effects: Array) -> void:
 		marker.material_override = material
 		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		marker.rotation.x = -PI / 2.0
+		marker.visible = not reduced
 		ring.add_child(marker)
 		status_icons.append(marker)
 
@@ -187,13 +181,13 @@ func _flight(progress: float, projectile: Node3D, origin: Vector3, target: Vecto
 	projectile.rotation = Vector3(progress * 5.1, progress * 4.3, progress * 3.2)
 
 
-func _sprite(at: Vector3, band: int, frame: int, tint: Color, size: float, managed := true) -> Sprite3D:
+func _sprite(at: Vector3, band: int, frame: int, tint: Color, size: float) -> Sprite3D:
 	if atlas == null:
 		atlas = load(ATLAS_PATH) if ResourceLoader.exists(ATLAS_PATH) else null
 	if atlas == null:
 		return null
 	sprites = sprites.filter(func(sprite): return is_instance_valid(sprite) and not sprite.is_queued_for_deletion())
-	if managed and sprites.size() >= (5 if reduced else MAX_SPRITES):
+	if sprites.size() >= (5 if reduced else MAX_SPRITES):
 		var oldest: Sprite3D = sprites.pop_front()
 		oldest.queue_free()
 	var effect := Sprite3D.new()
@@ -206,8 +200,7 @@ func _sprite(at: Vector3, band: int, frame: int, tint: Color, size: float, manag
 	_frame(frame, effect, band)
 	add_child(effect)
 	effect.position = at
-	if managed:
-		sprites.append(effect)
+	sprites.append(effect)
 	return effect
 
 

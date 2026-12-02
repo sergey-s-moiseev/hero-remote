@@ -25,6 +25,7 @@ from .local_quests import BEACON_STORY, FORTRESS_QUESTS, SURFACE_QUESTS
 from .providers import ProviderError, _encode, _post
 from .settlement import ACCUSATIVE
 from .sign_impact import CAUSES, LESSONS
+from .spellbook import CATALOGUE as SPELL_CATALOGUE
 from .status_effects import EFFECTS, LIFE_EFFECTS
 
 LOG = getLogger(__name__)
@@ -525,7 +526,9 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         for field in ("choices", "assistance"):
             for actor, action in details.get(field, {}).items():
                 name = _actor_label(actor)
-                if spells.get(actor) == "knight_spark":
+                if cast := SPELL_CATALOGUE.get(details.get("spellbook_casts", {}).get(actor)):
+                    facts.append(f'{name} — «{cast.name}».')
+                elif spells.get(actor) == "knight_spark":
                     facts.append(f'{name} — «{KNIGHT_SPELLS["magic"]}».')
                 elif spells.get(actor) in PROJECTILE_BASES:
                     facts.append(f'{name} метает предмет «{RECIPE_BASES[spells[actor]]["name"]}».')

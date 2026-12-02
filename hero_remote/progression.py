@@ -4,6 +4,8 @@ from fractions import Fraction
 from math import ceil
 from random import Random
 
+from .spellbook import ATTACK_EFFECTS, known_spells
+
 
 APTITUDES = {
     "brawn": "Мускулы по накладной",
@@ -115,7 +117,8 @@ def class_combat_abilities(actor):
     abilities = () if profile.ability in ("magic", "hidden_stash") else (profile.ability,)
     learned = (lesson.action for lesson in SPELL_LESSONS.get(actor.specialization, ())
                if lesson.id in actor.learned_spells)
-    return (*abilities, *learned)
+    book = ("magic",) if any(spell.effect in ATTACK_EFFECTS for spell in known_spells(actor)) else ()
+    return tuple(dict.fromkeys((*abilities, *learned, *book)))
 
 
 def animal_affinity(personality):

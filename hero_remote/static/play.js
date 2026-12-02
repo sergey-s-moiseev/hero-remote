@@ -604,7 +604,7 @@ function sheetIcon(name) {
   const svg = document.createElementNS(namespace, "svg");
   const use = document.createElementNS(namespace, "use");
   svg.setAttribute("aria-hidden", "true");
-  use.setAttribute("href", `/art/sheet-icons.svg?v=79#${name}`);
+  use.setAttribute("href", assetUrl("/art/sheet-icons.svg") + "#" + name);
   svg.append(use);
   return svg;
 }
@@ -909,6 +909,24 @@ function renderShowcase(snapshot, firstSnapshot) {
 }
 
 const targetPortraits = new Map();
+const targetRanks = {
+  elite: [t("Элита"), "rank-elite"], rare: [t("Редкий противник"), "gem"],
+  epic: [t("Эпический противник"), "spark"], legendary: [t("Легендарный противник"), "sun"],
+  boss: [t("Босс"), "rank-boss"],
+};
+
+function renderTargetRank(target, rank) {
+  if (target.dataset.rank === rank) return;
+  target.dataset.rank = rank;
+  const badge = el("target-rank");
+  const marker = targetRanks[rank];
+  badge.hidden = !marker;
+  if (!marker) return;
+  const [label, icon] = marker;
+  badge.title = label;
+  badge.setAttribute("aria-label", label);
+  badge.replaceChildren(sheetIcon(icon));
+}
 
 function renderTargetPortrait(kind) {
   const avatar = el("target-portrait");
@@ -1437,37 +1455,192 @@ function renderSkillCards(list, entries) {
 }
 
 let skillsKey;
+let spellLibrary;
+let spellBookKey;
+const spellBookClasses = new Set(["class_mage", "class_healer"]);
+const spellBookSize = 18;
+const spellBook = el("spellbook");
+const spellTip = el("spellbook-tooltip");
+let spellSpread = 0;
+let spellTipAnchor = null;
+let spellTipPinned = false;
+const spellEffects = {
+  damage: "Прямой урон", pierce: "Обходит стойку защиты", swift: "Быстрый разряд",
+  interrupt: "Прерывает восстановление элитного врага", ward: "Поглощает часть урона",
+  heal: "Восстанавливает здоровье", renew: "Быстрое восстановление здоровья",
+  aegis: "Усиленная защита", radiance: "Урон светом",
+};
+
+function hideSpellTip() {
+  spellTipAnchor?.removeAttribute("aria-describedby");
+  spellTipAnchor = null;
+  spellTipPinned = false;
+  spellTip.hidden = true;
+}
+
+function showSpellTip(anchor, spell, name, known) {
+  if (spellTipAnchor !== anchor) hideSpellTip();
+  spellTipAnchor = anchor;
+  anchor.setAttribute("aria-describedby", spellTip.id);
+  const title = document.createElement("strong");
+  title.textContent = name;
+  const detail = document.createElement("p");
+  detail.textContent = t(spellEffects[spell.effect]);
+  const meta = document.createElement("p");
+  meta.textContent = [t`Уровень ${spell.level}`, t("Базовая сила") + " " + spell.power,
+    t`Раз в ${spell.rounds} раунда`, known ? t("Изучено") : t("Не изучено"),
+    !known && `${spell.cost} ${t("зол.")}`].filter(Boolean).join(" · ");
+  spellTip.replaceChildren(title, detail, meta);
+  spellTip.hidden = false;
+  const bounds = spellBook.getBoundingClientRect();
+  const target = anchor.getBoundingClientRect();
+  const left = target.left + (target.width - spellTip.offsetWidth) / 2 - bounds.left;
+  const top = target.bottom - bounds.top + 5;
+  spellTip.style.left = `${Math.max(8, Math.min(left, bounds.width - spellTip.offsetWidth - 12))}px`;
+  const tipTop = top + spellTip.offsetHeight < bounds.height - 6 ?
+    top : Math.max(6, target.top - bounds.top - spellTip.offsetHeight - 6);
+  spellTip.style.top = `${tipTop + spellBook.scrollTop}px`;
+}
+
+function spellBookEntry(spell, known) {
+  const card = document.createElement("li");
+  const button = document.createElement("button");
+  const name = gameLanguage === "en" ? spell.name_en : spell.name;
+  button.type = "button";
+  button.className = "spellbook-entry";
+  button.toggleAttribute("data-unlearned", !known);
+  button.setAttribute("aria-label", `${name} · ${t(known ? "Изучено" : "Не изучено")}`);
+  const icon = document.createElement("img");
+  icon.src = assetUrl(`/art/spells/${spell.school}-${spell.icon}.webp`);
+  icon.alt = "";
+  icon.width = 72;
+  icon.height = 72;
+  const caption = document.createElement("span");
+  caption.textContent = name;
+  button.append(icon, caption);
+  const preview = () => showSpellTip(button, spell, name, known);
+  button.addEventListener("pointerenter", event => { if (event.pointerType === "mouse") preview(); });
+  button.addEventListener("pointerleave", () => {
+    if (spellTipAnchor === button && !spellTipPinned && document.activeElement !== button) hideSpellTip();
+  });
+  button.addEventListener("focus", preview);
+  button.addEventListener("blur", () => { if (spellTipAnchor === button) hideSpellTip(); });
+  button.addEventListener("click", () => {
+    if (spellTipPinned && spellTipAnchor === button) hideSpellTip();
+    else {
+      preview();
+      spellTipPinned = true;
+    }
+  });
+  card.append(button);
+  return card;
+}
+
+function renderSpellbook(hero) {
+  const available = spellBookClasses.has(hero.specialization);
+  el("spellbook-toggle").hidden = !available;
+  const known = new Set(hero.learned_spells || []);
+  const spells = spellLibrary?.[hero.specialization];
+  const learned = [...known].filter(id => id.startsWith(hero.specialization?.slice(6) + "_")).length;
+  const count = `${learned} / 50`;
+  el("spellbook-count").textContent = count;
+  el("spellbook-progress").textContent = `${t("Изучено")} ${count}`;
+  if (!available && spellBook.open) spellBook.close();
+  if (!spellBook.open || !spells) return;
+  const key = JSON.stringify([hero.specialization, spellSpread, [...known]]);
+  if (key === spellBookKey) return;
+  spellBookKey = key;
+  hideSpellTip();
+  const entries = spells.slice(spellSpread * spellBookSize, (spellSpread + 1) * spellBookSize);
+  for (const [page, list] of [["left", entries.slice(0, 9)], ["right", entries.slice(9)]]) {
+    el(`spellbook-${page}`).replaceChildren(...list.map(spell => spellBookEntry(spell, known.has(spell.id))));
+  }
+  const spreads = Math.ceil(spells.length / spellBookSize);
+  el("spellbook-pagination").value = `${spellSpread + 1} / ${spreads}`;
+  el("spellbook-prev").disabled = spellSpread === 0;
+  el("spellbook-next").disabled = spellSpread === spreads - 1;
+}
+
+el("spellbook-toggle").addEventListener("click", async () => {
+  spellBook.showModal();
+  if (!spellLibrary) {
+    const status = el("spellbook-status");
+    status.hidden = false;
+    status.textContent = t("Открываем книгу…");
+    try {
+      spellLibrary = await api("/api/spellbook");
+      status.hidden = true;
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
+  }
+  if (state) renderSpellbook(state.hero);
+});
+
+function turnSpellPage(offset) {
+  const turn = el(offset > 0 ? "spellbook-next" : "spellbook-prev");
+  if (turn.disabled || !spellLibrary || !state) return;
+  spellSpread += offset;
+  renderSpellbook(state.hero);
+}
+
+el("spellbook-prev").addEventListener("click", () => turnSpellPage(-1));
+el("spellbook-next").addEventListener("click", () => turnSpellPage(1));
+spellBook.addEventListener("close", () => {
+  hideSpellTip();
+  if (!el("spellbook-toggle").hidden) el("spellbook-toggle").focus();
+});
+spellBook.addEventListener("cancel", event => {
+  if (!spellTip.hidden) {
+    event.preventDefault();
+    hideSpellTip();
+  }
+});
+spellBook.addEventListener("keydown", event => {
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    turnSpellPage(event.key === "ArrowLeft" ? -1 : 1);
+    event.preventDefault();
+  }
+});
+window.addEventListener("resize", hideSpellTip);
+
 function renderHeroSkills(snapshot) {
   const {class_rules: rules, guild_rank: rank, guild_skills: lessons = [], aptitudes = []} = snapshot;
   const {specialization, pet, pet_rank: petRank} = snapshot.hero;
+  renderSpellbook(snapshot.hero);
   const key = JSON.stringify([specialization, rules, rank, lessons, aptitudes, pet, petRank]);
   if (skillsKey === key) return;
   skillsKey = key;
   el("no-class-ability").hidden = Boolean(rules);
-  const abilities = [];
+  let classAbility;
   if (rules && classAbilities[specialization]) {
     const [icon, art, effect] = classAbilities[specialization];
     const timing = rules.rounds ? t`Раз в ${rules.rounds} раунда` : t("Пассивный навык");
-    abilities.push({id: specialization, icon, art, name: rules.ability, detail: effect(rules.mastery.rank),
+    classAbility = {id: specialization, icon, art, name: rules.ability, detail: effect(rules.mastery.rank),
       caption: `${timing} · ${masteryCaption(rules.mastery, rules.rounds ? t("применений") : t("находок"))}`,
-      equipment: rules.equipment});
+      equipment: rules.equipment};
   }
   const petSkill = pet && {id: `pet-${pet}`, icon: "paw", name: snapshot.enemy_names?.[pet] || pet,
     caption: t`Подготовка ${petRank || 0}/3`,
     detail: petEffects[pet] || t("Питомец героя.")};
-  if (petSkill) abilities.push(petSkill);
+  const abilityIsSpell = specialization === "class_healer";
+  const abilities = [abilityIsSpell ? null : classAbility, petSkill].filter(Boolean);
+  el("skill-ability").hidden = Boolean(rules) && abilities.length === 0;
   el("class-ability").hidden = abilities.length === 0;
   renderSkillCards(el("class-ability"), abilities);
   const spells = rules?.spells || [];
-  el("skill-spells").hidden = !spells.length;
-  renderSkillCards(el("spell-cards"), spells.map(({id, name, ready, mastery}) => {
+  el("skill-spells").hidden = !spells.length && !spellBookClasses.has(specialization);
+  const spellCards = spells.map(({id, name, ready, mastery}) => {
     const [picture, detail] = spellDetails[specialization][id];
     const timing = specialization === "class_knight" ? t("Общее восстановление · 4 раунда") : t("Раз в 4 раунда");
     const caption = ready ? [t("Изучено"), timing, masteryCaption(mastery)].join(" · ")
       : t("Не изучено");
     return {id, icon: id === "magic" ? "spark" : "heal", art: picture, name, caption,
       detail: typeof detail === "function" ? detail(mastery.rank) : detail, learned: ready};
-  }));
+  });
+  if (abilityIsSpell && classAbility) spellCards.push(classAbility);
+  renderSkillCards(el("spell-cards"), spellCards);
   el("guild-rank").textContent = rank || "";
   el("guild-rank").hidden = !rank;
   el("guild-skill-count").textContent = lessons.length;
@@ -2533,7 +2706,17 @@ function positionEffectTooltip() {
   const {name, description, source, remaining} = details;
   effectTooltipName.textContent = t(name);
   effectTooltipDescription.textContent = t(description);
-  effectTooltipMeta.textContent = [source && t`Источник — ${t(source)}`, remaining].filter(Boolean).join(" · ");
+  effectTooltipMeta.replaceChildren();
+  if (source) {
+    const origin = document.createElement("span");
+    origin.className = "effect-origin";
+    const label = document.createElement("span");
+    label.className = "visually-hidden";
+    label.textContent = t("Источник") + " ";
+    origin.append(sheetIcon("source"), label, t(source));
+    effectTooltipMeta.append(origin);
+  }
+  if (remaining) effectTooltipMeta.append(source ? " · " + remaining : remaining);
   effectTooltip.dataset.kind = badge.dataset.kind;
   effectTooltip.dataset.tone = badge.dataset.tone;
   effectTooltip.hidden = false;
@@ -2745,6 +2928,10 @@ function renderActiveEffects(snapshot) {
 }
 
 const classMarks = ["class-tank", "class-mage", "class-trickster", "class-healer", "class-hunter"];
+const godMarks = {
+  helpful: ["sun", "Благосклонный"], harsh: ["storm", "Суровый"],
+  mixed: ["moon", "Переменчивый"], unknown: ["spark", "Характер ещё неясен"],
+};
 
 function renderCharacterFrame(frame, character) {
   const part = selector => frame.querySelector(selector);
@@ -2757,7 +2944,16 @@ function renderCharacterFrame(frame, character) {
   const specialization = part(".hero-specialization");
   const patron = part(".hero-patron");
   patron.hidden = !character.god_name;
-  patron.textContent = character.god_name ? window.godAccount.words.patron(character.god_name) : "";
+  if (character.god_name) {
+    const disposition = Object.hasOwn(godMarks, character.god_disposition) ? character.god_disposition : "unknown";
+    if (patron.dataset.disposition !== disposition) {
+      const [icon, label] = godMarks[disposition];
+      patron.dataset.disposition = disposition;
+      part(".hero-patron-icon").replaceChildren(sheetIcon(icon));
+      patron.title = t(label);
+    }
+    part(".hero-patron-name").textContent = character.god_name;
+  }
   specialization.textContent = specialization.title = t(character.class) || t("Без класса");
   const level = part(".hero-level");
   level.textContent = character.level;
@@ -2868,6 +3064,13 @@ const mapWeather = {
 };
 const weatherDialog = el("weather-dialog");
 const mapWeatherButton = el("map-weather-open");
+const weatherWidget = el("map-weather");
+mapWeatherButton.addEventListener("pointermove", () => {
+  if (!weatherDialog.open) weatherWidget.removeAttribute("data-suppress-popup");
+});
+mapWeatherButton.addEventListener("blur", () => {
+  if (!weatherDialog.open) weatherWidget.removeAttribute("data-suppress-popup");
+});
 mapWeatherButton.addEventListener("click", () => {
   if (!state || !shownFestival(state)) return;
   for (const panel of hudPanels) panel.open = false;
@@ -2875,6 +3078,7 @@ mapWeatherButton.addEventListener("click", () => {
   closeStatusTooltip();
   closeEffectTooltip();
   renderWeatherCard(state);
+  weatherWidget.setAttribute("data-suppress-popup", "");
   weatherDialog.showModal();
 });
 const honorDialog = el("honor-dialog");
@@ -3073,7 +3277,7 @@ async function openHonorProfile({id, name, points}, place) {
     const summary = el("honor-profile-class");
     summary.textContent = [profile.class || profile.kind, t`${profile.level} ур.`].join(" · ");
     const god = profile.god_name ?? preview?.god_name;
-    if (god) summary.textContent += " · " + window.godAccount.words.patron(god);
+    if (god) summary.textContent += " · " + god;
     summary.hidden = false;
     el("honor-profile-archived").hidden = !entry.archived;
     const stats = el("honor-profile-stats");
@@ -3174,7 +3378,7 @@ function digestFacts(part, snapshot) {
     label ||= actor?.name || actor?.speaker_name || actor?.label || t("Авантюрист");
     art = speakerPortrait(actor?.look || actor);
     if (actor?.class) stats.push(actor.class);
-    if (actor?.god_name) stats.push(window.godAccount.words.patron(actor.god_name));
+    if (actor?.god_name) stats.push(actor.god_name);
     if (actor?.level) stats.push(t`Ур. ${actor.level}`);
     if (actor?.hp != null) stats.push(t`Здоровье ${actor.hp}/${actor.max_hp}`);
   } else if (part.kind === "item") {
@@ -3352,7 +3556,7 @@ function render(snapshot) {
     hp: state.arena.hero_hp ?? state.hero.hp, max_hp: state.arena.hero_max_hp ?? state.hero.max_hp} : state.hero;
   renderCharacterFrame(el("hero-card"), {
     ...hero, name: state.name, gender: state.gender, appearance: state.appearance,
-    god_name: state.god_name,
+    god_name: state.god_name, god_disposition: state.god_disposition,
     class: state.hero_class, class_icon: state.hero_class_icon,
   });
   el("hero-heading").setAttribute("aria-label", t`Открыть карточку героя · ${el("condition").title}`);
@@ -3434,10 +3638,9 @@ function render(snapshot) {
     } else {
       renderTargetPortrait(kind);
     }
-    const mark = rarities[fight.rarity]?.mark;
-    target.dataset.rarity = fight.rarity || "";
-    el("target-name").textContent = mark ? `${mark} ${enemyName}` : enemyName;
-    el("target-level").textContent = fight.level ? t`${fight.elite ? t("Элита · ") : ""}Уровень ${fight.level}` : "";
+    renderTargetRank(target, fight.rank || fight.rarity || (fight.elite ? "elite" : ""));
+    el("target-name").textContent = enemyName;
+    el("target-level").textContent = fight.level ? t`Уровень ${fight.level}` : "";
     const health = el("target-health");
     health.max = fight.enemy_max_hp;
     health.value = fight.enemy_hp;
@@ -4451,6 +4654,7 @@ function showWorld(snapshot) {
   document.body.classList.remove("creator-active");
   el("menu-sound-home").after(menuSoundButton);
   el("account-logout-home").after(el("account-logout"));
+  el("settings-connection").append(el("connection"));
   clearTimeout(creatorTimer);
   if (creatorScene.hasAttribute("src")) {
     creatorScene.hidden = true;

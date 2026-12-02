@@ -201,6 +201,19 @@ class SharedWorldTests(unittest.TestCase):
         outing = next(row["outing"] for row in rows if row["id"] == self.actor_ids[1])
         self.assertEqual(outing["hospital_bed"], bed)
 
+    def test_critical_patient_reserves_a_couch_during_healing_cooldown(self):
+        campaign = self.campaign(0)
+        world = campaign.world
+        campaign.location = "hospital"
+        world.hero.hp = 1
+        world.healing_ready_tick = world.tick + 20
+        self.assertTrue(campaign._recovering_at_hospital())
+        campaign._assign_hospital_bed()
+        self.assertEqual(campaign.snapshot()["hospital_bed"], campaign.hospital_bed)
+        self.assertIsNotNone(campaign.hospital_bed)
+        world.tick = world.healing_ready_tick
+        self.assertIsNone(campaign.snapshot()["hospital_bed"])
+
     def test_joint_expedition_actual_combat_rewards_and_bilateral_memory(self):
         first, second = self.campaign(0), self.campaign(1)
         first.location = second.location = "creek"

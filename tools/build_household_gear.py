@@ -184,12 +184,32 @@ def rabbit_foot(p):
     finish("Copper eyelet", p["copper"])
 
 
+def accordion(p):
+    for x in (0.0, .284):
+        box("Lacquered wooden end", (x, -.058, 0), (.093, .111, .236), p["dark_oak"], .012)
+        box("Inset copper grille", (x, -.116, 0), (.069, .013, .192), p["copper"], .008)
+        for z in (-.096, .096):
+            box("Corner cap", (x, -.100, z), (.090, .032, .029), p["rim"], .008)
+    box("Bellows core", (.142, -.057, 0), (.200, .097, .182), p["iron"], .008)
+    for fold in range(8):
+        box("Pleated red cloth", (.055 + .025 * fold, -.057, 0),
+            (.012, .112, .199), p["bellows"], .004)
+    for x, rows in ((0.0, 6), (.284, 4)):
+        for row in range(rows):
+            for column in (-1, 1):
+                z = (row - (rows - 1) / 2) * .026 + column * .004
+                bar("Ivory button", (x + .015 * column, -.122, z),
+                    (x + .015 * column, -.134, z), .009, .008, p["bone"], sides=8)
+    loop("Leather hand strap", [(0, -.020, -.081), (0, .020, -.057),
+                                (0, .020, .057), (0, -.020, .081)], .013, p["dark_oak"])
+
+
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from build_field_equipment import merge_meshes, set_lathe_uv, set_turn_uv, texture_material
 
     selected = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    for build in (frying_pan, ladle, kettle, broom, barrel_lid, mug, fang, rabbit_foot):
+    for build in (frying_pan, ladle, kettle, broom, barrel_lid, mug, fang, rabbit_foot, accordion):
         if selected and build.__name__ not in selected:
             continue
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -201,12 +221,14 @@ def main():
             "copper": texture_material("Worn kitchen copper", (.56, .305, .138), "metal"),
             "straw": texture_material("Straw and binding", (.53, .381, .177), "cloth"),
         }
-        if build is fang:
+        if build in (fang, accordion):
             paints["bone"] = texture_material("Worn ivory", (.74, .60, .42), "wood")
         elif build is rabbit_foot:
             paints["fur"] = texture_material("Rabbit guard hair", (.52, .37, .21), "cloth")
             paints["fur_light"] = texture_material("Pale undersole fur", (.73, .60, .41), "cloth")
             paints["pad"] = texture_material("Dark velvet paw pads", (.37, .247, .174), "cloth")
+        if build is accordion:
+            paints["bellows"] = texture_material("Red accordion bellows", (.48, .121, .089), "cloth")
         build(paints)
         for part in bpy.context.scene.objects:
             if part.data.uv_layers:

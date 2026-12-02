@@ -493,8 +493,11 @@ class SharedWorld:
         follower._record_choice("hero", "party_combat", choice, source or "provider")
         if expedition.follower not in fight.companions:
             fight.companions = (*fight.companions, expedition.follower)
-        fight.assistance[expedition.follower] = choice.action_id
-        self.support[expedition.leader] = (row_id, choice.action_id)
+        if actor.specialization in ("class_mage", "class_healer") and expedition.follower not in fight.rear_line:
+            fight.rear_line.append(expedition.follower)
+        action = leader.world.set_support_spell(expedition.follower, actor, choice.action_id)
+        fight.assistance[expedition.follower] = action
+        self.support[expedition.leader] = (row_id, action)
 
     def apply_round(self, leader, event):
         actor = leader.shared_actor_id
@@ -682,7 +685,7 @@ class SharedWorld:
             hero = peer.world.hero
             profile = CLASSES.get(hero.specialization)
             actors.append({"id": actor, "name": session.name, "gender": session.gender,
-                           "god_name": peer.god_name,
+                           "god_name": peer.god_name, "god_disposition": peer.world.sign_disposition(),
                            "god_age_seconds": session.god.public(campaign.world.event_clock())["age_seconds"]
                            if session.god and campaign.world.event_clock else None,
                            "level": hero.level, "class": profile.name if profile else None,

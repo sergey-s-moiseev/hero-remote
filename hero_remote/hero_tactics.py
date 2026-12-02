@@ -41,6 +41,9 @@ def preferred_action(facts, actions, lessons):
         return best_attack
     if "defend" in actions and "quake" in lessons and facts["elite_skill"] == "quake" and not facts["covered"]:
         return "defend"
+    if ("defend" in actions and facts.get("spell_ward") and facts["previous_action"] != "defend"
+            and not facts["covered"] and incoming < own_health <= incoming * 2):
+        return "defend"
     if ("defend" in actions and facts["previous_action"] != "defend" and not facts["covered"]
             and "heavy_hit" in lessons and facts["previous_damage_taken"] * 5 >= facts["max_hp"]
             and incoming < own_health <= incoming * 2):

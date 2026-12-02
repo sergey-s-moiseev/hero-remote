@@ -311,7 +311,9 @@ func apply_mix(source: Node3D, joints: Dictionary, delta: float, arm_pose: Dicti
 			skeleton.set_bone_pose_rotation(index, (inverse_parent * delta_pose * bone_rest).normalized())
 	if relaxed and mixer.active_overlay() == &"":
 		var width := 0.14
-		if catalog and (catalog.garment or catalog.fitted_build == 2):
+		if catalog and catalog.fitted_build == 1:
+			width = 0.25
+		elif catalog and (catalog.garment or catalog.fitted_build == 2):
 			width = 0.18
 		for side in ["R", "L"]:
 			var index: int = bones["upper_arm." + side]

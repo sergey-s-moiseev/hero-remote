@@ -681,11 +681,15 @@ func _set_combat_label(kind: String, combat: Dictionary) -> void:
 	if stats.has("enemy_hp") and stats.has("enemy_max_hp"):
 		label += " · " + str(int(stats.enemy_hp)) + " / " + str(int(stats.enemy_max_hp))
 	var rare_plate := combat_actor.get_node_or_null("RareNameplate") as Label3D
-	combat_label.modulate = Color.WHITE
+	combat_label.modulate = Color.WHITE if rare_plate == null else rare_plate.modulate
 	if rare_plate != null:
-		label = ("✹ " if kind in ["boss", "overseer"] else "✦ ") + label
-		combat_label.modulate = rare_plate.modulate
 		rare_plate.hide()
+	match str(stats.get("rank", "")):
+		"elite": combat_label.modulate = Color("#f3b591")
+		"rare": combat_label.modulate = Color("#a6d6f6")
+		"epic": combat_label.modulate = Color("#e5bcff")
+		"legendary": combat_label.modulate = Color("#ffdb8c")
+		"boss": combat_label.modulate = Color("#ffbd71")
 	combat_label.text = label
 	_position_combat_label()
 	combat_label.visible = not first_person
@@ -1209,6 +1213,17 @@ func _update_adventurers(delta: float) -> void:
 				if walk.table_walk.is_empty():
 					model.position = party_trail.at(walk.trail_distance)
 				on_trail = true
+			if live_combat is Dictionary and is_instance_valid(combat_actor) and not walk.joining:
+				var rear: Array = live_combat.get("rear_line", [])
+				if rear.has(id) or rear.has("hero"):
+					var origin: Vector3 = points[location]
+					var forward := origin.direction_to(combat_actor.position)
+					var across := forward.cross(Vector3.UP)
+					var lane := float((index + 1) / 2) * (1.0 if index % 2 else -1.0)
+					var offset := -.9 if rear.has(id) else .65
+					var compact := .55 if dungeon_open else 1.0
+					var station := origin + (forward * offset + across * lane * .65) * compact
+					model.position = previous.move_toward(station, 3.0 * delta)
 			match support:
 				"assist_shoot", "assist_hunt":
 					action = "shoot"
@@ -1551,6 +1566,10 @@ func _arena_portal(at: Vector3, arrival: bool, duration := 4.0) -> Node3D:
 	var effect := Node3D.new()
 	add_child(effect)
 	effect.position = at
+	_announce_combat_sound("portal")
+	effect.create_tween().tween_callback(effect.queue_free).set_delay(.95 if arrival else duration)
+	if less_motion:
+		return effect
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.37, 0.85, .79, .51)
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1572,7 +1591,7 @@ func _arena_portal(at: Vector3, arrival: bool, duration := 4.0) -> Node3D:
 		var pace := 1.0 if arrival else duration / 4.0
 		time.tween_property(ring, "scale", Vector3.ONE * (.12 if arrival else 3.4), .88 * pace).set_delay(index * 1.05 * pace)
 		time.tween_callback(ring.queue_free)
-	var count := 8 if less_motion else 16
+	var count := 16
 	var mote := BoxMesh.new()
 	mote.size = Vector3(.048, .08, .048)
 	var particles := MultiMesh.new()
@@ -1591,12 +1610,9 @@ func _arena_portal(at: Vector3, arrival: bool, duration := 4.0) -> Node3D:
 	var spark_motion := sparks.create_tween().set_parallel()
 	var spark_duration := .93 if arrival else duration
 	spark_motion.tween_property(sparks, "position:y", .91, spark_duration)
-	if not less_motion:
-		spark_motion.tween_property(sparks, "rotation:y", TAU * .60, spark_duration)
-	if not less_motion:
-		performance.fx.burst(at + Vector3.UP * .8, 8 if arrival else 0, Color("#91f4dc"), .62, .72)
-	_announce_combat_sound("portal")
-	effect.create_tween().tween_callback(effect.queue_free).set_delay(.95 if arrival else duration)
+	spark_motion.tween_property(sparks, "rotation:y", TAU * .60, spark_duration)
+	performance.fx.magic.pulse(to_global(at) + Vector3.UP * .07, "arcane", 2.65, .94, true, .64, Color("#91f4dc"))
+	performance.fx.magic.pulse(to_global(at) + Vector3.UP * .90, "light", .88, .60, false, .48, Color("#9fe6d4"))
 	return effect
 
 
@@ -1846,7 +1862,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var tick := int(snapshot.get("tick", 0))
 	if next_location == "tavern_upper" and int(snapshot.get("rest_until", 0)) > tick:
 		rest_mattress = _bed_position(tavern_beds, snapshot.get("rest_bed", mini(3, tavern_beds.size() - 1)))
-	elif next_location == "hospital" and int(snapshot.get("recovery_end_tick", 0)) > tick:
+	elif next_location == "hospital":
 		rest_mattress = _bed_position(hospital_beds, snapshot.get("hospital_bed"))
 	resting = rest_mattress != Vector3.ZERO
 	if not resting:
@@ -1971,7 +1987,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		"night": not dungeon_rooms.has(location) and fposmod(snapshot_tick + phase_offset, day_cycle_ticks) >= daylight_ticks,
 	})
 	if resting:
-		_pose_bed_rest()
+		var enter_while_paused := paused and not sleeping_on_bed
+		if _pose_bed_rest() and enter_while_paused:
+			avatar.animate(.35, 0.0, 0.0, "idle", 1.0)
 	var extras: Array = snapshot.get("extras", [])
 	resident_ids.clear()
 	for resident: Dictionary in extras:
@@ -2033,10 +2051,16 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 				if effect.begins_with("foe_") and combat_actor != null:
 					target = combat_actor.position
 				sign_light.light_color = SignVisuals.play(self, avatar.position, effect, int(event.seq), good, less_motion)
-				sign_light.light_energy = 0.65 if less_motion else 2.3
-				var band := 6 if effect in ["heal", "mend_gear", "ward"] else 8
-				if not less_motion:
-					performance.fx.burst(target + Vector3.UP * 0.96, band, sign_light.light_color, 0.58, 0.68)
+				sign_light.light_energy = 0.0 if less_motion else 1.65
+				var world_target := to_global(target)
+				match effect:
+					"heal":
+						performance.fx.magic.heal(world_target, "light", 1.18)
+					"ward", "foe_barrier":
+						performance.fx.magic.ward(world_target, "light" if good else "arcane", 1.12)
+					_:
+						performance.fx.magic.pulse(world_target + Vector3.UP * .9,
+							"light" if good else "arcane", 1.24, .58, false, .66, sign_light.light_color)
 				if not less_motion and round_shot.is_empty():
 					avatar.play_presentation_clip(&"show" if good else &"startle")
 
@@ -2061,6 +2085,7 @@ func _pose_bed_rest() -> bool:
 		return false
 	if not sleeping_on_bed:
 		sleeping_on_bed = true
+		avatar.clear_presentation_clip()
 		_show_hero_equipment()
 		avatar.set_activity("sleep", {"actor_id": "hero", "role": "hero", "indoors": true})
 	_place_sleeping_guest(avatar, rest_mattress, "hospital" if location == "hospital" else "tavern")
@@ -2584,6 +2609,10 @@ func _process(delta: float) -> void:
 		avatar.position = _chest_position(render_tick)
 	else:
 		avatar.position = previous.move_toward(_hero_stop(), 3.0 * delta) if hero_standing is Array else points[location]
+		if live_combat is Dictionary and is_instance_valid(combat_actor) and live_combat.get("rear_line", []).has("hero"):
+			var origin := _hero_stop()
+			var retreat := combat_actor.position.direction_to(origin)
+			avatar.position = previous.move_toward(origin + retreat * (.40 if dungeon_open else .70), 3.0 * delta)
 	if in_arena_match:
 		avatar.position = points.arena - Vector3.RIGHT * ArenaScene.FIGHTER_OFFSET
 	if _can_approach_table() and not in_arena_match:

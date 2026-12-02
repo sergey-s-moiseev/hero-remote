@@ -42,11 +42,19 @@ def build_garment(name, profile, transform, rig):
     fitted = PROFILES[profile]
 
     def point(angle, height, relief=0):
-        z, width, front, back = section(profile, max(0, height))
+        side = abs(sin(angle))
+        fitted_height = height
+        if style == "vest" and height > .44:
+            # The rim follows the armhole around the outer shoulder rather than
+            # continuing as a full-height collar around the torso.
+            fitted_height -= (height - .44) * .70 * smoothstep(.58, .99, side)
+        z, width, front, back = section(profile, max(0, fitted_height))
         if height < 0:
             z += height * (.64 + .13 * sin(angle) ** 2)
         flare = hem * max(0, 1 - height * 3) * .85
         shoulder = 1 + (bulk - 1) * smoothstep(.23, .77, height)
+        if style == "vest":
+            shoulder *= 1 - .11 * smoothstep(.52, .94, height) * side
         x = copysign(abs(sin(angle)) ** .86, sin(angle))
         depth = front if cos(angle) > 0 else back
         return (x * (width * (1 + flare) * shoulder + relief + .005),
@@ -74,7 +82,10 @@ def build_garment(name, profile, transform, rig):
     strip(skirt, skirt + .062, -pi, pi, trim, .013, 36, 4)
     for height in (skirt + .016, skirt + .052):
         strip(height, height + .011, -pi, pi, thread, .016, 36, 2)
-    strip(.952, 1, -pi, pi, trim, .011, 36, 4)
+    if style == "vest":
+        strip(.967, 1, -pi, pi, trim, .006, 36, 4)
+    else:
+        strip(.952, 1, -pi, pi, trim, .011, 36, 4)
     strip(.21, .315, -pi, pi, shadow, .016, 36, 4)
     for height in (.22, .295):
         strip(height, height + .014, -pi, pi, thread, .020, 36, 2)

@@ -17,6 +17,10 @@ void fragment() {
 	}
 	float edge = max(fwidth(shape), 0.02);
 	float fill = 1.0 - smoothstep(-edge, edge, shape);
-	ALBEDO = mix(vec3(0.058, 0.035, 0.047), tint.rgb, fill);
-	ALPHA = 1.0 - smoothstep(0.10 - edge, 0.10 + edge, shape);
+	float radius = length(point);
+	float ring = 1.0 - smoothstep(0.028, 0.085, abs(radius - 0.81));
+	float glint = pow(abs(cos(atan(point.y, point.x + 0.00001) * 4.0)), 14.0);
+	float ground = (1.0 - smoothstep(0.80, 0.91, radius)) * 0.54;
+	ALBEDO = mix(vec3(0.037, 0.029, 0.022), tint.rgb, max(fill, ring * (0.42 + glint * 0.58)));
+	ALPHA = max(ground, max(fill, ring * .76));
 }
