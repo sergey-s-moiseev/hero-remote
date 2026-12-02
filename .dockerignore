@@ -1,6 +1,5 @@
 **
 !Dockerfile
-!LICENSE
 !requirements.txt
 !requirements-postgres.txt
 !requirements-tts.txt

@@ -26,7 +26,6 @@ const englishMessages = Object.freeze({
   "Код проекта распространяется по некоммерческой лицензии The Wayward.": "Project code is distributed under The Wayward Noncommercial License.",
   "Материалы проекта": "Project links",
   "Проект на GitHub": "Project on GitHub",
-  "Лицензия": "License",
   "Лицензия на GitHub": "License on GitHub",
   "Книга заклинаний": "Spellbook",
   "Благосклонный": "Benevolent",

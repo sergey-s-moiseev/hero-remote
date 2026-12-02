@@ -71,7 +71,11 @@ class LandingTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn(b'href="/play"', landing)
             self.assertNotIn(b'id="auth-gate"', landing)
-            self.assertIn(b"/blob/main/LICENSE", landing)
+            self.assertEqual(
+                landing.count(b'href="https://github.com/sergey-s-moiseev/hero-remote/blob/main/LICENSE"'),
+                1,
+            )
+            self.assertNotIn(b'href="/license"', landing)
             status, _, play = asgi_request(app, "GET", "/play?lang=en")
             self.assertEqual(status, 200)
             self.assertIn(b'id="auth-gate"', play)
@@ -79,9 +83,6 @@ class LandingTests(unittest.TestCase):
             status, headers = asgi_get(app, "/landing.css")
             self.assertEqual(status, 200)
             self.assertIn("text/css", headers["content-type"])
-            status, _, license_text = asgi_request(app, "GET", "/license")
-            self.assertEqual(status, 200)
-            self.assertIn(b"The Wayward Noncommercial License", license_text)
 
 
 class AccessLogTests(unittest.TestCase):

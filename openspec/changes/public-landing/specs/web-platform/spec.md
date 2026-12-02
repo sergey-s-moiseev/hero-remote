@@ -2,7 +2,7 @@
 
 ### Requirement: Public game homepage
 
-The root URL SHALL show a public landing page in Russian or English. It SHALL introduce the tabletop-inspired game experiment, autonomous characters, backstories, divine signs, and the journal. The page SHALL credit the project author and link to the project repository and its license. The license SHALL also be available at `/license`. The landing page SHALL use the game's brand and original illustrations.
+The root URL SHALL show a public landing page in Russian or English. It SHALL introduce the tabletop-inspired game experiment, autonomous characters, backstories, divine signs, and the journal. The page SHALL credit the project author and provide separate GitHub links for the repository and its bilingual license. The landing page SHALL use the game's brand and original illustrations.
 
 ### Requirement: Play entry
 
