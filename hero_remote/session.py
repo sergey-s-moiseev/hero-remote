@@ -27,7 +27,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 109
+CLIENT_VERSION = 112
 ANIMATION_DEFAULT = "mixamo"
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
@@ -347,7 +347,9 @@ class SessionStore:
             campaign = self._create(secrets.randbits(63) if seed is None else seed)
             campaign.hero_gender = gender
             if self._realm.compatible(campaign):
-                campaign.god_id, campaign.god_name, campaign.backstory = god_id, god_name, backstory
+                campaign.god_id, campaign.god_name = god_id, god_name
+                if backstory:
+                    campaign.set_backstory(backstory)
             if appearance is not None:
                 campaign.appearance = appearance.copy()
             campaign.world.balance = self.balance

@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 	_mark()
 	if not ready_sent:
 		ready_sent = true
-		_notify_ready.call_deferred()
+		_notify_ready.call_deferred(-1)
 
 
 func _apply(request: Dictionary) -> void:

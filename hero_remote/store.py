@@ -351,7 +351,6 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.hero_gender = data.get("hero_gender", "male")
     campaign.god_id = data.get("god_id")
     campaign.god_name = data.get("god_name")
-    campaign.backstory = data.get("backstory", "")
     campaign.first_named_prayer = data.get("first_named_prayer", False)
     saved_appearance = data.get("appearance", {})
     if saved_appearance:
@@ -447,6 +446,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
         for key, mind in data["minds"].items()
         if not key.startswith("training-")
     })
+    campaign.minds["hero"].backstory = data.get("backstory", "")
     hero = campaign.world.hero
     campaign.world.award_xp(0)
     if not hero.aptitudes:

@@ -91,6 +91,7 @@ var service_tray: Node3D
 var gait_phase := 0.0
 var gait_weight := 0.0
 var idle_time := 0.0
+var motion_frozen := false
 var action_weight := 0.0
 var active_action := "idle"
 var visual_height := 0.0
@@ -368,8 +369,7 @@ func _update_hand_visibility() -> void:
 			item.hide()
 	if is_instance_valid(meshy) and meshy.catalog:
 		var right_hand: Node3D = generated.get("main_hand")
-		var curl := 1.38 if not busy_r and right_hand != null and right_hand.has_meta("axe_grip") else 1.0
-		meshy.catalog.grip("R", busy_r or (not seated and right_hand != null and not holding_bow), curl)
+		meshy.catalog.grip("R", busy_r or (not seated and right_hand != null and not holding_bow))
 		meshy.catalog.grip("L", busy_l or (not seated and (holding_two_handed or generated.has("off_hand"))))
 	table_mug.visible = drink if mixing else seated
 
@@ -504,8 +504,10 @@ func _mix_pose(delta: float) -> void:
 				pose[bone] = carry.lerp(AnimationSet.ARM_POSES["shield_guard"][bone], shield_guard)
 		elif holding_bow:
 			pose = AnimationSet.ARM_POSES["bow"]
-	meshy.apply_mix(body, joints, delta, pose, 0.0 if pose.is_empty() else 1.0,
-		holding_bow, carrying_shield, holding_two_handed_melee)
+	var relaxed := pose.is_empty() and not seated and _activity == "idle" and _mix_action == "idle" \
+		and _held_props.is_empty() and not is_instance_valid(_linked_prop)
+	meshy.apply_mix(body, joints, 0.0 if motion_frozen else delta, pose, 0.0 if pose.is_empty() else 1.0,
+		holding_bow, carrying_shield, holding_two_handed_melee, relaxed)
 	if _anchor_releasing and not meshy.mixer.has_stance_anchor():
 		_anchor_releasing = false
 	if _has_anchor or _anchor_releasing:
@@ -791,7 +793,6 @@ func _mount_gripped_item(model: Node3D, side: String, shape: String, grip_style 
 		var turn := PI / 2 if model.has_meta("textured") else -PI / 2
 		basis *= Basis(Vector3.BACK, turn if is_instance_valid(meshy) else -turn)
 	if shape == "axe":
-		model.set_meta("axe_grip", true)
 		if model.has_meta("textured"):
 			# The single blade is on the opposite side from the procedural blade.
 			basis *= Basis(Vector3.UP, PI)
@@ -993,7 +994,8 @@ func _animate_mix(speed: float, action: String, elapsed: float) -> void:
 		gait = &"walk"
 	mixer.set_base(stance, gait if moving else &"", speed, meshy.mix_model_scale())
 	mixer.set_variations(descriptor.get("variations", []), descriptor.get("variation_masks", {}),
-		bool(_activity_context.get("night", false)), activity != "combat")
+		bool(_activity_context.get("night", false)),
+		activity != "combat" and bool(_activity_context.get("idle_variations", true)))
 	_update_mix_overlays(descriptor, action, moving, indoors, elapsed)
 	visual_height = 0.0
 	for model in [body, outfit]:

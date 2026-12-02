@@ -32,6 +32,7 @@ let radarView;
 let fallbackView;
 let lastMiniMarker;
 const soundButton = el("sound");
+const menuSoundButton = el("menu-sound");
 const volume = el("volume");
 const dialogueVolume = el("dialogue-volume");
 const settingsOpen = el("settings-open");
@@ -50,12 +51,22 @@ const sounds = Object.fromEntries([
   ...originalSounds.map(name => [name, new Audio(`/sound/${name}`)]),
   ...effects.map(name => [name, new Audio(`/effects/${name === "combat_heal" ? "heal" : name}.wav`)]),
 ]);
-const music = {
-  town: new Audio("/music/town.mp3"),
-  exploration: new Audio("/music/exploration.mp3"),
-  night: new Audio("/music/night.mp3"),
-  dungeon: new Audio("/music/dungeon.mp3"),
+const musicPlaylists = {
+  menu: ["menu-four-note-jest", "menu-plucked-lutes-secret"],
+  exploration: ["exploration", "road-woodland-path", "road-wandering-motif"],
+  riverside: ["riverside-morning", "riverside-morning-alt"],
+  town: ["town"],
+  night: ["night"],
+  dungeon: ["dungeon"],
 };
+const music = Object.fromEntries(Object.entries(musicPlaylists).map(([zone, names]) =>
+  [zone, names.map(name => {
+    const track = new Audio(`/music/${name}.mp3`);
+    track.loop = names.length === 1;
+    return track;
+  })]));
+const riversideMusicSpots = new Set(["creek", "ferry", "ford", "river_stones"]);
+const musicFadeMs = 2200;
 // Локация -> фоновый луп окружения; подземелья покрываются флагом underground.
 const ambienceSpots = {
   sea: ["sea_pier", "trade_port", "ferry", "ford", "coast_road"],
@@ -73,14 +84,16 @@ const ambience = {
   forest: new Audio("/effects/amb_forest.wav"),
   wind: new Audio("/effects/amb_wind.wav"),
 };
-const musicTracks = Object.values(music);
+const musicTracks = Object.values(music).flat();
 const ambienceTracks = Object.values(ambience);
 const audioTracks = [...Object.values(sounds), ...musicTracks, ...ambienceTracks];
 for (const track of audioTracks) track.preload = "none";
-for (const track of [...musicTracks, ...ambienceTracks]) track.loop = true;
+for (const track of ambienceTracks) track.loop = true;
 let soundEnabled = false;
-let musicZone = "town";
-let musicMix = zoneMix(musicZone);
+let musicZone = "menu";
+const musicPositions = Object.fromEntries(Object.keys(music).map(zone => [zone, 0]));
+let musicMix = new Map([[music.menu[0], 1]]);
+let musicRequest = 0;
 let ambienceZone = null;
 let ambienceMix = Object.fromEntries(Object.keys(ambience).map(name => [name, 0]));
 let ambienceFadeFrame = 0;
@@ -159,12 +172,12 @@ function beginDialogue(playback, timeout = 24000) {
   applyVolume();
 }
 
-function russianVoices() {
-  return speech?.getVoices().filter(voice => /^ru($|[-_])/i.test(voice.lang))
+function dialogueVoices(language) {
+  return speech?.getVoices().filter(voice => voice.lang.toLowerCase().split(/[-_]/)[0] === language)
     .sort((a, b) => a.voiceURI.localeCompare(b.voiceURI)) ?? [];
 }
 
-function playBrowserDialogue(playback, voices) {
+function playBrowserDialogue(playback, voices = dialogueVoices(playback.language)) {
   if (!voices.length) {
     finishDialogue(playback, false);
     return;
@@ -174,9 +187,9 @@ function playBrowserDialogue(playback, voices) {
   const [family, slot, pitch, rate] = npcVoices[actor] ?? ["Milena", 0, 1, 1];
   const matching = voices.filter(candidate => voiceFamilies[family].test(candidate.name));
   const choices = matching.length ? matching : voices;
-  const utterance = new SpeechSynthesisUtterance(conversation.line);
+  const utterance = new SpeechSynthesisUtterance(playback.line);
   utterance.voice = choices[slot % choices.length];
-  utterance.lang = "ru-RU";
+  utterance.lang = utterance.voice.lang;
   utterance.pitch = pitch;
   utterance.rate = rate;
   utterance.volume = Number(dialogueVolume.value);
@@ -203,10 +216,10 @@ async function playNeuralDialogue(playback) {
       finishDialogue(playback, false);
       return;
     }
-    if (!response.ok) throw new Error("Озвучка недоступна");
+    if (!response.ok) throw new Error(t("Озвучка недоступна"));
     const buffer = await dialogueContext.decodeAudioData(await response.arrayBuffer());
     if (activeDialogue !== playback) return;
-    if (dialogueContext.state !== "running") throw new Error("Звук браузера приостановлен");
+    if (dialogueContext.state !== "running") throw new Error(t("Звук браузера приостановлен"));
     const source = dialogueContext.createBufferSource();
     source.buffer = buffer;
     source.connect(dialogueGain);
@@ -219,7 +232,7 @@ async function playNeuralDialogue(playback) {
     source.start();
     beginDialogue(playback, Math.ceil(buffer.duration * 1000) + 1500);
   } catch {
-    if (activeDialogue === playback) playBrowserDialogue(playback, russianVoices());
+    if (activeDialogue === playback) playBrowserDialogue(playback);
   } finally {
     clearTimeout(deadline);
   }
@@ -244,29 +257,92 @@ function syncDialogue() {
   const conversation = scene ?? state?.reaction;
   if (!canPlay || activeDialogue || !conversation?.line || conversation.pending ||
       (conversation.transient ? conversation.seq <= spokenReactionSeq : spokenDialogue?.seq === conversation.seq)) return;
-  const voices = russianVoices();
-  if (!dialogueContext && !voices.length) return;
+  const line = t(conversation.line);
+  const language = gameLanguage === "en" && !/[А-Яа-яЁё]/.test(line) ? "en" : "ru";
+  const voices = dialogueVoices(language);
+  const useNeural = dialogueContext && language === "ru";
+  if (!useNeural && !voices.length) return;
 
   if (conversation.transient) spokenReactionSeq = conversation.seq;
   else spokenDialogue = conversation;
-  const next = {conversation};
+  const next = {conversation, line, language};
   activeDialogue = next;
   next.timeout = setTimeout(() => finishDialogue(next, false), 24000);
-  if (dialogueContext) playNeuralDialogue(next);
+  if (useNeural) playNeuralDialogue(next);
   else playBrowserDialogue(next, voices);
   if (!conversation.transient && activeDialogue === next) heartbeat();
 }
 
-function zoneMix(zone) {
-  return Object.fromEntries(Object.keys(music).map(name => [name, name === zone ? 1 : 0]));
+function selectedMusic() {
+  return music[musicZone][musicPositions[musicZone]];
+}
+
+function syncMusic() {
+  const choice = selectedMusic();
+  const request = ++musicRequest;
+  if (!soundEnabled || document.hidden) {
+    cancelAnimationFrame(fadeFrame);
+    fadeFrame = 0;
+    for (const track of musicTracks) track.pause();
+    musicMix = new Map([[choice, 1]]);
+    applyVolume();
+    return;
+  }
+  if (!musicMix.has(choice)) choice.volume = 0;
+  choice.play().then(() => {
+    if (request !== musicRequest) {
+      if (!soundEnabled || document.hidden || (choice !== selectedMusic() && !musicMix.has(choice))) {
+        choice.pause();
+      }
+      return;
+    }
+    cancelAnimationFrame(fadeFrame);
+    fadeFrame = 0;
+    if (musicMix.size === 1 && musicMix.get(choice) === 1) return;
+    const start = new Map(musicMix);
+    if (!start.has(choice)) start.set(choice, 0);
+    const started = performance.now();
+    function fade(now) {
+      const progress = Math.min(1, Math.max(0, (now - started) / musicFadeMs));
+      const eased = progress * progress * (3 - 2 * progress);
+      musicMix = new Map([...start].map(([track, gain]) =>
+        [track, gain + ((track === choice ? 1 : 0) - gain) * eased]));
+      if (progress === 1) {
+        for (const track of start.keys()) if (track !== choice) track.pause();
+        musicMix = new Map([[choice, 1]]);
+      }
+      applyVolume();
+      fadeFrame = progress < 1 ? requestAnimationFrame(fade) : 0;
+    }
+    fadeFrame = requestAnimationFrame(fade);
+  }).catch(() => {});
+}
+
+function rotateMusic(track) {
+  if (track.loop || track !== selectedMusic() || !soundEnabled || document.hidden) return;
+  const playlist = music[musicZone];
+  const position = (musicPositions[musicZone] + 1) % playlist.length;
+  const next = playlist[position];
+  next.currentTime = 0;
+  musicPositions[musicZone] = position;
+  syncMusic();
+}
+
+for (const track of musicTracks) {
+  track.addEventListener("ended", () => rotateMusic(track));
+  track.addEventListener("timeupdate", () => {
+    if (track.duration > musicFadeMs / 1000 && track.duration - track.currentTime <= musicFadeMs / 1000) {
+      rotateMusic(track);
+    }
+  });
 }
 
 function applyVolume() {
   const level = Number(volume.value);
   const talking = activeDialogue?.started;
   for (const sound of Object.values(sounds)) sound.volume = level * (talking ? .46 : .82);
-  for (const [name, track] of Object.entries(music)) {
-    track.volume = Math.sqrt(musicMix[name]) * level * (talking ? .48 : 1);
+  for (const [track, gain] of musicMix) {
+    track.volume = Math.sqrt(gain) * level * (talking ? .48 : 1);
   }
   for (const [name, track] of Object.entries(ambience)) {
     track.volume = Math.sqrt(ambienceMix[name] || 0) * level * .55 * (talking ? .5 : 1) * nightAmbienceDamp;
@@ -280,9 +356,12 @@ function renderVolume(input) {
 
 function renderSoundIndicator() {
   soundButton.setAttribute("aria-pressed", String(soundEnabled));
-  soundButton.title = soundEnabled ? "Выключить звук" : "Включить звук";
+  soundButton.title = soundEnabled ? t("Выключить звук") : t("Включить звук");
+  menuSoundButton.setAttribute("aria-pressed", String(soundEnabled));
+  menuSoundButton.setAttribute("aria-label", soundButton.title);
+  menuSoundButton.title = soundButton.title;
   soundButton.toggleAttribute("data-silent", Number(volume.value) === 0 && Number(dialogueVolume.value) === 0);
-  el("sound-state").textContent = soundEnabled ? "Вкл." : "Выкл.";
+  el("sound-state").textContent = soundEnabled ? t("Вкл.") : t("Выкл.");
 }
 
 for (const input of [volume, dialogueVolume]) {
@@ -299,17 +378,12 @@ renderSoundIndicator();
 applyVolume();
 
 function syncAudio() {
+  syncMusic();
   if (soundEnabled && !document.hidden) {
-    // Start the elements on the sound gesture so later fades can overlap them.
-    for (const track of musicTracks) track.play().catch(() => {});
     for (const [name, track] of Object.entries(ambience)) {
       if ((ambienceMix[name] || 0) > 0) track.play().catch(() => {});
     }
   } else {
-    cancelAnimationFrame(fadeFrame);
-    fadeFrame = 0;
-    musicMix = zoneMix(musicZone);
-    applyVolume();
     audioTracks.forEach(track => track.pause());
   }
   syncDialogue();
@@ -346,33 +420,21 @@ function updateAmbience(location, underground, isNight) {
   ambienceFadeFrame = requestAnimationFrame(fade);
 }
 
-function updateMusic(zone, underground, isNight) {
-  const surfaceZone = zone === "town" || zone === "guild" ? "town" : "exploration";
-  const nextZone = underground ? "dungeon" : isNight ? "night" : surfaceZone;
+function updateMusic(zone, location, underground, isNight) {
+  let nextZone = "exploration";
+  if (underground) nextZone = "dungeon";
+  else if (isNight) nextZone = "night";
+  else if (riversideMusicSpots.has(location)) nextZone = "riverside";
+  else if (zone === "town" || zone === "guild") nextZone = "town";
   if (musicZone === nextZone) return;
   musicZone = nextZone;
-  const target = zoneMix(musicZone);
-  if (nextZone === "dungeon" && musicMix.dungeon < .015) music.dungeon.currentTime = 0;
-  cancelAnimationFrame(fadeFrame);
-  if (!soundEnabled || document.hidden) {
-    musicMix = target;
-    applyVolume();
-    return;
+  if (nextZone === "dungeon" && (musicMix.get(music.dungeon[0]) || 0) < .015) {
+    music.dungeon[0].currentTime = 0;
   }
-  const start = musicMix;
-  const started = performance.now();
-  function fade(now) {
-    const progress = Math.min(1, Math.max(0, (now - started) / 2200));
-    const eased = progress * progress * (3 - 2 * progress);
-    musicMix = Object.fromEntries(Object.keys(music).map(name =>
-      [name, start[name] + (target[name] - start[name]) * eased]));
-    applyVolume();
-    fadeFrame = progress < 1 ? requestAnimationFrame(fade) : 0;
-  }
-  fadeFrame = requestAnimationFrame(fade);
+  syncMusic();
 }
 
-soundButton.addEventListener("click", () => {
+function toggleSound() {
   soundEnabled = !soundEnabled;
   renderSoundIndicator();
   if (soundEnabled && neuralSpeech && DialogueAudioContext) {
@@ -385,7 +447,9 @@ soundButton.addEventListener("click", () => {
     dialogueContext.resume().catch(() => {});
   }
   syncAudio();
-});
+}
+soundButton.addEventListener("click", toggleSound);
+menuSoundButton.addEventListener("click", toggleSound);
 volume.addEventListener("input", applyVolume);
 dialogueVolume.addEventListener("input", () => {
   if (dialogueGain) dialogueGain.gain.value = Number(dialogueVolume.value);
@@ -473,66 +537,23 @@ async function api(path, data, keepalive = false) {
   const result = await fetch(path, opts);
   if (!result.ok) {
     const body = await result.json().catch(() => ({}));
-    throw Object.assign(new Error(typeof body.detail === "string" ? body.detail : "Ошибка соединения"), {status: result.status});
+    throw Object.assign(new Error(typeof body.detail === "string" ? t(body.detail) : t("Ошибка соединения")), {status: result.status});
   }
   return result.json();
 }
 
-const usage = el("usage");
-const tokenFormat = new Intl.NumberFormat("ru-RU");
-const largeExperience = new Intl.NumberFormat("ru-RU", {notation: "scientific", maximumFractionDigits: 2});
-const usdFormat = new Intl.NumberFormat("ru-RU", {
-  style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2,
-});
-let usageLoading = false;
-
-async function refreshUsage() {
-  if (!settingsDialog.open || !usage.open || document.hidden || usageLoading) return;
-  usageLoading = true;
-  try {
-    const data = await api("/api/usage");
-    const rows = Object.entries({jev: "Jev", deepseek: "DeepSeek"}).map(([provider, name]) => {
-      const totals = data[provider];
-      const row = document.createElement("tr");
-      const heading = document.createElement("th");
-      heading.scope = "row";
-      heading.textContent = name;
-      row.append(heading);
-      const tokensUnknown = totals.requests_without_tokens > 0 &&
-        totals.requests_without_tokens === totals.confirmed_requests;
-      for (const count of [totals.input_tokens, totals.output_tokens]) {
-        row.insertCell().textContent = tokensUnknown && !count ? "—" : tokenFormat.format(count);
-      }
-      const cost = row.insertCell();
-      cost.textContent = usdFormat.format(totals.cost_usd);
-      if (totals.unconfirmed_requests) {
-        const reserve = document.createElement("small");
-        reserve.textContent = `Резерв ${usdFormat.format(totals.reserved_usd)} · ${totals.unconfirmed_requests} зап.`;
-        cost.append(reserve);
-      }
-      return row;
-    });
-    el("usage-rows").replaceChildren(...rows);
-    const missing = Object.values(data).reduce((sum, totals) => sum + totals.requests_without_tokens, 0);
-    const note = missing ? `Запросы без полных данных о токенах: ${missing}.` : "";
-    if (el("usage-status").textContent !== note) el("usage-status").textContent = note;
-  } catch (err) {
-    el("usage-status").textContent = err.message;
-  } finally {
-    usageLoading = false;
-  }
-}
-usage.addEventListener("toggle", refreshUsage);
+const experienceFormat = new Intl.NumberFormat(gameLocale);
+const largeExperience = new Intl.NumberFormat(gameLocale, {notation: "scientific", maximumFractionDigits: 2});
 
 const messages = {
-  recovered: "Герой пришёл в себя.",
-  action_blocked: "Герой пересмотрел тактику после встречи с действительностью.",
-  route_blocked: "Карта сулила проход. Местность подала возражение.",
+  recovered: t("Герой пришёл в себя."),
+  action_blocked: t("Герой пересмотрел тактику после встречи с действительностью."),
+  route_blocked: t("Карта сулила проход. Местность подала возражение."),
 };
 const itemNames = {
-  junk: "Добыча", potion: "Зелье", rolling_pin: "Скалка", fine_rolling_pin: "Улучшенная скалка",
-  pot_lid: "Крышка-щит", starter_outfit: "Одежда", fine_outfit: "Улучшенная одежда",
-  ironbound_rolling_pin: "Окованная скалка", guard_outfit: "Доспех дозорного",
+  junk: t("Добыча"), potion: t("Зелье"), rolling_pin: t("Скалка"), fine_rolling_pin: t("Улучшенная скалка"),
+  pot_lid: t("Крышка-щит"), starter_outfit: t("Одежда"), fine_outfit: t("Улучшенная одежда"),
+  ironbound_rolling_pin: t("Окованная скалка"), guard_outfit: t("Доспех дозорного"),
 };
 const itemIcons = {
   potion: "potion", junk: "junk", rolling_pin: "rolling-pin", fine_rolling_pin: "rolling-pin",
@@ -540,10 +561,10 @@ const itemIcons = {
   ironbound_rolling_pin: "rolling-pin", guard_outfit: "armor",
 };
 const qualityNames = {
-  gray: "Хлам", white: "Обычное", green: "Необычное",
-  blue: "Редкое", purple: "Эпическое", gold: "Легендарное",
+  gray: t("Хлам"), white: t("Обычное"), green: t("Необычное"),
+  blue: t("Редкое"), purple: t("Эпическое"), gold: t("Легендарное"),
 };
-const skillLabels = {attack: "Атака", strike: "Удар", magic: "Магия", defend: "Защита", healing: "Лечение"};
+const skillLabels = {attack: t("Атака"), strike: t("Удар"), magic: t("Магия"), defend: t("Защита"), healing: t("Лечение")};
 const gearIcons = {
   axe: "axe", double_axe: "axe", halberd: "axe", hammer: "axe", mace: "axe",
   bow: "bow", crossbow: "bow", sling: "bow",
@@ -552,14 +573,14 @@ const gearIcons = {
 };
 function itemStats(item) {
   const stats = [];
-  if (item.level) stats.push(["Уровень", item.level]);
-  if (item.damage) stats.push(["Урон", item.damage]);
-  if (item.armor) stats.push(["Броня", item.armor]);
+  if (item.level) stats.push([t("Уровень"), item.level]);
+  if (item.damage) stats.push([t("Урон"), item.damage]);
+  if (item.armor) stats.push([t("Броня"), item.armor]);
   for (const [skill, value] of Object.entries(item.bonuses || {})) {
     stats.push([skillLabels[skill] || skill, value > 0 ? `+${value}` : value]);
   }
   if (item.set) stats.push([item.set.name, `${item.set.count}/${item.set.total}`]);
-  if (item.ammunition) stats.push(["Боезапас", `${item.ammunition.name} ×${item.ammunition.quantity}`]);
+  if (item.ammunition) stats.push([t("Боезапас"), `${item.ammunition.name} ×${item.ammunition.quantity}`]);
   return stats;
 }
 
@@ -569,9 +590,9 @@ const equipmentModel = el("equipment-model");
 const equipmentDrag = el("equipment-drag");
 const equipmentLoading = el("equipment-loading");
 const equipmentSlots = {
-  main_hand: ["Оружие", "sword"], off_hand: ["Вторая рука", "shield"],
-  outfit: ["Одежда и броня", "armor"], accessory: ["Аксессуар", "gem"],
-  head: ["Голова", "helmet"], back: ["Спина", "cape"],
+  main_hand: [t("Оружие"), "sword"], off_hand: [t("Вторая рука"), "shield"],
+  outfit: [t("Одежда и броня"), "armor"], accessory: [t("Аксессуар"), "gem"],
+  head: [t("Голова"), "helmet"], back: [t("Спина"), "cape"],
 };
 let equipmentLook;
 let equipmentAngle = -0.30;
@@ -639,7 +660,7 @@ function sheetRow(icon, name, {label, detail, rarity, art, artDirectory, quantit
   }
   const title = document.createElement("strong");
   title.className = "sheet-row-title";
-  title.textContent = name;
+  title.textContent = t(name);
   copy.append(title);
   if (detail) {
     const description = document.createElement("p");
@@ -702,10 +723,10 @@ function renderItemCard(card, entry, titleId) {
   const title = document.createElement("h3");
   if (titleId) title.id = titleId;
   title.className = "item-card-title";
-  title.textContent = name;
+  title.textContent = t(name);
   const meta = document.createElement("p");
   meta.className = "item-card-meta";
-  meta.textContent = [label, qualityNames[rarity], recipe?.origin_name].filter(Boolean).join(" · ");
+  meta.textContent = [t(label), qualityNames[rarity], t(recipe?.origin_name)].filter(Boolean).join(" · ");
   identity.append(title);
   if (meta.textContent) identity.prepend(meta);
   card.querySelector(".item-card-identity").replaceChildren(sheetPictogram(icon, art, undefined, quantity), identity);
@@ -724,17 +745,17 @@ function renderItemCard(card, entry, titleId) {
       metric.append(term, amount);
       return metric;
     }));
-    sections.push(itemCardSection("Характеристики", [metrics]));
+    sections.push(itemCardSection(t("Характеристики"), [metrics]));
   }
   const lines = [...notes.map(text => ({text})), ...(recipe?.special_properties || [])];
   const properties = lines.map(({text, active}) => {
     const paragraph = document.createElement("p");
-    paragraph.textContent = text;
+    paragraph.textContent = t(text);
     if (active === false) {
       paragraph.classList.add("item-property-inactive");
       const status = document.createElement("span");
       status.className = "visually-hidden";
-      status.textContent = " (условие не выполнено)";
+      status.textContent = t(" (условие не выполнено)");
       paragraph.append(status);
     }
     return paragraph;
@@ -745,17 +766,17 @@ function renderItemCard(card, entry, titleId) {
     warning.textContent = status;
     properties.push(warning);
   }
-  if (properties.length) sections.push(itemCardSection("Свойства", properties));
+  if (properties.length) sections.push(itemCardSection(t("Свойства"), properties));
   if (recipe?.set) {
     const kit = recipe.set;
-    const skill = skillLabels[kit.skill] || "Отвлечение";
+    const skill = skillLabels[kit.skill] || t("Отвлечение");
     const signature = {
-      incoming: `Входящий урон −${kit.power}`, magic: `Магия +${kit.power}`,
-      regen: `Восстановление ${kit.power} % здоровья в минуту`,
-      flee: `Шанс побега +${kit.power} п. п.`, beast: `Находчивость +10 и урон зверям +${kit.power}`,
+      incoming: t`Входящий урон −${kit.power}`, magic: t`Магия +${kit.power}`,
+      regen: t`Восстановление ${kit.power} % здоровья в минуту`,
+      flee: t`Шанс побега +${kit.power} п. п.`, beast: t`Находчивость +10 и урон зверям +${kit.power}`,
     };
     const levels = document.createElement("ul");
-    for (const [count, description] of [[2, `${skill} +1`], [4, `${skill} ещё +1 и броня +1`],
+    for (const [count, description] of [[2, `${skill} +1`], [4, t`${skill} ещё +1 и броня +1`],
       [6, signature[kit.effect]]]) {
       const step = document.createElement("li");
       step.textContent = `${count}/${kit.total} · ${description}`;
@@ -771,24 +792,24 @@ function renderItemCard(card, entry, titleId) {
     traces.className = "item-card-traces";
     traces.append(...marks.map(scar => {
       const trace = document.createElement("li");
-      trace.textContent = titleId && scar.note ? `${scar.name} — ${scar.note}` : scar.name;
+      trace.textContent = titleId && scar.note ? `${t(scar.name)} — ${t(scar.note)}` : t(scar.name);
       if (scar.note) trace.title = scar.note;
       return trace;
     }));
-    sections.push(itemCardSection("Следы", [traces]));
+    sections.push(itemCardSection(t("Следы"), [traces]));
   }
   if (recipe?.caption) {
     const legend = document.createElement("blockquote");
     legend.className = "item-card-legend";
     legend.textContent = recipe.caption;
-    sections.push(itemCardSection("Легенда", [legend]));
+    sections.push(itemCardSection(t("Легенда"), [legend]));
   }
   body.replaceChildren(...sections);
   body.hidden = !sections.length;
 }
 
-const discoveryDomains = {kitchen: "Кухня", household: "Дом", port: "Пристань", office: "Канцелярия",
-  farm: "Поле", quarry: "Каменоломня", war: "Военное дело"};
+const discoveryDomains = {kitchen: t("Кухня"), household: t("Дом"), port: t("Пристань"), office: t("Канцелярия"),
+  farm: t("Поле"), quarry: t("Каменоломня"), war: t("Военное дело")};
 let discoverySignature;
 let selectedDiscovery;
 
@@ -815,7 +836,7 @@ function renderDiscoveries(snapshot) {
   const records = snapshot.item_journal || [];
   const total = snapshot.item_journal_total ?? catalog.length;
   el("discovery-count").textContent = `${records.length} / ${total}`;
-  el("discovery-count").setAttribute("aria-label", `Найдено ${records.length} из ${total} силуэтов`);
+  el("discovery-count").setAttribute("aria-label", t`Найдено ${records.length} из ${total} силуэтов`);
   const signature = JSON.stringify([catalog.length, records]);
   if (signature === discoverySignature) return;
   discoverySignature = signature;
@@ -827,7 +848,7 @@ function renderDiscoveries(snapshot) {
     if (!sections.has(entry.domain)) {
       const section = document.createElement("section");
       const title = document.createElement("h3");
-      title.textContent = discoveryDomains[entry.domain] || "Снаряжение";
+      title.textContent = discoveryDomains[entry.domain] || t("Снаряжение");
       const grid = document.createElement("div");
       grid.className = "discovery-grid";
       section.append(title, grid);
@@ -851,7 +872,7 @@ function renderDiscoveries(snapshot) {
       slot.addEventListener("click", () => selectDiscovery({...entry, ...item}, snapshot));
     } else {
       slot.dataset.unknown = "";
-      slot.setAttribute("aria-label", "Силуэт ещё не найден");
+      slot.setAttribute("aria-label", t("Силуэт ещё не найден"));
     }
     sections.get(entry.domain).lastElementChild.append(slot);
   }
@@ -880,7 +901,7 @@ function renderShowcase(snapshot, firstSnapshot) {
   if (!event || event.seq <= showcaseSequence) return;
   showcaseSequence = event.seq;
   if (firstSnapshot && snapshot.tick - event.tick > 5 * TICKS_PER_SECOND) return;
-  renderItemCard(showcase, foundItemDetails(event.details.card, "Находка"));
+  renderItemCard(showcase, foundItemDetails(event.details.card, t("Находка")));
   showcase.hidden = false;
   el("loot-showcase-item").scrollTop = 0;
   clearTimeout(showcaseTimer);
@@ -916,7 +937,7 @@ function enableItemTooltip(trigger, item) {
   const show = () => {
     hideItemTooltip();
     const title = document.createElement("strong");
-    title.textContent = item.name;
+    title.textContent = t(item.name);
     const summary = document.createElement("p");
     summary.textContent = item.stats?.length ? item.stats.map(pair => pair.join(" ")).join(" · ")
       : item.notes?.[0] || item.label;
@@ -1009,7 +1030,7 @@ function renderItemSlots(list, entries) {
     if (entry.name) {
       const title = document.createElement("span");
       title.className = "item-tile-name";
-      title.textContent = entry.shortName || entry.name;
+      title.textContent = t(entry.shortName || entry.name);
       copy.append(title);
     }
     tile.append(picture, copy);
@@ -1041,17 +1062,17 @@ function renderEquipment(snapshot) {
       const position = {label, summaryLabel: label, icon};
       if (slot === "off_hand" && details.main_hand?.visual?.two_handed && details.main_hand.usable !== false) {
         const stowed = item && (details[slot]?.name || itemNames[item] || item);
-        return {...position, key: slot, name: "Занята", notes: ["Двуручное оружие", stowed && `Убрано: ${stowed}`]
+        return {...position, key: slot, name: t("Занята"), notes: [t("Двуручное оружие"), stowed && t`Убрано: ${stowed}`]
           .filter(Boolean)};
       }
-      if (!item) return {...position, name: "Свободно"};
+      if (!item) return {...position, name: t("Свободно")};
       const description = details[slot] || {slot};
       const condition = snapshot.durability?.[slot];
       const rarity = snapshot.equipment_rarity?.[slot] || description.rarity;
       const ammo = description.ammunition;
-      const status = ammo?.quantity === 0 ? "Оружие разряжено" : "";
+      const status = ammo?.quantity === 0 ? t("Оружие разряжено") : "";
       const stats = itemStats(description);
-      if (condition) stats.push(["Прочность", `${condition.current}/${condition.max}`]);
+      if (condition) stats.push([t("Прочность"), `${condition.current}/${condition.max}`]);
       const glyph = itemIcon(item, description);
       return {...position, key: slot, icon: glyph, name: description.name || itemNames[item] || item,
         shortName: itemNames[item], art: itemArt(item, description, glyph), stats, rarity, status, recipe: description};
@@ -1074,13 +1095,13 @@ function syncEquipmentPreview() {
   equipmentLoading.hidden = false;
   equipmentModel.src = `${creatorViewUrl}profile/`;
   equipmentTimer = setTimeout(() => {
-    equipmentLoading.textContent = "Не удалось загрузить модель.";
+    equipmentLoading.textContent = t("Не удалось загрузить модель.");
   }, 90000);
 }
 
 const rarities = {
-  epic: {mark: "✦", label: "Эпическое", color: "#69408d"},
-  legendary: {mark: "✹", label: "Легендарное", color: "#884708"},
+  epic: {mark: "✦", label: t("Эпическое"), color: "#69408d"},
+  legendary: {mark: "✹", label: t("Легендарное"), color: "#884708"},
 };
 
 const questBook = el("quest-book");
@@ -1088,7 +1109,7 @@ const questIndex = el("quest-index");
 const questGroups = el("quest-groups");
 const questPage = el("quest-page");
 const questStatuses = {
-  available: "Доступно", accepted: "В работе", objective_complete: "Готово к сдаче", rewarded: "Сдано",
+  available: t("Доступно"), accepted: t("В работе"), objective_complete: t("Готово к сдаче"), rewarded: t("Сдано"),
 };
 let questListKey;
 let selectedQuestId;
@@ -1105,7 +1126,7 @@ function questArt(quest) {
 function showQuestMap(point) {
   questMapTarget = point.id;
   const label = el("quest-map-mark");
-  label.textContent = point.label;
+  label.textContent = t(point.label);
   label.hidden = false;
   questBook.close();
   el("minimap").closest("details").open = true;
@@ -1121,7 +1142,7 @@ el("minimap").closest("details").addEventListener("toggle", event => {
 });
 
 function questTitle(quest) {
-  return quest.level ? `[${quest.level}] ${quest.title}` : quest.title;
+  return quest.level ? `[${quest.level}] ${t(quest.title)}` : t(quest.title);
 }
 
 function selectQuest(quest) {
@@ -1139,21 +1160,21 @@ function selectQuest(quest) {
     .filter(Boolean).join(" · ");
   questPage.dataset.status = quest.status;
   el("quest-page-brief").hidden = !quest.description;
-  el("quest-page-description").textContent = quest.description || "";
-  el("quest-page-objective").textContent = quest.objective || "";
+  el("quest-page-description").textContent = t(quest.description) || "";
+  el("quest-page-objective").textContent = t(quest.objective) || "";
   const group = el("quest-page-group");
   group.hidden = !quest.group_required;
   group.textContent = quest.targets
-    ? `Требуется группа. Побеждено противников ${quest.defeated}/${quest.targets}.`
-    : "Для выполнения нужна группа.";
+    ? t`Требуется группа. Побеждено противников ${quest.defeated}/${quest.targets}.`
+    : t("Для выполнения нужна группа.");
 
-  const source = {board: "Доска ратуши", encounter: "Личная просьба", discovery: "Находка в пути"};
+  const source = {board: t("Доска ратуши"), encounter: t("Личная просьба"), discovery: t("Находка в пути")};
   const locations = [
-    ["Источник", source[quest.source]],
-    ["Квестодатель", quest.giver],
-    ["Куда идти", quest.status !== "objective_complete" && quest.destination, quest.destination_id],
-    ["Куда сдавать", quest.turn_in, quest.turn_in_id],
-    ["Что выяснилось", quest.evidence?.join(" ")],
+    [t("Источник"), source[quest.source]],
+    [t("Квестодатель"), quest.giver],
+    [t("Куда идти"), quest.status !== "objective_complete" && quest.destination, quest.destination_id],
+    [t("Куда сдавать"), quest.turn_in, quest.turn_in_id],
+    [t("Что выяснилось"), quest.evidence?.map(t).join(" ")],
   ];
   el("quest-page-locations").replaceChildren(...locations.flatMap(([label, value, pointId]) => {
     if (!value) return [];
@@ -1165,19 +1186,19 @@ function selectQuest(quest) {
     if (point) {
       const link = document.createElement("a");
       link.href = "#minimap";
-      link.textContent = value;
-      link.title = "Показать на карте";
+      link.textContent = t(value);
+      link.title = t("Показать на карте");
       link.addEventListener("click", event => { event.preventDefault(); showQuestMap(point); });
       detail.append(link);
     } else {
-      detail.textContent = value;
+      detail.textContent = t(value);
       if (pointId && questArt(quest) === "archive") {
         const entrance = nodes.find(node => node.id === "dungeon_entry");
         if (entrance) {
           const link = document.createElement("a");
           link.href = "#minimap";
           link.className = "quest-map-entrance";
-          link.textContent = "Вход на карте";
+          link.textContent = t("Вход на карте");
           link.addEventListener("click", event => { event.preventDefault(); showQuestMap(entrance); });
           detail.append(link);
         }
@@ -1187,9 +1208,9 @@ function selectQuest(quest) {
   }));
 
   const rewards = [
-    quest.xp > 0 && ["spark", `+${quest.xp} опыта`],
-    quest.gold > 0 && ["coin", `+${quest.gold} золота`],
-    quest.reward_item && ["key", quest.reward_item],
+    quest.xp > 0 && ["spark", t`+${quest.xp} опыта`],
+    quest.gold > 0 && ["coin", t`+${quest.gold} золота`],
+    quest.reward_item && ["key", t(quest.reward_item)],
   ].filter(Boolean);
   el("quest-page-rewards").hidden = quest.status === "rewarded" || !rewards.length;
   el("quest-rewards").replaceChildren(...rewards.map(([icon, text]) => {
@@ -1209,7 +1230,7 @@ function renderQuests(quests) {
   const completed = quests.filter(quest => quest.status === "rewarded");
   const focusedId = questGroups.contains(document.activeElement) ? document.activeElement.dataset.questId : null;
   const scroll = questIndex.scrollTop;
-  questGroups.replaceChildren(...[["Активные", active], ["Доступные", available], ["Сданные", completed]]
+  questGroups.replaceChildren(...[[t("Активные"), active], [t("Доступные"), available], [t("Сданные"), completed]]
     .flatMap(([label, entries]) => {
       if (!entries.length) return [];
       const group = document.createElement("section");
@@ -1268,7 +1289,7 @@ function renderQuests(quests) {
     row.dataset.group = String(Boolean(quest.group_required));
     const rarity = rarities[quest.rarity];
     const mark = document.createElement("span");
-    const markerLabel = [rarity?.label || "Обычное", quest.group_required ? "групповое поручение" : "поручение"].join(" ");
+    const markerLabel = [rarity?.label || t("Обычное"), quest.group_required ? t("групповое поручение") : t("поручение")].join(" ");
     mark.className = "quest-difficulty-mark";
     mark.textContent = rarity?.mark || "!";
     mark.title = markerLabel;
@@ -1278,8 +1299,8 @@ function renderQuests(quests) {
     title.textContent = questTitle(quest);
     const objective = document.createElement("p");
     objective.textContent = quest.status === "objective_complete"
-      ? (quest.turn_in ? `✓ Сдать · ${quest.turn_in}` : "✓ Сдать отчёт в приёмной гильдии")
-      : quest.status === "available" ? "Можно взять" : quest.objective;
+      ? (quest.turn_in ? t`✓ Сдать · ${quest.turn_in}` : t("✓ Сдать отчёт в приёмной гильдии"))
+      : quest.status === "available" ? t("Можно взять") : t(quest.objective);
     if (quest.status === "available") mark.textContent = "◇";
     row.append(mark, title, objective);
     return row;
@@ -1294,21 +1315,21 @@ function renderBackpack(items, capacity) {
   backpackKey = key;
   const count = el("item-count");
   count.textContent = `${items.length} / ${capacity}`;
-  count.setAttribute("aria-label", `Занято ${items.length} из ${capacity} ячеек рюкзака`);
+  count.setAttribute("aria-label", t`Занято ${items.length} из ${capacity} ячеек рюкзака`);
   const stacks = new Map();
   const entries = items.map(item => {
     const stackType = JSON.stringify([item.item, item.rarity]);
     const stackIndex = stacks.get(stackType) ?? 0;
     stacks.set(stackType, stackIndex + 1);
-    const label = equipmentSlots[item.slot]?.[0] || (item.cooldown ? "Расходуемое" : "На продажу");
+    const label = equipmentSlots[item.slot]?.[0] || (item.cooldown ? t("Расходуемое") : t("На продажу"));
     const stats = itemStats(item);
-    if (item.durability != null) stats.push(["Прочность", item.durability]);
+    if (item.durability != null) stats.push([t("Прочность"), item.durability]);
     const notes = item.description ? [item.description] : [];
     const icon = itemIcon(item.item, item);
     return {key: item.uid == null ? `${stackType}:${stackIndex}` : `gear:${item.uid}`,
       icon, art: itemArt(item.item, item, icon), name: item.name || itemNames[item.item] || item.item, label, stats, notes,
       shortName: itemNames[item.item], cooldown: item.cooldown,
-      rarity: item.rarity, quantity: item.quantity, status: item.wearable === false ? "Недоступно для класса" : "",
+      rarity: item.rarity, quantity: item.quantity, status: item.wearable === false ? t("Недоступно для класса") : "",
       recipe: item};
   });
   renderItemSlots(backpackItems, entries.concat(Array.from({length: Math.max(0, capacity - items.length)}, () => ({}))));
@@ -1325,7 +1346,7 @@ function renderAmmunition(items) {
     const row = document.createElement("li");
     const name = document.createElement("span");
     const quantity = document.createElement("strong");
-    name.textContent = item.item === "sling_stone" ? "Камни" : item.name;
+    name.textContent = item.item === "sling_stone" ? t("Камни") : t(item.name);
     name.title = item.name;
     quantity.textContent = `×${item.quantity}`;
     row.append(itemPicture(...(ammoPictures[item.item] || ["bow"])), name, quantity);
@@ -1335,37 +1356,37 @@ function renderAmmunition(items) {
 
 const classAbilities = {
   class_knight: ["sword", "knight", rank =>
-    `Усиленный удар игнорирует ${2 + rank} ед. брони. Каждый ранг даёт +1 к урону и пробитию.`],
+    t`Усиленный удар игнорирует ${2 + rank} ед. брони. Каждый ранг даёт +1 к урону и пробитию.`],
   class_trickster: ["coins", "", rank =>
-    `+ ${2 + rank} зол. за победу и + ${3 + rank} за сундук. Каждая находка даёт опыт, каждый ранг — ещё 1 зол.`],
+    t`+ ${2 + rank} зол. за победу и + ${3 + rank} за сундук. Каждая находка даёт опыт, каждый ранг — ещё 1 зол.`],
   class_healer: ["heal", "healer", rank =>
-    `Восстанавливает ${14 + 3 * rank}% здоровья. В раунд перевязки урон снижается вдвое. Забота усиливает лечение. Каждый ранг даёт ещё 3 п. п. к своему лечению и +2 здоровья при помощи союзнику.`],
+    t`Восстанавливает ${14 + 3 * rank}% здоровья. В раунд перевязки урон снижается вдвое. Забота усиливает лечение. Каждый ранг даёт ещё 3 п. п. к своему лечению и +2 здоровья при помощи союзнику.`],
   class_hunter: ["bow", "hunter", rank =>
-    `Снижает урон по герою на четверть в раунд манёвра. Следующий удар в ближайшем раунде обходит стойку защиты и наносит +${2 + 2 * rank} урона. Каждый ранг добавляет 2 урона, со второго ранга приём восстанавливается на раунд раньше.`],
+    t`Снижает урон по герою на четверть в раунд манёвра. Следующий удар в ближайшем раунде обходит стойку защиты и наносит +${2 + 2 * rank} урона. Каждый ранг добавляет 2 урона, со второго ранга приём восстанавливается на раунд раньше.`],
 };
 const spellDetails = {
   class_mage: {magic: ["mage", rank => rank === 3
-    ? "Заклинание полностью обходит стойку защиты. Магия усиливает урон."
-    : `Заклинание сохраняет ${4 + rank}/7 урона по врагу в стойке защиты. Каждый ранг усиливает урон, а на третьем заклинание полностью обходит стойку.`]},
+    ? t("Заклинание полностью обходит стойку защиты. Магия усиливает урон.")
+    : t`Заклинание сохраняет ${4 + rank}/7 урона по врагу в стойке защиты. Каждый ранг усиливает урон, а на третьем заклинание полностью обходит стойку.`]},
   class_knight: {
-    magic: ["magic", "Наносит небольшой урон. Магия усиливает искру."],
-    first_aid: ["", "Восстанавливает немного своего здоровья. Магия усиливает эффект. Максимум — 8% здоровья."],
+    magic: ["magic", t("Наносит небольшой урон. Магия усиливает искру.")],
+    first_aid: ["", t("Восстанавливает немного своего здоровья. Магия усиливает эффект. Максимум — 8% здоровья.")],
   },
 };
 const lessonEffects = [
-  ["sword", "strength", "Обычная атака", "Урон +1 за каждый урок гильдии."],
-  ["shield", "guild-defense", "Защита", "Входящий урон в стойке −1."],
-  ["potion", "guild-healing", "Зелья", "Лечение +1 в пределах лимита."],
+  ["sword", "strength", t("Обычная атака"), t("Урон +1 за каждый урок гильдии.")],
+  ["shield", "guild-defense", t("Защита"), t("Входящий урон в стойке −1.")],
+  ["potion", "guild-healing", t("Зелья"), t("Лечение +1 в пределах лимита.")],
 ];
 const aptitudeEffects = [
-  ["sword", "strength", "Сила", "Урон обычной атаки и веского удара."],
-  ["spark", "magic", "Магия", "Сила боевых заклинаний."],
-  ["dash", "agility", "Ловкость", "Шанс сбежать из боя."],
-  ["heal", "care", "Забота", "Усиливает срочную перевязку лекаря."],
+  ["sword", "strength", t("Сила"), t("Урон обычной атаки и веского удара.")],
+  ["spark", "magic", t("Магия"), t("Сила боевых заклинаний.")],
+  ["dash", "agility", t("Ловкость"), t("Шанс сбежать из боя.")],
+  ["heal", "care", t("Забота"), t("Усиливает срочную перевязку лекаря.")],
 ];
 
-function masteryCaption({rank, experience, next}, unit = "применений") {
-  return [`Мастерство ${rank}/3`, next && `${experience}/${next} ${unit}`].filter(Boolean).join(" · ");
+function masteryCaption({rank, experience, next}, unit = t("применений")) {
+  return [t`Мастерство ${rank}/3`, next && `${experience}/${next} ${unit}`].filter(Boolean).join(" · ");
 }
 
 function renderSkillCards(list, entries) {
@@ -1374,7 +1395,7 @@ function renderSkillCards(list, entries) {
     card.className = "skill-card";
     card.dataset.skill = id;
     if (learned === false) card.dataset.skillState = "unlearned";
-    if (hint) card.title = hint;
+    if (hint) card.title = t(hint);
     const heading = document.createElement("div");
     heading.className = "skill-heading";
     const picture = document.createElement("span");
@@ -1383,7 +1404,7 @@ function renderSkillCards(list, entries) {
     const copy = document.createElement("span");
     copy.className = "skill-label";
     const title = document.createElement("strong");
-    title.textContent = name;
+    title.textContent = t(name);
     copy.append(title);
     if (caption) {
       const subtitle = document.createElement("span");
@@ -1408,7 +1429,7 @@ function renderSkillCards(list, entries) {
     if (equipment) {
       const rules = document.createElement("p");
       rules.className = "skill-detail sheet-note";
-      rules.textContent = `Снаряжение: ${equipment}.`;
+      rules.textContent = t`Снаряжение: ${equipment}.`;
       card.append(rules);
     }
     return card;
@@ -1426,14 +1447,14 @@ function renderHeroSkills(snapshot) {
   const abilities = [];
   if (rules && classAbilities[specialization]) {
     const [icon, art, effect] = classAbilities[specialization];
-    const timing = rules.rounds ? `Раз в ${rules.rounds} раунда` : "Пассивный навык";
+    const timing = rules.rounds ? t`Раз в ${rules.rounds} раунда` : t("Пассивный навык");
     abilities.push({id: specialization, icon, art, name: rules.ability, detail: effect(rules.mastery.rank),
-      caption: `${timing} · ${masteryCaption(rules.mastery, rules.rounds ? "применений" : "находок")}`,
+      caption: `${timing} · ${masteryCaption(rules.mastery, rules.rounds ? t("применений") : t("находок"))}`,
       equipment: rules.equipment});
   }
   const petSkill = pet && {id: `pet-${pet}`, icon: "paw", name: snapshot.enemy_names?.[pet] || pet,
-    caption: `Подготовка ${petRank || 0}/3`,
-    detail: petEffects[pet] || "Питомец героя."};
+    caption: t`Подготовка ${petRank || 0}/3`,
+    detail: petEffects[pet] || t("Питомец героя.")};
   if (petSkill) abilities.push(petSkill);
   el("class-ability").hidden = abilities.length === 0;
   renderSkillCards(el("class-ability"), abilities);
@@ -1441,16 +1462,16 @@ function renderHeroSkills(snapshot) {
   el("skill-spells").hidden = !spells.length;
   renderSkillCards(el("spell-cards"), spells.map(({id, name, ready, mastery}) => {
     const [picture, detail] = spellDetails[specialization][id];
-    const timing = specialization === "class_knight" ? "Общее восстановление · 4 раунда" : "Раз в 4 раунда";
-    const caption = ready ? ["Изучено", timing, masteryCaption(mastery)].join(" · ")
-      : "Не изучено";
+    const timing = specialization === "class_knight" ? t("Общее восстановление · 4 раунда") : t("Раз в 4 раунда");
+    const caption = ready ? [t("Изучено"), timing, masteryCaption(mastery)].join(" · ")
+      : t("Не изучено");
     return {id, icon: id === "magic" ? "spark" : "heal", art: picture, name, caption,
       detail: typeof detail === "function" ? detail(mastery.rank) : detail, learned: ready};
   }));
   el("guild-rank").textContent = rank || "";
   el("guild-rank").hidden = !rank;
   el("guild-skill-count").textContent = lessons.length;
-  el("guild-skill-count").title = `Освоено навыков: ${lessons.length}`;
+  el("guild-skill-count").title = t`Освоено навыков: ${lessons.length}`;
   el("no-guild-skills").hidden = lessons.length > 0;
   el("guild-skills").hidden = lessons.length === 0;
   renderSkillCards(el("guild-skills"), lessons.map((hint, index) => {
@@ -1464,15 +1485,15 @@ function renderHeroSkills(snapshot) {
 }
 
 const socialActivities = {
-  tavern_drink: "Пьёт эль в таверне",
-  tavern_chat: "Разговаривает в таверне",
-  guild_chat: "Болтает в гильдии",
-  guild_cards: "Играет в карты в гильдии",
+  tavern_drink: t("Пьёт эль в таверне"),
+  tavern_chat: t("Разговаривает в таверне"),
+  guild_chat: t("Болтает в гильдии"),
+  guild_cards: t("Играет в карты в гильдии"),
 };
 const petEffects = {
-  boar: "Снижает урон по герою.",
-  bat: "Добавляет урон по защищающемуся врагу.",
-  rat: "Добавляет урон к атакам спутников.",
+  boar: t("Снижает урон по герою."),
+  bat: t("Добавляет урон по защищающемуся врагу."),
+  rat: t("Добавляет урон к атакам спутников."),
 };
 const partyModels = el("party-models");
 const partyAngles = [-0.30, 0.30];
@@ -1514,7 +1535,7 @@ function fillPartySlot(slot, member, enemyNames) {
   const label = slot.querySelector(".party-class");
   const stats = slot.querySelector(".party-stats");
   const effects = slot.querySelector(".party-effects");
-  name.textContent = member?.name || "Свободное место";
+  name.textContent = member?.name || t("Свободное место");
   name.style.color = member?.class_color || "";
   slot.querySelector(".party-vacant-art").hidden = Boolean(member);
   portrait.hidden = label.hidden = stats.hidden = !member;
@@ -1522,9 +1543,9 @@ function fillPartySlot(slot, member, enemyNames) {
   if (!member) return;
 
   renderHeroPortrait(portrait, member);
-  label.textContent = [`Ур. ${member.level}`, member.class, member.role].filter(Boolean).join(" · ");
+  label.textContent = [t`Ур. ${member.level}`, t(member.class), t(member.role)].filter(Boolean).join(" · ");
   slot.querySelector(".party-drag").setAttribute("aria-label",
-    `Повернуть модель клавишами влево и вправо или перетаскиванием · ${member.name}`);
+    t`Повернуть модель клавишами влево и вправо или перетаскиванием · ${member.name}`);
   const meters = [
     ["hp", member.hp, member.max_hp],
     ["xp", member.xp, member.next_level_xp],
@@ -1535,7 +1556,7 @@ function fillPartySlot(slot, member, enemyNames) {
     meter.parentElement.hidden = capped;
     meter.max = Math.max(1, max || 0);
     meter.value = value || 0;
-    slot.querySelector(`.party-${kind}-value`).textContent = capped ? "Макс. уровень" : `${value ?? 0} / ${max ?? 0}`;
+    slot.querySelector(`.party-${kind}-value`).textContent = capped ? t("Макс. уровень") : `${value ?? 0} / ${max ?? 0}`;
   }
   slot.querySelector(".party-gold").textContent = member.gold ?? 0;
   const earned = slot.querySelector(".party-earned");
@@ -1543,7 +1564,7 @@ function fillPartySlot(slot, member, enemyNames) {
   earned.querySelector("dd").textContent = member.earned_xp ?? 0;
 
   const petSkill = member.pet_rank
-    ? [member.pet_skill && `«${member.pet_skill}»`, `${member.pet_rank} ур.`, petEffects[member.pet]].filter(Boolean).join(" · ")
+    ? [member.pet_skill && `«${member.pet_skill}»`, t`${member.pet_rank} ур.`, petEffects[member.pet]].filter(Boolean).join(" · ")
     : "";
   const details = [
     member.buff && [member.buff.icon, member.buff.name, member.buff.description],
@@ -1609,11 +1630,10 @@ function renderPartyInteractions(snapshot) {
     if (time.textContent) time.dateTime = time.textContent;
     const summary = document.createElement("span");
     summary.className = "party-interaction-summary";
-    summary.textContent = event.text;
-    summary.title = event.text;
+    summary.textContent = summary.title = t(event.text);
     const link = document.createElement("span");
     link.className = "party-interaction-journal";
-    link.textContent = "Дневник ›";
+    link.textContent = t("Дневник ›");
     button.append(sheetIcon("party"), time, summary, link);
     button.addEventListener("click", () => {
       heroSheet.close();
@@ -1624,12 +1644,12 @@ function renderPartyInteractions(snapshot) {
   }));
 }
 
-const tradeOperations = {buy: "Покупка", sell: "Продажа", repair: "Починка", barter: "Обмен"};
+const tradeOperations = {buy: t("Покупка"), sell: t("Продажа"), repair: t("Починка"), barter: t("Обмен")};
 function tradeItemRow(item) {
   const ammo = ammoPictures[item.item];
   const icon = ammo?.[0] || (item.cooldown ? "potion" : itemIcon(item.item, item));
   const stats = itemStats(item);
-  if (item.restored != null) stats.push(["Прочность", `+${item.restored}`]);
+  if (item.restored != null) stats.push([t("Прочность"), `+${item.restored}`]);
   const row = sheetRow(icon, item.name, {
     label: item.seller_name,
     detail: item.description || stats.map(([label, value]) => `${label} ${value}`).join(" · "),
@@ -1640,7 +1660,7 @@ function tradeItemRow(item) {
   row.classList.add("trade-item");
   const price = document.createElement("span");
   price.className = "trade-price";
-  price.append(sheetIcon("coin"), `${tradeOperations[item.operation || "buy"]} · ${item.price} зол.`);
+  price.append(sheetIcon("coin"), t`${tradeOperations[item.operation || "buy"]} · ${item.price} зол.`);
   row.lastElementChild.append(price);
   return row;
 }
@@ -1660,7 +1680,7 @@ function renderTradeReceipt(snapshot, trade) {
   if (key === tradeReceiptKey) return;
   tradeReceiptKey = key;
   el("trade-name").textContent = name;
-  el("trade-role").textContent = role ?? "";
+  el("trade-role").textContent = t(role) ?? "";
   el("trade-role").hidden = !role;
   const portrait = el("trade-portrait");
   const fallback = sheetIcon("coin");
@@ -1674,13 +1694,13 @@ function renderTradeReceipt(snapshot, trade) {
     portrait.append(image);
   }
   const message = el("trade-line");
-  message.textContent = trade.line ?? "";
+  message.textContent = t(trade.line) ?? "";
   message.hidden = !trade.line;
   el("trade-items").replaceChildren(...trade.trade_items.map(tradeItemRow));
   el("trade-scroll").scrollTop = 0;
 }
 
-const journalClock = new Intl.DateTimeFormat("ru-RU", {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+const journalClock = new Intl.DateTimeFormat(gameLocale, {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
 function journalNames(text, names) {
   let parts = [text];
   for (const name of names) {
@@ -1698,11 +1718,11 @@ function journalNames(text, names) {
   return parts;
 }
 
-function itemLabel(item, name = item.name) {
+function itemLabel(item, name = t(item.name)) {
   const label = document.createElement("span");
   label.className = "event-item";
   if (item.rarity) label.dataset.itemRarity = item.rarity;
-  label.textContent = [name, item.level ? `${item.level} ур.` : "", qualityNames[item.rarity]]
+  label.textContent = [name, item.level ? t`${item.level} ур.` : "", qualityNames[item.rarity]]
     .filter(Boolean).join(" · ");
   return label;
 }
@@ -1733,7 +1753,7 @@ function updateJournalFact(content, text, items, names) {
     const list = document.createElement("span");
     list.className = "event-items";
     list.append(...unlisted.flatMap((item, index) => [
-      ...(index ? [", "] : []), itemLabel(item, item.quantity > 1 ? `${item.name} ×${item.quantity}` : item.name),
+      ...(index ? [", "] : []), itemLabel(item, item.quantity > 1 ? `${t(item.name)} ×${item.quantity}` : t(item.name)),
     ]));
     parts.push(list);
   }
@@ -1741,8 +1761,8 @@ function updateJournalFact(content, text, items, names) {
 }
 
 function updateJournalText(entry, event) {
-  const text = event.text || messages[event.kind] || "";
-  const speech = event.speech ? `${event.speech.speaker}. «${event.speech.line}»` : "";
+  const text = t(event.text) || messages[event.kind] || "";
+  const speech = event.speech ? `${event.speech.speaker}. «${t(event.speech.line)}»` : "";
   const content = entry.querySelector(".event-text");
   const quote = entry.querySelector(".event-speech");
   updateJournalFact(content, text, event.items || [], event.names || []);
@@ -1753,7 +1773,7 @@ function updateJournalText(entry, event) {
   if (lesson) {
     const context = event.details?.activity_label;
     const conclusion = event.details?.conclusion;
-    const facts = [context && `Герой в это время ${context}`, conclusion && `Вывод · ${conclusion}`].filter(Boolean).join("\n");
+    const facts = [context && t`Герой в это время ${context}`, conclusion && t`Вывод · ${conclusion}`].filter(Boolean).join("\n");
     if (lesson.textContent !== facts) lesson.textContent = facts;
     lesson.hidden = !facts;
   }
@@ -1780,7 +1800,7 @@ function journalItems(events, {compact = false} = {}) {
       time.textContent = `[${journalClock.format(timestamp)}]`;
     } else {
       time.textContent = "[—]";
-      time.title = "Время старой записи неизвестно";
+      time.title = t("Время старой записи неизвестно");
     }
     li.append(time, " ");
     if (event.kind === "sign") {
@@ -1793,7 +1813,7 @@ function journalItems(events, {compact = false} = {}) {
       icon.textContent = negative ? "ϟ" : kind === "positive" ? "☀" : "◇";
       const label = document.createElement("span");
       label.className = "event-name";
-      label.textContent = negative ? "Плохой знак" : kind === "positive" ? "Хороший знак" : "Божественный знак";
+      label.textContent = negative ? t("Плохой знак") : kind === "positive" ? t("Хороший знак") : t("Божественный знак");
       li.append(icon, " ", label, " · ");
     } else if (itemEventGlyphs[event.kind] || event.items?.length) {
       const item = event.items?.[0] || event.details;
@@ -1867,7 +1887,6 @@ settingsOpen.addEventListener("click", () => {
   closeStatusTooltip();
   closeEffectTooltip();
   settingsDialog.showModal();
-  refreshUsage();
 });
 
 function selectHeroSheetTab(tab) {
@@ -1972,20 +1991,20 @@ function episodeOverview(events, category) {
   const arena = category === "battle" && events.some(event => event.kind.startsWith("arena_"));
   if (category === "battle" && !arena) {
     const opponent = events.find(event => event.opponent_name)?.opponent_name;
-    const subject = opponent ? `Бой. Противник — ${opponent}.` : "Бой.";
+    const subject = opponent ? t`Бой. Противник — ${opponent}.` : t("Бой.");
     const escaped = events.find(event => event.kind === "round_resolved" && event.details?.escaped?.length);
-    if (fact?.kind === "defeat") text = `${subject} Поражение. ${text}`;
+    if (fact?.kind === "defeat") text = t`${subject} Поражение. ${text}`;
     else if (fact?.kind !== "victory") {
       const outcome = escaped ? escaped.details.escaped.includes("hero")
-        ? "Герой отступил." : "Противник сбежал." : "Бой идёт.";
+        ? t("Герой отступил.") : t("Противник сбежал.") : t("Бой идёт.");
       text = `${subject} ${outcome}`;
     }
   }
   if (!text) {
-    text = arena ? "Поединок на арене" : ({
-      battle: "Бой", quest: "Поручение", smith: "Визит к кузнецу", chest: "Сундук",
-      auction: "Торги", trip: "Поход", conversation: "Разговор",
-    })[category] || "Подробности события";
+    text = arena ? t("Поединок на арене") : ({
+      battle: t("Бой"), quest: t("Поручение"), smith: t("Визит к кузнецу"), chest: t("Сундук"),
+      auction: t("Торги"), trip: t("Поход"), conversation: t("Разговор"),
+    })[category] || t("Подробности события");
   }
   const loot = new Map();
   for (const event of events.filter(event => event.kind === "loot")) {
@@ -1995,7 +2014,7 @@ function episodeOverview(events, category) {
     }
   }
   const items = [...loot.values()];
-  if (items.length) text += ` Добыча · ${items.map(item => item.quantity > 1
+  if (items.length) text += t` Добыча · ${items.map(item => item.quantity > 1
     ? `${item.name} ×${item.quantity}` : item.name).join(", ")}.`;
   return {...(fact || latest), text, speech: null, items: items.length ? items : fact?.items ?? []};
 }
@@ -2113,18 +2132,18 @@ function renderConversationThread(snapshot) {
   const signature = JSON.stringify(thread);
   if (signature === conversationSignature) return;
   conversationSignature = signature;
-  el("conversation-topic").textContent = thread.topic?.label || "Разговор";
+  el("conversation-topic").textContent = t(thread.topic?.label) || t("Разговор");
   const entries = thread.turns.slice(-6).map(turn => {
     const item = document.createElement("li");
     const actor = document.createElement("strong");
     actor.textContent = turn.speaker_name ?? thread.participants?.find(person => person.id === turn.speaker)?.name;
-    item.append(actor, ` · ${turn.line || turn.fact || ""}`);
+    item.append(actor, ` · ${t(turn.line || turn.fact || "")}`);
     return item;
   });
   el("conversation-turns").replaceChildren(...entries);
   const promises = thread.promises?.map(promise => {
-    const status = {fulfilled: "исполнено", broken: "нарушено"}[promise.state];
-    return [promise.label, status].filter(Boolean).join(" · ");
+    const status = {fulfilled: t("исполнено"), broken: t("нарушено")}[promise.state];
+    return [t(promise.label), status].filter(Boolean).join(" · ");
   }) || [];
   el("conversation-promise").hidden = !promises.length;
   el("conversation-promise").textContent = promises.join(" · ");
@@ -2137,18 +2156,18 @@ function renderMarketAuction(snapshot) {
   panel.hidden = !auction || !near;
   if (panel.hidden) return;
   const lot = auction.lot;
-  panel.textContent = lot ? `Торги · ${lot.name || lot.item} ×${lot.quantity || 1} · ${lot.price} золота`
-    : auction.open ? `Торги открыты · в очереди ${auction.queued || 0}` : "Торги закрыты до утра";
+  panel.textContent = lot ? t`Торги · ${t(lot.name) || lot.item} ×${lot.quantity || 1} · ${lot.price} золота`
+    : auction.open ? t`Торги открыты · в очереди ${auction.queued || 0}` : t("Торги закрыты до утра");
 }
 
 async function loadJournal(targetSequence) {
   const load = ++journalLoad;
   olderJournal.disabled = true;
-  olderJournalLabel.textContent = "Раньше";
-  olderJournal.setAttribute("aria-label", "Более ранние записи");
+  olderJournalLabel.textContent = t("Раньше");
+  olderJournal.setAttribute("aria-label", t("Более ранние записи"));
   olderJournal.removeAttribute("data-retry");
   const feedback = el("journal-status");
-  feedback.textContent = "Загружаем дневник…";
+  feedback.textContent = t("Загружаем дневник…");
   try {
     let found;
     do {
@@ -2159,7 +2178,7 @@ async function loadJournal(targetSequence) {
       journalBefore = page.before;
       found = mergeJournal(page.events);
     } while (!found && journalBefore);
-    feedback.textContent = found ? "" : "Записей этого типа пока нет.";
+    feedback.textContent = found ? "" : t("Записей этого типа пока нет.");
     olderJournal.hidden = !journalBefore;
     if (targetSequence) {
       const group = [...journalEpisodes.values()].find(entry => entry.events.has(targetSequence));
@@ -2175,8 +2194,8 @@ async function loadJournal(targetSequence) {
   } catch (err) {
     if (journal.hidden || load !== journalLoad) return;
     feedback.textContent = err.message;
-    olderJournalLabel.textContent = "Повторить";
-    olderJournal.setAttribute("aria-label", "Повторить загрузку дневника");
+    olderJournalLabel.textContent = t("Повторить");
+    olderJournal.setAttribute("aria-label", t("Повторить загрузку дневника"));
     olderJournal.setAttribute("data-retry", "");
     olderJournal.hidden = false;
   } finally {
@@ -2245,7 +2264,7 @@ function selectJournalTab(tab, load = true) {
   journal.scrollTop = 0;
   if ([...journalEpisodes.values()].some(matchesJournal)) el("journal-status").textContent = "";
   else if (load && !olderJournal.disabled && journalBefore) loadJournal();
-  else if (!olderJournal.disabled) el("journal-status").textContent = "Записей этого типа пока нет.";
+  else if (!olderJournal.disabled) el("journal-status").textContent = t("Записей этого типа пока нет.");
 }
 
 for (const [index, tab] of journalTabs.entries()) {
@@ -2277,9 +2296,9 @@ let arenaError = "";
 
 function arenaReason(snapshot) {
   if (snapshot.arena?.phase === "search") {
-    return snapshot.arena.arrived ? "Герой ждёт соперника на арене" : "Герой ищет соперника";
+    return snapshot.arena.arrived ? t("Герой ждёт соперника на арене") : t("Герой ищет соперника");
   }
-  if (snapshot.arena) return "Идёт поединок";
+  if (snapshot.arena) return t("Идёт поединок");
   return snapshot.arena_block || "";
 }
 
@@ -2289,9 +2308,9 @@ function renderArena(snapshot) {
   arenaButton.disabled = busy || Boolean(reason);
   arenaButton.style.setProperty("--button-cooldown", `${snapshot.arena_cooldown_fraction ?? 0}turn`);
   const trustCost = Math.min(15, snapshot.divine_trust ?? 50);
-  const pranaCost = `${snapshot.arena_prana_cost} праны`;
-  const label = reason || (busy ? "Отправляем…" : arenaError ||
-    (trustCost ? `${pranaCost} · −${trustCost} доверия` : pranaCost));
+  const pranaCost = t`${snapshot.arena_prana_cost} праны`;
+  const label = reason || (busy ? t("Отправляем…") : arenaError ||
+    (trustCost ? t`${pranaCost} · −${trustCost} доверия` : pranaCost));
   if (arenaSummary.textContent !== label) arenaSummary.textContent = label;
 }
 
@@ -2304,7 +2323,7 @@ arenaButton.addEventListener("click", async () => {
     const next = await api("/api/world/arena", {request_id: arenaRequest});
     render(next);
     if (!next.arena_call && !arenaReason(next)) {
-      arenaError = "Вызов не состоялся. Попробуйте ещё раз.";
+      arenaError = t("Вызов не состоялся. Попробуйте ещё раз.");
     }
   } catch (error) {
     arenaError = error.message;
@@ -2332,25 +2351,25 @@ for (const event of ["focus", "pointerenter"]) {
 function renderSignStatus(snapshot) {
   const {hero, prana, paused, travel, tick, sign_pending, recovery_end_tick, divine_trust} = snapshot;
   const cooling = Math.max(0, Math.ceil((snapshot.sign_ready_tick - tick) / TICKS_PER_SECOND));
-  const cooldownText = cooling < 60 ? `${cooling} с` : `${Math.floor(cooling / 60)} мин ${cooling % 60} с`;
+  const cooldownText = cooling < 60 ? t`${cooling} с` : t`${Math.floor(cooling / 60)} мин ${cooling % 60} с`;
   const negativeUnavailable = hero.hp <= 1 && hero.gold === 0;
   const blocked = requestBusy || possessionBusy || paused || sign_pending || cooling > 0 || prana < 25 ||
     divine_trust === 0 || snapshot.possession?.active || snapshot.arena;
   el("positive").disabled = Boolean(blocked);
   el("negative").disabled = Boolean(blocked || negativeUnavailable);
   const [icon, text] = signFeedback ? ["!", signFeedback.text]
-    : snapshot.possession?.active ? ["◇", "Во время вселения знаки недоступны"]
-    : snapshot.arena ? ["⚔", "Во время поединка знаки недоступны"]
-    : requestBusy ? ["…", "Отправляем знак"]
-    : paused ? ["Ⅱ", "Мир на паузе"]
-    : divine_trust === 0 ? ["◇", "Наблюдайте за героем 30 секунд. Победа или сдача поручения вернёт доверие."]
-    : sign_pending ? ["…", "Осмысливает знак"]
-    : cooling ? ["◷", `Следующий знак через ${cooldownText}`]
-    : prana < 25 ? ["◇", "Прана восстанавливается молитвой в храме"]
-    : negativeUnavailable ? ["◇", "Отрицательный знак недоступен при 1 HP и без золота"]
-    : travel ? ["➜", "В пути · знаки доступны"]
-    : recovery_end_tick ? ["+", "Приходит в себя в госпитале"]
-    : ["⏵", "Действует самостоятельно"];
+    : snapshot.possession?.active ? ["◇", t("Во время вселения знаки недоступны")]
+    : snapshot.arena ? ["⚔", t("Во время поединка знаки недоступны")]
+    : requestBusy ? ["…", t("Отправляем знак")]
+    : paused ? ["Ⅱ", t("Мир на паузе")]
+    : divine_trust === 0 ? ["◇", t("Наблюдайте за героем 30 секунд. Победа или сдача поручения вернёт доверие.")]
+    : sign_pending ? ["…", t("Осмысливает знак")]
+    : cooling ? ["◷", t`Следующий знак через ${cooldownText}`]
+    : prana < 25 ? ["◇", t("Прана восстанавливается молитвой в храме")]
+    : negativeUnavailable ? ["◇", t("Отрицательный знак недоступен при 1 HP и без золота")]
+    : travel ? ["➜", t("В пути · знаки доступны")]
+    : recovery_end_tick ? ["+", t("Приходит в себя в госпитале")]
+    : ["⏵", t("Действует самостоятельно")];
   el("hero-status-icon").textContent = icon;
   el("hero-status-text").textContent = text;
   const signText = blocked || negativeUnavailable || signFeedback ? text : "";
@@ -2367,10 +2386,10 @@ const pranaMeter = el("prana-meter");
 const possessionPad = el("possession-pad");
 const possessionButtons = [...possessionPad.querySelectorAll("[data-impulse]")];
 const impulseDescriptions = {
-  look: "Осмотреться в поисках находок.",
-  inspect: "Рассмотреть предмет или заговорить с человеком рядом.",
-  unwind: "Передохнуть.",
-  hunt: "Выйти из тела. Герой бросится за врагом.",
+  look: t("Осмотреться в поисках находок."),
+  inspect: t("Рассмотреть предмет или заговорить с человеком рядом."),
+  unwind: t("Передохнуть."),
+  hunt: t("Выйти из тела. Герой бросится за врагом."),
 };
 const impulseCosts = {look: 5, inspect: 4, unwind: 6, hunt: 8};
 const possessionHints = new Map([possessionToggle, possessionExit, ...possessionButtons].map(button => [
@@ -2381,22 +2400,22 @@ const possessionHints = new Map([possessionToggle, possessionExit, ...possession
 function renderPossession(snapshot) {
   const mode = snapshot.possession;
   const yours = Boolean(mode?.yours);
-  const blocked = possessionBusy || requestBusy ? "Подождите" : yours ? ""
-    : mode?.active ? "Вселение открыто в другой вкладке"
+  const blocked = possessionBusy || requestBusy ? t("Подождите") : yours ? ""
+    : mode?.active ? t("Вселение открыто в другой вкладке")
     : mode?.entry_block || "";
   possessionToggle.setAttribute("aria-pressed", yours);
   possessionToggle.disabled = Boolean(blocked);
-  const action = yours ? "Выйти из тела" : "Вселиться";
+  const action = yours ? t("Выйти из тела") : t("Вселиться");
   possessionToggle.setAttribute("aria-label", action);
   possessionToggle.removeAttribute("title");
   possessionEye.hidden = yours;
   possessionExitIcon.toggleAttribute("hidden", !yours);
   possessionHints.get(possessionToggle).details = {
-    name: action, description: blocked || (yours ? "Вернуться к внешней камере." : "Посмотреть глазами героя."),
+    name: action, description: blocked || (yours ? t("Вернуться к внешней камере.") : t("Посмотреть глазами героя.")),
   };
   possessionExit.disabled = Boolean(blocked) || !yours;
   if (yours) possessionHints.get(possessionExit).details = possessionHints.get(possessionToggle).details;
-  pranaMeter.title = yours ? "Прана расходуется, пока вы в теле героя" : "Стоимость знака — 25 праны";
+  pranaMeter.title = yours ? t("Прана расходуется, пока вы в теле героя") : t("Стоимость знака — 25 праны");
   el("hero-dream").toggleAttribute("data-possessed", yours);
   el("hero-dream").toggleAttribute("data-sleeping", yours && mode.sleeping);
   el("location").toggleAttribute("data-possessed", yours);
@@ -2405,7 +2424,7 @@ function renderPossession(snapshot) {
     const id = button.dataset.impulse;
     const entry = mode?.impulses?.[id];
     const availability = possessionBusy ? "busy" : entry?.state || "unavailable";
-    const cost = `${entry?.cost ?? impulseCosts[id]} праны`;
+    const cost = t`${entry?.cost ?? impulseCosts[id]} праны`;
     button.disabled = !yours || availability !== "ready";
     button.parentElement.dataset.state = availability;
     const hint = possessionHints.get(button);
@@ -2431,7 +2450,7 @@ function attachPostcard(row, event) {
   const photo = document.createElement("img");
   photo.className = "journal-postcard";
   photo.loading = "lazy";
-  photo.alt = "Открытка глазами героя";
+  photo.alt = t("Открытка глазами героя");
   photo.src = image;
   row.querySelector(".journal-postcard")?.remove();
   row.append(photo);
@@ -2442,7 +2461,7 @@ function renderImpulseResult(snapshot) {
   impulseResultSeq = event.seq;
   if (snapshot.tick - event.tick > 8 * TICKS_PER_SECOND) return;
   const result = el("impulse-result");
-  result.textContent = event.details.label;
+  result.textContent = t(event.details.label);
   result.hidden = false;
   clearTimeout(impulseResultTimer);
   impulseResultTimer = setTimeout(() => { result.hidden = true; }, 5500);
@@ -2512,9 +2531,9 @@ function positionEffectTooltip() {
     return;
   }
   const {name, description, source, remaining} = details;
-  effectTooltipName.textContent = name;
-  effectTooltipDescription.textContent = description;
-  effectTooltipMeta.textContent = [source && `Источник — ${source}`, remaining].filter(Boolean).join(" · ");
+  effectTooltipName.textContent = t(name);
+  effectTooltipDescription.textContent = t(description);
+  effectTooltipMeta.textContent = [source && t`Источник — ${t(source)}`, remaining].filter(Boolean).join(" · ");
   effectTooltip.dataset.kind = badge.dataset.kind;
   effectTooltip.dataset.tone = badge.dataset.tone;
   effectTooltip.hidden = false;
@@ -2614,11 +2633,11 @@ function effectBadge(icon, kind) {
 }
 
 const signBadges = [
-  ["ward", "Оберег героя", "по герою", "shield", "blessing"],
-  ["foe_exposed", "Противник уязвим", "по противнику", "sword", "blessing"],
-  ["frailty", "Уязвимость героя", "по герою", "frailty", "curse"],
-  ["foe_barrier", "Оберег противника", "по противнику", "shield", "curse"],
-  ["headwind", "Встречный ветер", "Задерживает героя на месте, пока действует знак.", "wind", "curse"],
+  ["ward", t("Оберег героя"), t("по герою"), "shield", "blessing"],
+  ["foe_exposed", t("Противник уязвим"), t("по противнику"), "sword", "blessing"],
+  ["frailty", t("Уязвимость героя"), t("по герою"), "frailty", "curse"],
+  ["foe_barrier", t("Оберег противника"), t("по противнику"), "shield", "curse"],
+  ["headwind", t("Встречный ветер"), t("Задерживает героя на месте, пока действует знак."), "wind", "curse"],
 ].map(([id, name, description, icon, kind]) => Object.assign(effectBadge(icon, kind), {id, name, description}));
 const effectIcons = {
   tipsy: "mug", drunk: "mug", legless: "mug", full: "meal",
@@ -2653,13 +2672,13 @@ function limitEffectBadges() {
   moreEffects.hidden = !overflow;
   moreEffectsButton.textContent = expanded ? "" : `+${overflow}`;
   moreEffectsButton.setAttribute("aria-expanded", String(expanded));
-  moreEffectsButton.setAttribute("aria-label", expanded ? "Свернуть эффекты" : `Показать все эффекты (${entries.length})`);
+  moreEffectsButton.setAttribute("aria-label", expanded ? t("Свернуть эффекты") : t`Показать все эффекты (${entries.length})`);
   if (activeEffects.lastElementChild !== moreEffects) activeEffects.append(moreEffects);
   if (tooltipEffect?.badge.hasAttribute("data-overflow")) closeEffectTooltip();
 }
 
 function effectTime(seconds) {
-  if (seconds < 60) return `${seconds} с`;
+  if (seconds < 60) return t`${seconds} с`;
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
@@ -2684,16 +2703,16 @@ function renderActiveEffects(snapshot) {
     const count = timed ? effectTime(remaining) : `×${remaining}`;
     const modifier = snapshot.sign_modifiers?.[id] ?? 0;
     const effectDescription = timed ? description
-      : `Урон следующих попаданий ${description} ${modifier > 0 ? "+" : "−"}${Math.abs(modifier)}.`;
-    updateEffectBadge(entry, count, {name, description: effectDescription, source: "Божественный знак",
-      remaining: timed ? `Осталось ${count}` : `Осталось попаданий — ${remaining}`});
+      : t`Урон следующих попаданий ${description} ${modifier > 0 ? "+" : "−"}${Math.abs(modifier)}.`;
+    updateEffectBadge(entry, count, {name, description: effectDescription, source: t("Божественный знак"),
+      remaining: timed ? t`Осталось ${count}` : t`Осталось попаданий — ${remaining}`});
   }
   const companionSkills = (snapshot.party || []).filter(member => member.buff?.id).map(member => ({
     ...member.buff, kind: "blessing", source: member.name, expires_tick: null, inactive: true,
   }));
   const rage = snapshot.rage?.until_tick > snapshot.tick ? [{
-    id: "rage", name: "Ярость", description: "Герой только нападает. Урон обеих сторон повышен.",
-    icon: "sword", kind: "blessing", tone: "neutral", source: "Охота", expires_tick: snapshot.rage.until_tick,
+    id: "rage", name: t("Ярость"), description: t("Герой только нападает. Урон обеих сторон повышен."),
+    icon: "sword", kind: "blessing", tone: "neutral", source: t("Охота"), expires_tick: snapshot.rage.until_tick,
   }] : [];
   const shown = new Set();
   for (const effect of [...(snapshot.status_effects || []), ...rage, ...companionSkills]) {
@@ -2711,8 +2730,8 @@ function renderActiveEffects(snapshot) {
     const count = permanent ? "" : effectTime(remaining);
     updateEffectBadge(entry, count, {
       name: effect.name, description: effect.description, source: effect.source,
-      remaining: effect.inactive ? "Действует в бою"
-        : permanent ? "Постоянный эффект" : `Осталось ${count}`,
+      remaining: effect.inactive ? t("Действует в бою")
+        : permanent ? t("Постоянный эффект") : t`Осталось ${count}`,
     }, effect.level);
   }
   for (const [id, {badge}] of statusBadges) {
@@ -2739,10 +2758,10 @@ function renderCharacterFrame(frame, character) {
   const patron = part(".hero-patron");
   patron.hidden = !character.god_name;
   patron.textContent = character.god_name ? window.godAccount.words.patron(character.god_name) : "";
-  specialization.textContent = specialization.title = character.class || "Без класса";
+  specialization.textContent = specialization.title = t(character.class) || t("Без класса");
   const level = part(".hero-level");
   level.textContent = character.level;
-  level.title = `Уровень ${character.level}`;
+  level.title = t`Уровень ${character.level}`;
   const health = part(".health meter");
   health.max = character.max_hp;
   health.value = character.hp;
@@ -2752,12 +2771,12 @@ function renderCharacterFrame(frame, character) {
   experience.max = threshold ?? 1;
   experience.value = threshold == null ? experience.max : character.xp;
   experience.setAttribute("aria-label", threshold == null
-    ? "Достигнут максимальный уровень"
-    : "Опыт до следующего уровня");
-  const xpFormat = threshold >= 10_000_000 ? largeExperience : tokenFormat;
+    ? t("Достигнут максимальный уровень")
+    : t("Опыт до следующего уровня"));
+  const xpFormat = threshold >= 10_000_000 ? largeExperience : experienceFormat;
   const experienceValue = threshold == null
-    ? "Макс. уровень" : `${xpFormat.format(character.xp)} / ${xpFormat.format(threshold)}`;
-  experience.title = `Опыт · ${experienceValue}`;
+    ? t("Макс. уровень") : `${xpFormat.format(character.xp)} / ${xpFormat.format(threshold)}`;
+  experience.title = t`Опыт · ${experienceValue}`;
   experience.setAttribute("aria-valuetext", experienceValue);
 }
 
@@ -2772,7 +2791,7 @@ function gameTime(tick, {dawn_hour, day_cycle_ticks}) {
 function renderMapClock(snapshot) {
   const {tick, is_night} = snapshot;
   el("map-clock").toggleAttribute("data-night", Boolean(is_night));
-  el("map-clock-tooltip").textContent = `${is_night ? "Ночь" : "День"} · ${gameTime(tick, snapshot)}`;
+  el("map-clock-tooltip").textContent = `${is_night ? t("Ночь") : t("День")} · ${gameTime(tick, snapshot)}`;
 }
 
 const dialoguePortrait = el("dialogue-portrait");
@@ -2817,22 +2836,23 @@ function renderSceneDialogue(snapshot) {
   }
   el("dialogue-speaker").textContent = ownHero ? snapshot.name : adventurer?.name ?? speakerName ?? speaker;
   const role = el("dialogue-role");
-  role.textContent = speakerRole ?? "";
+  role.textContent = t(speakerRole) ?? "";
   role.hidden = !speakerRole;
   el("dialogue-character").hidden = level == null && !speakerRole;
   const classBadge = el("dialogue-class");
   classBadge.hidden = level == null;
   classBadge.replaceChildren(sheetIcon(classMarks[icon] ?? "profile"));
-  classBadge.title = className || "Без класса";
+  classBadge.title = t(className) || t("Без класса");
   classBadge.setAttribute("aria-label", classBadge.title);
   const levelBadge = el("dialogue-level");
   levelBadge.hidden = level == null;
-  levelBadge.textContent = level == null ? "" : `${level} ур.`;
+  levelBadge.textContent = level == null ? "" : t`${level} ур.`;
 
   const message = el("dialogue-line");
   const key = `${id}:${seq}`;
-  if (message.textContent !== line || panel.dataset.message !== key) {
-    message.textContent = line;
+  const displayLine = t(line);
+  if (message.textContent !== displayLine || panel.dataset.message !== key) {
+    message.textContent = displayLine;
     el("scene-dialogue-scroll").scrollTop = 0;
     panel.dataset.message = key;
   }
@@ -2840,11 +2860,11 @@ function renderSceneDialogue(snapshot) {
 }
 
 const festivalPreview = new URLSearchParams(location.search).get("season");
-const festivalNames = {harvest: "Праздник урожая", fair: "Ярмарка чужих грузов",
-  ship: "Прибытие корабля", cards: "Ночной турнир по картам"};
+const festivalNames = {harvest: t("Праздник урожая"), fair: t("Ярмарка чужих грузов"),
+  ship: t("Прибытие корабля"), cards: t("Ночной турнир по картам")};
 const mapWeather = {
-  clear: ["Ясно", "weather-clear"], cloudy: ["Облачно", "weather-cloud"],
-  rain: ["Дождь", "weather-rain"], fog: ["Туман", "weather-fog"], storm: ["Гроза", "storm"],
+  clear: [t("Ясно"), "weather-clear"], cloudy: [t("Облачно"), "weather-cloud"],
+  rain: [t("Дождь"), "weather-rain"], fog: [t("Туман"), "weather-fog"], storm: [t("Гроза"), "storm"],
 };
 const weatherDialog = el("weather-dialog");
 const mapWeatherButton = el("map-weather-open");
@@ -2863,7 +2883,7 @@ const honorModel = el("honor-profile-model");
 const honorDrag = el("honor-profile-drag");
 const honorPortrait = el("honor-profile-portrait");
 const honorMedals = ["gold", "silver", "bronze"];
-const honorDay = new Intl.PluralRules("ru");
+const honorDay = new Intl.PluralRules(gameLocale);
 let honorSeason = "current";
 let honorRowsKey = "";
 let honorSelection;
@@ -2874,22 +2894,22 @@ let honorRevision = 0;
 
 function shownFestival(snapshot) {
   return Object.hasOwn(festivalNames, festivalPreview)
-    ? {id: festivalPreview, title: festivalNames[festivalPreview], description: "Предпросмотр оформления."}
+    ? {id: festivalPreview, title: festivalNames[festivalPreview], description: t("Предпросмотр оформления.")}
     : snapshot.festival;
 }
 
 function renderMapWeather(snapshot) {
   const festival = shownFestival(snapshot);
   const weather = snapshot.surface_clock?.weather ?? snapshot.weather?.kind;
-  const [name, icon] = mapWeather[weather] ?? ["Погода неизвестна", "weather-cloud"];
+  const [name, icon] = mapWeather[weather] ?? [t("Погода неизвестна"), "weather-cloud"];
   el("map-weather-icon").setAttribute("href", `/art/sheet-icons.svg?v=${snapshot.client_version}#${icon}`);
   el("map-weather-name").textContent = name;
   const event = el("map-weather-festival");
-  event.textContent = festival?.title ?? "";
+  event.textContent = t(festival?.title) ?? "";
   event.hidden = !festival;
   el("map-weather").toggleAttribute("data-festival", Boolean(festival));
   mapWeatherButton.setAttribute("aria-disabled", String(!festival));
-  mapWeatherButton.setAttribute("aria-label", festival ? `О событии «${festival.title}»` : "Текущая погода");
+  mapWeatherButton.setAttribute("aria-label", festival ? t`О событии «${festival.title}»` : t("Текущая погода"));
   if (festival) {
     mapWeatherButton.setAttribute("aria-haspopup", "dialog");
     mapWeatherButton.setAttribute("aria-controls", "weather-dialog");
@@ -2906,13 +2926,13 @@ function renderMapWeather(snapshot) {
 function renderWeatherCard(snapshot) {
   const festival = shownFestival(snapshot);
   const weather = snapshot.surface_clock?.weather ?? snapshot.weather?.kind;
-  const weatherName = mapWeather[weather]?.[0] ?? "Погода неизвестна";
+  const weatherName = mapWeather[weather]?.[0] ?? t("Погода неизвестна");
   const art = el("weather-card-art");
   const src = assetUrl(`/art/events/${festival.id}.webp`);
   if (art.getAttribute("src") !== src) art.src = src;
-  el("weather-card-kicker").textContent = `Событие сезона · ${weatherName}`;
-  el("weather-card-title").textContent = festival.title;
-  el("weather-card-story").textContent = festival.story ?? festival.description;
+  el("weather-card-kicker").textContent = t`Событие сезона · ${weatherName}`;
+  el("weather-card-title").textContent = t(festival.title);
+  el("weather-card-story").textContent = t(festival.story ?? festival.description);
   el("weather-card-benefits").hidden = !festival.benefit;
   el("weather-card-benefit").textContent = festival.benefit ?? "";
   el("weather-card-event-meta").hidden = !festival.place;
@@ -2920,27 +2940,28 @@ function renderWeatherCard(snapshot) {
   const quest = festival.quest;
   const questLine = el("weather-card-quest");
   questLine.hidden = !quest;
-  questLine.textContent = quest ? `Поручение «${quest.title}» · с ${quest.level}-го уровня${quest.place !== festival.place
-    ? ` · ${quest.place}` : ""}` : "";
+  questLine.textContent = quest ? t`Поручение «${t(quest.title)}» · с ${quest.level}-го уровня${quest.place !== festival.place
+    ? ` · ${t(quest.place)}` : ""}` : "";
 }
 
 function renderHonor(snapshot) {
   if (!honorDialog.open) return;
   const festival = shownFestival(snapshot);
   if (festival) {
-    banner.textContent = festival.title;
-    el("honor-festival-title").textContent = festival.title;
-    el("honor-festival-note").textContent = festival.description;
+    banner.textContent = t(festival.title);
+    el("honor-festival-title").textContent = t(festival.title);
+    el("honor-festival-note").textContent = t(festival.description);
   }
   el("honor-festival").hidden = !festival;
   const board = snapshot.honor;
   const panel = honorSeason === "previous" ? board?.previous : board;
-  el("honor-season-title").textContent = panel ? `Сезон ${panel.number}` : "Прошлый сезон";
+  el("honor-season-title").textContent = panel ? t`Сезон ${panel.number}` : t("Прошлый сезон");
   const note = el("honor-season-note");
   const days = panel?.days_left;
-  const dayLabel = {one: "день", few: "дня", many: "дней", other: "дня"};
-  note.textContent = panel?.prize ? `Награда победителю · ${panel.prize} зол.`
-    : days ? `До конца ${days} ${dayLabel[honorDay.select(days)]}` : "";
+  const dayLabel = gameLanguage === "en" ? {one: "day", other: "days"}
+    : {one: "день", few: "дня", many: "дней", other: "дня"};
+  note.textContent = panel?.prize ? t`Награда победителю · ${panel.prize} зол.`
+    : days ? t`До конца ${days} ${dayLabel[honorDay.select(days)]}` : "";
   note.hidden = !note.textContent;
 
   const rows = panel?.rows || [];
@@ -2957,7 +2978,7 @@ function renderHonor(snapshot) {
     button.dataset.honorActor = id;
     button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-controls", "honor-profile");
-    button.setAttribute("aria-label", `${index + 1}-е место. ${name}. Очки: ${points}`);
+    button.setAttribute("aria-label", t`${index + 1}-е место. ${name}. Очки: ${points}`);
     const rank = document.createElement("span");
     rank.className = "honor-rank";
     rank.setAttribute("aria-hidden", "true");
@@ -2976,7 +2997,7 @@ function renderHonor(snapshot) {
     if (id === board?.self) {
       button.setAttribute("aria-current", "true");
       const you = document.createElement("small");
-      you.textContent = "Вы";
+      you.textContent = t("Вы");
       label.append(you);
     }
     const score = document.createElement("span");
@@ -3030,7 +3051,7 @@ async function openHonorProfile({id, name, points}, place) {
   honorSelection = selection;
   honorRevision += 1;
   el("honor-profile-title").textContent = name;
-  el("honor-profile-rank").textContent = `${place}-е место · ${points} очк.`;
+  el("honor-profile-rank").textContent = t`${place}-е место · ${points} очк.`;
   const preview = id === state?.honor?.self ? state : state?.guild_adventurers?.find(member => member.id === id);
   honorPortrait.src = speakerPortrait(preview) || genericPortrait();
   honorPortrait.hidden = false;
@@ -3038,26 +3059,26 @@ async function openHonorProfile({id, name, points}, place) {
   for (const element of ["honor-profile-class", "honor-profile-stats", "honor-profile-archived"]) {
     el(element).hidden = true;
   }
-  setHonorProfileStatus("Загружаем карточку…");
+  setHonorProfileStatus(t("Загружаем карточку…"));
   honorProfile.showModal();
   try {
     const entry = await api(`/api/honor/${encodeURIComponent(id)}?previous=${selection.season === "previous"}`);
     if (honorSelection !== selection || !honorProfile.open) return;
-    el("honor-profile-rank").textContent = `${entry.place}-е место · ${entry.points} очк.`;
+    el("honor-profile-rank").textContent = t`${entry.place}-е место · ${entry.points} очк.`;
     const {profile} = entry;
     if (!profile) {
-      setHonorProfileStatus("В сезонной записи сохранились имя, место и очки.");
+      setHonorProfileStatus(t("В сезонной записи сохранились имя, место и очки."));
       return;
     }
     const summary = el("honor-profile-class");
-    summary.textContent = [profile.class || profile.kind, `${profile.level} ур.`].join(" · ");
+    summary.textContent = [profile.class || profile.kind, t`${profile.level} ур.`].join(" · ");
     const god = profile.god_name ?? preview?.god_name;
     if (god) summary.textContent += " · " + window.godAccount.words.patron(god);
     summary.hidden = false;
     el("honor-profile-archived").hidden = !entry.archived;
     const stats = el("honor-profile-stats");
     const facts = [
-      {label: "Здоровье", points: `${profile.hp} / ${profile.max_hp}`}, ...profile.aptitudes,
+      {label: t("Здоровье"), points: `${profile.hp} / ${profile.max_hp}`}, ...profile.aptitudes,
     ];
     stats.replaceChildren(...facts.map(({label, points}, index) => {
       const row = document.createElement("div");
@@ -3080,10 +3101,10 @@ async function openHonorProfile({id, name, points}, place) {
       syncHonorModel();
       honorModel.hidden = false;
       if (!honorModel.hasAttribute("src")) honorModel.src = `${creatorViewUrl}profile/?honor`;
-      honorModelTimer = setTimeout(() => setHonorProfileStatus("Модель не загрузилась."), 90000);
+      honorModelTimer = setTimeout(() => setHonorProfileStatus(t("Модель не загрузилась.")), 90000);
     }
   } catch {
-    if (honorSelection === selection && honorProfile.open) setHonorProfileStatus("Не удалось открыть карточку.");
+    if (honorSelection === selection && honorProfile.open) setHonorProfileStatus(t("Не удалось открыть карточку."));
   }
 }
 
@@ -3116,13 +3137,15 @@ window.addEventListener("message", event => {
 
 function updateSceneSnapshot(snapshot) {
   window.heroRemoteSnapshot = JSON.stringify({
-    ...snapshot, festival: shownFestival(snapshot), less_motion: lessMotion.checked, combat_blood: combatBlood.checked,
+    ...snapshot, language: gameLanguage, festival: shownFestival(snapshot),
+    enemy_names: Object.fromEntries(Object.entries(snapshot.enemy_names ?? {}).map(([id, name]) => [id, t(name)])),
+    less_motion: lessMotion.checked, combat_blood: combatBlood.checked,
   });
 }
 
 const digestDialog = el("absence-digest");
 const digestTooltip = el("digest-reference");
-const digestDate = new Intl.DateTimeFormat("ru-RU", {day: "numeric", month: "long", year: "numeric"});
+const digestDate = new Intl.DateTimeFormat(gameLocale, {day: "numeric", month: "long", year: "numeric"});
 let shownDigest;
 let digestReference;
 let worldTarget = "";
@@ -3148,12 +3171,12 @@ function digestFacts(part, snapshot) {
   let label = part.label;
   if (part.kind === "actor") {
     const actor = digestActor(part, snapshot);
-    label ||= actor?.name || actor?.speaker_name || actor?.label || "Авантюрист";
+    label ||= actor?.name || actor?.speaker_name || actor?.label || t("Авантюрист");
     art = speakerPortrait(actor?.look || actor);
     if (actor?.class) stats.push(actor.class);
     if (actor?.god_name) stats.push(window.godAccount.words.patron(actor.god_name));
-    if (actor?.level) stats.push(`Ур. ${actor.level}`);
-    if (actor?.hp != null) stats.push(`Здоровье ${actor.hp}/${actor.max_hp}`);
+    if (actor?.level) stats.push(t`Ур. ${actor.level}`);
+    if (actor?.hp != null) stats.push(t`Здоровье ${actor.hp}/${actor.max_hp}`);
   } else if (part.kind === "item") {
     const item = part.item;
     const icon = itemIcon(item.item, item);
@@ -3164,17 +3187,17 @@ function digestFacts(part, snapshot) {
     note = item.description || item.special_properties?.[0]?.text;
   } else if (part.kind === "enemy") {
     art = targetPortraits.get(part.id);
-    if (part.level) stats.push(`Ур. ${part.level}`);
-    if (part.hp != null) stats.push(`Здоровье ${part.hp}`);
-    if (part.attack != null) stats.push(`Урон ${part.attack}`);
+    if (part.level) stats.push(t`Ур. ${part.level}`);
+    if (part.hp != null) stats.push(t`Здоровье ${part.hp}`);
+    if (part.attack != null) stats.push(t`Урон ${part.attack}`);
   } else if (part.kind === "festival") {
     if (Object.hasOwn(festivalNames, part.id)) art = assetUrl(`/art/events/${part.id}.webp`);
     if (part.place) stats.push(part.place);
-    if (part.visitors != null) stats.push(`Посетителей — ${part.visitors}`);
+    if (part.visitors != null) stats.push(t`Посетителей — ${part.visitors}`);
   } else if (part.kind === "place") {
     const place = snapshot.known_map?.nodes?.find(node => node.id === part.id);
-    if (place?.zone === "dungeon") stats.push("Подземелье");
-    else if (place) stats.push("Окрестности Оракулова");
+    if (place?.zone === "dungeon") stats.push(t("Подземелье"));
+    else if (place) stats.push(t("Окрестности Оракулова"));
   }
   return {label, art, stats, note};
 }
@@ -3226,7 +3249,7 @@ function showDigestReference(trigger, part, snapshot, pinned = false) {
 function appendDigestParts(container, parts, snapshot) {
   for (const part of parts) {
     if (typeof part === "string") {
-      container.append(part);
+      container.append(t(part));
       continue;
     }
     if (part.extra) {
@@ -3240,7 +3263,7 @@ function appendDigestParts(container, parts, snapshot) {
     trigger.href = "#digest-reference";
     trigger.className = "digest-reference";
     const actor = part.kind === "actor" && !part.label ? digestActor(part, snapshot) : null;
-    trigger.textContent = part.label || actor?.name || actor?.speaker_name || "Авантюрист";
+    trigger.textContent = (part.kind === "actor" ? part.label : t(part.label)) || actor?.name || actor?.speaker_name || t("Авантюрист");
     const show = (pinned = false) => showDigestReference(trigger, part, snapshot, pinned);
     trigger.addEventListener("pointerenter", event => { if (event.pointerType !== "touch") show(); });
     trigger.addEventListener("pointerleave", () => {
@@ -3261,7 +3284,7 @@ function renderDigest(digest, snapshot) {
   if (!digest || digest.id === shownDigest || document.hidden) return;
   shownDigest = digest.id;
   hideDigestReference();
-  el("absence-digest-duration").textContent = `За ${digest.duration}`;
+  el("absence-digest-duration").textContent = t`За ${digest.duration}`;
   const date = new Date(digest.published_at);
   const edition = el("absence-digest-date");
   edition.dateTime = date.toISOString();
@@ -3281,7 +3304,7 @@ function renderDigest(digest, snapshot) {
       section.append(engraving);
     }
     const title = document.createElement("h3");
-    title.textContent = story.heading;
+    title.textContent = t(story.heading);
     const paragraph = document.createElement("p");
     appendDigestParts(paragraph, story.parts, snapshot);
     section.append(title, paragraph);
@@ -3316,6 +3339,7 @@ function render(snapshot) {
   updateSceneSnapshot(snapshot);
   el("welcome").hidden = true;
   el("game").hidden = false;
+  menuSoundButton.hidden = true;
   renderDigest(snapshot.digest, snapshot);
   syncDialogue();
   renderConversationThread(state);
@@ -3323,21 +3347,22 @@ function render(snapshot) {
   renderHonor(state);
   renderArena(state);
   updateEventFeed(state.feed || [], state.events || []);
-  status(state.paused ? "Пауза" : "Мир активен", state.paused ? "idle" : "live");
+  status(state.paused ? t("Пауза") : t("Мир активен"), state.paused ? "idle" : "live");
   const hero = state.arena?.phase === "fight" ? {...state.hero,
     hp: state.arena.hero_hp ?? state.hero.hp, max_hp: state.arena.hero_max_hp ?? state.hero.max_hp} : state.hero;
   renderCharacterFrame(el("hero-card"), {
     ...hero, name: state.name, gender: state.gender, appearance: state.appearance,
-    class: state.hero_class, class_icon: state.hero_class_icon, god_name: state.god_name,
+    god_name: state.god_name,
+    class: state.hero_class, class_icon: state.hero_class_icon,
   });
-  el("hero-heading").setAttribute("aria-label", `Открыть карточку героя · ${el("condition").title}`);
+  el("hero-heading").setAttribute("aria-label", t`Открыть карточку героя · ${el("condition").title}`);
   el("sheet-experience").textContent = el("experience").title;
   el("gold").textContent = hero.gold;
   renderHeroPortrait(el("sheet-portrait"), state);
   el("sheet-name").textContent = state.name;
-  el("sheet-level").textContent = `Ур. ${hero.level}`;
-  el("sheet-level").title = `Уровень ${hero.level}`;
-  el("sheet-class").textContent = state.hero_class || "Без класса";
+  el("sheet-level").textContent = t`Ур. ${hero.level}`;
+  el("sheet-level").title = t`Уровень ${hero.level}`;
+  el("sheet-class").textContent = t(state.hero_class) || t("Без класса");
   el("sheet-class").dataset.classIcon = state.hero_class_icon ?? "";
   renderHeroSkills(state);
   renderQuests(state.quests ?? (state.quest ? [state.quest] : []));
@@ -3349,17 +3374,17 @@ function render(snapshot) {
   const underground = state.delve_level != null;
   const fortress = state.fortress;
   el("map-heading").textContent = fortress?.floor
-    ? `${state.known_map.dungeon.biome_name || "Горный Затвор"} · этаж ${fortress.floor}/${fortress.floors} · ${state.delve_level} ур.`
-    : underground ? `${state.known_map.dungeon.biome_name || "Подземелье"} · ${state.delve_level} ур.`
+    ? t`${state.known_map.dungeon.biome_name || t("Горный Затвор")} · этаж ${fortress.floor}/${fortress.floors} · ${state.delve_level} ур.`
+    : underground ? t`${state.known_map.dungeon.biome_name || t("Подземелье")} · ${state.delve_level} ур.`
     : fortress?.eligible && fortress.parts < fortress.total_parts
-      ? `Карта · детали ключа ${fortress.parts}/${fortress.total_parts}` : "Карта";
+      ? t`Карта · детали ключа ${fortress.parts}/${fortress.total_parts}` : t("Карта");
   const rareEnemies = state.rare_enemies || [];
   const mapRares = el("map-rares");
   mapRares.hidden = !underground || !rareEnemies.length;
   mapRares.replaceChildren(...rareEnemies.map(monster => {
     const label = document.createElement("span");
     label.dataset.rarity = monster.rarity;
-    label.textContent = `${rarities[monster.rarity].mark} [${monster.level}] ${enemyNames[monster.kind]}`;
+    label.textContent = `${rarities[monster.rarity].mark} [${monster.level}] ${t(enemyNames[monster.kind])}`;
     return label;
   }));
   renderBackpack(state.inventory || [], state.inventory_capacity ?? 0);
@@ -3367,7 +3392,7 @@ function render(snapshot) {
   renderEquipment(state);
   renderDiscoveries(state);
   el("prana").textContent = state.prana > 0 && state.prana < 1
-    ? state.prana.toLocaleString("ru") : Math.floor(state.prana);
+    ? state.prana.toLocaleString(gameLocale) : Math.floor(state.prana);
   pranaMeter.value = state.prana;
   const trust = state.divine_trust ?? 50;
   el("divine-trust").textContent = trust;
@@ -3378,12 +3403,12 @@ function render(snapshot) {
   renderActiveEffects(state);
   const nodes = new Map((state.known_map?.nodes || []).map(n => [n.id, n]));
   const place = nodes.get(state.location);
-  updateMusic(place?.zone ?? "town", underground, state.is_night);
+  updateMusic(place?.zone ?? "town", state.location, underground, state.is_night);
   updateAmbience(state.location, underground, state.is_night);
-  const location = place?.label || state.location;
-  const destination = nodes.get(state.goal_destination || state.travel?.destination)?.label ||
-    (state.travel?.portal_direction === "stairs" ? "Лестница" : state.travel?.portal ? "Подземный спуск"
-      : underground && state.travel ? "Неисследованный проход" : "");
+  const location = t(place?.label) || state.location;
+  const destination = t(nodes.get(state.goal_destination || state.travel?.destination)?.label) ||
+    (state.travel?.portal_direction === "stairs" ? t("Лестница") : state.travel?.portal ? t("Подземный спуск")
+      : underground && state.travel ? t("Неисследованный проход") : "");
   const position = destination ? `→ ${destination}` : location;
   el("location-label").textContent = position;
   el("location").title = position;
@@ -3396,7 +3421,7 @@ function render(snapshot) {
   target.hidden = !fight;
   if (fight) {
     const kind = fight.enemy_id.split("-")[0];
-    const enemyName = rival?.name || enemyNames[kind] || "Противник";
+    const enemyName = rival?.name || t(enemyNames[kind]) || t("Противник");
     if (rival) {
       const portrait = el("target-portrait");
       const image = portrait.querySelector("img");
@@ -3412,7 +3437,7 @@ function render(snapshot) {
     const mark = rarities[fight.rarity]?.mark;
     target.dataset.rarity = fight.rarity || "";
     el("target-name").textContent = mark ? `${mark} ${enemyName}` : enemyName;
-    el("target-level").textContent = fight.level ? `${fight.elite ? "Элита · " : ""}Уровень ${fight.level}` : "";
+    el("target-level").textContent = fight.level ? t`${fight.elite ? t("Элита · ") : ""}Уровень ${fight.level}` : "";
     const health = el("target-health");
     health.max = fight.enemy_max_hp;
     health.value = fight.enemy_hp;
@@ -3427,41 +3452,41 @@ function render(snapshot) {
   const assistance = fight && state.events?.findLast(event =>
     event.kind === "round_resolved" && Object.hasOwn(event.details.choices || {}, fight.enemy_id));
   const helpers = party.filter(member => assistance?.details.assistance?.[member.id]);
-  const aid = helpers.length ? ` · Помогают: ${helpers.map(member => member.name).join(", ")}` : "";
-  const skill = {quake: "Готовит сокрушительный удар", mend: "Готовит самолечение"}[fight?.elite_skill];
+  const aid = helpers.length ? t` · Помогают: ${helpers.map(member => member.name).join(", ")}` : "";
+  const skill = {quake: t("Готовит сокрушительный удар"), mend: t("Готовит самолечение")}[fight?.elite_skill];
   const pack = state.room_encounters?.find(entry => entry.location === state.location);
-  const threat = pack?.count > 1 ? ` · Врагов в комнате: ${pack.count}` : "";
+  const threat = pack?.count > 1 ? t` · Врагов в комнате: ${pack.count}` : "";
   const pastime = {
-    hunt_forest: "Охотится на Лесной меже", hunt_creek: "Охотится у ручья", hunt_quarry: "Охотится в каменоломне",
-    hunt_meadow_burrows: "Охотится у Луговых нор", hunt_old_cellar: "Охотится в Старом погребе",
-    hunt_fallow_orchard: "Охотится в Заброшенном саду", hunt_birch_edge: "Охотится на Берёзовой опушке",
-    hunt_river_stones: "Охотится у Прибрежных камней",
-    hunt_supplies: "Охотится за припасами",
-    ...socialActivities, tavern_sleep: "Идёт снять комнату",
-    practice_ability: "Отрабатывает умение на чучеле",
+    hunt_forest: t("Охотится на Лесной меже"), hunt_creek: t("Охотится у ручья"), hunt_quarry: t("Охотится в каменоломне"),
+    hunt_meadow_burrows: t("Охотится у Луговых нор"), hunt_old_cellar: t("Охотится в Старом погребе"),
+    hunt_fallow_orchard: t("Охотится в Заброшенном саду"), hunt_birch_edge: t("Охотится на Берёзовой опушке"),
+    hunt_river_stones: t("Охотится у Прибрежных камней"),
+    hunt_supplies: t("Охотится за припасами"),
+    ...socialActivities, tavern_sleep: t("Идёт снять комнату"),
+    practice_ability: t("Отрабатывает умение на чучеле"),
   }[state.pastime?.action];
   const healingWait = Math.ceil((state.healing_ready_tick - state.tick) / TICKS_PER_SECOND);
   renderSceneDialogue(state);
   activity.textContent = state.arena?.phase === "search"
-    ? (state.arena.arrived ? "Ждёт соперника на Сыпучем круге" : "Готовится к переносу на Сыпучий круг")
-    : state.sign_wait_until > state.tick ? "Ветер задержал героя. Возражения унесло."
+    ? (state.arena.arrived ? t("Ждёт соперника на Сыпучем круге") : t("Готовится к переносу на Сыпучий круг"))
+    : state.sign_wait_until > state.tick ? t("Ветер задержал героя. Возражения унесло.")
     : state.travel?.portal
-    ? ({stairs: "Переходит на другой этаж", exit: "Выходит на поверхность",
-        enter: "Входит в подземелье"}[state.travel.portal_direction] ?? "Идёт через переход")
+    ? ({stairs: t("Переходит на другой этаж"), exit: t("Выходит на поверхность"),
+        enter: t("Входит в подземелье")}[state.travel.portal_direction] ?? t("Идёт через переход"))
     : fight
-    ? `${rival ? "Арена" : "Бой"} · раунд ${fight.round_id}${fight.night_empowered ? " · Ночное усиление врага" : ""}${threat}${skill ? ` · ${skill}` : ""}${aid}`
-    : state.travel ? state.travel.purpose || "В пути"
-    : state.chest_visit?.phase === "approach" ? "Осматривает сундук"
-    : state.praying ? "Молится в храме"
+    ? t`${rival ? t("Арена") : t("Бой")} · раунд ${fight.round_id}${fight.night_empowered ? t(" · Ночное усиление врага") : ""}${threat}${skill ? ` · ${skill}` : ""}${aid}`
+    : state.travel ? state.travel.purpose || t("В пути")
+    : state.chest_visit?.phase === "approach" ? t("Осматривает сундук")
+    : state.praying ? t("Молится в храме")
     : pastime ? pastime
-    : state.is_night && state.location === "market" ? "Аукцион закрыт до утра"
-    : state.auction && !state.is_night ? `Аукцион · лот из ${state.auction.quantity} · ставка ${state.auction.price} золота`
-    : state.recovery_end_tick ? "Приходит в себя в госпитале"
-    : healingWait > 0 && hero.hp * 4 <= hero.max_hp ? `Ждёт восстановления · ${healingWait} с`
+    : state.is_night && state.location === "market" ? t("Аукцион закрыт до утра")
+    : state.auction && !state.is_night ? t`Аукцион · лот из ${state.auction.quantity} · ставка ${state.auction.price} золота`
+    : state.recovery_end_tick ? t("Приходит в себя в госпитале")
+    : healingWait > 0 && hero.hp * 4 <= hero.max_hp ? t`Ждёт восстановления · ${healingWait} с`
     : state.location === "guild_board" && waiting.some(member => member.looking_for_group)
-      ? `Наёмники · ${waiting.find(member => member.looking_for_group).hire_price} золота за спутника`
-    : chest ? (chest.open ? "У открытого сундука" : "У закрытого сундука")
-    : state.rest_until > state.tick ? "Спит в комнате таверны" : "";
+      ? t`Наёмники · ${waiting.find(member => member.looking_for_group).hire_price} золота за спутника`
+    : chest ? (chest.open ? t("У открытого сундука") : t("У закрытого сундука"))
+    : state.rest_until > state.tick ? t("Спит в комнате таверны") : "";
   activity.title = activity.textContent;
   drawMinimap();
 }
@@ -3484,8 +3509,8 @@ for (const name of ["ground", "road", "landmarks"]) {
 
 // Sprite indices follow the rows of the illustrated landmark sheet.
 const mapLandmarks = new Map([
-  ["square", [0, "Оракулово"]], ["forest", [1, "Лесная межа"]], ["dungeon_entry", [2, "Архив"]],
-  ["guild_gate", [3, "Гильдия"]], ["fortress_gate", [4, "Горный Затвор"]], ["sea_pier", [5, "Пристань"]],
+  ["square", [0, t("Оракулово")]], ["forest", [1, t("Лесная межа")]], ["dungeon_entry", [2, t("Архив")]],
+  ["guild_gate", [3, t("Гильдия")]], ["fortress_gate", [4, t("Горный Затвор")]], ["sea_pier", [5, t("Пристань")]],
   ["crossroads", [6]], ["ford", [7]], ["old_cellar", [2]], ["trade_port", [5]],
   ["ferry", [5]], ["forest_camp", [1]], ["watch_oak", [1]],
 ]);
@@ -3737,7 +3762,7 @@ function atlas(layer, graph, mode, showLabels) {
       art.fill();
     }
     if (showLabels && (detailed || dungeon || shortLabel)) {
-      labels.push({name: detailed || dungeon ? node.label : shortLabel, px, py: py + 4,
+      labels.push({name: detailed || dungeon ? t(node.label) : shortLabel, px, py: py + 4,
         priority: shortLabel ? 2 : Number(icon != null)});
     }
   }
@@ -3778,7 +3803,7 @@ function drawMinimap() {
   const underground = state.delve_level != null;
   const isDungeon = node => node.zone === "dungeon" && node.id !== "dungeon_entry";
   const nodesFor = inside => full.nodes.filter(node => isDungeon(node) === inside)
-    .map(node => state.beacon_lit && node.id === "mountain_pass" ? {...node, label: `${node.label} · маяк горит`} : node);
+    .map(node => state.beacon_lit && node.id === "mountain_pass" ? {...node, label: t`${t(node.label)} · маяк горит`} : node);
   const nodes = nodesFor(underground);
   const routes = full.opened_routes || [];
   const graph = underground ? {nodes, dungeon: full.dungeon} : {nodes, terrain: full.terrain, routes};
@@ -4000,7 +4025,7 @@ async function heartbeat(visible = !document.hidden) {
     const message = {tab_id: tab, seq: ++seq, visible_ready: visible, client_version: version};
     if (version >= 10) {
       const awaitingSpeech = state.conversation?.pending && soundEnabled && Number(dialogueVolume.value) &&
-        (dialogueContext || russianVoices().length);
+        (dialogueContext || dialogueVoices(gameLanguage).length);
       const conversation = visible ? activeDialogue?.conversation ?? (awaitingSpeech ? state.conversation : null) : null;
       if (conversation && !conversation.transient) {
         message.dialogue_seq = conversation.seq;
@@ -4027,16 +4052,20 @@ async function heartbeat(visible = !document.hidden) {
     if (el("connection").dataset.tone !== "error") {
       console.warn("Не удалось обновить состояние мира", err);
     }
-    status("Нет соединения", "error");
+    status(t("Нет соединения"), "error");
   }
 }
 
 const createForm = el("create");
 const backstory = el("hero-backstory");
-el("backstory-title").textContent = el("backstory-label").textContent = window.godAccount.words.backstory;
+let suggestedBackstory = "";
+el("backstory-label").textContent = window.godAccount.words.backstory;
+el("backstory-hint").textContent = window.godAccount.words.backstoryHint;
+backstory.placeholder = window.godAccount.words.backstoryPlaceholder;
 el("generate-backstory").textContent = window.godAccount.words.suggest;
+backstory.addEventListener("input", () => backstory.setCustomValidity(""));
 el("generate-backstory").addEventListener("click", () => {
-  backstory.value = pick(window.godAccount.words.drafts.filter(draft => draft !== backstory.value.trim()));
+  rerollBackstory();
   backstory.focus();
 });
 el("account-logout").addEventListener("click", async () => {
@@ -4052,6 +4081,7 @@ const creatorProfiles = [...createForm.querySelectorAll("[data-creator-gender]")
 const creatorScene = el("creator-scene");
 const creatorLoading = el("creator-loading");
 const creatorDrag = el("creator-drag");
+const creatorFrame = el("creator-frame");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const bodyPresets = {
   0: {torso: 0, arms: 0, legs: 0},
@@ -4059,22 +4089,23 @@ const bodyPresets = {
   2: {torso: 1, arms: 1, legs: 1},
 };
 const creatorGroups = [
-  ["build", "Телосложение", [[0, "Среднее"], [1, "Крепкое"], [2, "Стройное"]]],
-  ["skin", "Тон кожи", [[0, "Тёплый", "#d58a60"], [1, "Светлый", "#e8ad86"],
-    [2, "Медный", "#a56643"], [3, "Тёмный", "#764831"]]],
-  ["torso", "Торс", [[0, "Средний"], [1, "Узкий"], [2, "Широкий"]]],
-  ["arms", "Руки", [[0, "Средние"], [1, "Тонкие"], [2, "Крепкие"]]],
-  ["legs", "Ноги", [[0, "Средние"], [1, "Тонкие"], [2, "Мощные"]]],
-  ["traits", "Черты лица", [[0, "Спокойные"], [3, "Суровые"], [5, "Мягкие"]], "face"],
-  ["head", "Форма головы", [[0, "Округлая"], [2, "Широкая"]]],
-  ["style", "Причёска", [[0, "Короткая"], [1, "Без волос"], [2, "Длинные"], [8, "Кудри"]], "hair"],
-  ["hair-color", "Цвет волос", [[0, "Тёмный каштан", "#332318"], [1, "Каштан", "#7c482d"],
-    [2, "Рыжий", "#9c452b"], [3, "Медовый", "#c89451"]], "hair_color"],
+  ["build", t("Телосложение"), [[0, t("Среднее")], [1, t("Крепкое")], [2, t("Стройное")]]],
+  ["skin", t("Тон кожи"), [[0, t("Тёплый"), "#d58a60"], [1, t("Светлый"), "#e8ad86"],
+    [2, t("Медный"), "#a56643"], [3, t("Тёмный"), "#764831"]]],
+  ["torso", t("Торс"), [[0, t("Средний")], [1, t("Узкий")], [2, t("Широкий")]]],
+  ["arms", t("Руки"), [[0, t("Средние")], [1, t("Тонкие")], [2, t("Крепкие")]]],
+  ["legs", t("Ноги"), [[0, t("Средние")], [1, t("Тонкие")], [2, t("Мощные")]]],
+  ["traits", t("Черты лица"), [[0, t("Спокойные")], [3, t("Суровые")], [5, t("Мягкие")]], "face"],
+  ["head", t("Форма головы"), [[0, t("Округлая")], [2, t("Широкая")]]],
+  ["style", t("Причёска"), [[0, t("Короткая")], [1, t("Без волос")], [2, t("Длинные")], [8, t("Кудри")]], "hair"],
+  ["hair-color", t("Цвет волос"), [[0, t("Тёмный каштан"), "#332318"], [1, t("Каштан"), "#7c482d"],
+    [2, t("Рыжий"), "#9c452b"], [3, t("Медовый"), "#c89451"]], "hair_color"],
 ];
 const preview = {gender: "male",
   appearance: {model: "meshy", ...bodyPresets[0], skin: 0, head: 0, face: 0, hair: 2, hair_color: 1},
   angle: -0.32, close: false, still: reducedMotion.matches, portraitRevision: 0};
 const choicesByPart = new Map();
+const creatorSelectionLabels = new Map();
 let appearanceCatalog = null;
 let paintedPortraits = false;
 const picturedOptions = new Set(["build", "face", "hair"]);
@@ -4182,6 +4213,9 @@ function syncCreatorOptions() {
   const build = Number(Object.keys(bodyPresets).find(id =>
     Object.entries(bodyPresets[id]).every(([part, value]) => preview.appearance[part] === value)));
   for (const [part, choices] of choicesByPart) {
+    const choice = choices.get(part === "build" ? build : preview.appearance[part]);
+    const selectedLabel = creatorSelectionLabels.get(part);
+    if (selectedLabel) selectedLabel.textContent = choice?.title || "";
     for (const [value, button] of choices) {
       button.setAttribute("aria-pressed", String(value === (part === "build" ? build : preview.appearance[part])));
       if (part === "hair_color") button.disabled = preview.appearance.hair === 1;
@@ -4217,14 +4251,23 @@ function buildCreatorOptions() {
     const field = document.createElement("fieldset");
     field.className = "creator-option";
     const legend = document.createElement("legend");
-    legend.textContent = label;
+    legend.textContent = t(label);
     const buttons = document.createElement("div");
     buttons.className = "creator-values";
     buttons.classList.toggle("colors", Boolean(values[0][2]));
     buttons.classList.toggle("creator-cards", picturedOptions.has(part));
     buttons.classList.toggle("creator-builds", part === "build");
+    const portraits = picturedOptions.has(part) && part !== "build";
+    buttons.classList.toggle("creator-portraits", portraits);
+    if (portraits) {
+      const current = document.createElement("output");
+      current.className = "creator-selection";
+      legend.append(current);
+      creatorSelectionLabels.set(part, current);
+    }
     const choices = new Map();
-    for (const [value, name, color] of values) {
+    for (const [value, sourceName, color] of values) {
+      const name = t(sourceName);
       const button = document.createElement("button");
       button.type = "button";
       if (color) {
@@ -4234,6 +4277,8 @@ function buildCreatorOptions() {
         button.title = name;
         button.setAttribute("aria-label", name);
       } else if (picturedOptions.has(part)) {
+        button.title = name;
+        button.setAttribute("aria-label", name);
         const image = document.createElement("img");
         image.alt = "";
         image.loading = "lazy";
@@ -4266,7 +4311,8 @@ for (const button of creatorProfiles) {
     for (const option of creatorProfiles) {
       option.setAttribute("aria-pressed", String(option === button));
     }
-    el("creator-title").textContent = preview.gender === "female" ? "Создать героиню" : "Создать героя";
+    el("creator-title").textContent = preview.gender === "female" ? t("Создать героиню") : t("Создать героя");
+    if (!backstory.value.trim() || backstory.value === suggestedBackstory) rerollBackstory();
     if (appearanceCatalog) buildCreatorOptions();
     syncCreatorOptions();
   });
@@ -4278,12 +4324,26 @@ for (const button of creatorSections) {
       option.setAttribute("aria-pressed", String(option === button));
       el(`creator-${option.dataset.creatorSection}`).hidden = option !== button;
     }
-    preview.close = button.dataset.creatorSection !== "body";
-    sendPreview();
+    setCreatorFraming(["face", "hair"].includes(button.dataset.creatorSection));
   });
 }
 
+function setCreatorFraming(close) {
+  preview.close = close;
+  creatorFrame.setAttribute("aria-pressed", String(close));
+  creatorFrame.querySelector("span").textContent = close ? t("В полный рост") : t("Крупный план");
+  sendPreview();
+}
+creatorFrame.addEventListener("click", () => setCreatorFraming(!preview.close));
+
 const pick = values => values[Math.floor(Math.random() * values.length)];
+function rerollBackstory() {
+  const choices = window.godAccount.backstories(preview.gender);
+  suggestedBackstory = pick(choices.filter(draft => draft !== backstory.value.trim()));
+  backstory.value = suggestedBackstory;
+  backstory.setCustomValidity("");
+}
+
 el("creator-random").addEventListener("click", () => {
   const appearance = {model: preview.appearance.model, ...pick(Object.values(bodyPresets))};
   for (const part of ["skin", "head", "face", "hair", "hair_color"]) {
@@ -4293,6 +4353,7 @@ el("creator-random").addEventListener("click", () => {
     appearance.face = pick([...choicesByPart.get("face").keys()].filter(value => value !== appearance.face));
   }
   setAppearance(appearance);
+  rerollBackstory();
 });
 function rotatePreview(amount) {
   preview.angle += amount;
@@ -4360,28 +4421,36 @@ window.addEventListener("message", event => {
   if (event.data !== "hero-remote-creator-ready") return;
   clearTimeout(creatorTimer);
   creatorPreviewReady = true;
-  creatorLoading.hidden = false;
-  creatorLoading.textContent = "";
+  creatorScene.classList.add("creator-ready");
+  creatorLoading.hidden = true;
   creatorDrag.hidden = false;
+  creatorFrame.hidden = false;
 });
 
 function showCreator(view) {
   document.body.classList.add("creator-active");
+  if (!backstory.value.trim()) rerollBackstory();
   el("welcome").hidden = false;
-  if (view.godot) {
-    creatorLoading.textContent = "Загружаем трёхмерную модель…";
+  document.querySelector(".creator-tools").append(menuSoundButton, el("account-logout"));
+  const canShowModel = view.godot && document.createElement("canvas").getContext("webgl2");
+  el("welcome").classList.toggle("creator-flat-preview", !canShowModel);
+  if (canShowModel) {
+    creatorLoading.hidden = false;
+    creatorLoading.textContent = t("Загружаем трёхмерную модель…");
     creatorScene.hidden = false;
     creatorScene.src = `${view.scene_url}?creator`;
     creatorTimer = setTimeout(() => {
-      if (!creatorPreviewReady) creatorLoading.textContent = "Не удалось загрузить трёхмерную модель.";
+      if (!creatorPreviewReady) creatorLoading.textContent = t("Не удалось загрузить трёхмерную модель.");
     }, 20000);
   } else {
-    creatorLoading.textContent = "Трёхмерная модель недоступна.";
+    creatorLoading.textContent = t("Трёхмерная модель недоступна.");
   }
 }
 
 function showWorld(snapshot) {
   document.body.classList.remove("creator-active");
+  el("menu-sound-home").after(menuSoundButton);
+  el("account-logout-home").after(el("account-logout"));
   clearTimeout(creatorTimer);
   if (creatorScene.hasAttribute("src")) {
     creatorScene.hidden = true;
@@ -4391,7 +4460,10 @@ function showWorld(snapshot) {
   if (creatorViewUrl) el("scene").src = creatorViewUrl;
 }
 
-const heroNames = {
+const heroNames = gameLanguage === "en" ? {
+  male: ["Muddle", "Tikhomir", "Prokop", "Yeremey", "Gordey", "Kuzma", "Foma", "Gavrila", "Doughnut", "Braveheart"],
+  female: ["Zabava", "Lada", "Vasilisa", "Marfa", "Ulyana", "Frosya", "Aksinya", "Agrafena", "Dunya", "Lyubava"],
+} : {
   male: ["Бестолк", "Тихомир", "Прокоп", "Еремей", "Гордей", "Кузьма", "Фома", "Гаврила", "Пончик", "Храбрец"],
   female: ["Забава", "Лада", "Василиса", "Марфа", "Ульяна", "Фрося", "Аксинья", "Аграфена", "Дуня", "Любава"],
 };
@@ -4403,6 +4475,12 @@ el("random-name").addEventListener("click", () => {
 
 createForm.addEventListener("submit", async event => {
   event.preventDefault();
+  const story = backstory.value.trim();
+  if (!story) {
+    backstory.setCustomValidity(window.godAccount.words.backstoryRequired);
+    backstory.reportValidity();
+    return;
+  }
   const button = createForm.querySelector('button[type="submit"]');
   if (button.disabled) return;
   button.disabled = true;
@@ -4411,7 +4489,7 @@ createForm.addEventListener("submit", async event => {
   try {
     const name = el("hero-name").value;
     showWorld(await api("/api/world", {name, gender: preview.gender, appearance: preview.appearance,
-      backstory: backstory.value.trim()}));
+      backstory: story}));
     await heartbeat();
   } catch (err) { feedback.textContent = err.message; }
   finally { button.disabled = false; }
@@ -4427,7 +4505,7 @@ for (const kind of ["positive", "negative"]) {
     let failure;
     try {
       snapshot = await api("/api/intervention", {kind, request_id:randomId()});
-      if (!snapshot.intervention) failure = "Герой сейчас не может принять знак";
+      if (!snapshot.intervention) failure = t("Герой сейчас не может принять знак");
     } catch (err) { failure = err.message; }
     finally {
       requestBusy = false;
@@ -4494,12 +4572,23 @@ for (const [button, hint] of possessionHints) {
   });
 }
 
+async function loadClientVersion() {
+  const {game_version, client_version} = await api("/api/version");
+  const label = el("app-build");
+  label.textContent = `${game_version} · ${t("Сборка")} ${client_version}`;
+  label.hidden = false;
+  return client_version;
+}
+
+const initialClientVersion = loadClientVersion().catch(() => null);
+
 async function start() {
   try {
     if (!await window.godAccount.requireEntry(start)) return;
     el("account-logout").hidden = !window.godAccount.authenticated;
-    el("account-logout").textContent = window.godAccount.words.signOut;
-    version = (await api("/api/version")).client_version;
+    el("account-logout").setAttribute("aria-label", window.godAccount.words.signOut);
+    el("account-logout").title = window.godAccount.words.signOut;
+    version = await initialClientVersion ?? await loadClientVersion();
     const [view, portraits] = await Promise.all([
       api("/api/view"), api("/art/creator/catalog/painted/catalog.json").catch(() => null),
     ]);
@@ -4538,7 +4627,7 @@ async function start() {
           playSound(event.data.cue);
         } else if (event.data?.type === "hero-remote-resident-greeting" && typeof event.data.line === "string") {
           const greeting = el("resident-greeting");
-          greeting.textContent = `«${event.data.line}»`;
+          greeting.textContent = `«${t(event.data.line)}»`;
           greeting.hidden = false;
           el("event-empty").hidden = true;
           clearTimeout(greeting.dismiss);
@@ -4576,16 +4665,15 @@ async function start() {
       if (err.status !== 404) throw err;
       if (view.godot) await loadCreatorCatalog(view.scene_url);
       showCreator(view);
-      status("Готово");
+      status(t("Готово"));
     }
     setInterval(() => { if (!document.hidden) heartbeat(); }, 1000);
-    setInterval(refreshUsage, 5000);
     document.addEventListener("visibilitychange", () => {
       syncSheetPreviews();
       heartbeat();
     });
   } catch (err) {
-    status("Ошибка загрузки", "error");
+    status(t("Ошибка загрузки"), "error");
     console.error("Не удалось загрузить игру", err);
   }
 }

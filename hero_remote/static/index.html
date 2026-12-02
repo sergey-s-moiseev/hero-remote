@@ -3,31 +3,77 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=109">
-<script src="/god-onboarding.js?v=109" defer></script>
-<script src="/play.js?v=109" defer></script>
+<title>Самовольцы</title>
+<link rel="stylesheet" href="/play.css?v=112&amp;rev=creator">
+<script src="/i18n.js?v=112&amp;rev=creator" defer></script>
+<script src="/god-onboarding.js?v=112&amp;rev=creator" defer></script>
+<script src="/play.js?v=112&amp;rev=creator" defer></script>
 </head>
 <body>
 <main>
   <header class="game-header">
-    <h1>Герой на удалёнке</h1>
+    <h1 class="brand-mark"><img src="/art/branding/samovoltsy.webp" alt="Самовольцы" width="1774" height="887"></h1>
     <span id="connection" role="status" data-tone="idle">Проверяем соединение…</span>
   </header>
   <p id="error" role="alert"></p>
-  <button id="account-logout" class="account-logout" type="button" hidden>Выйти</button>
-  <section id="auth-gate" class="auth-gate" aria-labelledby="auth-title" hidden></section>
+  <template id="language-flags">
+        <button type="button" data-auth-language="ru" aria-label="Русский" aria-pressed="false" title="Русский">
+          <svg aria-hidden="true" viewBox="0 0 24 16">
+            <path fill="#fff" d="M0 0h24v16H0z"/><path fill="#1554a7" d="M0 5.33h24V16H0z"/><path fill="#bc353c" d="M0 10.67h24V16H0z"/>
+          </svg><span lang="ru">RU</span>
+        </button>
+        <button type="button" data-auth-language="en" aria-label="English" aria-pressed="false" title="English">
+          <svg aria-hidden="true" viewBox="0 0 24 16">
+            <path fill="#253b71" d="M0 0h24v16H0z"/><path stroke="#fff" stroke-width="3" d="m0 0 24 16m0-16L0 16"/>
+            <path stroke="#b92c42" stroke-width="1.2" d="m0 0 24 16m0-16L0 16"/><path stroke="#fff" stroke-width="5" d="M12 0v16M0 8h24"/>
+            <path stroke="#b92c42" stroke-width="2.8" d="M12 0v16M0 8h24"/>
+          </svg><span lang="en">EN</span>
+        </button>
+  </template>
+  <span id="menu-sound-home" hidden></span>
+  <button id="menu-sound" class="menu-sound" type="button" aria-pressed="false" aria-label="Включить звук">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M11 5 6 9H3v6h3l5 4z"/>
+      <path class="sound-on" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
+      <path class="sound-off" d="m16 9 5 6m0-6-5 6"/>
+    </svg>
+  </button>
+  <span id="account-logout-home" hidden></span>
+  <button id="account-logout" class="account-logout" type="button" aria-label="Выйти" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/art/sheet-icons.svg#exit"/></svg>
+  </button>
 
-  <section id="welcome" aria-labelledby="creator-title" hidden>
-    <div class="creator-preview">
-      <div class="creator-intro">
-        <img id="creator-portrait" alt="" width="55" height="55">
-        <h2 id="creator-title">Создать героя</h2>
+  <section id="auth-gate" class="auth-gate" aria-labelledby="auth-title" hidden>
+    <div class="auth-landscape">
+      <img class="brand-mark auth-brand" src="/art/branding/samovoltsy.webp" alt="Самовольцы" width="1774" height="887">
+      <span class="auth-place">Оракулово</span>
+    </div>
+    <div class="auth-page">
+      <div id="auth-content"></div>
+      <div class="auth-tools">
+        <div class="language-switch" data-language-flags role="group" aria-label="Язык"></div>
       </div>
+    </div>
+  </section>
+  <section id="welcome" aria-labelledby="creator-title" hidden>
+    <div class="welcome-brand">
+      <img class="brand-mark" src="/art/branding/samovoltsy.webp" alt="Самовольцы" width="1774" height="887">
+      <h2 id="creator-title" class="visually-hidden">Создать героя</h2>
+      <div class="creator-tools">
+        <div class="language-switch" data-language-flags role="group" aria-label="Язык"></div>
+      </div>
+    </div>
+    <div class="creator-preview">
+      <img id="creator-portrait" alt="" width="55" height="55">
       <iframe id="creator-scene" tabindex="-1" title="Трёхмерный облик героя" hidden></iframe>
       <p id="creator-loading" class="creator-loading" role="status"></p>
       <div id="creator-drag" class="creator-drag" tabindex="0" role="region"
            aria-label="Поворот героя стрелками влево и вправо" hidden></div>
+      <button id="creator-frame" class="creator-frame" type="button" aria-pressed="false" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/art/sheet-icons.svg#expand"/></svg>
+        <span>Крупный план</span>
+      </button>
     </div>
     <form id="create" class="creator-editor">
       <div class="creator-profiles" role="group" aria-label="Пол персонажа">
@@ -40,7 +86,8 @@
           <button type="button" data-creator-section="face" aria-pressed="false" aria-controls="creator-face">Лицо</button>
           <button type="button" data-creator-section="hair" aria-pressed="false" aria-controls="creator-hair">Волосы</button>
         </div>
-        <button id="creator-random" type="button" aria-label="Случайная внешность" title="Случайная внешность">
+        <button id="creator-random" type="button" aria-label="Случайная внешность и предыстория"
+                title="Случайная внешность и предыстория">
           <span class="dice-icon" aria-hidden="true"></span>
         </button>
       </div>
@@ -74,12 +121,15 @@
             </button>
           </div>
         </div>
-        <details class="creator-backstory">
-          <summary id="backstory-title">Предыстория (необязательно)</summary>
-          <label for="hero-backstory" id="backstory-label">Предыстория</label>
-          <textarea id="hero-backstory" name="backstory" rows="3" maxlength="480"></textarea>
-          <button type="button" id="generate-backstory">Предложить историю</button>
-        </details>
+        <div class="creator-backstory">
+          <div class="creator-backstory-heading">
+            <label for="hero-backstory" id="backstory-label">Предыстория</label>
+            <button type="button" id="generate-backstory">Предложить историю</button>
+          </div>
+          <textarea id="hero-backstory" name="backstory" rows="3" maxlength="480" required
+                    aria-describedby="backstory-hint"></textarea>
+          <p id="backstory-hint"></p>
+        </div>
         <p id="creator-error" role="alert"></p>
         <button class="creator-submit" type="submit">Войти в Оракулово <span aria-hidden="true">→</span></button>
       </div>
@@ -458,6 +508,10 @@
       </form>
     </header>
     <div class="settings-body">
+      <div class="settings-section settings-language">
+        <span>Язык</span>
+        <div class="language-switch" data-language-flags role="group" aria-label="Язык"></div>
+      </div>
       <div class="settings-section" role="group" aria-label="Звук">
         <button id="sound" type="button" aria-pressed="false" title="Включить звук">
           <span class="speaker-icon" aria-hidden="true"></span><span>Звук</span>
@@ -481,19 +535,6 @@
           <span>Кровь в бою</span><input id="combat-blood" type="checkbox" checked>
         </label>
       </div>
-      <details id="usage" class="usage">
-        <summary>Расход ИИ</summary>
-        <div class="usage-panel">
-          <table>
-            <caption>Токены и стоимость за этот мир</caption>
-            <thead>
-              <tr><th scope="col">Сервис</th><th scope="col">Вход</th><th scope="col">Выход</th><th scope="col">Цена</th></tr>
-            </thead>
-            <tbody id="usage-rows"></tbody>
-          </table>
-          <p id="usage-status" role="status">Загружаем статистику…</p>
-        </div>
-      </details>
     </div>
   </dialog>
   <dialog id="absence-digest" aria-labelledby="absence-digest-title">
@@ -714,5 +755,6 @@
 
 </main>
 
+<small id="app-build" hidden></small>
 </body>
 </html>

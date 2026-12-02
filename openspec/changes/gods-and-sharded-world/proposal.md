@@ -5,7 +5,7 @@ The Wayward needs a player identity that matters in the world, heroes who can dr
 ## What Changes
 
 - Introduce email OTP sign-in, unique public God names, and a three-month inactivity transition to Limbo.
-- Rework hero creation around an editable optional backstory and a scene-based appearance editor. Show a character's patron alongside their class.
+- Rework hero creation around a required backstory and a scene-based appearance editor. Use the backstory to inform the hero's starting outlook. Show a character's patron alongside their class.
 - Make devotion, personal trust, public reputation, and active God age visible through autonomous choices.
 - Give new and returning characters current world knowledge based on actual quest activity. Preserve personal memories and plans across restarts and shard moves.
 - Split local simulation into shards with one world economy and shared story state. Balance occupancy, service congestion, and encounters using staging measurements.

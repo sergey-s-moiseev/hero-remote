@@ -148,6 +148,10 @@ func stance_weight() -> float:
 	return _base_weight if _base == Base.STANCE else 0.0
 
 
+func idle_weight() -> float:
+	return 1.0 if _base == Base.IDLE else 1.0 - _base_weight
+
+
 func has_stance_anchor() -> bool:
 	return _base == Base.STANCE and _library.get_animation(_base_clip).has_meta("anchor")
 

@@ -30,13 +30,14 @@ from .equipment import AMMUNITION
 from .flavor import dialogue_tone_key
 from .inventory import ITEM_NAMES, describe_item, item_rarity
 from .journal import quiet_gear_event
-from .ledger import LedgerError, PostgresLedger, SQLiteBudget, campaign_usage, daily_campaign_usage
+from .ledger import LedgerError, PostgresLedger, SQLiteBudget, daily_campaign_usage
 from .narrative import NarrativeJournal, journal_items, saved_generated_speech
 from .postgres import configured_dsn
 from .session import ANIMATION_DEFAULT, CLIENT_VERSION, SessionBusy, SessionStore, _owner_key
 from .world import TICK_SECONDS
 
 
+GAME_VERSION = "1.0.0"
 MARKET_RECEIPT_EVENTS = {
     "market_trade": "market", "ammunition_bought": "market", "auction_bought": "market",
 }
@@ -147,7 +148,7 @@ class CreateWorld(Command):
     name: str
     gender: Literal["male", "female"]
     appearance: HeroAppearance | None = None
-    backstory: str = Field(default="", max_length=480)
+    backstory: str = Field(min_length=1, max_length=480)
 
 
 class EmailCodeRequest(Command):
@@ -240,6 +241,9 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
                       else os.environ.get("HERO_REMOTE_ADMIN_PASSWORD"))
     fortress_demo_enabled = os.environ.get("HERO_REMOTE_DEMO_WORLDS") == "1"
     basic = HTTPBasic(auto_error=False)
+    stage_test_otp = os.environ.get("HERO_REMOTE_STAGE_TEST_OTP") == "1"
+    if stage_test_otp and not os.environ.get("HERO_REMOTE_OTP_SPOOL"):
+        raise RuntimeError("Stage test OTP requires the development outbox")
     if account_secret is None:
         if filename := os.environ.get("HERO_REMOTE_ACCOUNT_SECRET_FILE"):
             account_secret = Path(filename).read_bytes().strip()
@@ -387,7 +391,8 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
                         return future
             app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, submit_teacher=submit_teacher,
                                            submit_sign_analysis=submit_sign_analysis, submit_impulse=submit_impulse)
-            app.state.accounts = Accounts(app.state.store.account_db, account_secret, send_code) if account_secret else None
+            app.state.accounts = (Accounts(app.state.store.account_db, account_secret, send_code,
+                                           stage_test_otp=stage_test_otp) if account_secret else None)
             app.state.journal = NarrativeJournal(narrator, save_line=app.state.store.save_generated_line)
             app.state.submit_gazette = submit_gazette
             app.state.gazettes = OrderedDict()
@@ -467,7 +472,7 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
         path = request.url.path
         static_asset = path.startswith(("/art/", "/music/", "/effects/", "/fonts/", "/sound/"))
         versioned = (path.startswith(f"{scene_path}/") or
-                     (static_asset or path in {"/play.css", "/play.js", "/god-onboarding.js"})
+                     (static_asset or path in {"/play.css", "/play.js", "/i18n.js", "/god-onboarding.js"})
                      and request.query_params.get("v") == str(CLIENT_VERSION))
         if response.status_code in {200, 206, 304} and versioned:
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
@@ -752,6 +757,10 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
     async def javascript():
         return FileResponse(STATIC / "play.js", media_type="application/javascript")
 
+    @app.get("/i18n.js")
+    async def localization():
+        return FileResponse(STATIC / "i18n.js", media_type="application/javascript")
+
     @app.get("/god-onboarding.js")
     async def god_onboarding():
         return FileResponse(STATIC / "god-onboarding.js", media_type="application/javascript")
@@ -762,7 +771,7 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
 
     @app.get("/api/version")
     async def version():
-        return {"client_version": CLIENT_VERSION}
+        return {"game_version": GAME_VERSION, "client_version": CLIENT_VERSION}
 
     def require_accounts(request):
         if (accounts := request.app.state.accounts) is None:
@@ -829,6 +838,8 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
         appearance = command.appearance.model_dump(exclude_none=True) if command.appearance else None
         account = current_account(request)
         backstory = "".join(ch for ch in command.backstory if ch.isprintable() or ch == "\n").strip()
+        if not backstory:
+            raise HTTPException(422, "Write or generate a backstory for your hero.")
         if account:
             owner = invoke(store.create, command.name, command.gender, appearance=appearance, backstory=backstory,
                            owner_token=account.owner_token, god_id=account.id, god_name=account.god_name,
@@ -930,14 +941,6 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
         if not hero_owner or not (image := invoke(request.app.state.store.read_postcard, hero_owner, seq)):
             raise HTTPException(404)
         return Response(b64decode(image), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
-
-    @app.get("/api/usage")
-    def usage(request: Request, hero_owner: str | None = Depends(resolve_owner)):
-        if not hero_owner:
-            raise HTTPException(404, "Мир не найден")
-        ledger = request.app.state.ai_ledger
-        report = ledger.campaign_usage if ledger else campaign_usage
-        return invoke(report, invoke(_owner_key, hero_owner))
 
     @app.post("/api/heartbeat")
     async def heartbeat(command: Heartbeat, request: Request, hero_owner: str | None = Depends(resolve_owner)):

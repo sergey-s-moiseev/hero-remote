@@ -746,15 +746,16 @@ def add_hand_grip(body, rig, profile, side):
         knuckles = (.037 if female else .055) - (.26 if female else .16) * max(across, 0)
         radius = .015 if female else .020
         travel = max(0, y - knuckles)
-        angle = min(2.85, travel / radius)
+        # Bring the fingertips around the handle toward the thumb without over-bending the knuckles.
+        angle = min(3.15, travel / (radius * .81))
         finger = smoothstep(-.039, -.020, across)
         palm_depth = (.002 if female else .008) - .22 * across
         arc = max(.007, radius - (z - palm_depth))
         thumb = (1 - finger) * smoothstep(.008, .047, y)
-        tip = .35 * (travel - angle * radius)
+        tip = max(0, travel - angle * radius * .81) * .30
         curl_y = (arc * sin(angle) + tip * cos(angle) - travel) * finger
         curl_z = (arc * (1 - cos(angle)) + tip * sin(angle)) * finger
-        target.co = rest @ Vector((x + mirror * .017 * thumb, y + curl_y, z + curl_z + .014 * thumb))
+        target.co = rest @ Vector((x + mirror * .022 * thumb, y + curl_y, z + curl_z + .018 * thumb))
 
 
 def action(rig, label, duration):

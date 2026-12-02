@@ -22,7 +22,7 @@ from .campaign_map import (ARRIVALS, CELLAR_ROOMS, DUNGEON, FORTRESS_FLOORS, FOR
                            tavern_stair_route, travel_path, unlocked_surface_edges, visible_path, with_visits)
 from .conversation import (MAX_NARRATED, MAX_TURNS, RECENT_TOPICS, ROUTE_LINES, TABLE_LINES, TOPICS,
                            Conversation, previous_exchange, retain, select_topic)
-from .decisions import PRIORITIES, SIGN_TRUST, Mind, choose, decision_options, prior_scores
+from .decisions import PRIORITIES, SIGN_TRUST, Mind, backstory_priority, choose, decision_options, prior_scores
 from .enemy_behavior import preferred_action as enemy_preferred_action, temperament as enemy_temperament
 from .enemy_tags import ENEMY_TAGS
 from .monster_roster import FORTRESS_REGIONAL_GUARDS, MONSTERS, ROOM_POOLS, SURFACE_POOLS
@@ -431,7 +431,6 @@ class Campaign:
         self._weather_remark_tick = None
         self.appearance = hero_look(seed)
         self.god_id = self.god_name = None
-        self.backstory = ""
         self.first_named_prayer = False
         self.world = World(seed)
         self.world.life_event = self._remember_life_event
@@ -2813,6 +2812,16 @@ class Campaign:
                          "courage_modifier": courage}
         observation = mind.observe(situation, goal, facts, tuple(actions), tags)
         return replace(observation, actor_id=actor_id) if actor_id != mind.actor_id else observation
+
+    @property
+    def backstory(self):
+        return self.minds["hero"].backstory
+
+    def set_backstory(self, text):
+        mind = self.minds["hero"]
+        mind.backstory = text
+        if priority := backstory_priority(text):
+            mind.outlook = replace(mind.outlook, priority=priority)
 
     def _life_actor(self, actor_id):
         if actor_id == "hero" or actor_id == self._surface_actor:

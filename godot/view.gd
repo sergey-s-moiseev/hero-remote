@@ -183,6 +183,7 @@ var arena_search_position := Vector3.ZERO
 var arena_search_effect: Node3D
 var last_arena_event := 0
 var arena_outcome := ""
+var english_ui := false
 var arena_outcome_until := 0.0
 var arena_end_label := Label3D.new()
 var deferred_arena := {}
@@ -671,7 +672,7 @@ func _set_first_person(enabled: bool) -> void:
 
 
 func _set_combat_label(kind: String, combat: Dictionary) -> void:
-	var label: String = enemy_names.get(kind, "Противник")
+	var label: String = enemy_names.get(kind, "Opponent" if english_ui else "Противник")
 	var stats: Dictionary = combat
 	if (not stats.has("enemy_hp") and live_combat is Dictionary
 			and live_combat.get("enemy_id") == combat.get("enemy_id")
@@ -1666,10 +1667,19 @@ func _apply_arena(facts: Variant, events: Array, transfer_tick: float, visual_or
 				performance.play_round(details, match_arena.competitor, "arena-opponent", avatar.ranged_weapon, {})
 				match_arena.applaud(int(event.seq))
 		elif event.kind == "arena_finished":
-			arena_outcome = {"victory": "Победа на арене", "win": "Победа на арене",
-				"defeat": "Поражение на арене", "loss": "Поражение на арене",
-				"draw": "Ничья на арене"}.get(event.details.get("outcome", ""), "Поединок завершён")
+			arena_outcome = _arena_result(event.details.get("outcome", ""))
 			arena_outcome_until = snapshot_tick + 12
+
+
+func _arena_result(outcome: String) -> String:
+	match outcome:
+		"victory", "win":
+			return "Arena victory" if english_ui else "Победа на арене"
+		"defeat", "loss":
+			return "Arena defeat" if english_ui else "Поражение на арене"
+		"draw":
+			return "Arena draw" if english_ui else "Ничья на арене"
+	return "Duel complete" if english_ui else "Поединок завершён"
 
 
 func _arena_origin(origin: Variant) -> Vector3:
@@ -1770,6 +1780,7 @@ func _incoming_round(snapshot: Dictionary, at: String) -> Dictionary:
 
 
 func apply_snapshot(snapshot: Dictionary) -> void:
+	english_ui = snapshot.get("language", "ru") == "en"
 	if not deferred_combat.is_empty():
 		deferred_combat = snapshot
 		return
@@ -1784,7 +1795,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 				performance.play_round(event.details, match_arena.competitor, "arena-opponent", avatar.ranged_weapon, {})
 				match_arena.applaud(int(event.seq))
 				last_arena_event = int(event.seq)
-				arena_outcome = "Поединок завершён"
+				arena_outcome = _arena_result("")
 				arena_outcome_until = render_tick + 5.0
 				deferred_arena = snapshot
 				arena_visual_hold = 1.2

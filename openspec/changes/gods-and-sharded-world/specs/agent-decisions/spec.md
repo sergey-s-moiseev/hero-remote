@@ -2,7 +2,12 @@
 
 ### Requirement: Character-Chosen Goals and Plans
 
-Heroes and adventurers SHALL choose goals using traits, obligations, beliefs, resources, and current information. They SHALL preserve multi-step plans across visits and revise them when relevant conditions change. Backstory MAY inform personal history and dialogue. A generated backstory SHALL NOT confer unconfirmed gameplay advantages.
+Heroes and adventurers SHALL choose goals using traits, obligations, beliefs, resources, and current information. They SHALL preserve multi-step plans across visits and revise them when relevant conditions change. Each hero's backstory SHALL persist as part of their identity and be available in observations independently of episodic memory retention. A clear theme in the backstory SHALL inform the hero's starting outlook and therefore local choices. A backstory SHALL NOT grant items, completed objectives, or stat bonuses.
+
+#### Scenario: A hero remembers their origins after a long time
+
+- **WHEN** routine memories rotate out and the campaign reloads
+- **THEN** the hero retains their full backstory and uses their saved outlook when choosing what to do
 
 #### Scenario: A planned companion is injured
 

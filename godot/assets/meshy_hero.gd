@@ -279,7 +279,7 @@ func mix_anchor() -> Vector3:
 
 
 func apply_mix(source: Node3D, joints: Dictionary, delta: float, arm_pose: Dictionary = {},
-		arm_weight := 0.0, hold_bow := false, carry_shield := false, two_handed := false) -> void:
+		arm_weight := 0.0, hold_bow := false, carry_shield := false, two_handed := false, relaxed := false) -> void:
 	transform = source.transform
 	mixer.advance(delta)
 	for slot in _rest_bones.size():
@@ -309,6 +309,18 @@ func apply_mix(source: Node3D, joints: Dictionary, delta: float, arm_pose: Dicti
 			var delta_pose := preserved.slerp(replacement, arm_weight)
 			var inverse_parent := _rest_inverses[parent] if parent >= 0 else Quaternion.IDENTITY
 			skeleton.set_bone_pose_rotation(index, (inverse_parent * delta_pose * bone_rest).normalized())
+	if relaxed and mixer.active_overlay() == &"":
+		var width := 0.14
+		if catalog and (catalog.garment or catalog.fitted_build == 2):
+			width = 0.18
+		for side in ["R", "L"]:
+			var index: int = bones["upper_arm." + side]
+			var parent := skeleton.get_bone_parent(index)
+			var outward := signf(skeleton.get_bone_global_rest(index).origin.x)
+			var spread := Quaternion(Vector3.BACK, outward * width * mixer.idle_weight())
+			var in_parent := _rest_inverses[parent] * spread * _body_rests[parent]
+			var rotation := skeleton.get_bone_pose_rotation(index)
+			skeleton.set_bone_pose_rotation(index, (in_parent * rotation).normalized())
 	_sync_sockets(source, joints)
 
 

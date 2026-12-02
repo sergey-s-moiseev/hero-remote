@@ -7,6 +7,7 @@ from .progression import PAST_EXPERIENCE, PREFERRED_SKILLS, animal_affinity, apt
 from collections import deque
 from dataclasses import dataclass, field, fields
 from random import Random
+from re import findall
 from types import MappingProxyType
 from typing import Mapping
 
@@ -60,6 +61,26 @@ PRIORITIES = {
     "hospitality": "Ценит гостеприимство и замечает, когда кому-то нужна передышка.",
     "independence": "Ценит самостоятельность и возможность выбирать свой путь.",
 }
+BACKSTORY_THEMES = {
+    "duty": ("duty", "oath", "vow", "obligation", "долг", "клятв", "обязан"),
+    "solidarity": ("rescu", "protect", "together", "friend", "спас", "защит", "вместе", "друз", "товарищ"),
+    "preparation": ("cautio", "prepar", "surviv", "suppl", "осторож", "подготов", "выжил", "запас"),
+    "discovery": ("explor", "discover", "myster", "curio", "unknown", "research", "исслед", "открыт", "тайн", "неизвест"),
+    "craft": ("craft", "blacksmith", "forge", "mend", "repair", "ремес", "кузн", "мастер", "чини", "чинит"),
+    "hospitality": ("innkeep", "host", "guest", "tavern", "гостеприим", "постоял", "таверн", "гост"),
+    "independence": ("freedom", "independ", "drifter", "свобод", "независ", "одиноч", "скитал"),
+}
+
+
+def backstory_priority(text: str) -> str | None:
+    words = set(findall(r"[^\W\d_]+", text.casefold()))
+    matches = {priority: sum(word.startswith(stems) for word in words)
+               for priority, stems in BACKSTORY_THEMES.items()}
+    best = max(matches.values())
+    winners = [priority for priority, count in matches.items() if count == best]
+    return winners[0] if best and len(winners) == 1 else None
+
+
 CAST_PRIORITIES = {
     "clerk": "duty", "innkeeper": "hospitality", "caretaker": "solidarity", "physician": "preparation",
     "guard": "duty", "guild_registrar": "duty", "guild_instructor": "craft", "guild_ranker": "duty",
@@ -111,6 +132,7 @@ class Observation:
     tags: tuple[str, ...]
     outlook: Outlook = field(default_factory=Outlook)
     relationships: Mapping[str, int] = field(default_factory=dict)
+    backstory: str = ""
 
 
 @dataclass
@@ -130,6 +152,7 @@ class Mind:
     _seen: dict = field(default_factory=dict, repr=False)
     combat_lessons: dict[str, set[str]] = field(default_factory=dict)
     long_term: dict = field(default_factory=dict)
+    backstory: str = ""
 
     SEEN_LIMIT = 4096  # максимум запомненных событий; самые старые вытесняются
 
@@ -258,7 +281,7 @@ class Mind:
                            self.traits, self.quirk, self.fear, self.confidence, self.trust,
                            MappingProxyType(self.preferences.copy()), memories, beliefs, tuple(tags), self.outlook,
                            MappingProxyType({actor: score for actor, score in self.relationships.items()
-                                             if actor in context}))
+                                             if actor in context}), self.backstory)
 
 
 @dataclass(frozen=True)

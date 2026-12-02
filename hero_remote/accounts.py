@@ -21,6 +21,8 @@ MAX_DAILY_SENDS = 8
 MAX_ATTEMPTS = 5
 EMAIL_PATTERN = re.compile(r"[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+")
 CODE_PATTERN = re.compile(r"[0-9]{6}")
+STAGE_TEST_EMAIL = "test@test.ru"
+STAGE_TEST_CODE = "0000"
 CONFUSABLES = str.maketrans("асеорхуікмтнв", "aceopxyikmthb")
 
 SCHEMA = (
@@ -100,16 +102,24 @@ def normalize_god_name(value):
 
 
 class Accounts:
-    def __init__(self, db_factory, secret, send_code, *, now=time):
+    def __init__(self, db_factory, secret, send_code, *, now=time, stage_test_otp=False):
         if len(secret) < 32:
             raise ValueError("The account secret must contain at least 32 bytes")
         self.db_factory = db_factory
         self.secret = secret
         self.send_code = send_code
         self.now = now
+        self.stage_test_otp = stage_test_otp
         with self.db_factory() as db:
             for statement in SCHEMA:
                 db.execute(statement)
+            if stage_test_otp:
+                self._ensure_account(db, STAGE_TEST_EMAIL, now())
+
+    @staticmethod
+    def _ensure_account(db, email, now):
+        db.execute("INSERT INTO god_accounts VALUES (?, ?, ?, ?) ON CONFLICT (email) DO NOTHING",
+                   (token_urlsafe(18), email, now, token_urlsafe(32)))
 
     def _code_hash(self, email, code):
         return digest(self.secret, f"otp:{email}:{code}".encode(), "sha256").hex()
@@ -117,7 +127,8 @@ class Accounts:
     def request_code(self, email):
         email = normalize_email(email)
         now = self.now()
-        code = f"{randbelow(1_000_000):06d}"
+        stage_test = self.stage_test_otp and email == STAGE_TEST_EMAIL
+        code = STAGE_TEST_CODE if stage_test else f"{randbelow(1_000_000):06d}"
         with self.db_factory() as db:
             allowed = db.execute("""
                 INSERT INTO god_otp VALUES (?, ?, ?, ?, 1, 0, 0)
@@ -131,12 +142,13 @@ class Accounts:
                 RETURNING email
                 """, (email, self._code_hash(email, code), now, now, now - 86400, now - 86400,
                       now - SEND_INTERVAL, now - 86400, MAX_DAILY_SENDS)).fetchone()
-        if allowed:
+        if allowed and not stage_test:
             self.send_code(email, code)
 
     def verify(self, email, code):
         email = normalize_email(email)
-        if CODE_PATTERN.fullmatch(code) is None:
+        stage_code = self.stage_test_otp and email == STAGE_TEST_EMAIL and code == STAGE_TEST_CODE
+        if CODE_PATTERN.fullmatch(code) is None and not stage_code:
             return None
         now = self.now()
         with self.db_factory() as db:
@@ -148,8 +160,7 @@ class Accounts:
                 """, (self._code_hash(email, code), email, now - CODE_SECONDS, MAX_ATTEMPTS)).fetchone()
             if attempt is None or not attempt[0]:
                 return None
-            db.execute("INSERT INTO god_accounts VALUES (?, ?, ?, ?) ON CONFLICT (email) DO NOTHING",
-                       (token_urlsafe(18), email, now, token_urlsafe(32)))
+            self._ensure_account(db, email, now)
             account = Account(*db.execute(ACCOUNT_QUERY + " WHERE account.email = ?", (email,)).fetchone())
             token = token_urlsafe(32)
             db.execute("DELETE FROM god_sessions WHERE expires_at <= ?", (now,))

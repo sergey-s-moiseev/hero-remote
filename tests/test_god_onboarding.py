@@ -20,6 +20,24 @@ def utc(year, month, day):
 
 
 class GodOnboardingTest(TestCase):
+    def test_stage_code_only_unlocks_the_designated_test_account_once(self):
+        with TemporaryDirectory() as folder:
+            store = SessionStore(Path(folder) / "worlds")
+            sent = {}
+            try:
+                accounts = Accounts(store.account_db, b"t" * 32, sent.__setitem__, stage_test_otp=True)
+                accounts.request_code("test@test.ru")
+                accounts.request_code("other@example.test")
+                self.assertNotIn("test@test.ru", sent)
+                self.assertIsNone(accounts.verify("other@example.test", "0000"))
+                self.assertIsNone(Accounts(store.account_db, b"t" * 32, sent.__setitem__)
+                                  .verify("test@test.ru", "0000"))
+                account, token = accounts.verify("test@test.ru", "0000")
+                self.assertEqual(accounts.lookup(token), account)
+                self.assertIsNone(accounts.verify("test@test.ru", "0000"))
+            finally:
+                store.close()
+
     def test_otp_is_single_use_and_equivalent_names_are_unique(self):
         with TemporaryDirectory() as folder, TemporaryDirectory() as second_folder:
             with_store = SessionStore(Path(folder) / "worlds")
@@ -47,6 +65,9 @@ class GodOnboardingTest(TestCase):
             self.assertEqual(asgi_request(app, "PUT", "/api/auth/god", {"name": "Écho"}, first)[0], 200)
             second = sign_in("second@example.test")
             self.assertEqual(asgi_request(app, "PUT", "/api/auth/god", {"name": "E\u0301CHO"}, second)[0], 409)
+            for invalid in ({}, {"backstory": " \n\t "}):
+                body = {"name": "Alex", "gender": "male", **invalid}
+                self.assertEqual(asgi_request(app, "POST", "/api/world", body, first)[0], 422)
             status, headers, hero = asgi_request(app, "POST", "/api/world",
                                                 {"name": "Alex", "gender": "male", "backstory": "From the coast."}, first)
             self.assertEqual(status, 200)
@@ -107,3 +128,17 @@ class GodOnboardingTest(TestCase):
         self.assertTrue(restored.first_named_prayer)
         memory, = restored.minds["hero"].recollections(("god:god-a",), related_only=True)
         self.assertEqual(memory.outcome, "first_prayer")
+
+    def test_backstory_stays_in_hero_observations_after_memory_rotation(self):
+        campaign = Campaign(42)
+        story = "I learned my craft in a forge and mended tools for travelers."
+        campaign.set_backstory(story)
+        mind = campaign.minds["hero"]
+        for index in range(mind.SEEN_LIMIT + 1):
+            mind.remember(index, "travelled", ("square",), important=True)
+        restored = load_campaign(dump_campaign(campaign))
+        hero = restored._observation("hero", "route", "travel", {}, ("go_solo",), ())
+        clerk = restored._observation("clerk", "route", "travel", {}, ("go_solo",), ())
+        self.assertEqual(hero.backstory, story)
+        self.assertEqual(hero.outlook.priority, "craft")
+        self.assertEqual(clerk.backstory, "")
