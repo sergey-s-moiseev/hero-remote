@@ -1,8 +1,15 @@
-# Герой на удалёнке / Hero Remote
+# The Wayward
 
-Сатирическая трёхмерная zero-player RPG для web. Игрок задаёт имя и пол героя, затем только наблюдает и применяет «Сделать хорошо» / «Сделать плохо» за Божественную прану. Герой и все NPC принимают решения самостоятельно.
+The Wayward is a browser game by **Sergey S. Moiseev**. It is a tabletop-inspired experiment in what happens when everyone in a fantasy town, including the hero, gets to make their own decisions.
 
-На локальном стенде герой и авантюристы принимают решения по правилам с чертами, памятью и привычками. У каждого персонажа своя небольшая NumPy-сеть, которая уточняет оценки действий после первого игрового дня. Jev проверяет трудные эпизоды пакетными уроками. DeepSeek пишет короткие реплики к состоявшимся событиям в видимых вкладках.
+You create an adventurer, give them a past, and become their god. They might take a guild quest, look for a companion, or spend the evening in a tavern. You can nudge them with signs. The journal tells you what your influence did, and what they got up to on their own.
+
+The landing page is at `/`. Choose **Play** to sign in or continue an existing game at `/play`. The browser needs no game installation.
+
+The project code is covered by the [The Wayward Noncommercial License](LICENSE). See the [asset license register](LICENCES.md) for terms covering third-party materials.
+
+The hero and other adventurers act on their traits, memories, and habits. Each has a small NumPy network that refines its action scores after the first in-game day. Jev reviews difficult episodes in batches. DeepSeek writes short lines about events that have already happened while the game is visible.
+
 
 ## Документация MVP
 - [Предложение и границы MVP](openspec/changes/hero-remote-mvp/proposal.md)

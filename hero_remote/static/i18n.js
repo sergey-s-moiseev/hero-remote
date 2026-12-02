@@ -1,4 +1,33 @@
 const englishMessages = Object.freeze({
+  "Самовольцы — браузерная игра": "The Wayward — a browser game",
+  "Главное меню": "Main navigation",
+  "О мире": "The world",
+  "Как играть": "How to play",
+  "Герой, который сам себе хозяин": "A hero with a mind of their own",
+  "Создай авантюриста и стань его богом. Он сам решит, куда пойти и кому поверить. А в трудную минуту может вспомнить твоё имя.": "Create an adventurer and become their god. They’ll decide where to go and whom to trust. When things get rough, they might call on you.",
+  "Играть": "Play",
+  "В браузере, без установки": "Play in your browser",
+  "Авантюристы разбирают поручение при свете фонаря": "Adventurers look over a guild quest by lantern light",
+  "Добро пожаловать в Оракулово": "Welcome to Orakulovo",
+  "Гильдия зовёт.": "The guild is calling.",
+  "Герой ещё думает.": "Your hero is thinking it over.",
+  "«Самовольцы» — игровой эксперимент, вдохновлённый пародийными настолками. Здесь торгуются за награду, забывают взять зелье и выясняют, годится ли сковородка против скелета. У каждого персонажа свой характер. Даже удачный план может измениться после разговора в таверне.": "The Wayward is a game experiment inspired by tabletop spoofs. Adventurers haggle over rewards, forget their potions, and find out whether a frying pan works against a skeleton. Everyone has their own temperament. Even a good plan can change after a chat at the tavern.",
+  "Что здесь делает игрок": "What the player does",
+  "Как начинается приключение": "How the adventure begins",
+  "Дай герою прошлое": "Give your hero a past",
+  "Выбери внешность и напиши предысторию или возьми один из вариантов. Прошлое повлияет на то, каким вырастет герой.": "Choose a look and write a backstory, or pick one of the suggestions. Your hero’s past helps shape the person they become.",
+  "Подай знак": "Send a sign",
+  "Герой может помолиться тебе перед боем. Потрать прану, чтобы помочь или испытать его. Он запомнит, чем это закончилось.": "Your hero might pray to you before a fight. Spend prana to help them or put them to the test. They’ll remember how it turned out.",
+  "Загляни в дневник": "Read the journal",
+  "Герой сам берёт поручения, учится на ошибках и выбирает, с кем идти в подземелье. В дневнике видно, что из этого вышло.": "Your hero takes quests, learns from mistakes, and picks their own company for a dungeon. The journal tells you how it went.",
+  "Встретимся в Оракулове": "See you in Orakulovo",
+  "Для входа понадобится только почта. Мы пришлём одноразовый код.": "All you need to sign in is an email address. We’ll send you a one-time code.",
+  "Автор проекта — Сергей Моисеев": "Created by Sergey S. Moiseev",
+  "Код проекта распространяется по некоммерческой лицензии The Wayward.": "Project code is distributed under The Wayward Noncommercial License.",
+  "Материалы проекта": "Project links",
+  "Проект на GitHub": "Project on GitHub",
+  "Лицензия": "License",
+  "Лицензия на GitHub": "License on GitHub",
   "Книга заклинаний": "Spellbook",
   "Благосклонный": "Benevolent",
   "Суровый": "Stern",
@@ -3932,4 +3961,10 @@ for (const flag of document.querySelectorAll("[data-auth-language]")) {
     next.searchParams.set("lang", language);
     location.replace(next);
   });
+}
+for (const link of document.querySelectorAll("[data-game-entry]")) {
+  const destination = new URL(link.href);
+  destination.search = location.search;
+  destination.searchParams.set("lang", gameLanguage);
+  link.href = destination;
 }

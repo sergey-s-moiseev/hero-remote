@@ -706,6 +706,18 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
             event["details"].pop(private, None)
 
     @app.get("/")
+    async def landing():
+        return FileResponse(STATIC / "landing.html")
+
+    @app.get("/landing.css")
+    async def landing_stylesheet():
+        return FileResponse(STATIC / "landing.css", media_type="text/css")
+
+    @app.get("/license")
+    async def project_license():
+        return FileResponse(STATIC.parents[1] / "LICENSE", media_type="text/plain")
+
+    @app.get("/play")
     async def index():
         return FileResponse(STATIC / "index.html")
 

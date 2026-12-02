@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements-postgres.txt \
     && chown hero:hero .bench
 
 COPY hero_remote/ hero_remote/
+COPY LICENSE ./LICENSE
 COPY godot/assets/*.wav godot/assets/
 COPY tools/migrate_worlds.py tools/wipe_worlds.py tools/
 COPY .bench/godot/ .bench/godot/

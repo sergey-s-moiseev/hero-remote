@@ -34,16 +34,20 @@ def asgi_request(app, method, path, body=None, headers=()):
         messages = []
 
         sent_request = False
+        response_complete = asyncio.Event()
 
         async def receive():
             nonlocal sent_request
             if sent_request:
+                await response_complete.wait()
                 return {"type": "http.disconnect"}
             sent_request = True
             return {"type": "http.request", "body": raw, "more_body": False}
 
         async def send(message):
             messages.append(message)
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                response_complete.set()
 
         await app(scope, receive, send)
         start = next(message for message in messages if message["type"] == "http.response.start")
@@ -57,6 +61,27 @@ def asgi_request(app, method, path, body=None, headers=()):
 def asgi_get(app, path):
     status, headers, _ = asgi_request(app, "GET", path)
     return status, headers
+
+
+class LandingTests(unittest.TestCase):
+    def test_root_is_public_and_play_links_to_the_existing_game_shell(self):
+        with TemporaryDirectory() as folder:
+            app = create_app(Path(folder) / "worlds.sqlite")
+            status, _, landing = asgi_request(app, "GET", "/")
+            self.assertEqual(status, 200)
+            self.assertIn(b'href="/play"', landing)
+            self.assertNotIn(b'id="auth-gate"', landing)
+            self.assertIn(b"/blob/main/LICENSE", landing)
+            status, _, play = asgi_request(app, "GET", "/play?lang=en")
+            self.assertEqual(status, 200)
+            self.assertIn(b'id="auth-gate"', play)
+            self.assertIn(b'id="game"', play)
+            status, headers = asgi_get(app, "/landing.css")
+            self.assertEqual(status, 200)
+            self.assertIn("text/css", headers["content-type"])
+            status, _, license_text = asgi_request(app, "GET", "/license")
+            self.assertEqual(status, 200)
+            self.assertIn(b"The Wayward Noncommercial License", license_text)
 
 
 class AccessLogTests(unittest.TestCase):

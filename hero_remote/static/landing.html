@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Самовольцы — браузерная игра</title>
+  <meta name="description" content="Самовольцы — игровой эксперимент о героях, которые сами выбирают, как жить. Пародийное фэнтези в браузере.">
+  <link rel="icon" href="/art/branding/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/landing.css">
+  <script src="/i18n.js?v=115&amp;rev=landing" defer></script>
+</head>
+<body>
+  <header class="masthead" id="top">
+    <a class="mast-brand" href="#top" aria-label="Самовольцы"><img src="/art/branding/favicon.png" width="34" height="34" alt=""><span>Самовольцы</span></a>
+    <nav aria-label="Главное меню">
+      <a class="nav-world" href="#world">О мире</a>
+      <a class="nav-how" href="#how">Как играть</a>
+      <div class="language-switch" data-language-flags role="group" aria-label="Язык"></div>
+    </nav>
+  </header>
+  <template id="language-flags">
+    <button type="button" data-auth-language="ru" aria-label="Русский" aria-pressed="false"><span class="flag flag-ru" aria-hidden="true"></span><span lang="ru">RU</span></button>
+    <button type="button" data-auth-language="en" aria-label="English" aria-pressed="false"><span class="flag flag-en" aria-hidden="true"></span><span lang="en">EN</span></button>
+  </template>
+  <main>
+    <section class="landing-hero" aria-labelledby="intro">
+      <img class="hero-landscape" src="/art/landing/orakulovo-at-dusk.webp" alt="" width="1440" height="960" fetchpriority="high">
+      <div class="frame hero-inner">
+        <div class="hero-copy">
+          <h1 id="intro" class="sr-only">Самовольцы</h1>
+          <img class="brand-mark landing-logo" src="/art/branding/samovoltsy.webp" alt="" width="450" height="225">
+          <p class="hero-line">Герой, который сам себе хозяин</p>
+          <p class="hero-description">Создай авантюриста и стань его богом. Он сам решит, куда пойти и кому поверить. А в трудную минуту может вспомнить твоё имя.</p>
+          <a href="/play" class="play-link" data-game-entry>Играть <span aria-hidden="true">→</span></a>
+          <p class="browser-note">В браузере, без установки</p>
+        </div>
+      </div>
+    </section>
+    <section class="frame world" id="world" aria-labelledby="world-title">
+      <figure class="guild-picture">
+        <img src="/art/landing/guild-table.webp" alt="Авантюристы разбирают поручение при свете фонаря" width="960" height="640" loading="lazy">
+      </figure>
+      <div class="world-copy">
+        <p class="kicker">Добро пожаловать в Оракулово</p>
+        <h2 id="world-title">Гильдия зовёт.<br>Герой ещё думает.</h2>
+        <p>«Самовольцы» — игровой эксперимент, вдохновлённый пародийными настолками. Здесь торгуются за награду, забывают взять зелье и выясняют, годится ли сковородка против скелета. У каждого персонажа свой характер. Даже удачный план может измениться после разговора в таверне.</p>
+        <a class="text-link" href="#how">Что здесь делает игрок <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+    <section id="how" class="how" aria-labelledby="how-title">
+      <div class="frame">
+        <h2 id="how-title">Как начинается приключение</h2>
+        <div class="chapters">
+          <article>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/art/sheet-icons.svg#scroll"/></svg>
+            <h3>Дай герою прошлое</h3>
+            <p>Выбери внешность и напиши предысторию или возьми один из вариантов. Прошлое повлияет на то, каким вырастет герой.</p>
+          </article>
+          <article>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/art/sheet-icons.svg#sun"/></svg>
+            <h3>Подай знак</h3>
+            <p>Герой может помолиться тебе перед боем. Потрать прану, чтобы помочь или испытать его. Он запомнит, чем это закончилось.</p>
+          </article>
+          <article>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/art/sheet-icons.svg#book"/></svg>
+            <h3>Загляни в дневник</h3>
+            <p>Герой сам берёт поручения, учится на ошибках и выбирает, с кем идти в подземелье. В дневнике видно, что из этого вышло.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="departure" aria-labelledby="departure-title">
+      <div class="frame departure-inner">
+        <div><h2 id="departure-title">Встретимся в Оракулове</h2><p>Для входа понадобится только почта. Мы пришлём одноразовый код.</p></div>
+        <a href="/play" class="play-link" data-game-entry>Играть <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="frame footer-inner">
+      <div><strong>Самовольцы</strong><p>Автор проекта — Сергей Моисеев</p></div>
+      <div class="footer-project"><p>Код проекта распространяется по некоммерческой лицензии The Wayward.</p><nav aria-label="Материалы проекта"><a href="/license">Лицензия</a><a href="https://github.com/sergey-s-moiseev/hero-remote">Проект на GitHub</a><a href="https://github.com/sergey-s-moiseev/hero-remote/blob/main/LICENSE">Лицензия на GitHub</a></nav></div>
+    </div>
+  </footer>
+</body>
+</html>
