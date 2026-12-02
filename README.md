@@ -1,12 +1,28 @@
 # The Wayward
 
-The Wayward is a browser game by **Sergey S. Moiseev**. It is a tabletop-inspired experiment in what happens when everyone in a fantasy town, including the hero, gets to make their own decisions.
+[Official site · wayward.moses-team.ru](https://wayward.moses-team.ru/) · [License](LICENSE)
 
-You create an adventurer, give them a past, and become their god. They might take a guild quest, look for a companion, or spend the evening in a tavern. You can nudge them with signs. The journal tells you what your influence did, and what they got up to on their own.
+![Two adventurers walk through Orakulovo at dusk](hero_remote/static/art/landing/orakulovo-at-dusk.webp)
 
-The landing page is at `/`. Choose **Play** to sign in or continue an existing game at `/play`. The browser needs no game installation.
+**The Wayward** is a browser RPG experiment by **Sergei Moiseev**, inspired by tabletop parodies of fantasy role-playing games. It takes its cues from the moments when a simple quest turns into an argument about the reward, or when the hero brings a kitchen utensil to a fight and somehow wins.
 
-The project code is covered by the [The Wayward Noncommercial License](LICENSE). See the [asset license register](LICENCES.md) for terms covering third-party materials.
+## A hero with a life of their own
+
+You create an adventurer, give them a past, and become their god. Your hero has a temperament and remembers what happens to them. A bad fight can make them more cautious. A good companion can change who they want beside them next time. The other adventurers have lives and priorities of their own, so the town keeps moving even when you close the tab.
+
+- **Give your hero a past.** Choose a look and write or generate a backstory. That history helps shape the character they become.
+- **Earn their trust.** They can pray to you, and you can answer with a sign. The way you intervene shapes how they remember you and how much they trust you.
+- **Read what happened.** Your hero chooses quests, companions, and fights. The journal follows the choices they made and what came of them.
+
+![Adventurers discuss a guild contract by lantern light](hero_remote/static/art/landing/guild-table.webp)
+
+## About the author
+
+I'm **Sergei Moiseev**, the creator of The Wayward. I wanted to see what a fantasy RPG would look like if the hero had their own reasons for taking a quest and the player had to earn their trust. I'm building the character simulation and the world of Orakulovo around that idea. The humor comes from watching people with strong opinions try to make a living in a town that expects them to be heroes.
+
+[Sergei Moiseev on GitHub](https://github.com/sergey-s-moiseev)
+
+The project code is covered by [The Wayward Noncommercial License](LICENSE). The [asset license register](LICENCES.md) describes the terms for third-party materials.
 
 The hero and other adventurers act on their traits, memories, and habits. Each has a small NumPy network that refines its action scores after the first in-game day. Jev reviews difficult episodes in batches. DeepSeek writes short lines about events that have already happened while the game is visible.
 
@@ -99,7 +115,7 @@ docker compose -p hero-remote-stage up -d --build --wait
 
 Create the secrets during the first setup. The `.keys/compose` directory uses mode 0700. Compose exposes the files as readable secrets to unprivileged container users.
 
-The game is available at localhost:8876. Change the host port with `HERO_REMOTE_PORT`. Check database connectivity with `/health`. When updating, re-export Godot if the scene changed, then restart with Compose and `--build`. Run a single application instance for this volume. [Local game](http://localhost:8876/)
+The default port for a self-hosted development instance is `8876`. Change it with `HERO_REMOTE_PORT`. Check database connectivity with `/health`. When updating, re-export Godot if the scene changed, then restart with Compose and `--build`. Run a single application instance for this volume.
 
 The standard Compose configuration disables decision and dialogue providers. To enable Silero speech synthesis, prepare the model as described below and run the following command.
 
@@ -139,7 +155,7 @@ To let Caddy obtain and renew a Let's Encrypt certificate, set `HERO_REMOTE_TLS_
 
 ### Admin console
 
-Sign in as `admin` with the password stored in `.keys/compose/admin`. For a standalone server, set `HERO_REMOTE_ADMIN_PASSWORD_FILE` or `HERO_REMOTE_ADMIN_PASSWORD`. [Local admin console](http://localhost:8876/admin)
+Sign in as `admin` with the password stored in `.keys/compose/admin`. For a standalone server, set `HERO_REMOTE_ADMIN_PASSWORD_FILE` or `HERO_REMOTE_ADMIN_PASSWORD`. Open `/admin` on the instance you administer.
 
 The console shows shared-world activity, current simulation alerts, character details, and confirmed AI costs and recorded tokens over the last 30 days in UTC. The economy report groups saved player-wallet movements by day and source from the start of tracking. It excludes demo worlds. Wallet movements include transfers such as trades and stakes. The price index tracks a fixed basket of base prices for a potion, gear repair, a piece of equipment, and tavern rest. The first recorded basket costs 100 index points.
 
@@ -151,7 +167,7 @@ The console controls starting gold, the retreat threshold, the healing cooldown,
 
 Use the trial in the balance panel to compare draft and published settings on a new hero or a copy of a selected hero and the shared NPC roster. Both runs use the same simulation duration. The trial omits other player characters and saves no changes to the live world.
 
-In the fitting tool, select a character, an in-game pose, and any gear from the catalog. Drag items and use the numeric controls to adjust their position, rotation, scale about the garment center, grip points, and body proportions. Adjustments apply to every character of that gender. Save writes `hero_remote/equipment_fit.json`, which ships in the application image. An empty file uses the default fit. The game reads the saved data at page load. The staging container cannot write into the checkout, so download the file from it and add it to the repository. Override the path with `HERO_REMOTE_FIT_FILE`. [Local fitting tool](http://localhost:8876/admin/fitting)
+In the fitting tool, select a character, an in-game pose, and any gear from the catalog. Drag items and use the numeric controls to adjust their position, rotation, scale about the garment center, grip points, and body proportions. Adjustments apply to every character of that gender. Save writes `hero_remote/equipment_fit.json`, which ships in the application image. An empty file uses the default fit. The game reads the saved data at page load. The staging container cannot write into the checkout, so download the file from it and add it to the repository. Override the path with `HERO_REMOTE_FIT_FILE`. Open `/admin/fitting` on that instance.
 
 ### Migrate saves from SQLite
 
@@ -185,7 +201,7 @@ python3 -m venv .venv
 .venv/bin/python -m uvicorn hero_remote.game_server:app --host 127.0.0.1 --port 8766
 ```
 
-The hero and mercenaries continue acting while the server is running, even after the browser closes. On restart, compatible worlds resume from their saved ticks. This setup stores worlds in `.bench/worlds.sqlite3` by default. For PostgreSQL 16, install `requirements-postgres.txt` and set `HERO_REMOTE_POSTGRES_DSN`. [Local campaign](http://127.0.0.1:8766/)
+The hero and mercenaries continue acting while the server is running, even after the browser closes. On restart, compatible worlds resume from their saved ticks. This setup stores worlds in `.bench/worlds.sqlite3` by default. For PostgreSQL 16, install `requirements-postgres.txt` and set `HERO_REMOTE_POSTGRES_DSN`.
 
 Install the official Godot 4.6.3 Compatibility web templates and run `./tools/export_web.sh` before starting the server. If the export is unavailable, the browser displays a top-down map. To hear audio, turn sound on in Settings.
 
