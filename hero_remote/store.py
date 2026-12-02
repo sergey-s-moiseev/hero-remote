@@ -584,15 +584,17 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
                          if stack.get("durability") != 0 and stack.get("quantity", 1) > 0]
     campaign._restore_item_uids(data.get("next_item_uid"), data.get("equipment_uid", {}))
     saved_properties = data.get("equipment_properties", {})
+    # Reconstruct missing rolls from older saves with the pool they originally used.
     for slot, rarity in campaign.equipment_rarity.items():
         item = campaign.equipment[slot]
         campaign.equipment_properties[slot] = roll_properties(
-            item, rarity, seed=f"{campaign.seed}:{campaign.equipment_uid[slot]}", keep=saved_properties.get(slot, ()))
+            item, rarity, seed=f"{campaign.seed}:{campaign.equipment_uid[slot]}", keep=saved_properties.get(slot, ()),
+            legacy=True)
         campaign.durability[slot] = min(campaign.durability[slot], campaign._max_worn_durability(slot))
     for stack in campaign.backpack:
         if stack.item in GEAR:
             stack.property_ids = roll_properties(stack.item, stack.rarity, seed=f"{campaign.seed}:{stack.uid}",
-                                                   keep=stack.property_ids)
+                                                   keep=stack.property_ids, legacy=True)
             if stack.durability is not None:
                 stack.durability = min(stack.durability, max_durability(stack.item, stack.rarity, stack.property_ids))
     campaign.arena_charge = data.get("arena_charge")

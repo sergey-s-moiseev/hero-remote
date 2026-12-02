@@ -89,7 +89,8 @@ const ambienceTracks = Object.values(ambience);
 const audioTracks = [...Object.values(sounds), ...musicTracks, ...ambienceTracks];
 for (const track of audioTracks) track.preload = "none";
 for (const track of ambienceTracks) track.loop = true;
-let soundEnabled = false;
+let soundEnabled = localStorage.getItem("hero-remote-sound") !== "false";
+let audioUnlocked = false;
 let musicZone = "menu";
 const musicPositions = Object.fromEntries(Object.keys(music).map(zone => [zone, 0]));
 let musicMix = new Map([[music.menu[0], 1]]);
@@ -244,7 +245,7 @@ function syncDialogue() {
     return;
   }
   const scene = state?.conversation;
-  const canPlay = soundEnabled && !document.hidden && Number(dialogueVolume.value);
+  const canPlay = soundEnabled && audioUnlocked && !document.hidden && Number(dialogueVolume.value);
   const playback = activeDialogue;
   const current = playback?.conversation;
   const leftSpeaker = current?.transient && (current.location !== state?.location ||
@@ -260,7 +261,7 @@ function syncDialogue() {
   const line = t(conversation.line);
   const language = gameLanguage === "en" && !/[А-Яа-яЁё]/.test(line) ? "en" : "ru";
   const voices = dialogueVoices(language);
-  const useNeural = dialogueContext && language === "ru";
+  const useNeural = dialogueContext?.state === "running" && language === "ru";
   if (!useNeural && !voices.length) return;
 
   if (conversation.transient) spokenReactionSeq = conversation.seq;
@@ -295,6 +296,10 @@ function syncMusic() {
         choice.pause();
       }
       return;
+    }
+    if (!audioUnlocked) {
+      audioUnlocked = true;
+      syncDialogue();
     }
     cancelAnimationFrame(fadeFrame);
     fadeFrame = 0;
@@ -436,20 +441,35 @@ function updateMusic(zone, location, underground, isNight) {
 
 function toggleSound() {
   soundEnabled = !soundEnabled;
+  localStorage.setItem("hero-remote-sound", String(soundEnabled));
   renderSoundIndicator();
-  if (soundEnabled && neuralSpeech && DialogueAudioContext) {
-    if (!dialogueContext) {
-      dialogueContext = new DialogueAudioContext();
-      dialogueGain = dialogueContext.createGain();
-      dialogueGain.connect(dialogueContext.destination);
-      dialogueGain.gain.value = Number(dialogueVolume.value);
-    }
-    dialogueContext.resume().catch(() => {});
-  }
   syncAudio();
 }
+
+function resumeDialogueAudio() {
+  if (!neuralSpeech || !DialogueAudioContext || dialogueContext?.state === "running") return;
+  if (!dialogueContext) {
+    dialogueContext = new DialogueAudioContext();
+    dialogueGain = dialogueContext.createGain();
+    dialogueGain.connect(dialogueContext.destination);
+    dialogueGain.gain.value = Number(dialogueVolume.value);
+  }
+  dialogueContext.resume().then(syncDialogue).catch(() => {});
+}
+
+function unlockAudio(event) {
+  if (!event.isTrusted || !soundEnabled) return;
+  resumeDialogueAudio();
+  if (!audioUnlocked) {
+    audioUnlocked = true;
+    syncAudio();
+  }
+}
+
 soundButton.addEventListener("click", toggleSound);
 menuSoundButton.addEventListener("click", toggleSound);
+document.addEventListener("click", unlockAudio);
+document.addEventListener("keydown", unlockAudio);
 volume.addEventListener("input", applyVolume);
 dialogueVolume.addEventListener("input", () => {
   if (dialogueGain) dialogueGain.gain.value = Number(dialogueVolume.value);
@@ -715,6 +735,10 @@ function itemCardSection(label, content) {
   return section;
 }
 
+function propertyText({text, text_en}) {
+  return gameLanguage === "en" && text_en ? text_en : t(text);
+}
+
 function renderItemCard(card, entry, titleId) {
   const {icon, art, name, label, rarity, quantity, stats = [], notes = [], recipe, status} = entry;
   if (rarity) card.dataset.itemRarity = rarity;
@@ -748,10 +772,17 @@ function renderItemCard(card, entry, titleId) {
     sections.push(itemCardSection(t("Характеристики"), [metrics]));
   }
   const lines = [...notes.map(text => ({text})), ...(recipe?.special_properties || [])];
-  const properties = lines.map(({text, active}) => {
+  const properties = lines.map(property => {
     const paragraph = document.createElement("p");
-    paragraph.textContent = t(text);
-    if (active === false) {
+    paragraph.textContent = propertyText(property);
+    if (property.rare) {
+      const label = document.createElement("strong");
+      label.className = "item-property-rare";
+      label.textContent = t("Редкое свойство");
+      paragraph.prepend(label, " · ");
+    }
+    if (property.active === true) paragraph.classList.add("item-property-active");
+    if (property.active === false) {
       paragraph.classList.add("item-property-inactive");
       const status = document.createElement("span");
       status.className = "visually-hidden";
@@ -813,7 +844,7 @@ const discoveryDomains = {kitchen: t("Кухня"), household: t("Дом"), port
 let discoverySignature;
 let selectedDiscovery;
 
-function selectDiscovery(item, snapshot) {
+function selectDiscovery(item) {
   selectedDiscovery = item.silhouette;
   for (const button of el("discovery-domains").querySelectorAll("button[data-discovery]")) {
     button.setAttribute("aria-pressed", String(button.dataset.discovery === selectedDiscovery));
@@ -821,13 +852,6 @@ function selectDiscovery(item, snapshot) {
   el("discovery-detail").hidden = false;
   el("discovery-empty").hidden = true;
   renderItemCard(el("discovery-item"), foundItemDetails(item));
-  const map = snapshot.known_map;
-  const place = [...(map?.surface?.nodes || []), ...(map?.dungeon?.nodes || [])]
-    .find(node => node.id === item.first_place)?.label ?? item.first_place_name;
-  const origin = item.origins?.[0];
-  el("discovery-location").textContent = [place, gameTime(item.first_tick, snapshot),
-    origin?.name || origin?.label].filter(Boolean).join(" · ");
-  el("discovery-location").hidden = !el("discovery-location").textContent;
   el("discovery-detail").parentElement.scrollTop = 0;
 }
 
@@ -869,7 +893,7 @@ function renderDiscoveries(snapshot) {
       slot.setAttribute("aria-label", [item.name, qualityNames[item.rarity]].filter(Boolean).join(" · "));
       slot.setAttribute("aria-pressed", "false");
       slot.setAttribute("aria-controls", "discovery-detail");
-      slot.addEventListener("click", () => selectDiscovery({...entry, ...item}, snapshot));
+      slot.addEventListener("click", () => selectDiscovery({...entry, ...item}));
     } else {
       slot.dataset.unknown = "";
       slot.setAttribute("aria-label", t("Силуэт ещё не найден"));
@@ -880,7 +904,7 @@ function renderDiscoveries(snapshot) {
   domains.replaceChildren(...sections.values());
   domains.parentElement.scrollTop = scroll;
   const next = known.get(selectedDiscovery) || records.at(-1);
-  if (next) selectDiscovery({...catalog.find(entry => entry.silhouette === next.silhouette), ...next}, snapshot);
+  if (next) selectDiscovery({...catalog.find(entry => entry.silhouette === next.silhouette), ...next});
   else {
     el("discovery-detail").hidden = true;
     el("discovery-empty").hidden = false;
@@ -2361,7 +2385,8 @@ function renderMarketAuction(snapshot) {
     : auction.open ? t`Торги открыты · в очереди ${auction.queued || 0}` : t("Торги закрыты до утра");
 }
 
-async function loadJournal(targetSequence) {
+let journalTarget = null;
+async function loadJournal(targetSequence = journalTarget) {
   const load = ++journalLoad;
   olderJournal.disabled = true;
   olderJournalLabel.textContent = t("Раньше");
@@ -2371,27 +2396,37 @@ async function loadJournal(targetSequence) {
   feedback.textContent = t("Загружаем дневник…");
   try {
     let found;
-    do {
-      const path = targetSequence ? `/api/journal?party=${targetSequence}`
-        : journalBefore ? `/api/journal?before=${journalBefore}` : "/api/journal";
-      const page = await api(path);
+    if (targetSequence) {
+      const [episode, page] = await Promise.all([
+        api(`/api/journal?party=${targetSequence}`), api("/api/journal"),
+      ]);
       if (journal.hidden || load !== journalLoad) return;
       journalBefore = page.before;
-      found = mergeJournal(page.events);
-    } while (!found && journalBefore);
-    feedback.textContent = found ? "" : t("Записей этого типа пока нет.");
-    olderJournal.hidden = !journalBefore;
-    if (targetSequence) {
+      mergeJournal([...episode.events, ...page.events]);
       const group = [...journalEpisodes.values()].find(entry => entry.events.has(targetSequence));
-      if (group) {
+      found = Boolean(group);
+      if (group && journalFilter === "hero") {
         const details = group.node.querySelector("details");
         if (details) details.open = true;
-        const target = details?.querySelector("summary") || group.node;
-        if (!details) target.tabIndex = -1;
+        const target = details?.querySelector(`ol > [data-seq="${targetSequence}"]`) || group.node;
+        const header = journal.querySelector(".journal-heading");
+        target.tabIndex = -1;
         target.focus({preventScroll: true});
-        target.scrollIntoView({block: "nearest"});
+        journal.scrollTop += target.getBoundingClientRect().top - journal.getBoundingClientRect().top
+          - header.offsetHeight - 8;
       }
+      journalTarget = null;
+    } else {
+      do {
+        const path = journalBefore ? `/api/journal?before=${journalBefore}` : "/api/journal";
+        const page = await api(path);
+        if (journal.hidden || load !== journalLoad) return;
+        journalBefore = page.before;
+        found = mergeJournal(page.events);
+      } while (!found && journalBefore);
     }
+    feedback.textContent = found ? "" : t("Записей этого типа пока нет.");
+    olderJournal.hidden = !journalBefore;
   } catch (err) {
     if (journal.hidden || load !== journalLoad) return;
     feedback.textContent = err.message;
@@ -2412,9 +2447,10 @@ function closeJournal(restoreFocus) {
   if (restoreFocus) openJournal.focus();
 }
 
-function showJournal(targetSequence) {
+function showJournal(targetSequence = null) {
   for (const panel of hudPanels) panel.open = false;
   journalBefore = null;
+  journalTarget = targetSequence;
   journalEpisodes.clear();
   journalLog.replaceChildren();
   olderJournal.hidden = true;
@@ -3435,7 +3471,8 @@ function digestFacts(part, snapshot) {
     if (item.slot && qualityNames[item.rarity]) stats.push(qualityNames[item.rarity]);
     stats.push(...itemStats(item).filter(pair => !String(pair[1]).startsWith("undefined"))
       .slice(0, 4).map(pair => pair.join(" ")));
-    note = item.description || item.special_properties?.[0]?.text;
+    const property = item.special_properties?.[0];
+    note = item.description || (property && propertyText(property));
   } else if (part.kind === "enemy") {
     art = targetPortraits.get(part.id);
     if (part.level) stats.push(t`Ур. ${part.level}`);
@@ -4275,8 +4312,8 @@ async function heartbeat(visible = !document.hidden) {
   try {
     const message = {tab_id: tab, seq: ++seq, visible_ready: visible, client_version: version};
     if (version >= 10) {
-      const awaitingSpeech = state.conversation?.pending && soundEnabled && Number(dialogueVolume.value) &&
-        (dialogueContext || dialogueVoices(gameLanguage).length);
+      const awaitingSpeech = state.conversation?.pending && soundEnabled && audioUnlocked &&
+        Number(dialogueVolume.value) && (dialogueContext?.state === "running" || dialogueVoices(gameLanguage).length);
       const conversation = visible ? activeDialogue?.conversation ?? (awaitingSpeech ? state.conversation : null) : null;
       if (conversation && !conversation.transient) {
         message.dialogue_seq = conversation.seq;
@@ -4919,9 +4956,12 @@ async function start() {
       showCreator(view);
       status(t("Готово"));
     }
+    if (soundEnabled && audioUnlocked) resumeDialogueAudio();
+    syncAudio();
     setInterval(() => { if (!document.hidden) heartbeat(); }, 1000);
     document.addEventListener("visibilitychange", () => {
       syncSheetPreviews();
+      syncAudio();
       heartbeat();
     });
   } catch (err) {

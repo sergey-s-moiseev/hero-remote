@@ -1135,8 +1135,9 @@ class Campaign:
         if prize:
             item, rarity = prize["item"], prize["rarity"]
             if not can_add(self.backpack, item):
-                upgrade = self._has_ammunition(item) and self._is_upgrade(item, rarity)
-                if (index := self._discard_for(item, rarity, upgrade, allow_safe=True)) is not None:
+                properties = roll_properties(item, rarity, seed=f"{self.seed}:{self.next_item_uid}")
+                upgrade = self._has_ammunition(item) and self._is_upgrade(item, rarity, property_ids=properties)
+                if (index := self._discard_for(item, rarity, upgrade, properties, allow_safe=True)) is not None:
                     dropped = self.backpack.pop(index)
                     self._forget_item(dropped.uid)
             if self._add_pack_item(item, rarity=rarity, scars=("arena_mark",), acquisition="reward", new_scar=True):
@@ -7318,7 +7319,7 @@ class Campaign:
                 return ammo
         candidates = [stack for stack in self.backpack
                       if (ammo := ammunition_for(stack.item)) and self.ammunition[ammo] == 0
-                      and self._is_upgrade(stack.item, stack.rarity, stack.durability)
+                      and self._is_upgrade(stack.item, stack.rarity, stack.durability, stack.property_ids)
                       and self.world.hero.gold >= AMMUNITION[ammo].price]
         if candidates:
             best = max(candidates, key=lambda stack: self._gear_rating(stack.item, stack.rarity, stack.durability, stack.property_ids))
@@ -7469,13 +7470,13 @@ class Campaign:
     def _equip_acquired_gear(self, item, rarity=None, *, acquisition=None, event=None):
         slot = GEAR[item]
         uid = None
-        if self._add_pack_item(item, rarity=rarity, acquisition=acquisition, event=event):
+        properties = roll_properties(item, rarity, seed=f"{self.seed}:{self.next_item_uid}")
+        if self._add_pack_item(item, rarity=rarity, acquisition=acquisition, event=event, property_ids=properties):
             uid = self.backpack[-1].uid
             self._consider_gear(slot)
-        elif self._has_ammunition(item) and self._is_upgrade(item, rarity):
+        elif self._has_ammunition(item) and self._is_upgrade(item, rarity, property_ids=properties):
             current = self._worn_stack(slot) if self.equipment[slot] else None
             uid = self._allocate_item_uid()
-            properties = roll_properties(item, rarity, seed=f"{self.seed}:{uid}")
             self._record_item_acquisition(Stack(item, rarity=rarity, uid=uid, property_ids=properties), acquisition, event)
             self._equip_upgrade(item, rarity=rarity, uid=uid, property_ids=properties)
             self._record_gear_choice(self._worn_stack(slot), current)
@@ -7676,7 +7677,12 @@ class Campaign:
                 bonus = rule_bonus(prop, context)
                 if (bonus["damage"] and action in ATTACKS and landed or bonus["armor"] and "hero" in event.details["damage"]
                         or bonus["bonus"] and action in property_skills(item) and (landed or action not in ATTACKS)
-                        or bonus["healing"] and event.details.get("first_aid")):
+                        or bonus["healing"] and event.details.get("first_aid")
+                        or action in ATTACKS and bonus.get(action) and landed
+                        or (bonus.get("incoming") or context.guarding and bonus.get("guard"))
+                        and "hero" in event.details["damage"]
+                        or bonus.get("heal_low") and 2 * context.hp < context.max_hp
+                        and (event.details.get("first_aid") or event.details.get("potion_used"))):
                     self._gear_rule_used.add(self.equipment_uid.get(slot))
                     break
 
@@ -7748,11 +7754,16 @@ class Campaign:
         phase = world.phase_clock.tick if world.phase_clock is not None else world.tick
         if upcoming_tick and world.phase_clock is None and not world.paused:
             phase += 1
+        place = PLACES.get(self.location)
+        in_party = bool(self.party or self.shared_world and (
+            self.shared_actor_id in self.shared_world.expeditions or self.shared_world.following(self)))
         return RuleContext(
             on_quest=any(quest and quest.status == "accepted" for quest in (self.quest, self.side_quest)),
             location=self.location,
             destination=self.journey.goal if self.journey else self.travel.destination if self.travel else None,
             at_night=phase % DAY_CYCLE_TICKS >= DAYLIGHT_TICKS,
+            zone=place.zone if place else None,
+            in_party=in_party,
         )
 
     def _gear_display_context(self):
@@ -7783,6 +7794,7 @@ class Campaign:
         self._gear_context_cache = context
         bonuses = {}
         vs_kind = {}
+        affix_effects = Counter()
         guard = heal_low = 0
         for slot, item in self.equipment.items():
             if not item or (slot == "main_hand" and not weapon) or not self._slot_available(slot):
@@ -7795,7 +7807,10 @@ class Campaign:
                 if effect["bonus"]:
                     for skill in property_skills(item):
                         skills[skill] = skills.get(skill, 0) + effect["bonus"]
-                if prop["rule"] == "vs_tag":
+                if prop["rule"] == "affix":
+                    affix_effects.update({key: effect[key] for key in prop["effects"]
+                                          if key != "armor" and key in effect})
+                elif prop["rule"] == "vs_tag":
                     # Compile per enemy so a single item with overlapping tags contributes only once.
                     for kind in ENEMY_TAGS:
                         damage = rule_bonus(prop, replace(context, enemy_kind=kind))["damage"]
@@ -7817,7 +7832,9 @@ class Campaign:
                 vs_kind[kind] = vs_kind.get(kind, 0) + beast
         hero.skill_bonuses = bonuses
         old_gear = self.world.gear
-        self.world.gear = GearModifiers(vs_kind, guard, heal_low, **set_effects)
+        affix_effects.update(set_effects)
+        affix_effects.update(guard=guard, heal_low=heal_low)
+        self.world.gear = GearModifiers(vs_kind, **affix_effects)
         if old_gear.regen and not self.world.gear.regen and not self.world.status_effects:
             self.world.regeneration_ready_tick = None
 
@@ -8672,21 +8689,22 @@ class Campaign:
         if self.route_selection:
             self._move(sidetrack if self.route_selection.decision.action_id == "explore" else direct)
 
-    def _discard_for(self, item, rarity, upgrade, *, allow_safe=False):
+    def _discard_for(self, item, rarity, upgrade, property_ids, *, allow_safe=False):
         if item not in GEAR or not allow_safe and PLACES[self.location].zone in SAFE_ZONES:
             return None
         if upgrade and self.keepsake_uid is not None:
             keepsake = next((index for index, stack in enumerate(self.backpack) if stack.uid == self.keepsake_uid), None)
             if keepsake is not None:
                 return keepsake
-        value = gear_price(Stack(item, rarity=rarity))
+        value = gear_price(Stack(item, rarity=rarity, property_ids=property_ids))
         significant = False
         if upgrade:
             slot = GEAR[item]
             equipped = self.equipment[slot]
             if equipped:
-                old_score = self._gear_rating(equipped, self.equipment_rarity[slot], self.durability[slot])[0]
-                new_score = self._gear_rating(item, rarity, None)[0]
+                old_score = self._gear_rating(equipped, self.equipment_rarity[slot], self.durability[slot],
+                                              self.equipment_properties.get(slot, ()))[0]
+                new_score = self._gear_rating(item, rarity, None, property_ids)[0]
                 significant = new_score - old_score >= 1.5
         rare = RARITY_RANK[rarity] >= RARITY_RANK["blue"]
         if not significant and not rare:
@@ -8719,11 +8737,12 @@ class Campaign:
         if item == "potion" and self.world.hero.potions:
             items.pop(index)
             return True
-        upgrade = item in GEAR and self._has_ammunition(item) and self._is_upgrade(item, rarity)
+        properties = roll_properties(item, rarity, seed=f"{self.seed}:{self.next_item_uid}")
+        upgrade = item in GEAR and self._has_ammunition(item) and self._is_upgrade(item, rarity, property_ids=properties)
         stowed = self.equipment[GEAR[item]] if upgrade else item
         discard = None
         if stowed is not None and not can_add(self.backpack, stowed):
-            discard = self._discard_for(item, rarity, upgrade)
+            discard = self._discard_for(item, rarity, upgrade, properties)
             if discard is None:
                 items.pop(index)
                 return True

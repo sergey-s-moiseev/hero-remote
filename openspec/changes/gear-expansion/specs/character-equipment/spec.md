@@ -59,6 +59,29 @@ The catalog SHALL contain five sets — one per class, six items each, one per s
 - **WHEN** knight in full "Dress in uniform" removes the cloak
 - **THEN** class features fade, bonuses of two and four items remain
 
+### Requirement: Equipment properties by quality
+Each newly generated equipment instance SHALL roll zero properties at Junk and Common quality, one at Uncommon, two at Rare, three at Epic, and four at Legendary. The general pool SHALL include 50 additional properties alongside the existing origin rules. The separate pool of 50 rare properties SHALL supply exactly one of the Epic or Legendary item's property slots.
+
+#### Scenario: Rare property on an Epic find
+- **WHEN** the hero finds a newly generated Epic item
+- **THEN** the item receives three properties, including one from the rare pool
+- **AND** the item card lists them under Properties and labels the rare one.
+
+### Requirement: Applying equipment properties
+Equipment properties SHALL change the simulation and contribute to equipment comparisons when their conditions apply. Conditions may depend on location, time of day, active adventure quests, and party membership. A rare property grants two effects when all its conditions are met.
+
+#### Scenario: A property applies in its context
+- **WHEN** a hero equips an item that grants basic attack damage by day
+- **THEN** basic attacks gain the bonus during daylight and return to their usual damage at night
+- **AND** the card shows the active property in light, bold text during daylight and in muted, readable text at night.
+
+### Requirement: Persistence of property rolls
+The server SHALL persist the rolled property IDs with the item through equipping, trading, and saving. Existing items retain their previous rolls.
+
+#### Scenario: Reopening a saved world
+- **WHEN** the player reloads a world with an item whose properties have already been rolled
+- **THEN** the item has the same properties and applies them in the current context.
+
 ### Requirement: Set mining
 Set items SHALL drop from elite enemies, bosses, and chests, with a 60% weight for the hero's class. The fortress boss SHALL guarantee a set item for the hero's class. A Legendary arena prize SHALL be a set item for the hero's class. The blacksmith's shop SHALL NOT sell set items.
 

@@ -19,7 +19,7 @@ The server SHALL record the finds by the silhouette of the thing (base × rework
 
 #### Scenario: The first silhouette find
 - **WHEN** the hero for the first time raises the thing of a new silhouette
-- **THEN** the listing contains a record of the time and location of the find, and the server records the `item_discovered` event.
+- **THEN** the server stores the game tick and location of the find and records the `item_discovered` event.
 
 #### Scenario: Abandoned mining
 - **WHEN** the hero leaves the thing on the ground or finds the companion.
@@ -30,7 +30,7 @@ The server SHALL record the finds by the silhouette of the thing (base × rework
 - **THEN** note remains in the inventory
 
 ### Requirement: Inventory tab
-The hero card SHALL contain the "Inventory" tab with a grid of all the silhouettes of the catalog. Found are shown with the icon, place and time of the first find and collected stamps; unfound - with a dark silhouette without a signature.
+The hero card SHALL contain the "Findings" tab with a grid of all catalog silhouettes. Found silhouettes open an item card with the icon, properties, and collected marks. The card omits the first-find location, time, and provenance caption below it. Unfound silhouettes appear as dark silhouettes without a caption.
 
 #### Scenario: Found and Unfound
 - **WHEN** the player opens the "Invention" tab

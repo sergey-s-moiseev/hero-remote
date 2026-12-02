@@ -538,6 +538,8 @@ class World:
             defending = False
         if actor is self.hero:
             strength += self.gear.vs_kind.get(target.kind, 0)
+            if action in ATTACKS:
+                strength += getattr(self.gear, action)
             strength += self.effect_modifier("damage", "magic" if action == "magic" else "physical")
         else:
             strength = self._night_scale(strength, NIGHT_MOB_ATTACK_PERCENT)
