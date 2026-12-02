@@ -56,6 +56,25 @@ class SharedWorldTests(unittest.TestCase):
         first.party = [next(iter(ADVENTURERS))]
         self.assertNotIn(first.party[0], second._group_candidates())
 
+    def test_visitors_keep_distinct_positions_when_another_leaves_the_office(self):
+        first, second = self.campaign(0), self.campaign(1)
+        first.location = second.location = "quarry_office"
+        member = next(iter(ADVENTURERS))
+        solo = independent_campaign(first, member, ADVENTURERS[member])
+        solo.location = first.location
+        first.solo_worlds[member] = solo
+
+        snapshots = [self.store.read(owner) for owner in self.owners]
+        first_spot, second_spot = [snapshot["standing_position"] for snapshot in snapshots]
+        member_spot = next(actor["outing"]["standing_position"] for actor in snapshots[0]["guild_adventurers"]
+                           if actor["id"] == member)
+        self.assertNotIn(None, (first_spot, second_spot, member_spot))
+        self.assertEqual(len({first_spot, second_spot, member_spot}), 3)
+        self.assertEqual(snapshots[0]["shared_actors"][0]["outing"]["standing_position"], second_spot)
+
+        first.location = "square"
+        self.assertEqual(self.store.read(self.owners[1])["standing_position"], second_spot)
+
     def test_beacon_is_observed_by_both_players_and_survives_a_new_host(self):
         first, second = self.campaign(0), self.campaign(1)
         key = BEACON_STAGES[-1]

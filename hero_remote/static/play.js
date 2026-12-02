@@ -2736,6 +2736,9 @@ function renderCharacterFrame(frame, character) {
   classIcon.replaceChildren(sheetIcon(classMarks[character.class_icon] ?? "profile"));
   classIcon.dataset.classIcon = character.class_icon ?? "";
   const specialization = part(".hero-specialization");
+  const patron = part(".hero-patron");
+  patron.hidden = !character.god_name;
+  patron.textContent = character.god_name ? window.godAccount.words.patron(character.god_name) : "";
   specialization.textContent = specialization.title = character.class || "Без класса";
   const level = part(".hero-level");
   level.textContent = character.level;
@@ -3048,6 +3051,8 @@ async function openHonorProfile({id, name, points}, place) {
     }
     const summary = el("honor-profile-class");
     summary.textContent = [profile.class || profile.kind, `${profile.level} ур.`].join(" · ");
+    const god = profile.god_name ?? preview?.god_name;
+    if (god) summary.textContent += " · " + window.godAccount.words.patron(god);
     summary.hidden = false;
     el("honor-profile-archived").hidden = !entry.archived;
     const stats = el("honor-profile-stats");
@@ -3146,6 +3151,7 @@ function digestFacts(part, snapshot) {
     label ||= actor?.name || actor?.speaker_name || actor?.label || "Авантюрист";
     art = speakerPortrait(actor?.look || actor);
     if (actor?.class) stats.push(actor.class);
+    if (actor?.god_name) stats.push(window.godAccount.words.patron(actor.god_name));
     if (actor?.level) stats.push(`Ур. ${actor.level}`);
     if (actor?.hp != null) stats.push(`Здоровье ${actor.hp}/${actor.max_hp}`);
   } else if (part.kind === "item") {
@@ -3322,7 +3328,7 @@ function render(snapshot) {
     hp: state.arena.hero_hp ?? state.hero.hp, max_hp: state.arena.hero_max_hp ?? state.hero.max_hp} : state.hero;
   renderCharacterFrame(el("hero-card"), {
     ...hero, name: state.name, gender: state.gender, appearance: state.appearance,
-    class: state.hero_class, class_icon: state.hero_class_icon,
+    class: state.hero_class, class_icon: state.hero_class_icon, god_name: state.god_name,
   });
   el("hero-heading").setAttribute("aria-label", `Открыть карточку героя · ${el("condition").title}`);
   el("sheet-experience").textContent = el("experience").title;
@@ -4007,7 +4013,7 @@ async function heartbeat(visible = !document.hidden) {
     const snapshot = await api("/api/heartbeat", message, !visible);
     render(snapshot);
   } catch (err) {
-    if (err.status === 404) {
+    if (err.status === 404 || err.status === 401) {
       location.reload();
       return;
     }
@@ -4026,6 +4032,21 @@ async function heartbeat(visible = !document.hidden) {
 }
 
 const createForm = el("create");
+const backstory = el("hero-backstory");
+el("backstory-title").textContent = el("backstory-label").textContent = window.godAccount.words.backstory;
+el("generate-backstory").textContent = window.godAccount.words.suggest;
+el("generate-backstory").addEventListener("click", () => {
+  backstory.value = pick(window.godAccount.words.drafts.filter(draft => draft !== backstory.value.trim()));
+  backstory.focus();
+});
+el("account-logout").addEventListener("click", async () => {
+  try {
+    await window.godAccount.logout();
+    location.reload();
+  } catch (error) {
+    el("error").textContent = window.godAccount.words.retry;
+  }
+});
 const creatorSections = [...createForm.querySelectorAll("[data-creator-section]")];
 const creatorProfiles = [...createForm.querySelectorAll("[data-creator-gender]")];
 const creatorScene = el("creator-scene");
@@ -4389,7 +4410,8 @@ createForm.addEventListener("submit", async event => {
   feedback.textContent = "";
   try {
     const name = el("hero-name").value;
-    showWorld(await api("/api/world", {name, gender: preview.gender, appearance: preview.appearance}));
+    showWorld(await api("/api/world", {name, gender: preview.gender, appearance: preview.appearance,
+      backstory: backstory.value.trim()}));
     await heartbeat();
   } catch (err) { feedback.textContent = err.message; }
   finally { button.disabled = false; }
@@ -4474,6 +4496,9 @@ for (const [button, hint] of possessionHints) {
 
 async function start() {
   try {
+    if (!await window.godAccount.requireEntry(start)) return;
+    el("account-logout").hidden = !window.godAccount.authenticated;
+    el("account-logout").textContent = window.godAccount.words.signOut;
     version = (await api("/api/version")).client_version;
     const [view, portraits] = await Promise.all([
       api("/api/view"), api("/art/creator/catalog/painted/catalog.json").catch(() => null),

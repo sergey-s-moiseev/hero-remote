@@ -228,6 +228,7 @@ var location := ""
 var travel: Dictionary = {}
 var pending_travel: Dictionary = {}
 var hero_route := WalkRoute.new()
+var hero_standing: Variant = null
 var visual_distance := 0.0
 var paused := false
 var snapshot_tick := 0.0
@@ -882,6 +883,10 @@ func position_npcs(entries: Array) -> void:
 		if npc.location == "market" and MARKET_POSTS.has(id) and routine in ["", "work"]:
 			actor.position = MARKET_POSTS[id]
 			actor.visible = not dungeon_open
+		elif npc.get("standing_position") is Array:
+			var standing: Array = npc.standing_position
+			actor.position = Vector3(standing[0], 0, standing[1])
+			actor.visible = _adventurer_visible(actor.position, true, NPC_DOOR_PLANE)
 		elif GUILD_POSTS.has(npc.location):
 			npcs[npc.id].position = points[npc.location] + GUILD_POSTS[npc.location]
 			npcs[npc.id].visible = guild_open
@@ -1855,6 +1860,11 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	if next_travel is not Dictionary or not points.has(next_travel.origin) or (
 			not next_travel.get("portal", false) and next_travel.get("path", []).is_empty()):
 		next_travel = {}
+	elif (hero_standing is Array and next_travel.origin == location and not dining and not resting
+			and next_travel.get("heights", []).is_empty() and not next_travel.get("portal", false)):
+		next_travel = next_travel.duplicate()
+		next_travel["standing_start"] = hero_standing
+	hero_standing = snapshot.get("standing_position")
 	var next_visit: Variant = snapshot.get("chest_visit")
 	chest_visit = next_visit if next_visit is Dictionary else {}
 	var was_paused := paused
@@ -2160,7 +2170,14 @@ func _route_fraction() -> float:
 
 
 func _route_position(distance: float) -> Vector3:
-	return points[location] if hero_route.points.is_empty() else hero_route.at(distance)
+	return _hero_stop() if hero_route.points.is_empty() else hero_route.at(distance)
+
+
+func _hero_stop() -> Vector3:
+	var arrival: Vector3 = points[location]
+	if hero_standing is Array:
+		return Vector3(hero_standing[0], arrival.y, hero_standing[1])
+	return arrival
 
 
 func _advance_walk(distance: float, goal: float, length: float, leg: Dictionary, delta: float) -> float:
@@ -2550,10 +2567,12 @@ func _process(delta: float) -> void:
 		if visual_distance >= hero_route.length and not pending_travel.is_empty():
 			_set_travel(pending_travel)
 			pending_travel = {}
+		elif visual_distance >= hero_route.length and travel.destination == location and hero_standing is Array:
+			avatar.position = previous.move_toward(_hero_stop(), 3.0 * delta)
 	elif not chest_visit.is_empty():
 		avatar.position = _chest_position(render_tick)
 	else:
-		avatar.position = points[location]
+		avatar.position = previous.move_toward(_hero_stop(), 3.0 * delta) if hero_standing is Array else points[location]
 	if in_arena_match:
 		avatar.position = points.arena - Vector3.RIGHT * ArenaScene.FIGHTER_OFFSET
 	if _can_approach_table() and not in_arena_match:

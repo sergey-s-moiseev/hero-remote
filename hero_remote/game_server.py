@@ -15,13 +15,14 @@ from threading import BoundedSemaphore
 from time import monotonic
 from typing import Annotated, Literal
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import equipment_fit
+from .accounts import Accounts, COOKIE as ACCOUNT_COOKIE, SESSION_SECONDS, development_outbox, smtp_sender
 from .balance import Balance
 from .campaign import npc_identity
 from .credentials import load_credential
@@ -146,6 +147,19 @@ class CreateWorld(Command):
     name: str
     gender: Literal["male", "female"]
     appearance: HeroAppearance | None = None
+    backstory: str = Field(default="", max_length=480)
+
+
+class EmailCodeRequest(Command):
+    email: str = Field(max_length=254)
+
+
+class EmailCodeVerification(EmailCodeRequest):
+    code: str = Field(max_length=6)
+
+
+class GodName(Command):
+    name: str = Field(max_length=64)
 
 
 class ResetWorld(Command):
@@ -212,7 +226,7 @@ def _log_http_request(record):
     }
 
 
-def create_app(path=None, *, postgres_dsn=None):
+def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=None):
     path = path or Path(__file__).resolve().parents[1] / ".bench" / "worlds.sqlite3"
 
     animation = os.environ.get("HERO_REMOTE_ANIMATION", ANIMATION_DEFAULT)
@@ -226,6 +240,31 @@ def create_app(path=None, *, postgres_dsn=None):
                       else os.environ.get("HERO_REMOTE_ADMIN_PASSWORD"))
     fortress_demo_enabled = os.environ.get("HERO_REMOTE_DEMO_WORLDS") == "1"
     basic = HTTPBasic(auto_error=False)
+    if account_secret is None:
+        if filename := os.environ.get("HERO_REMOTE_ACCOUNT_SECRET_FILE"):
+            account_secret = Path(filename).read_bytes().strip()
+        elif secret := os.environ.get("HERO_REMOTE_ACCOUNT_SECRET"):
+            account_secret = secret.encode()
+    if account_secret and send_code is None:
+        if spool := os.environ.get("HERO_REMOTE_OTP_SPOOL"):
+            send_code = development_outbox(spool)
+        else:
+            send_code = smtp_sender(os.environ["HERO_REMOTE_SMTP_HOST"], int(os.environ.get("HERO_REMOTE_SMTP_PORT", "587")),
+                                    os.environ["HERO_REMOTE_SMTP_FROM"],
+                                    username=os.environ.get("HERO_REMOTE_SMTP_USERNAME"),
+                                    password=os.environ.get("HERO_REMOTE_SMTP_PASSWORD"))
+
+    def current_account(request: Request):
+        accounts = request.app.state.accounts
+        return accounts.lookup(request.cookies.get(ACCOUNT_COOKIE)) if accounts else None
+
+    def resolve_owner(request: Request):
+        if request.app.state.accounts is None:
+            return request.cookies.get(COOKIE)
+        account = current_account(request)
+        if not account or not account.god_name:
+            raise HTTPException(401, "Sign in to continue")
+        return account.owner_token
 
     def require_admin(credentials: Annotated[HTTPBasicCredentials | None, Depends(basic)]):
         if not admin_password:
@@ -348,6 +387,7 @@ def create_app(path=None, *, postgres_dsn=None):
                         return future
             app.state.store = SessionStore(path, postgres_dsn=postgres_dsn, submit_teacher=submit_teacher,
                                            submit_sign_analysis=submit_sign_analysis, submit_impulse=submit_impulse)
+            app.state.accounts = Accounts(app.state.store.account_db, account_secret, send_code) if account_secret else None
             app.state.journal = NarrativeJournal(narrator, save_line=app.state.store.save_generated_line)
             app.state.submit_gazette = submit_gazette
             app.state.gazettes = OrderedDict()
@@ -386,6 +426,7 @@ def create_app(path=None, *, postgres_dsn=None):
                             teacher_pool.shutdown(wait=True, cancel_futures=True)
 
     app = FastAPI(lifespan=lifespan)
+    app.state.accounts = None
     app.mount("/art", StaticFiles(directory=STATIC / "art"), name="art")
     app.mount("/music", StaticFiles(directory=STATIC / "music"), name="music")
     app.mount("/effects", StaticFiles(directory=STATIC / "effects"), name="effects")
@@ -426,7 +467,7 @@ def create_app(path=None, *, postgres_dsn=None):
         path = request.url.path
         static_asset = path.startswith(("/art/", "/music/", "/effects/", "/fonts/", "/sound/"))
         versioned = (path.startswith(f"{scene_path}/") or
-                     (static_asset or path in {"/play.css", "/play.js"})
+                     (static_asset or path in {"/play.css", "/play.js", "/god-onboarding.js"})
                      and request.query_params.get("v") == str(CLIENT_VERSION))
         if response.status_code in {200, 206, 304} and versioned:
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
@@ -668,7 +709,7 @@ def create_app(path=None, *, postgres_dsn=None):
         return FileResponse(audio, media_type="audio/wav")
 
     @app.post("/api/dialogue/audio")
-    def dialogue_audio(command: DialogueSpeech, request: Request, hero_owner: str | None = Cookie(default=None)):
+    def dialogue_audio(command: DialogueSpeech, request: Request, hero_owner: str | None = Depends(resolve_owner)):
         speech = request.app.state.speech
         if not hero_owner or speech is None:
             raise HTTPException(404)
@@ -711,6 +752,10 @@ def create_app(path=None, *, postgres_dsn=None):
     async def javascript():
         return FileResponse(STATIC / "play.js", media_type="application/javascript")
 
+    @app.get("/god-onboarding.js")
+    async def god_onboarding():
+        return FileResponse(STATIC / "god-onboarding.js", media_type="application/javascript")
+
     @app.get("/play.css")
     async def stylesheet():
         return FileResponse(STATIC / "play.css", media_type="text/css")
@@ -719,15 +764,81 @@ def create_app(path=None, *, postgres_dsn=None):
     async def version():
         return {"client_version": CLIENT_VERSION}
 
+    def require_accounts(request):
+        if (accounts := request.app.state.accounts) is None:
+            raise HTTPException(404)
+        return accounts
+
+    def account_view(request, account):
+        return {"enabled": request.app.state.accounts is not None, "authenticated": account is not None,
+                "god": {"id": account.id, "name": account.god_name} if account and account.god_name else None,
+                "has_hero": bool(account and request.app.state.store.has_hero(account.owner_token))}
+
+    @app.get("/api/auth/session")
+    def account_session(request: Request):
+        return account_view(request, current_account(request))
+
+    @app.post("/api/auth/otp", status_code=204)
+    def request_otp(command: EmailCodeRequest, request: Request):
+        accounts = require_accounts(request)
+        try:
+            accounts.request_code(command.email)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        except OSError:
+            LOG.warning("OTP delivery failed")
+            raise HTTPException(503, "Email delivery is temporarily unavailable") from None
+
+    @app.post("/api/auth/verify")
+    def verify_otp(command: EmailCodeVerification, request: Request, response: Response):
+        accounts = require_accounts(request)
+        try:
+            verified = accounts.verify(command.email, command.code)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        if verified is None:
+            raise HTTPException(401, "The code is invalid or expired")
+        account, token = verified
+        response.set_cookie(ACCOUNT_COOKIE, token, httponly=True, samesite="strict",
+                            secure=request.url.scheme == "https", max_age=SESSION_SECONDS)
+        return account_view(request, account)
+
+    @app.put("/api/auth/god")
+    def name_god(command: GodName, request: Request):
+        accounts = require_accounts(request)
+        if (account := current_account(request)) is None:
+            raise HTTPException(401, "Sign in to continue")
+        try:
+            named = accounts.name_god(account, command.name)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        if named is None:
+            raise HTTPException(409, "The name is already reserved or assigned")
+        return account_view(request, named)
+
+    @app.post("/api/auth/logout", status_code=204)
+    def logout_account(request: Request, response: Response):
+        require_accounts(request).logout(request.cookies.get(ACCOUNT_COOKIE))
+        response.delete_cookie(ACCOUNT_COOKIE, httponly=True, samesite="strict",
+                               secure=request.url.scheme == "https")
+
     @app.post("/api/world")
     async def create(command: CreateWorld, request: Request, response: Response,
-                     hero_owner: str | None = Cookie(default=None)):
+                     hero_owner: str | None = Depends(resolve_owner)):
         store = request.app.state.store
         appearance = command.appearance.model_dump(exclude_none=True) if command.appearance else None
-        owner = invoke(store.create, command.name, command.gender, owner=hero_owner, appearance=appearance)
-        response.set_cookie(COOKIE, owner, httponly=True, samesite="strict",
-                            secure=request.url.scheme == "https", max_age=31536000)
-        return with_journal(request, owner, invoke(store.read, owner))
+        account = current_account(request)
+        backstory = "".join(ch for ch in command.backstory if ch.isprintable() or ch == "\n").strip()
+        if account:
+            owner = invoke(store.create, command.name, command.gender, appearance=appearance, backstory=backstory,
+                           owner_token=account.owner_token, god_id=account.id, god_name=account.god_name,
+                           account_created_at=account.created_at)
+        else:
+            owner = invoke(store.create, command.name, command.gender, owner=hero_owner,
+                           appearance=appearance, backstory=backstory)
+            response.set_cookie(COOKIE, owner, httponly=True, samesite="strict",
+                                secure=request.url.scheme == "https", max_age=31536000)
+        return with_journal(request, owner, invoke(store.enter if account else store.read, owner))
 
     async def with_edited_gazette(request, owner, snapshot):
         if not (digest := snapshot.get("digest")) or not (submit := request.app.state.submit_gazette):
@@ -749,10 +860,12 @@ def create_app(path=None, *, postgres_dsn=None):
         return {**snapshot, "digest": edited}
 
     @app.get("/api/world")
-    async def read(request: Request, hero_owner: str | None = Cookie(default=None)):
+    async def read(request: Request, hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
-        snapshot = with_journal(request, hero_owner, invoke(request.app.state.store.read, hero_owner))
+        store = request.app.state.store
+        get_world = store.enter if request.app.state.accounts else store.read
+        snapshot = with_journal(request, hero_owner, invoke(get_world, hero_owner))
         return await with_edited_gazette(request, hero_owner, snapshot)
 
     @app.post("/api/world/reset")
@@ -762,14 +875,14 @@ def create_app(path=None, *, postgres_dsn=None):
 
     @app.post("/api/world/expedition")
     async def invite_expedition(command: ExpeditionCommand, request: Request,
-                                hero_owner: str | None = Cookie(default=None)):
+                                hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         result = invoke(request.app.state.store.invite_expedition, hero_owner, command.partner_id)
         return with_journal(request, hero_owner, result)
 
     @app.post("/api/world/arena")
-    async def call_arena(command: ArenaCall, request: Request, hero_owner: str | None = Cookie(default=None)):
+    async def call_arena(command: ArenaCall, request: Request, hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         result = invoke(request.app.state.store.call_arena, hero_owner, command.request_id)
@@ -777,7 +890,7 @@ def create_app(path=None, *, postgres_dsn=None):
 
     @app.get("/api/honor/{actor}")
     async def read_honor_participant(actor: str, request: Request, previous: bool = False,
-                                     hero_owner: str | None = Cookie(default=None)):
+                                     hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         profile = invoke(request.app.state.store.honor_participant, hero_owner, actor, previous=previous)
@@ -788,7 +901,7 @@ def create_app(path=None, *, postgres_dsn=None):
     @app.get("/api/journal")
     async def read_journal(request: Request, before: Annotated[int | None, Query(ge=1)] = None,
                            party: Annotated[int | None, Query(ge=1)] = None,
-                           hero_owner: str | None = Cookie(default=None)):
+                           hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         page = invoke(request.app.state.store.journal_page, hero_owner, before, party=party)
@@ -799,7 +912,7 @@ def create_app(path=None, *, postgres_dsn=None):
         return page
 
     @app.post("/api/world/postcard")
-    async def upload_postcard(command: PostcardUpload, request: Request, hero_owner: str | None = Cookie(default=None)):
+    async def upload_postcard(command: PostcardUpload, request: Request, hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner:
             raise HTTPException(404)
         try:
@@ -813,13 +926,13 @@ def create_app(path=None, *, postgres_dsn=None):
         return {"saved": True}
 
     @app.get("/api/world/postcard/{seq}")
-    async def view_postcard(seq: int, request: Request, hero_owner: str | None = Cookie(default=None)):
+    async def view_postcard(seq: int, request: Request, hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner or not (image := invoke(request.app.state.store.read_postcard, hero_owner, seq)):
             raise HTTPException(404)
         return Response(b64decode(image), media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
     @app.get("/api/usage")
-    def usage(request: Request, hero_owner: str | None = Cookie(default=None)):
+    def usage(request: Request, hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         ledger = request.app.state.ai_ledger
@@ -827,7 +940,7 @@ def create_app(path=None, *, postgres_dsn=None):
         return invoke(report, invoke(_owner_key, hero_owner))
 
     @app.post("/api/heartbeat")
-    async def heartbeat(command: Heartbeat, request: Request, hero_owner: str | None = Cookie(default=None)):
+    async def heartbeat(command: Heartbeat, request: Request, hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         result = invoke(request.app.state.store.heartbeat, hero_owner, command.tab_id, command.seq,
@@ -838,14 +951,14 @@ def create_app(path=None, *, postgres_dsn=None):
         return await with_edited_gazette(request, hero_owner, snapshot)
 
     @app.post("/api/intervention")
-    async def intervene(command: Intervention, request: Request, hero_owner: str | None = Cookie(default=None)):
+    async def intervene(command: Intervention, request: Request, hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         result = invoke(request.app.state.store.intervene, hero_owner, command.kind, command.request_id)
         return with_journal(request, hero_owner, result)
 
     @app.post("/api/possession")
-    async def possession(command: PossessionCommand, request: Request, hero_owner: str | None = Cookie(default=None)):
+    async def possession(command: PossessionCommand, request: Request, hero_owner: str | None = Depends(resolve_owner)):
         if not hero_owner:
             raise HTTPException(404, "Мир не найден")
         result = invoke(request.app.state.store.control_possession, hero_owner, command.tab_id, command.control_id,

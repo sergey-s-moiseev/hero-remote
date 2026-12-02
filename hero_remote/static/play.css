@@ -3057,3 +3057,35 @@ body:has(#less-motion:checked) .sheet-row[data-item-rarity="gold"] { animation: 
   color: #2a1b11;
   line-height: 1;
 }
+
+.auth-gate {
+  width: min(calc(100% - 2rem), 29rem);
+  margin: clamp(2rem, 9vh, 7rem) auto;
+}
+.auth-form {
+  display: grid;
+  gap: .75rem;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  color: #f4e5cc;
+  background: #283b3b;
+  border: 1px solid #926d46;
+  border-radius: .5rem;
+}
+.auth-form h2, .auth-form p { margin: 0; }
+.auth-form input, .auth-form button, .creator-backstory button { min-height: 44px; }
+.auth-form input, .creator-backstory textarea {
+  min-width: 0;
+  padding: .5rem;
+  font: inherit;
+}
+.auth-options { display: flex; flex-wrap: wrap; gap: .5rem; }
+.auth-form [role="status"]:empty { display: none; }
+.account-logout { display: block; margin: .35rem .65rem .35rem auto; }
+.account-logout[hidden] { display: none; }
+.hero-patron { color: inherit; opacity: .8; font-size: .85em; }
+.creator-backstory { margin: .55rem 0; }
+.creator-backstory textarea { display: block; width: 100%; margin: .25rem 0; resize: vertical; }
+.creator-backstory label { display: block; margin-top: .4rem; }
+#welcome .creator-preview {
+  background: radial-gradient(ellipse at 34% 23%, #82967e 0%, #496362 43%, #253538 82%);
+}

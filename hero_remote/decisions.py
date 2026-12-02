@@ -129,6 +129,7 @@ class Mind:
     relationships: dict[str, int] = field(default_factory=dict)
     _seen: dict = field(default_factory=dict, repr=False)
     combat_lessons: dict[str, set[str]] = field(default_factory=dict)
+    long_term: dict = field(default_factory=dict)
 
     SEEN_LIMIT = 4096  # максимум запомненных событий; самые старые вытесняются
 
@@ -154,7 +155,10 @@ class Mind:
                  direction=None, success=None, interpretation_id=None, trust_change=None, relations=None,
                  courage_modifier=0):
         """Принимает только события, наблюдавшиеся этим персонажем."""
-        if event_id in self._seen:
+        durable = important and (relations or outcome.startswith(("joint_", "divine_")) or outcome == "first_prayer")
+        if event_id in self._seen or (
+            durable and any(old.event_id == event_id for old, _ in self.long_term.values())
+        ):
             return
         if interpretation_id is not None and interpretation_id not in SIGN_OPTIONS.get(outcome, {}).values():
             raise ValueError("Толкование несовместимо с наблюдаемым знаком")
@@ -168,6 +172,10 @@ class Mind:
         self.recent.append(episode)
         if important:
             self.important.append(episode)
+        if durable:
+            key = (outcome, tuple(sorted(set(tags))))
+            first, count = self.long_term.get(key, (episode, 0))
+            self.long_term[key] = (first, count + 1)
         for actor_id, change in (relations or {}).items():
             self.relationships[actor_id] = _bounded(self.relationships.get(actor_id, 50) + change)
         if outcome == "defeat":
@@ -224,11 +232,19 @@ class Mind:
     def recollections(self, tags, *, limit=5, related_only=False):
         context = set(tags)
         episodes = {e.event_id: e for e in (*self.recent, *self.important)}
+        episodes.update((episode.event_id, episode) for episode, _ in self.long_term.values()
+                        if context.intersection(episode.tags))
         return tuple(sorted(
             (e for e in episodes.values() if not related_only or context.intersection(e.tags)),
             key=lambda e: (len(context.intersection(e.tags)), e.important, e.order),
             reverse=True,
         )[:limit])
+
+    def god_regard(self, deity):
+        return sum(min(3, count) * (1 if episode.outcome == "divine_help_witnessed" else -1)
+                   for episode, count in self.long_term.values()
+                   if deity in episode.tags
+                   and episode.outcome in {"divine_help_witnessed", "divine_harm_witnessed"})
 
     def observe(self, situation, goal, facts, actions, tags=()) -> Observation:
         actions = tuple(actions)
@@ -552,6 +568,8 @@ def prior_scores(observation: Observation) -> dict[str, float]:
         # A large level gap still matters, but cannot make paid parties impossible to recruit.
         risk = min(12, max(0, facts["hero_level"] - facts["level"]))
         scores["join_party"] += reward - 2 * risk - 48 * (1 - hp) + sociability + regard / 2
+        if "god_regard" in facts:
+            scores["join_party"] += max(-45, min(45, facts["god_regard"] * 12))
         scores["decline_party"] += prudence + 4 * losses
         target = facts.get("target")
         experience = next((m for m in related if target in m.tags and m.outcome in ("victory", "defeat", "escaped")), None)

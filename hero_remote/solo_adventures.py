@@ -1,6 +1,7 @@
 """Run the guild adventurers through their own campaigns."""
 
 from functools import cache
+from itertools import chain
 from math import cos, dist, sin, tau
 from random import Random
 
@@ -11,7 +12,7 @@ from .equipment import GEAR_CONTENT, ammunition_for
 from .inventory import GEAR, add, count, gear_allowed, remove
 from .progression import (CLASSES, MASTERY_THRESHOLDS, PREFERRED_SKILLS, SPELL_LESSONS, allocate_aptitudes,
                           class_combat_abilities, next_level_xp, preferred_adventurer_class)
-from .terrain import ENCOUNTERS
+from .terrain import ENCOUNTERS, TOWN_BUILDINGS
 from .world import RECOVERY_DESTINATION, RECOVERY_TICKS, TICK_SECONDS
 
 
@@ -23,14 +24,30 @@ GUILD_WAIT_STOPS = ("guild_reception", "guild_training", "guild_office")
 # Keep the notice board's front edge open. The tavern's offsets are in its front aisle.
 BOARD_STANDING = ((-1.13, .55), (-.80, 1.87), (.62, 1.72), (1.46, .46), (2.65, 1.32),
                   (6.1, 0), (6.3, 1.6), (6.6, 3.4))
+RECEPTION_STANDING = ((-.75, 1), (.75, 1), (0, 2), (-2, 1), (-1.25, 2.25),
+                      (.75, 3), (-.5, 3.25), (-2.5, 2.25))
 TAVERN_STANDING = ((-1.0, -2.65), (-.70, -3.90), (-.85, -1.35), (1.9, -3.45), (.48, -1.13),
                    (-2.2, -3.6), (1.8, -2.05), (3.3, -3.5))
 # The market has fixed vendor posts and a narrow approach from the square.
 MARKET_STANDING = ((2.15, 0), (-2.728, -1.575), (0, -3.15), (-4.1, 0), (-2.05, -3.551),
                    (2.0, -2.25), (4.0, -1.0), (1.75, -4.5))
+# Door-local visitor positions, in front of service furniture and outside the doorway.
+OFFICE_STANDING = {
+    "town_hall": ((-.92, -2.1), (.86, -2.1), (-2.10, -2.1), (2.10, -1.55), (-3.28, -2.1)),
+    "temple": ((-1.04, -2.10), (1.28, -1.67), (-2.25, -2.10), (2.52, -1.67)),
+    "smithy": ((-.98, -2.10), (1.17, -1.54), (-2.19, -2.1), (2.39, -1.54)),
+    "hospital": ((-.61, -2.70), (.91, -1.85), (-1.83, -2.45), (2.15, -1.67)),
+    "ferry": ((-1.03, -1.72), (1.05, -1.56), (-1.75, -2.75)),
+    "quarry_office": ((-1.04, -1.72), (1.05, -1.53), (-2.25, -1.72), (2.26, -1.53)),
+}
 PATRONS = {"party_taya": "Хранительнице звёзд", "party_klim": "Тихой Свече",
            "party_vara": "Кузнецу грома", "party_miron": "Стражу рассвета", "party_lada": "Покровительнице троп",
            "party_neveya": "Тихой Свече", "party_velmir": "Хранительнице звёзд", "party_zlata": "Стражу рассвета"}
+PATRON_NAMES = {
+    "Хранительнице звёзд": "Хранительница звёзд", "Тихой Свече": "Тихая Свеча",
+    "Кузнецу грома": "Кузнец грома", "Стражу рассвета": "Страж рассвета",
+    "Покровительнице троп": "Покровительница троп",
+}
 
 
 def next_outing_tick(seed, member, tick, trips=0):
@@ -229,6 +246,12 @@ def _standing_slots(location, count):
     if location == "tavern":
         x, z = POSITIONS[location]
         return tuple((x + dx, z + dz) for dx, dz in TAVERN_STANDING[:count])
+    if location in OFFICE_STANDING:
+        x, z = POSITIONS[location]
+        yaw = TOWN_BUILDINGS[location][2]
+        c, s = cos(yaw), sin(yaw)
+        return tuple((round(x + dx*c + dz*s, 3), round(z - dx*s + dz*c, 3))
+                     for dx, dz in OFFICE_STANDING[location][:count])
     if (location in VISITS or location in ENCOUNTERS or PLACES[location].zone == "dungeon"
             or location in {"guild_gate", "guild_kennel", "fortress_gate"}):
         return ()
@@ -236,14 +259,18 @@ def _standing_slots(location, count):
     arrival = ARRIVALS[location]
     x, z = arrival
     terrain = GUILD_INTERIOR if location in GUILD_PLACES else SURFACE
-    offsets = {BOARD: BOARD_STANDING, "market": MARKET_STANDING}.get(location) or (
+    generated = (
         (radius * cos(index * tau / 12), radius * sin(index * tau / 12))
         for radius in (1.45, 2.70, 3.5, 4.65) for index in range(12)
     )
+    authored = {BOARD: BOARD_STANDING, "guild_reception": RECEPTION_STANDING}
+    offsets = MARKET_STANDING if location == "market" else chain(authored.get(location, ()), generated)
     slots = []
     reserved = _standing_slots(BOARD, count) if location in GUILD_PLACES and location != BOARD else ()
     for dx, dz in offsets:
         position = (round(x + dx, 3), round(z + dz, 3))
+        if location == "guild_reception" and dx < 0 and abs(dz) < .85:
+            continue
         if all(dist(position, other) >= 1.20 for other in (*reserved, *slots)) and terrain.clear(arrival, position):
             slots.append(position)
             if len(slots) == count:

@@ -18,6 +18,7 @@ PRIOR_VERSION = "2026-11-29.3"
 PRIOR_SCORE_SCALE = 20
 MAX_DELTA = .25
 CORPUS_LIMIT = 384
+EXEMPLAR_LIMIT = 96
 QUARANTINE_LIMIT = 32
 WARMUP_SECONDS = 600
 TRAIN_SECONDS = 30
@@ -176,6 +177,7 @@ class CharacterLearning:
         self.last_practice = -WARMUP_SECONDS
         self.sequence = 0
         self.rows = OrderedDict()
+        self.exemplars = OrderedDict()
         self.pending = {}
         self.quarantine = []
         self.seen_situations = set()
@@ -294,10 +296,28 @@ class CharacterLearning:
             "rule": rule, "reason_code": prior.reason_code,
         }
         self.pending[row_id] = (measurement, settle_at)
-        while len(self.rows) > CORPUS_LIMIT:
-            old, _ = self.rows.popitem(last=False)
-            self.pending.pop(old, None)
+        self._prune_rows()
         return final, source, row_id
+
+    def _keep_exemplar(self, row):
+        outcome = row["outcome"]
+        if not isinstance(outcome, dict) or type(outcome.get("reward")) not in (int, float):
+            return
+        key = (row["situation"], row["action"], outcome["reward"] >= 0)
+        old = self.exemplars.get(key)
+        if old is None or bool(row.get("label")) > bool(old.get("label")):
+            self.exemplars[key] = row
+        if len(self.exemplars) > EXEMPLAR_LIMIT:
+            removable = next((key for key, value in self.exemplars.items() if not value.get("label")),
+                             next(iter(self.exemplars)))
+            self.exemplars.pop(removable)
+
+    def _prune_rows(self, *, protect=None):
+        while len(self.rows) > CORPUS_LIMIT:
+            evict = next((key for key in self.rows if key != protect and key not in self.pending), None)
+            if evict is None:
+                break
+            self._keep_exemplar(self.rows.pop(evict))
 
     def follow_quest(self, row_id, quest_id, due):
         measurement, _ = self.pending[row_id]
@@ -316,6 +336,7 @@ class CharacterLearning:
         outcome["defeat"] = int(defeat or outcome.get("defeat", False))
         outcome["reward"] = reward(outcome)
         self.rows[row_id]["outcome"] = outcome
+        self._prune_rows(protect=row_id)
 
     def discard(self, row_id):
         if row_id in self.pending:
@@ -384,7 +405,7 @@ class CharacterLearning:
             from .learning_student import TrainingSample
 
             labeled = [row for row in rows if row.get("label")]
-            batch = sorted({row["id"]: row for row in (*rows[-64:], *fresh[-64:], *labeled)}.values(),
+            batch = sorted({row["id"]: row for row in (*self.exemplars.values(), *rows[-64:], *fresh[-64:], *labeled)}.values(),
                            key=lambda row: row["id"])
             samples = [
                 TrainingSample(str(row["id"]), row["tick"], {key: row["features"][key] for key in row["allowed"]},
@@ -420,6 +441,7 @@ class CharacterLearning:
             "feature_version": FEATURE_VERSION, "prior_version": PRIOR_VERSION,
             "seen_situations": sorted(self.seen_situations),
             "rows": [row for key, row in self.rows.items() if key not in self.pending or row["kind"] != "combat"],
+            "exemplars": list(self.exemplars.values()),
             "pending": {str(key): value for key, value in self.pending.items()
                         if self.rows[key]["kind"] != "combat"},
             "model": self.model.to_dict() if self.model is not None else None,
@@ -444,7 +466,10 @@ class CharacterLearning:
                 state.telemetry = {key: value for key, value in telemetry.items()
                                    if type(value) is int and value >= 0}
             state.seen_situations = set(data.get("seen_situations", ()))
-        for row in data.get("rows", ())[-CORPUS_LIMIT:]:
+        for row in data.get("exemplars", ())[-EXEMPLAR_LIMIT:]:
+            if _valid_row(row, current):
+                state._keep_exemplar(deepcopy(row))
+        for row in data.get("rows", ()):
             if not _valid_row(row, current):
                 state.quarantine.append({key: row.get(key) for key in ("id", "action", "feature_version")}
                                         if isinstance(row, dict) else {})
@@ -458,6 +483,7 @@ class CharacterLearning:
                 state.pending[row_id] = pending
             state.rows[row_id] = deepcopy(row)
             state.sequence = max(state.sequence, row_id)
+        state._prune_rows()
         state.quarantine = state.quarantine[-QUARANTINE_LIMIT:]
         if current and data.get("model") is not None:
             try:

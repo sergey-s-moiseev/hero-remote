@@ -1,7 +1,7 @@
 schema: spec-driven
 context: |
-  Language: Russian. Keep OpenSpec structural headings and SHALL/MUST keywords in English.
-  Product: Герой на удалёнке / Hero Remote, satirical 3D zero-player web RPG.
+  Language: English for specifications, documentation, and other project artifacts. Use Russian for team discussions. The game supports English and Russian.
+  Product: The Wayward (Самовольцы in Russian), a satirical 3D zero-player web RPG.
   Stack: Godot, Python backend, Jev decisions via DecisionProvider, DeepSeek Flash narrative and decision fallback; Meshy, Blender, Mixamo, Suno assets.
   Meshy character requests MUST specify universal base bodies without clothing, equipment or weapons.
   Clothing and parody equipment are separate assets fitted in Blender and equipped by the game.
@@ -12,8 +12,8 @@ context: |
   Follow openspec/changes/hero-remote-mvp/mvp-rules.md for initial rules; old realistic/Unity images are not binding.
   Jev is primary; DeepSeek is a bounded fallback. No routine dual-model arbitration.
   Decision and narrative requests are isolated; validate JSON choices in Python and do not use provider confidence as character confidence or compare it across providers.
-  Player chooses only name and sex at creation. In play the player may send a good/bad sign, initiate an eligible arena duel or possess the hero temporarily.
-  All characters autonomous. Saved worlds advance while the server is running, including without an open browser. No multiplayer or replay of server downtime.
+  In play the player may send a good/bad sign, initiate an eligible arena duel or possess the hero temporarily. See gods-and-sharded-world for planned account onboarding and hero creation.
+  Characters act autonomously and advance while the server is running, including without an open browser. Server downtime is never replayed. See gods-and-sharded-world for planned shared-world sharding and the Limbo exception.
   GPT and Kimi are development tools, not mandatory runtime dependencies.
   Distinguish accepted scope, proposed implementation and tunable experimental values.
   Do not mark implementation tasks complete merely because documentation exists.

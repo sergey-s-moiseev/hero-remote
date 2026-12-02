@@ -138,6 +138,7 @@ def dump_mind(mind):
         "beliefs": [asdict(belief) for belief in mind.beliefs.values()],
         "seen": list(mind._seen.items()),
         "combat_lessons": {kind: sorted(lessons) for kind, lessons in mind.combat_lessons.items()},
+        "long_term": [[asdict(episode), count] for episode, count in mind.long_term.values()],
     }
 
 
@@ -158,6 +159,9 @@ def load_mind(data, *, seed=0, personality_id=None):
         mind.beliefs[(belief.subject_tag, belief.interpretation_id)] = belief
     mind._seen = dict(data["seen"])
     mind.combat_lessons = {kind: set(lessons) for kind, lessons in data.get("combat_lessons", {}).items()}
+    for row, count in data.get("long_term", ()):
+        memory = _episode(row)
+        mind.long_term[(memory.outcome, tuple(sorted(set(memory.tags))))] = (memory, count)
     return mind
 
 
@@ -232,6 +236,10 @@ def dump_campaign(campaign, *, include_roster=True):
         "festival_treat_day": campaign.festival_treat_day,
         "festival_offers": campaign.festival_offers,
         "appearance": campaign.appearance.copy(),
+        "god_id": campaign.god_id,
+        "god_name": campaign.god_name,
+        "backstory": campaign.backstory,
+        "first_named_prayer": campaign.first_named_prayer,
         "guild_rotation": campaign.guild_rotation,
         "sign_wait_until": campaign.sign_wait_until,
         "sign_rules": campaign.sign_rules,
@@ -341,6 +349,10 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
 
     campaign = Campaign(data["seed"], solo_adventurer=data.get("solo_adventurer", False))
     campaign.hero_gender = data.get("hero_gender", "male")
+    campaign.god_id = data.get("god_id")
+    campaign.god_name = data.get("god_name")
+    campaign.backstory = data.get("backstory", "")
+    campaign.first_named_prayer = data.get("first_named_prayer", False)
     saved_appearance = data.get("appearance", {})
     if saved_appearance:
         campaign.appearance = saved_appearance.copy()

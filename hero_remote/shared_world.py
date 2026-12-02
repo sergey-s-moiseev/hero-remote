@@ -10,7 +10,7 @@ from .activities import hero_activity
 from .campaign_map import ARRIVALS, SURFACE_PLACES, TAVERN_FLOORS, UNDERGROUND, visible_path
 from .decisions import decision_options, prior_scores
 from .progression import CLASSES
-from .solo_adventures import standing_position
+from .solo_adventures import _standing_slots, standing_position
 from .terrain import ENCOUNTERS
 
 SOCIAL_DISTANCE = 6
@@ -42,6 +42,7 @@ class SharedWorld:
 
     def __init__(self, *, arena_pair_heroes=True):
         self.players = {}
+        self.sleeping = {}
         self.host = None
         self.phase = SimpleNamespace(tick=0)
         self.roster_seed = None
@@ -49,6 +50,7 @@ class SharedWorld:
         self.support = {}
         self._previous_contacts = {}
         self._restored_rosters = {}
+        self.visitor_positions = {}
         self.arena_pair_heroes = arena_pair_heroes
 
     @staticmethod
@@ -62,6 +64,8 @@ class SharedWorld:
         if not self.compatible(campaign):
             return
         actor = public_actor(owner)
+        old_host = self.host if not self.players else None
+        self.sleeping.pop(actor, None)
         self.players[actor] = session
         campaign.shared_world, campaign.shared_actor_id = self, actor
         if match := campaign.arena_duel:
@@ -74,6 +78,8 @@ class SharedWorld:
         if self.host is None or saved and saved.get("roster"):
             self.host = campaign
             self.roster_seed = (saved or {}).get("roster_seed", campaign.seed)
+            self.visitor_positions = {actor: (site, tuple(point)) for actor, (site, point)
+                                      in (saved or {}).get("visitor_positions", {}).items()}
         if saved and isinstance(record := saved.get("expedition"), dict):
             try:
                 expedition = Expedition(**record)
@@ -84,6 +90,15 @@ class SharedWorld:
                     self.expeditions[actor] = expedition
         if saved is None:
             self._restored_rosters[actor] = campaign.party.copy()
+        if old_host is not None and self.host is old_host and old_host is not campaign:
+            self.bind()
+            campaign.beacon_stage = old_host.beacon_stage
+            campaign.honor_board = old_host.honor_board
+            self.host = campaign
+            campaign.world.phase_clock = self.phase
+            session.dirty = True
+            if old_host.shared_actor_id in self.sleeping:
+                self.sleeping[old_host.shared_actor_id].dirty = True
 
     def bind(self):
         from .campaign import ADVENTURERS, NPCS
@@ -164,14 +179,16 @@ class SharedWorld:
     def is_host(self, campaign):
         return self.host is campaign
 
-    def detach(self, owner):
+    def detach(self, owner, *, sleeping=False):
         actor = public_actor(owner)
         session = self.players.pop(actor, None)
         if session is None:
+            if not sleeping:
+                self.sleeping.pop(actor, None)
             return None
         campaign = session.campaign
         if self.host is campaign:
-            self.host = next((row.campaign for row in self.players.values()), None)
+            self.host = next((row.campaign for row in self.players.values()), campaign if sleeping else None)
             if self.host:
                 self.host.beacon_stage = campaign.beacon_stage
                 self.host.honor_board = campaign.honor_board
@@ -194,6 +211,8 @@ class SharedWorld:
         for key, expedition in tuple(self.expeditions.items()):
             if actor in (expedition.leader, expedition.follower):
                 self.end(expedition)
+        if sleeping:
+            self.sleeping[actor] = session
         return self.host
 
     def hired_by(self, member):
@@ -254,6 +273,23 @@ class SharedWorld:
                 and not self.following(right) and left.shared_actor_id not in self.expeditions
                 and right.shared_actor_id not in self.expeditions and self.can_meet(left, right.shared_actor_id))
 
+    def witness_sign(self, campaign, event, helpful):
+        from .campaign import ADVENTURERS
+
+        deity = f"god:{campaign.god_id}"
+        source = campaign.shared_actor_id
+        outcome = "divine_help_witnessed" if helpful else "divine_harm_witnessed"
+        for actor in (*self.players, *ADVENTURERS):
+            if actor != source and self.can_meet(campaign, actor):
+                self.mind(actor).remember(f"sign:{source}:{event.seq}", outcome,
+                                          (deity, campaign.location), important=True)
+
+    def _god_weeks(self, campaign):
+        session = self.players.get(campaign.shared_actor_id)
+        if session and session.god and campaign.world.event_clock:
+            return session.god.public(campaign.world.event_clock())["age_seconds"] // (7 * 86400)
+        return 0
+
     def _memory(self, campaign, partner, key, outcome, *, change=1, important=False):
         actor = campaign.shared_actor_id
         memory = getattr(campaign, "_remember_exchange", None)
@@ -280,8 +316,10 @@ class SharedWorld:
             self.players[participant.shared_actor_id].dirty = True
             if completed:
                 peer_name = self.players[other.shared_actor_id].name
-                speech = {"npc": other.shared_actor_id, "speaker": peer_name, "location": left.location,
-                          "line": "Доброго пути. Как идут дела?"}
+                line = (f"Почтение богу по имени {participant.god_name}. Как идут дела?"
+                        if participant.god_name and self._god_weeks(participant) >= 4
+                        else "Доброго пути. Как идут дела?")
+                speech = {"npc": other.shared_actor_id, "speaker": peer_name, "location": left.location, "line": line}
                 event = participant.world.record("shared_meeting", "hero", interaction=encounter,
                                                  partner=other.shared_actor_id, companion=peer_name,
                                                  location=left.location, speech=speech)
@@ -367,6 +405,8 @@ class SharedWorld:
                  "gold": hero.gold, "level": hero.level, "hero_level": friend.level, "hero_hp": friend.hp,
                  "hero_max_hp": friend.max_hp, "hire_fee": 0, "party_size": 2,
                  "own_supplies": hero.potions, "hero_supplies": friend.potions}
+        if peer.god_id:
+            facts["god_regard"] = campaign.minds["hero"].god_regard(f"god:{peer.god_id}")
         observation = campaign._observation("hero", "join_party", "join_shared_expedition", facts,
                                             ("join_party", "decline_party"), (subject, campaign.location))
         prior = campaign.decide(observation)
@@ -578,6 +618,60 @@ class SharedWorld:
             return outing
         return {"location": viewer.location, "position": None, "tick": viewer.world.tick}
 
+    def place_visitors(self, campaign, snapshot):
+        """Keep a visitor's standing position until they leave the stop."""
+        from .campaign import ADVENTURERS
+
+        visitors = {}
+        fixed = {}
+
+        def add(actor, visitor):
+            if self._stationary(visitor) and not visitor._chest_visit():
+                visitors[actor] = visitor.location
+
+        for actor, session in self.players.items():
+            add(actor, session.campaign)
+        for actor in ADVENTURERS:
+            if self.host._arena_reserved(actor):
+                continue
+            if leader := self.hired_by(actor):
+                add(actor, leader)
+                continue
+            if solo := self.host.solo_worlds.get(actor):
+                add(actor, solo)
+            else:
+                fixed[actor] = ADVENTURERS[actor].position
+        for npc in snapshot["npcs"] + snapshot["extras"]:
+            if npc["location"] and not npc["transition"] and npc["routine"] not in {
+                "work", "sleep", "meal", "tavern", "recover",
+            }:
+                visitors[npc["id"]] = npc["location"]
+
+        positions = {actor: (site, point) for actor, (site, point) in self.visitor_positions.items()
+                     if visitors.get(actor) == site and all(dist(point, other) >= 1.05 for other in fixed.values())}
+        occupied = {*fixed.values(), *(point for _, point in positions.values())}
+        for actor, site in sorted(visitors.items()):
+            if actor in positions:
+                continue
+            for point in _standing_slots(site, 25):
+                if all(dist(point, other) >= 1.05 for other in occupied):
+                    positions[actor] = site, point
+                    occupied.add(point)
+                    break
+        self.visitor_positions = positions
+
+        def at(actor):
+            return positions[actor][1] if actor in positions else fixed.get(actor)
+
+        snapshot["standing_position"] = at(campaign.shared_actor_id)
+        for npc in snapshot["npcs"] + snapshot["extras"]:
+            if point := at(npc["id"]):
+                npc["standing_position"] = point
+        for actor in snapshot["guild_adventurers"] + snapshot["shared_actors"]:
+            outing = actor.get("outing")
+            if outing and outing.get("position") and not outing.get("travel") and not outing.get("fighting"):
+                outing["standing_position"] = at(actor["id"])
+
     def public_presence(self, campaign):
         """Public snapshot fields. Guest identities and private save data stay private."""
         actors = []
@@ -588,6 +682,9 @@ class SharedWorld:
             hero = peer.world.hero
             profile = CLASSES.get(hero.specialization)
             actors.append({"id": actor, "name": session.name, "gender": session.gender,
+                           "god_name": peer.god_name,
+                           "god_age_seconds": session.god.public(campaign.world.event_clock())["age_seconds"]
+                           if session.god and campaign.world.event_clock else None,
                            "level": hero.level, "class": profile.name if profile else None,
                            "activity": hero_activity(peer),
                            "class_icon": profile.icon if profile else None,

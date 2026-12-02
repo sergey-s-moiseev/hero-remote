@@ -61,7 +61,8 @@ from .progression import (ABILITY_NAMES, APTITUDES, CLASSES, HUNTER_AFFINITY, MA
                           RESPEC_COST, RESPEC_SECONDS, SPELL_LESSONS, ability_wait, allocate_aptitudes, animal_affinity,
                           class_candidates, class_combat_abilities, mastery_progress,
                           next_level_xp, skill_rank, starting_vocation)
-from .solo_adventures import advance_outings, end_hire, independent_campaign, next_outing_tick, outing_snapshot
+from .solo_adventures import (PATRONS, PATRON_NAMES, advance_outings, end_hire, independent_campaign, next_outing_tick,
+                              outing_snapshot)
 from .sign_impact import ACTIVITY, LESSONS as SIGN_LESSONS, authored_lesson, authored_text, decision_bias
 from .status_effects import (ActiveEffect, EFFECTS, FORTRESS_KEY_EFFECT, LIFE_EFFECTS, LIFE_ICON_INDEX,
                              PARTY_ABILITIES, PURPOSE_COOLDOWN_SECONDS, TEMPLE_BLESSINGS, TONIC_EFFECTS)
@@ -429,6 +430,9 @@ class Campaign:
         self._weather_departure_considered = None
         self._weather_remark_tick = None
         self.appearance = hero_look(seed)
+        self.god_id = self.god_name = None
+        self.backstory = ""
+        self.first_named_prayer = False
         self.world = World(seed)
         self.world.life_event = self._remember_life_event
         self.world.season_event = self._record_season_event
@@ -645,6 +649,7 @@ class Campaign:
                             for enemy_id, corpse in self.corpses.items()],
                 "hero": dict(asdict(hero), next_level_xp=hero.next_level_xp),
                 "appearance": self.appearance.copy(),
+                "god_name": self.god_name, "backstory": self.backstory,
                 "hero_class": profile.name if profile else None, "hero_class_icon": profile.icon if profile else None,
                 "aptitudes": [{"name": name, "points": world.hero.aptitudes.get(key, 0)}
                               for key, name in APTITUDES.items()],
@@ -952,7 +957,7 @@ class Campaign:
         opponent.update(gender=profile.gender, appearance=adventurer_look(self._weather_seed(), member))
         return opponent
 
-    def _interrupt_for_arena(self):
+    def _interrupt_for_arena(self, *, reason="arena"):
         world = self.world
         if realm := self.shared_world:
             if expedition := realm.following(self) or realm.expeditions.get(self._surface_claimant()):
@@ -970,7 +975,7 @@ class Campaign:
             self.finished_dialogue = dialogue["seq"]
         if thread := self._surface_host.conversations.get(self.active_conversation):
             self._close_thread(thread)
-        self.possession.stop("arena")
+        self.possession.stop(reason)
         self.possession.hunt_run = world.rage = None
         if fight := world.combat:
             if fight.enemy_id != "boss":
@@ -1271,7 +1276,9 @@ class Campaign:
         if specialization == "class_healer" and outfit.get("shape") == "robe":
             outfit["style"] = "healer"
         waiting = not any(stock.get(key) for key in ("outing", "return_to_board", "night_social"))
-        outing = outing_snapshot(solo, tuple(ADVENTURERS)) if solo and member not in self.party else None
+        outing = None
+        if solo and member not in self.party:
+            outing = outing_snapshot(solo, () if self.shared_world else tuple(ADVENTURERS))
         if self.shared_world and (leader := self.shared_world.hired_by(member)) and leader is not self:
             outing = self.shared_world.hired_outing(self, leader, member)
             waiting = False
@@ -1281,6 +1288,7 @@ class Campaign:
         else:
             activity = hero_activity(solo) if solo else "idle"
         return {"id": member, "name": adventurer.name, "role": ROLE_LABELS[profile.role],
+                "god_name": PATRON_NAMES[PATRONS[member]],
                 "class": profile.name, "class_icon": profile.icon, "class_color": profile.name_color,
                 "gender": adventurer.gender, "level": level,
                 "xp": stock.get("level_xp", 0), "next_level_xp": next_level_xp(level),
@@ -3306,10 +3314,11 @@ class Campaign:
             critical = hero.hp * 5 <= hero.max_hp * 2
             wounded = hero.hp * 4 < hero.max_hp * 3
             fortress_recovery = self._fortress_pending() and not hero.gold and self._fortress_needs_recovery()
-            wants_prayer = (critical or fortress_recovery
+            first_prayer = bool(self.god_id and not self.first_named_prayer)
+            wants_prayer = (first_prayer or critical or fortress_recovery
                             or (self._needs_prana() or wounded) and "prayer_skipped" not in self.occupancies)
             if wants_prayer and world.can_restore_health(hero):
-                if self._learning_ready() and not (critical or fortress_recovery) and "prayer_chosen" not in self.occupancies:
+                if self._learning_ready() and not (first_prayer or critical or fortress_recovery) and "prayer_chosen" not in self.occupancies:
                     choice = self._decide_behavior("hero", "temple_prayer", "decide_whether_to_pray",
                                                    {"prana": world.prana, "hp": hero.hp, "max_hp": hero.max_hp},
                                                    ("pray", "skip_prayer"), ("temple",), local_actions=("pray",),
@@ -3320,8 +3329,8 @@ class Campaign:
                         self.occupancies["prayer_skipped"] = "checked"
                     else:
                         self.occupancies["prayer_chosen"] = "checked"
-                if critical or fortress_recovery or "prayer_skipped" not in self.occupancies:
-                    self._pray()
+                if first_prayer or critical or fortress_recovery or "prayer_skipped" not in self.occupancies:
+                    self._pray(devotional=first_prayer)
                     return
         if not self.solo_adventurer and (not realm or realm.is_host(self)) and world.tick % 12 == 0:
             self._attack_exposed_civilians()
@@ -3792,6 +3801,8 @@ class Campaign:
         world = self.world
         mind = self.minds["hero"]
         effect = sign.details["effect"]
+        if self.god_id and self.shared_world and effect in {"heal", "ward", "lightning", "wound"}:
+            self.shared_world.witness_sign(self, sign, effect in {"heal", "ward"})
         endangered = sign.details.get("hp_before", world.hero.hp) * 2 <= world.hero.max_hp
         reason = interpretation
         change = SIGN_TRUST[interpretation]
@@ -5725,7 +5736,13 @@ class Campaign:
         if rng.randrange(4) == 0:
             world.apply_status("temple", rng.choice(tuple(TEMPLE_BLESSINGS)), "caretaker", replace_existing=True)
         world.apply_life_status("prayer_calm", "prayer")
-        world.record("prayer", "hero", location=self.location, prana=gain, healed=healed)
+        event = world.record("prayer", "hero", location=self.location, prana=gain, healed=healed)
+        if self.god_id:
+            event.details["god_name"] = self.god_name
+            if not self.first_named_prayer:
+                self.first_named_prayer = True
+                self.minds["hero"].remember(f"prayer:{event.seq}", "first_prayer",
+                                            (f"god:{self.god_id}", "temple"), important=True)
 
     def _train_companion_pets(self):
         for member, stock in self.adventurer_stock.items():
@@ -5819,7 +5836,9 @@ class Campaign:
 
     def _seek_prayer(self):
         world = self.world
-        if (not self._needs_prana() or self.location == "temple" or "prayer_skipped" in self.occupancies
+        first_prayer = self.god_id and not self.first_named_prayer
+        if (not (self._needs_prana() or first_prayer) or self.location == "temple"
+                or ("prayer_skipped" in self.occupancies and not first_prayer)
                 or not world.can_restore_health(world.hero)):
             return False
         self._move("temple")
@@ -6446,6 +6465,18 @@ class Campaign:
         return tuple(quest for quest in (self.side_quest, self.quest)
                      if quest and quest.status == "objective_complete")
 
+    def _shared_commissions(self):
+        others = [session.campaign for session in self.shared_world.players.values()] if self.shared_world else []
+        return [quest for actor in (*others, *self.solo_worlds.values()) if actor is not self
+                for quest in (actor.quest, actor.side_quest)
+                if quest and quest.status in {"available", "accepted", "objective_complete"}]
+
+    def brief_world(self):
+        active = sorted({quest.template for quest in self._shared_commissions() if quest.status == "accepted"})
+        self.world.record("guild_briefing", "hero",
+                          work_underway=[PLACES[site].label for site in active[:3]],
+                          beacon_lit=self._beacon_host().beacon_stage == len(BEACON_STAGES))
+
     def _contract_level(self, target):
         return max(QUESTS[target].level, self.world.hero.level) if target in DUNGEON else QUESTS[target].level
 
@@ -6464,6 +6495,9 @@ class Campaign:
             if not available:
                 return
             available = [room for room in available if f"deferred:{room}" not in self.occupancies] or available
+            if self.god_id and not self.completed_quests:
+                busy = {quest.template for quest in self._shared_commissions() if quest.status == "accepted"}
+                available = [room for room in available if room not in busy] or available
             offset = self.guild_rotation % len(available)
             target = available[offset]
             self.guild_rotation += 1
@@ -7860,14 +7894,21 @@ class Campaign:
             self.adventurer_stock[actor]["gold"] = campaign.world.hero.gold
         elif self.shared_world and actor in self.shared_world.players:
             self.shared_world.players[actor].dirty = True
+        elif self.shared_world and actor in self.shared_world.sleeping:
+            self.shared_world.sleeping[actor].dirty = True
+
+    def _market_actor(self, actor):
+        if self.shared_world and actor in self.shared_world.sleeping:
+            return self.shared_world.sleeping[actor].campaign
+        return self._conversation_actor(actor)
 
     def _settle_market_lot(self, lot, buyer, price, fee):
-        seller = self._conversation_actor(lot.seller)
+        seller = self._market_actor(lot.seller)
         if not seller and lot.seller not in TRADERS:
             return False
         market = self.market_auction
         stack = lot.stack
-        customer = self._conversation_actor(buyer)
+        customer = self._market_actor(buyer)
         if buyer in market.trader_gold:
             if market.trader_gold[buyer] < price:
                 return False
@@ -7907,7 +7948,7 @@ class Campaign:
         if lot.seller in TRADERS:
             self.market_auction.trader_stock[lot.seller].append(lot.stack)
             return True
-        seller = self._conversation_actor(lot.seller)
+        seller = self._market_actor(lot.seller)
         if not seller or not seller._market_can_receive(lot.stack):
             return False
         stack = lot.stack
@@ -7919,6 +7960,8 @@ class Campaign:
         if stack.item == "junk":
             seller.trophies_returned = True
         seller.auction = None
+        if self.shared_world and lot.seller in self.shared_world.sleeping:
+            self.shared_world.sleeping[lot.seller].dirty = True
         seller.world.record("auction_returned", "hero", lot=lot.id, item=stack.item, quantity=stack.quantity)
         return True
 
@@ -8423,6 +8466,10 @@ class Campaign:
         if kind != "training" and enemy_id not in self.minds:
             self.minds[enemy_id] = Mind.from_seed(enemy_id, self.seed)
             self.policies[enemy_id] = DecisionPolicy(enemy_id, seed=self.seed)
+        if (kind != "training" and enemy_id and self.first_named_prayer and self.minds["hero"].trust >= 65
+                and self.occupancies.get("divine_invocation_trip") != hero.trips):
+            self.occupancies["divine_invocation_trip"] = hero.trips
+            self.world.record("divine_invocation", "hero", god_name=self.god_name, location=self.location)
         if kind == "boss":
             self.boss_attempted = True
         self.combat_stall.clear()

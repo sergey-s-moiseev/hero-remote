@@ -127,6 +127,7 @@ def _public_profile(host, adventurers, actor):
         profile = {
             "gender": peer.hero_gender, "level": hero.level, "hp": hero.hp, "max_hp": hero.max_hp,
             "class": specialization.name if specialization else None, "aptitudes": hero.aptitudes,
+            "god_name": peer.god_name,
             "appearance": peer.appearance, "equipment": peer.equipment,
             "equipment_details": peer._equipped_details(),
         }
@@ -135,6 +136,7 @@ def _public_profile(host, adventurers, actor):
     return {
         **{key: profile[key] for key in ("gender", "level", "hp", "max_hp", "class")},
         "kind": profile.get("role", "Герой"),
+        "god_name": profile.get("god_name"),
         "aptitudes": [{"label": label, "points": profile["aptitudes"].get(key, 0)}
                       for key, label in APTITUDES.items()],
         "look": {"gender": profile["gender"], "appearance": profile["appearance"].copy(),

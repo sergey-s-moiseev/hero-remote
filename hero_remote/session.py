@@ -17,6 +17,7 @@ from tempfile import TemporaryDirectory
 from threading import RLock
 
 from .balance import Balance, DEFAULT_BALANCE
+from .gods import GodPresence
 from .digest import AbsenceArchive, build_digest
 from .journal import journal_event, party_episode, recent_feed, recent_party_interactions
 from .narrative import saved_generated_speech, valid_generated_line
@@ -26,7 +27,7 @@ from .store import CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, dump_campaign
 from .world import TICK_SECONDS
 
 
-CLIENT_VERSION = 106
+CLIENT_VERSION = 109
 ANIMATION_DEFAULT = "mixamo"
 LEASE_SECONDS = 5.0
 # Максимум тиков догона за один вызов _sync (100 с симуляции при TICK_SECONDS=0.25):
@@ -82,6 +83,7 @@ class Session:
     shared_meta: dict | None = None
     fortress_demo: bool = False
     absence: AbsenceArchive = field(default_factory=AbsenceArchive)
+    god: GodPresence | None = None
 
     def __post_init__(self):
         self.campaign.world.archive_events = self.archive_events
@@ -134,11 +136,15 @@ def _envelope(session, dump, *, shared_roster=None):
         envelope["absence"] = session.absence.dump()
     if session.fortress_demo:
         envelope["fortress_demo"] = True
+    if session.god:
+        envelope["god"] = asdict(session.god)
     if realm:
         actor = campaign.shared_actor_id
         envelope["shared"] = {"tick": realm.phase.tick, "roster": host, "roster_seed": realm.roster_seed}
         if host:
             state["shared_roster_seed"] = realm.roster_seed
+            if realm.visitor_positions:
+                envelope["shared"]["visitor_positions"] = realm.visitor_positions
         if expedition := realm.expeditions.get(actor):
             envelope["shared"]["expedition"] = asdict(expedition)
     return json.dumps(envelope, ensure_ascii=False, allow_nan=False)
@@ -189,6 +195,7 @@ class SessionStore:
                 except IncompatibleSave:
                     LOG.warning("Несовместимое сохранение пропущено планировщиком")
             self._realm.bind()
+            self._expire_limbo()
         except BaseException:
             if self._postgres:
                 self._postgres.close()
@@ -219,6 +226,11 @@ class SessionStore:
             with closing(sqlite3.connect(self.path, timeout=2)) as db, db:
                 yield db
 
+    @contextmanager
+    def account_db(self):
+        with self._lock, self._db() as db:
+            yield db
+
     def check_database(self):
         with self._lock, self._db() as db:
             db.execute("SELECT 1").fetchone()
@@ -240,6 +252,12 @@ class SessionStore:
                         pass
                 result.append({"id": key, "name": name, "gender": gender, "demo": demo})
             return result
+
+    def admin_overview(self):
+        from .admin_overview import overview
+
+        with self._lock:
+            return overview(self.list_heroes(), self._sessions, self._realm, self.clock(), self.wall_clock())
 
     def prepare_fortress_demo(self, key):
         with self._lock:
@@ -297,8 +315,10 @@ class SessionStore:
                     if session.dirty:
                         self._mark_saved(session)
 
-    def update_balance(self, balance):
+    def update_balance(self, balance, *, expected_revision=None):
         with self._lock:
+            if expected_revision is not None and self.balance.revision != expected_revision:
+                return False
             with self._db() as db:
                 db.execute("INSERT INTO game_balance VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET data=excluded.data",
                            (json.dumps(asdict(balance)),))
@@ -306,10 +326,13 @@ class SessionStore:
             for session in self._sessions.values():
                 if session is not None:
                     session.campaign.world.balance = balance
+            return True
 
-    def create(self, name, gender, seed=None, *, owner=None, appearance=None):
+    def create(self, name, gender, seed=None, *, owner=None, appearance=None, owner_token=None,
+               god_id=None, god_name=None, account_created_at=None, backstory=""):
         with self._lock:
-            if owner:
+            self._expire_limbo()
+            if owner := owner_token or owner:
                 try:
                     self._get(_owner_key(owner))
                 except SessionNotFound:
@@ -319,10 +342,12 @@ class SessionStore:
             name = validate_name(name)
             if gender not in ("male", "female"):
                 raise ValueError("Выберите мужской или женский пол героя")
-            token = secrets.token_urlsafe(32)
+            token = owner_token or secrets.token_urlsafe(32)
             key = _owner_key(token)
             campaign = self._create(secrets.randbits(63) if seed is None else seed)
             campaign.hero_gender = gender
+            if self._realm.compatible(campaign):
+                campaign.god_id, campaign.god_name, campaign.backstory = god_id, god_name, backstory
             if appearance is not None:
                 campaign.appearance = appearance.copy()
             campaign.world.balance = self.balance
@@ -337,19 +362,90 @@ class SessionStore:
                 campaign.possession.submit_impulse = partial(self._submit_impulse, key)
             now = self.clock()
             next_tick = now + TICK_SECONDS
-            if self._realm.host and self._realm.compatible(campaign):
+            if self._realm.players and self._realm.compatible(campaign):
                 self._sync_shared(now)
                 next_tick = min(item.next_tick for item in self._realm.players.values())
             wall_now = self.wall_clock()
             session = Session(name, gender, campaign, next_tick, now + SAVE_INTERVAL,
                               last_activity_at=wall_now, last_seen_at=wall_now)
+            if god_id and god_name:
+                session.god = GodPresence(god_id, god_name, account_created_at, wall_now)
             self._realm.attach(key, session)
             self._realm.bind()
+            if session.god:
+                campaign.brief_world()
             with self._db() as db:
                 db.execute("INSERT INTO worlds VALUES (?, ?, ?, ?, ?)",
                            (key, name, gender, session.revision, _envelope(session, self._dump)))
+                inactive_hosts = [(other_key, other) for other_key, other in self._sessions.items()
+                                  if other and other.dirty and other.god and other.god.limbo_started_at is not None]
+                for other_key, other in inactive_hosts:
+                    self._write_save(db, other_key, other)
+            for _, other in inactive_hosts:
+                self._mark_saved(other)
             self._sessions[key] = session
             return token
+
+    def has_hero(self, owner):
+        with self._lock:
+            try:
+                self._get(_owner_key(owner))
+            except SessionNotFound:
+                return False
+            return True
+
+    def enter(self, owner):
+        with self._lock:
+            key = _owner_key(owner)
+            session = self._get(key)
+            self._expire_limbo()
+            if session.god:
+                returning = session.god.limbo_started_at is not None
+                session.god = session.god.enter(self.wall_clock())
+                session.dirty = True
+                if returning:
+                    session.next_tick = self.clock() + TICK_SECONDS
+                if returning and not session.fortress_demo:
+                    session.next_tick = min((other.next_tick for other in self._realm.players.values()),
+                                            default=self.clock() + TICK_SECONDS)
+                    self._realm.attach(key, session)
+                    self._realm.bind()
+                    session.campaign.world.record("limbo_returned", "hero", location=session.campaign.location)
+                    session.campaign.brief_world()
+                self._save(key, session)
+            return self.read(owner)
+
+    def _expire_limbo(self):
+        wall = self.wall_clock()
+        changed = False
+        for key, session in self._sessions.items():
+            if not session or not session.god:
+                continue
+            presence = session.god.expire(wall)
+            if presence.limbo_started_at is None:
+                continue
+            campaign = session.campaign
+            actor = getattr(campaign, "shared_actor_id", None)
+            resident = actor in self._realm.players
+            if presence is not session.god:
+                if match := campaign.arena_duel:
+                    for participant in match.players:
+                        if peer := self._realm.players.get(participant):
+                            peer.campaign._cancel_arena(match.id)
+                            peer.dirty = True
+                campaign._interrupt_for_arena(reason="unavailable")
+                campaign.location = "guild_gate"
+                campaign.world.location = "town"
+                campaign.world.record("limbo_entered", "hero")
+                session.god = presence
+                session.tabs.clear()
+                session.dirty = True
+                changed = True
+            if resident:
+                self._realm.detach(key, sleeping=True)
+                changed = True
+        if changed:
+            self._checkpoint()
 
     def _get(self, key):
         session = self._sessions.get(key)
@@ -360,7 +456,7 @@ class SessionStore:
                 raise SessionNotFound("Гостевой мир не найден")
             session = self._sessions[key] = self._restore_session(key, row, self.clock())
             if not session.fortress_demo:
-                if self._realm.host and self._realm.compatible(session.campaign):
+                if self._realm.players and self._realm.compatible(session.campaign):
                     session.next_tick = min(other.next_tick for other in self._realm.players.values())
                 self._realm.attach(key, session, saved=session.shared_meta)
                 self._realm.bind()
@@ -394,7 +490,8 @@ class SessionStore:
         return Session(name, gender, campaign, now + TICK_SECONDS, now + SAVE_INTERVAL, revision, dirty=recovered_impulse,
                        last_activity_at=envelope.get("last_activity_at"), shared_meta=envelope.get("shared"),
                        last_seen_at=envelope.get("last_seen_at", envelope.get("last_activity_at")),
-                       fortress_demo=envelope.get("fortress_demo") is True, absence=AbsenceArchive(envelope.get("absence")))
+                       fortress_demo=envelope.get("fortress_demo") is True, absence=AbsenceArchive(envelope.get("absence")),
+                       god=GodPresence(**envelope["god"]) if envelope.get("god") else None)
 
     def _write_save(self, db, key, session, *, shared_roster=None):
         cursor = db.execute("UPDATE worlds SET revision=revision+1,data=? WHERE owner=? AND revision=?",
@@ -425,6 +522,9 @@ class SessionStore:
         self._save_many(items)
 
     def _sync(self, key, session, now, *, before_command=False):
+        self._expire_limbo()
+        if session.god and session.god.limbo_started_at is not None:
+            raise SessionNotFound("Enter the game to wake your hero")
         if getattr(session.campaign, "shared_world", None):
             self._sync_shared(now, before_command=before_command)
         else:
@@ -432,7 +532,8 @@ class SessionStore:
 
     def _sync_shared(self, now, *, before_command=False):
         items = tuple((key, session) for key, session in self._sessions.items()
-                      if session is not None and getattr(session.campaign, "shared_world", None))
+                      if session is not None and getattr(session.campaign, "shared_world", None)
+                      and not (session.god and session.god.limbo_started_at is not None))
         self._advance_sessions(items, now, realm=self._realm, before_command=before_command)
 
     def _advance_sessions(self, items, now, *, realm=None, before_command=False):
@@ -464,6 +565,8 @@ class SessionStore:
             if realm:
                 # One checkpoint for every dirty participant in a shared interaction.
                 due = [(key, session) for key, session in items if session.dirty or (key, session) in due]
+                due.extend((key, session) for key, session in self._sessions.items()
+                           if session and session.dirty and session.god and session.god.limbo_started_at is not None)
             self._save_many(due)
 
     @staticmethod
@@ -520,9 +623,12 @@ class SessionStore:
         if realm:
             visible = realm.public_presence(campaign)
             snapshot["shared_actors"] = visible
+            realm.place_visitors(campaign, snapshot)
             snapshot["phase_tick"] = realm.phase.tick
             snapshot["shared_expedition"] = realm.expedition_snapshot(campaign)
             snapshot["audible_speakers"].extend(actor["id"] for actor in visible if realm.can_meet(campaign, actor["id"]))
+        if session.god:
+            snapshot["god"] = session.god.public(self.wall_clock())
         return {**snapshot, "name": session.name, "gender": session.gender,
                 "possession": possession.snapshot(tab_id) if possession else None,
                 "paused": campaign.world.paused, "schema_version": SCHEMA_VERSION,
@@ -778,12 +884,15 @@ class SessionStore:
                 return
             now = self.clock()
             try:
+                self._expire_limbo()
                 self._sync_shared(now)
             except Exception:
                 LOG.exception("Не удалось продвинуть общий мир")
             for key in tuple(self._sessions):
                 try:
                     session = self._get(key)
+                    if session.god and session.god.limbo_started_at is not None:
+                        continue
                     if getattr(session.campaign, "shared_world", None) is None:
                         self._sync(key, session, now)
                 except (IncompatibleSave, SessionNotFound):

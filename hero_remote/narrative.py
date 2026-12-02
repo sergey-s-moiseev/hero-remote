@@ -656,12 +656,25 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
     if kind == "group_required":
         return Scene("На двери сказано «Одному не входить». Герой возвращается за соучастниками.")
     if kind == "prayer":
-        fact = "Герой помолился в храме."
+        god = details.get("god_name")
+        fact = f"Герой помолился в храме. Его молитва обращена к богу по имени {god}." if god else "Герой помолился в храме."
         if details.get("prana"):
             fact += f' Прана +{details["prana"]}.'
         if details.get("healed"):
             fact += f' Здоровье +{details["healed"]}.'
         return Scene(fact)
+    if kind == "guild_briefing":
+        underway = details.get("work_underway", [])
+        fact = "Герой сверился с поручениями гильдии."
+        if underway:
+            fact += f' Уже есть кому заняться делами в этих местах: {", ".join(underway)}.'
+        if details.get("beacon_lit"):
+            fact += "Маяк снова горит."
+        return Scene(fact)
+    if kind == "limbo_returned":
+        return Scene("Герой вернулся из Лимбо к воротам гильдии.")
+    if kind == "divine_invocation":
+        return Scene(f'Перед боем герой воззвал к богу по имени {details["god_name"]}.')
     if kind == "tavern_meal":
         return Scene(f'Герой пообедал в таверне. Золото −{details["cost"]}.')
     if kind in {"life_response", "status_removed"} and details.get("effect_id") in LIFE_EFFECTS:
