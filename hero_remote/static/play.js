@@ -89,7 +89,8 @@ const ambienceTracks = Object.values(ambience);
 const audioTracks = [...Object.values(sounds), ...musicTracks, ...ambienceTracks];
 for (const track of audioTracks) track.preload = "none";
 for (const track of ambienceTracks) track.loop = true;
-let soundEnabled = false;
+let soundEnabled = localStorage.getItem("hero-remote-sound") !== "false";
+let audioUnlocked = false;
 let musicZone = "menu";
 const musicPositions = Object.fromEntries(Object.keys(music).map(zone => [zone, 0]));
 let musicMix = new Map([[music.menu[0], 1]]);
@@ -244,7 +245,7 @@ function syncDialogue() {
     return;
   }
   const scene = state?.conversation;
-  const canPlay = soundEnabled && !document.hidden && Number(dialogueVolume.value);
+  const canPlay = soundEnabled && audioUnlocked && !document.hidden && Number(dialogueVolume.value);
   const playback = activeDialogue;
   const current = playback?.conversation;
   const leftSpeaker = current?.transient && (current.location !== state?.location ||
@@ -260,7 +261,7 @@ function syncDialogue() {
   const line = t(conversation.line);
   const language = gameLanguage === "en" && !/[А-Яа-яЁё]/.test(line) ? "en" : "ru";
   const voices = dialogueVoices(language);
-  const useNeural = dialogueContext && language === "ru";
+  const useNeural = dialogueContext?.state === "running" && language === "ru";
   if (!useNeural && !voices.length) return;
 
   if (conversation.transient) spokenReactionSeq = conversation.seq;
@@ -295,6 +296,10 @@ function syncMusic() {
         choice.pause();
       }
       return;
+    }
+    if (!audioUnlocked) {
+      audioUnlocked = true;
+      syncDialogue();
     }
     cancelAnimationFrame(fadeFrame);
     fadeFrame = 0;
@@ -436,20 +441,35 @@ function updateMusic(zone, location, underground, isNight) {
 
 function toggleSound() {
   soundEnabled = !soundEnabled;
+  localStorage.setItem("hero-remote-sound", String(soundEnabled));
   renderSoundIndicator();
-  if (soundEnabled && neuralSpeech && DialogueAudioContext) {
-    if (!dialogueContext) {
-      dialogueContext = new DialogueAudioContext();
-      dialogueGain = dialogueContext.createGain();
-      dialogueGain.connect(dialogueContext.destination);
-      dialogueGain.gain.value = Number(dialogueVolume.value);
-    }
-    dialogueContext.resume().catch(() => {});
-  }
   syncAudio();
 }
+
+function resumeDialogueAudio() {
+  if (!neuralSpeech || !DialogueAudioContext || dialogueContext?.state === "running") return;
+  if (!dialogueContext) {
+    dialogueContext = new DialogueAudioContext();
+    dialogueGain = dialogueContext.createGain();
+    dialogueGain.connect(dialogueContext.destination);
+    dialogueGain.gain.value = Number(dialogueVolume.value);
+  }
+  dialogueContext.resume().then(syncDialogue).catch(() => {});
+}
+
+function unlockAudio(event) {
+  if (!event.isTrusted || !soundEnabled) return;
+  resumeDialogueAudio();
+  if (!audioUnlocked) {
+    audioUnlocked = true;
+    syncAudio();
+  }
+}
+
 soundButton.addEventListener("click", toggleSound);
 menuSoundButton.addEventListener("click", toggleSound);
+document.addEventListener("click", unlockAudio);
+document.addEventListener("keydown", unlockAudio);
 volume.addEventListener("input", applyVolume);
 dialogueVolume.addEventListener("input", () => {
   if (dialogueGain) dialogueGain.gain.value = Number(dialogueVolume.value);
@@ -4291,8 +4311,8 @@ async function heartbeat(visible = !document.hidden) {
   try {
     const message = {tab_id: tab, seq: ++seq, visible_ready: visible, client_version: version};
     if (version >= 10) {
-      const awaitingSpeech = state.conversation?.pending && soundEnabled && Number(dialogueVolume.value) &&
-        (dialogueContext || dialogueVoices(gameLanguage).length);
+      const awaitingSpeech = state.conversation?.pending && soundEnabled && audioUnlocked &&
+        Number(dialogueVolume.value) && (dialogueContext?.state === "running" || dialogueVoices(gameLanguage).length);
       const conversation = visible ? activeDialogue?.conversation ?? (awaitingSpeech ? state.conversation : null) : null;
       if (conversation && !conversation.transient) {
         message.dialogue_seq = conversation.seq;
@@ -4935,9 +4955,12 @@ async function start() {
       showCreator(view);
       status(t("Готово"));
     }
+    if (soundEnabled && audioUnlocked) resumeDialogueAudio();
+    syncAudio();
     setInterval(() => { if (!document.hidden) heartbeat(); }, 1000);
     document.addEventListener("visibilitychange", () => {
       syncSheetPreviews();
+      syncAudio();
       heartbeat();
     });
   } catch (err) {

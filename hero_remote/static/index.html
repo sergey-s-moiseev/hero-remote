@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/play.css?v=115&amp;rev=gear-properties">
 <script src="/i18n.js?v=115&amp;rev=gear-properties" defer></script>
 <script src="/god-onboarding.js?v=115&amp;rev=codex" defer></script>
-<script src="/play.js?v=115&amp;rev=gear-properties" defer></script>
+<script src="/play.js?v=115&amp;rev=gear-properties-audio" defer></script>
 </head>
 <body>
 <main>
@@ -32,7 +32,7 @@
         </button>
   </template>
   <span id="menu-sound-home" hidden></span>
-  <button id="menu-sound" class="menu-sound" type="button" aria-pressed="false" aria-label="Включить звук">
+  <button id="menu-sound" class="menu-sound" type="button" aria-pressed="true" aria-label="Выключить звук">
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
          stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
       <path d="M11 5 6 9H3v6h3l5 4z"/>
@@ -515,13 +515,13 @@
         <div class="language-switch" data-language-flags role="group" aria-label="Язык"></div>
       </div>
       <div class="settings-section" role="group" aria-label="Звук">
-        <button id="sound" type="button" aria-pressed="false" title="Включить звук">
+        <button id="sound" type="button" aria-pressed="true" title="Выключить звук">
           <span class="speaker-icon" aria-hidden="true"></span><span>Звук</span>
-          <strong id="sound-state" aria-hidden="true">Выкл.</strong>
+          <strong id="sound-state" aria-hidden="true">Вкл.</strong>
         </button>
         <label class="settings-slider" for="volume">
-          <span>Музыка и эффекты</span><output id="volume-value" for="volume" aria-hidden="true">40%</output>
-          <input id="volume" type="range" min="0" max="1" value=".4" step=".05">
+          <span>Музыка и эффекты</span><output id="volume-value" for="volume" aria-hidden="true">10%</output>
+          <input id="volume" type="range" min="0" max="1" value=".1" step=".05">
         </label>
         <label class="settings-slider" for="dialogue-volume">
           <span>Диалоги</span><output id="dialogue-volume-value" for="dialogue-volume" aria-hidden="true">70%</output>
