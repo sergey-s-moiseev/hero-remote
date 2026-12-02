@@ -1,3 +1,14 @@
+FROM python:3.14-slim AS portraits
+
+WORKDIR /build
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends nodejs ffmpeg webp \
+    && rm -rf /var/lib/apt/lists/*
+COPY tools/build_catalog_portraits.mjs tools/
+COPY openspec/changes/hero-remote-mvp/references/visual/catalog-portraits/*.png \
+    openspec/changes/hero-remote-mvp/references/visual/catalog-portraits/
+RUN node tools/build_catalog_portraits.mjs /portraits
+
 FROM python:3.14-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
@@ -10,6 +21,7 @@ RUN pip install --no-cache-dir -r requirements-postgres.txt \
     && chown hero:hero .bench
 
 COPY hero_remote/ hero_remote/
+COPY --from=portraits /portraits/ hero_remote/static/art/creator/catalog/painted/
 COPY godot/assets/*.wav godot/assets/
 COPY tools/migrate_worlds.py tools/wipe_worlds.py tools/
 COPY .bench/godot/ .bench/godot/
