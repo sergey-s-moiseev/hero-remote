@@ -1,9 +1,11 @@
 import json
 import unittest
+from unittest.mock import patch
 
-from hero_remote.campaign import CELLAR_COMBAT, DANGERS, Campaign
+from hero_remote.campaign import ADVENTURERS, CELLAR_COMBAT, DANGERS, Campaign, Quest
 from hero_remote.campaign_map import DUNGEON, dungeon_plan, next_hop
 from hero_remote.progression import CLASS_NAMES
+from hero_remote.solo_adventures import independent_campaign
 from hero_remote.terrain import _segment_distance
 from hero_remote.store import dump_campaign, load_campaign
 
@@ -53,6 +55,81 @@ class DungeonTest(unittest.TestCase):
         self.assertEqual(resumed._enemy_level("crawler"), 6)
         resumed._finish_trip()
         self.assertEqual(resumed._room_remaining("antechamber"), 4)
+
+    def test_clearance_objectives_count_every_enemy_that_flees(self):
+        for room in ("antechamber", "cistern", "pump_room", "forest"):
+            with self.subTest(room=room):
+                campaign = Campaign(3)
+                campaign.location = room
+                campaign.world.hero.level = 5 if room != "forest" else 2
+                campaign.delve_level = 6
+                quest = Quest(1, room, "accepted")
+                if room == "pump_room":
+                    campaign.side_quest = quest
+                else:
+                    campaign.quest = quest
+                world = campaign.world
+                before = world.hero.xp, world.hero.gold
+                enemies = campaign._room_remaining(room)
+                self.assertGreater(enemies, 0)
+                for remaining in reversed(range(enemies)):
+                    campaign._start_combat(campaign._enemy_kind(room), 0)
+                    enemy = world.combat.enemy_id
+                    world.combat.choices.update({"hero": "defend", enemy: "flee"})
+                    with patch.object(world.rng, "random", return_value=0.0):
+                        world._resolve_round(1)
+                    event = world.events[-1]
+                    self.assertEqual(event.details["escaped"], [enemy])
+                    campaign._apply_combat_event(event, enemy)
+                    self.assertEqual(campaign._room_remaining(room), remaining)
+                    self.assertEqual(quest.status, "accepted" if remaining else "objective_complete")
+                self.assertEqual((world.hero.xp, world.hero.gold), before)
+                self.assertFalse(campaign.corpses)
+                self.assertEqual(sum(event.kind == "quest_objective" for event in world.events), 1)
+
+    def test_hero_retreat_does_not_clear_the_pump_room(self):
+        campaign = Campaign(3)
+        campaign.location = "pump_room"
+        campaign.world.hero.level = 6
+        campaign.quest = Quest(1, "pump_room", "accepted")
+        remaining = campaign._room_remaining("pump_room")
+        campaign._start_combat(campaign._enemy_kind("pump_room"), 0)
+        world = campaign.world
+        enemy = world.combat.enemy_id
+        world.combat.choices.update({"hero": "flee", enemy: "defend"})
+        with patch.object(world.rng, "random", return_value=0.0):
+            world._resolve_round(1)
+        campaign._apply_combat_event(world.events[-1], enemy)
+        self.assertEqual(campaign.quest.status, "accepted")
+        self.assertEqual(campaign._room_remaining("pump_room"), remaining)
+
+    def test_enemy_fleeing_an_unrelated_forest_hunt_does_not_complete_clearance(self):
+        campaign = Campaign(3)
+        campaign.location = "forest"
+        campaign.world.hero.level = 2
+        campaign.quest = Quest(1, "field", "accepted")
+        campaign._start_combat(campaign._enemy_kind("forest"), 0)
+        world = campaign.world
+        enemy = world.combat.enemy_id
+        world.combat.choices.update({"hero": "defend", enemy: "flee"})
+        with patch.object(world.rng, "random", return_value=0.0):
+            world._resolve_round(1)
+        campaign._apply_combat_event(world.events[-1], enemy)
+        self.assertEqual(campaign.occupancies["forest"], "avoided")
+        self.assertEqual(campaign.quest.status, "accepted")
+
+    def test_previously_cleared_room_completes_accepted_objective_on_resume(self):
+        campaign = Campaign(3)
+        campaign.location = "pump_room"
+        campaign.world.hero.level = 6
+        campaign.delve_level = 6
+        campaign.quest = Quest(1, "pump_room", "accepted")
+        for _ in range(campaign._room_remaining("pump_room")):
+            campaign._remove_room_enemy()
+        restored = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        restored._outside(1)
+        self.assertEqual(restored.quest.status, "objective_complete")
+        self.assertIsNone(restored.world.combat)
 
     def test_archives_scale_elites_and_bosses_to_the_solo_level(self):
         campaign = Campaign()
@@ -115,6 +192,16 @@ class DungeonTest(unittest.TestCase):
     def test_hunter_pet_and_class_loadouts_persist(self):
         campaign = Campaign()
         campaign.party = ["party_lada"]
+        loadouts = (
+            ("party_lada", "class_trickster", "main_hand", "bow.ranged.forest.2"),
+            ("party_klim", "class_healer", "outfit", "robe.cloth.hospital.2"),
+            ("party_vara", "class_knight", "off_hand", "shield.guard.smith.2"),
+            ("party_miron", "class_knight", "main_hand", "sword.slash.guild.2"),
+        )
+        for member, specialization, _, item in loadouts:
+            solo = independent_campaign(campaign, member, ADVENTURERS[member])
+            solo.world.hero.specialization = specialization
+            solo._equip_upgrade(item)
         self.assertFalse(campaign._tame_enemy("dungeon"))
         self.assertTrue(campaign._tame_enemy("bat"))
         self.assertFalse(campaign._tame_enemy("rat"))
@@ -122,14 +209,10 @@ class DungeonTest(unittest.TestCase):
         snapshot = restored.snapshot()
         hunter, = snapshot["party"]
         self.assertEqual(hunter["pet"], "bat")
-        self.assertEqual(hunter["equipment"]["main_hand"], "hunting_bow")
-        roster = {row["id"]: row for row in snapshot["guild_adventurers"]}
-        self.assertEqual(roster["party_klim"]["equipment"]["outfit"], "healer_robe")
-        self.assertEqual(roster["party_vara"]["equipment"]["off_hand"], "steel_shield")
-        self.assertEqual(roster["party_miron"]["equipment"]["main_hand"], "longsword")
-        self.assertEqual(roster["party_vara"]["class"], CLASS_NAMES["class_knight"])
-        self.assertEqual(roster["party_miron"]["class"], CLASS_NAMES["class_knight"])
-        self.assertEqual(hunter["class"], CLASS_NAMES["class_trickster"])
+        roster = {row["id"]: row for row in [*snapshot["guild_adventurers"], hunter]}
+        for member, specialization, slot, item in loadouts:
+            self.assertEqual(roster[member]["equipment"][slot], item)
+            self.assertEqual(roster[member]["class"], CLASS_NAMES[specialization])
 
     def test_pack_is_visible_before_combat_and_slots_stay_fixed(self):
         campaign = Campaign(3)

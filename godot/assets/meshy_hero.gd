@@ -6,8 +6,8 @@ const AnimationSet = preload("res://assets/animation_set.gd")
 const PoseMixer = preload("res://assets/pose_mixer.gd")
 
 const MODELS := {
-	"male": preload("res://assets/avatar_meshy.glb"),
-	"female": preload("res://assets/avatar_meshy_female.glb"),
+	"male": "res://assets/avatar_meshy.glb",
+	"female": "res://assets/avatar_meshy_female.glb",
 }
 const FACE_PAINT := preload("res://assets/meshy_face.tres")
 const HEROINE_FINISH := preload("res://assets/heroine_finish.gdshader")
@@ -61,19 +61,20 @@ static var _reference_leg := 0.0
 static var _mix_warning := false
 
 
-func configure(profile: String, appearance: Dictionary) -> void:
+func configure(profile: String, appearance: Dictionary, directory := CatalogHero.MODELS) -> void:
 	female = profile == "female"
 	gender = profile
 	if walk.is_empty():
 		walk = JSON.parse_string(FileAccess.get_file_as_string("res://assets/meshy_walk.json"))
-	if CatalogHero.available(profile):
+	if CatalogHero.available(profile, int(appearance.get("torso", 0))):
 		catalog = CatalogHero.new()
 		add_child(catalog)
-		catalog.configure(profile, appearance)
+		catalog.configure(profile, appearance, directory)
 		skeleton = catalog.rig
 		_prepare_bones()
 		return
-	var model: Node3D = MODELS[profile].instantiate()
+	var fallback := load(MODELS[profile]) as PackedScene
+	var model: Node3D = fallback.instantiate()
 	add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	mesh = model.find_child("MeshyBody", true, false) as MeshInstance3D
@@ -212,7 +213,7 @@ static func _leg_length(rig: Skeleton3D) -> float:
 static func _load_reference() -> bool:
 	if not _reference_rests.is_empty():
 		return true
-	var scene := load(CatalogHero.MODELS + "male.glb") as PackedScene
+	var scene := load(CatalogHero.model_path("male", 0, CatalogHero.directory_for("male", 0, false))) as PackedScene
 	if not scene:
 		return false
 	var root := scene.instantiate()

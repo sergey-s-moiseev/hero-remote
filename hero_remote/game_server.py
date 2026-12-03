@@ -10,6 +10,7 @@ from dataclasses import asdict, fields
 from functools import partial
 from logging import getLogger
 from pathlib import Path
+import re
 from secrets import compare_digest
 from threading import BoundedSemaphore
 from time import monotonic
@@ -254,10 +255,13 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
         if spool := os.environ.get("HERO_REMOTE_OTP_SPOOL"):
             send_code = development_outbox(spool)
         else:
+            smtp_password = os.environ.get("HERO_REMOTE_SMTP_PASSWORD")
+            if smtp_password_file := os.environ.get("HERO_REMOTE_SMTP_PASSWORD_FILE"):
+                smtp_password = Path(smtp_password_file).read_text(encoding="utf-8")
             send_code = smtp_sender(os.environ["HERO_REMOTE_SMTP_HOST"], int(os.environ.get("HERO_REMOTE_SMTP_PORT", "587")),
                                     os.environ["HERO_REMOTE_SMTP_FROM"],
                                     username=os.environ.get("HERO_REMOTE_SMTP_USERNAME"),
-                                    password=os.environ.get("HERO_REMOTE_SMTP_PASSWORD"))
+                                    password=smtp_password)
 
     def current_account(request: Request):
         accounts = request.app.state.accounts
@@ -299,6 +303,7 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
         submit_gazette = None
         impulse_router = None
         narrator = None
+        daily_campaign_budgets = os.environ.get("HERO_REMOTE_DAILY_CAMPAIGN_BUDGETS") == "1"
         narrative_limit = os.environ.get("HERO_REMOTE_NARRATIVE_BUDGET_USD")
         if narrative_limit is not None:
             from .narrative import DeepSeekNarrator
@@ -310,7 +315,8 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
                 LOG.warning("%s", error)
                 deepseek_key = None
             if deepseek_key:
-                narrative_budget = make_budget(narrative_limit, run_id="campaign-narrative")
+                narrative_budget = make_budget(narrative_limit, run_id="campaign-narrative",
+                                               daily_provider_cap=daily_campaign_budgets)
                 narrator = DeepSeekNarrator(deepseek_key, rate=RATES["deepseek"], budget=narrative_budget)
             else:
                 LOG.warning("DeepSeek недоступен, используются авторские реплики")
@@ -330,8 +336,9 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
                 if jev_key and teacher_limit is not None:
                     from .learning_teacher import JevTeacher, LessonResult
 
-                    teacher = JevTeacher(jev_key, budget=make_budget(teacher_limit, run_id="campaign-teacher", daily=True),
-                                         rate=RATES["jev"])
+                    teacher_budget = make_budget(teacher_limit, run_id="campaign-teacher", daily=True,
+                                                 daily_provider_cap=daily_campaign_budgets)
+                    teacher = JevTeacher(jev_key, budget=teacher_budget, rate=RATES["jev"])
                 if jev_key and impulse_limit is not None:
                     from .providers import JevProvider
                     from .routing import DecisionRouter
@@ -439,24 +446,50 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
     godot = Path(__file__).resolve().parents[1] / ".bench" / "godot"
     scene_path = f"/scene/v{CLIENT_VERSION}"
 
-    def webassembly_file(request, directory):
-        raw = directory / "index.wasm"
-        zipped = raw.with_suffix(".wasm.gz")
+    def compressed_scene_file(request, raw, media_type):
+        zipped = raw.with_name(raw.name + ".gz")
         if not raw.is_file():
             raise HTTPException(404)
         encodings = accepted_encodings(request.headers.get("accept-encoding", ""))
         if zipped.is_file() and ("gzip" in encodings or "*" in encodings):
-            return FileResponse(zipped, media_type="application/wasm",
+            return FileResponse(zipped, media_type=media_type,
                                 headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
-        return FileResponse(raw, media_type="application/wasm", headers={"Vary": "Accept-Encoding"})
+        return FileResponse(raw, media_type=media_type, headers={"Vary": "Accept-Encoding"})
 
     @app.get(f"{scene_path}/index.wasm")
     async def webassembly(request: Request):
-        return webassembly_file(request, godot)
+        return compressed_scene_file(request, godot / "index.wasm", "application/wasm")
 
-    @app.get(f"{scene_path}/profile/index.wasm")
-    async def profile_webassembly(request: Request):
-        return webassembly_file(request, godot / "profile")
+    def scene_data(path):
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="application/octet-stream")
+
+    @app.get(f"{scene_path}/index.pck")
+    async def scene_pack():
+        return scene_data(godot / "index.pck")
+
+    @app.get(f"{scene_path}/profile/index.pck")
+    async def profile_pack():
+        return scene_data(godot / "profile" / "index.pck")
+
+    @app.get(f"{scene_path}/gear/{{name}}")
+    async def gear_pack(name: str):
+        if not re.fullmatch(r"gear-\d+\.pck", name):
+            raise HTTPException(404)
+        path = godot / "gear" / name
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="application/octet-stream")
+
+    @app.get(f"{scene_path}/packs/{{name}}")
+    async def world_pack(name: str):
+        if not re.fullmatch(r"(?:hero|room|encounter)-[a-z0-9-]+\.pck", name):
+            raise HTTPException(404)
+        path = godot / "packs" / name
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="application/octet-stream")
 
     if (godot / "index.html").is_file():
         app.mount(scene_path, StaticFiles(directory=godot, html=True), name="scene")
@@ -725,30 +758,44 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
                     actor = event["details"]["_reaction"]["actor"]
                     journal.reaction(event, world_id, snapshot["name"], hero_gender=snapshot["gender"],
                                      recent_lines=recent_speech(snapshot["events"], actor, event["seq"]))
+        events = []
         for event in snapshot["events"]:
-            if not any(event["details"].get(key) for key in ("speech", "_reaction", "silent_turn_in", "_silent_arrival")):
-                journal.offer(event, world_id, generate=visible and snapshot["tick"] - event["tick"] < 12 / TICK_SECONDS)
-            reaction = event["details"].get("_reaction")
-            if reaction and not event["details"].get("speech") and not reaction_is_nearby(snapshot, reaction):
-                event["speech_nearby"] = False
-            present_journal_event(journal, event, world_id, snapshot["name"])
-        recent = {event["seq"]: event for event in snapshot["events"]}
+            try:
+                if not any(event["details"].get(key) for key in ("speech", "_reaction", "silent_turn_in", "_silent_arrival")):
+                    journal.offer(event, world_id, generate=visible and snapshot["tick"] - event["tick"] < 12 / TICK_SECONDS)
+                reaction = event["details"].get("_reaction")
+                if reaction and not event["details"].get("speech") and not reaction_is_nearby(snapshot, reaction):
+                    event["speech_nearby"] = False
+                present_journal_event(journal, event, world_id, snapshot["name"])
+            except Exception:
+                LOG.exception("Не удалось оформить событие %s", event["seq"])
+                continue
+            events.append(event)
+        snapshot["events"] = events
+        recent = {event["seq"]: event for event in events}
         for index, event in enumerate(snapshot["party_interactions"]):
             members = ", ".join(event["details"]["members"]) if event["kind"] == "party_formed" else event["details"]["companion"]
             label = "Группа собралась" if event["kind"] == "party_formed" else "Совместный поход"
             snapshot["party_interactions"][index] = {"seq": event["seq"], "tick": event["tick"],
                                                        "text": f"{label} · {members}"}
-        for index, event in enumerate(snapshot.get("feed", ())):
+        feed = []
+        for event in snapshot.get("feed", ()):
             loot = event.pop("loot_summary", ())
             if decorated := recent.get(event["seq"]):
-                event = snapshot["feed"][index] = decorated.copy()
+                event = decorated.copy()
             else:
-                present_journal_event(journal, event, world_id, snapshot["name"])
+                try:
+                    present_journal_event(journal, event, world_id, snapshot["name"])
+                except Exception:
+                    LOG.exception("Не удалось оформить событие ленты %s", event["seq"])
+                    continue
             if escapees := event["details"].get("escaped"):
                 event["text"] = "Герой отступил." if "hero" in escapees else "Противник сбежал."
             for item in loot:
                 pickup = {"kind": "loot", "seq": event["seq"], "details": item}
                 event["items"] = [*event["items"], *journal_items(pickup)]
+            feed.append(event)
+        snapshot["feed"] = feed
         return snapshot
 
     def present_journal_event(journal, event, world_id, hero_name):

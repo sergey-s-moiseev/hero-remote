@@ -3,26 +3,26 @@ extends Node3D
 const RegionalRoster := preload("res://assets/monster_roster.gd")
 const ActorScale := preload("res://actor_scale.gd")
 const BASE_MODELS := {
-	"training": preload("res://assets/encounters/training.glb"),
-	"forest": preload("res://assets/encounters/forest.glb"),
-	"dungeon": preload("res://assets/encounters/dungeon.glb"),
-	"boss": preload("res://assets/encounters/boss.glb"),
-	"boar": preload("res://assets/encounters/boar.glb"),
-	"fungus": preload("res://assets/encounters/fungus.glb"),
-	"sporeling": preload("res://assets/encounters/sporeling.glb"),
-	"crawler": preload("res://assets/encounters/crawler.glb"),
-	"bat": preload("res://assets/encounters/bat.glb"),
-	"rat": preload("res://assets/encounters/rat.glb"),
-	"seal_guard": preload("res://assets/encounters/seal_guard.glb"),
-	"warden": preload("res://assets/encounters/warden.glb"),
-	"overseer": preload("res://assets/encounters/overseer.glb"),
-	"dwarf_guard": preload("res://assets/encounters/dwarf_guard.glb"),
-	"forge_sentinel": preload("res://assets/encounters/forge_sentinel.glb"),
-	"bastion_captain": preload("res://assets/encounters/bastion_captain.glb"),
-	"furnace_keeper": preload("res://assets/encounters/furnace_keeper.glb"),
-	"fortress_castellan": preload("res://assets/encounters/fortress_castellan.glb"),
-	"mimic": preload("res://assets/encounters/mimic.glb"),
-	"chest": preload("res://assets/encounters/chest.glb"),
+	"training": "res://assets/encounters/training.glb",
+	"forest": "res://assets/encounters/forest.glb",
+	"dungeon": "res://assets/encounters/dungeon.glb",
+	"boss": "res://assets/encounters/boss.glb",
+	"boar": "res://assets/encounters/boar.glb",
+	"fungus": "res://assets/encounters/fungus.glb",
+	"sporeling": "res://assets/encounters/sporeling.glb",
+	"crawler": "res://assets/encounters/crawler.glb",
+	"bat": "res://assets/encounters/bat.glb",
+	"rat": "res://assets/encounters/rat.glb",
+	"seal_guard": "res://assets/encounters/seal_guard.glb",
+	"warden": "res://assets/encounters/warden.glb",
+	"overseer": "res://assets/encounters/overseer.glb",
+	"dwarf_guard": "res://assets/encounters/dwarf_guard.glb",
+	"forge_sentinel": "res://assets/encounters/forge_sentinel.glb",
+	"bastion_captain": "res://assets/encounters/bastion_captain.glb",
+	"furnace_keeper": "res://assets/encounters/furnace_keeper.glb",
+	"fortress_castellan": "res://assets/encounters/fortress_castellan.glb",
+	"mimic": "res://assets/encounters/mimic.glb",
+	"chest": "res://assets/encounters/chest.glb",
 }
 const GAIT_JOINTS := {
 	"thigh.L": "LegL", "thigh.R": "LegR", "shin.L": "ShinL", "shin.R": "ShinR",
@@ -57,6 +57,7 @@ var phase := 0.0
 var _walk_phase := 0.0
 var _walk_weight := 0.0
 var _visual: Node3D
+var _placeholder := false
 var _pose_parts := {}
 var _rest_pose := {}
 var _exit_pose := {}
@@ -69,8 +70,39 @@ var _prepared_cue := ""
 func _init(model_kind: String) -> void:
 	kind = model_kind
 	pose_kind = RegionalRoster.POSES.get(kind, kind)
-	var visual: Node3D = MODELS[kind].instantiate()
+	if mount_model():
+		return
+	_placeholder = true
+	_visual = MeshInstance3D.new()
+	var marker := CapsuleMesh.new()
+	marker.radius = 0.31
+	marker.height = 0.91
+	var finish := StandardMaterial3D.new()
+	finish.albedo_color = Color("#936954")
+	marker.material = finish
+	(_visual as MeshInstance3D).mesh = marker
+	_visual.position.y = 0.45
+	add_child(_visual)
+
+
+func show_stand_in(show_model: bool) -> void:
+	if _placeholder:
+		_visual.visible = show_model
+
+
+func mount_model() -> bool:
+	if _visual != null and not _placeholder:
+		return true
+	var path: String = MODELS[kind]
+	if not ResourceLoader.exists(path):
+		return false
+	if _visual != null:
+		remove_child(_visual)
+		_visual.queue_free()
+	var scene := load(path) as PackedScene
+	var visual: Node3D = scene.instantiate()
 	_visual = visual
+	_placeholder = false
 	add_child(visual)
 	lid = visual.find_child("Lid", true, false) as Node3D
 	body = visual.find_child("Body", true, false) as Node3D
@@ -103,6 +135,7 @@ func _init(model_kind: String) -> void:
 		_rest_pose[body] = body.transform
 	if pose_kind == "dungeon":
 		prepare_telegraph("", 0.0)
+	return true
 
 
 func set_enemy_size(stats: Dictionary) -> void:
@@ -197,6 +230,8 @@ func _set_part(name: String, angles: Vector3, offset := Vector3.ZERO, exiting :=
 
 
 func prepare_telegraph(cue: String, progress: float) -> void:
+	if _placeholder:
+		return
 	var p := clampf(progress, 0.0, 1.0)
 	match pose_kind:
 		"dungeon":
@@ -233,6 +268,8 @@ func prepare_telegraph(cue: String, progress: float) -> void:
 
 
 func present_combat_motion(windup: float, strike: float, guard: float, recoil: float, skid: float) -> void:
+	if _placeholder:
+		return
 	match pose_kind:
 		"dungeon":
 			_set_part("Torso", Vector3(0.11 + 0.12 * guard - 0.16 * recoil, 0, 0))
@@ -296,6 +333,11 @@ func animate_exit(outcome: String, age: float, away := Vector3.ZERO) -> bool:
 	var duration := exit_duration(outcome)
 	if duration <= 0.0:
 		return true
+	if _placeholder:
+		_visual.scale = Vector3.ONE * maxf(0.05, 1.0 - age / duration)
+		if age >= duration:
+			hide()
+		return age >= duration
 	var delta := maxf(0.0, age - _exit_age)
 	if outcome != _exit_outcome or age < _exit_age:
 		delta = 0.0

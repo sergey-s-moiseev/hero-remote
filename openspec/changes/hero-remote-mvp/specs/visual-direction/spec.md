@@ -183,6 +183,26 @@ Pilot opponents SHALL differ in silhouette, resting behavior and characteristic 
 ### Requirement: Game scene and fixed HUD
 The scene SHALL fill the game area, with the HUD at the edges. The hero frame shows a painted portrait, level, name, class, health, XP, and current activity. The round minimap on the right has quest, settings, and local action buttons. Below it, show up to two quests with ready-to-turn-in quests first. Reserve two fixed lines for the location or destination. Use separate blocks for the event feed, prana, trust, and two signs.
 
+#### Scenario: Compact mobile HUD
+- **WHEN** the player observes the world on a phone in either orientation
+- **THEN** a four-way control opens Journal, Character, Influence and Quests. The permanent log, quest list and influence controls are folded, and active buffs are represented by labeled icons. Possession uses its own controls.
+
+#### Scenario: Journal and influence on a phone
+- **WHEN** the player opens Journal or Influence using the phone controls
+- **THEN** Journal fills the available screen height. Influence opens as a compact panel above the four-way control and keeps the resource meters and actions available.
+
+#### Scenario: Party tab on a phone
+- **WHEN** the player opens the Party tab in the phone layout
+- **THEN** the tab shows the party roster and omits Party History. The tablet and desktop layouts show Party History.
+
+#### Scenario: Tablet HUD
+- **WHEN** the player observes the world on a tablet
+- **THEN** the full HUD remains visible in portrait and landscape, including the event feed, quest tracker and influence controls.
+
+#### Scenario: Pictures in inventory and characteristic cards
+- **WHEN** an illustration has loaded in an equipment, inventory or characteristic card
+- **THEN** the illustration occupies its full area. The card displays the fallback pictogram while the illustration is loading or unavailable.
+
 #### Scenario: The working screen
 - **WHEN** ready scene of the city, forest or dungeon in the mode of external observation
 - **THEN** you can see the character, the action, the availability of the intervention, and the camera keeps the character and the actual target in the readable part of the frame.
@@ -276,6 +296,19 @@ The mini-map SHALL show the hero and known landmarks. Destination is indicated n
 
 ### Requirement: Details upon request
 The HUD sections SHALL update the contents of the image. In the hero section, experience, gold, class and its limitations, abilities, rank, guild skills, companions and pets, equipment and backpack are available. The settings include sound inclusion, separate volume of music with effects and dialogue, AI consumption.
+
+#### Scenario: Signing out from settings
+- **WHEN** a signed-in player opens the settings dialog
+- **THEN** the Sign out button appears at the right edge of the account section.
+
+#### Scenario: First visit with sound
+- **WHEN** a player opens the game without saved sound preferences
+- **THEN** sound is enabled, music and effects are set to 10%, and dialogue is set to 70%
+- **AND** playback starts as soon as the browser permits audio, including after a player interaction if required.
+
+#### Scenario: Returning with saved sound preferences
+- **WHEN** a player reloads after changing the sound switch or either slider
+- **THEN** the game restores their saved settings.
 
 #### Scenario: Inspection of equipment
 - **WHEN** player reveals "Equipment" in the hero section

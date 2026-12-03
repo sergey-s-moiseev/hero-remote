@@ -426,8 +426,8 @@ func _ground_cover(layout: Dictionary) -> void:
 			flowers.append(at)
 		else:
 			grass.append(at)
-	batch_scene(self, TUFTS[0], grass, false, 1.6)
-	batch_scene(self, TUFTS[1], flowers, false, 1.6)
+	batch_scene(self, TUFTS[0], grass, false, 1.6, null, 20.0)
+	batch_scene(self, TUFTS[1], flowers, false, 1.6, null, 20.0)
 
 
 static func _overlaps_building(point: Vector2, footprints: Array) -> bool:
@@ -526,29 +526,39 @@ func _scenery(features: Array) -> void:
 		var basis := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled_local(size)
 		placements[kind].append(Transform3D(basis, spot))
 	for kind in PROPS:
-		batch_scene(self, PROPS[kind], placements[kind], true, 0.6 if kind in ["tree", "pine"] else 0.0)
+		batch_scene(self, PROPS[kind], placements[kind], true, 0.6 if kind in ["tree", "pine"] else 0.0, null, 24.0)
 
 
 static func batch_scene(parent: Node3D, scene: PackedScene, transforms: Array[Transform3D],
-		shadows := true, bend := 0.0, finish: Material = null) -> void:
+		shadows := true, bend := 0.0, finish: Material = null, cell_size := 0.0) -> void:
 	if transforms.is_empty():
 		return
 	var sample := scene.instantiate()
 	var model: MeshInstance3D = sample.get_child(0)
-	var batch := MultiMesh.new()
-	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.mesh = _wind_mesh(model.mesh, bend) if bend > 0.0 else model.mesh
-	batch.instance_count = transforms.size()
-	for index in range(transforms.size()):
-		batch.set_instance_transform(index, transforms[index] * model.transform)
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = batch
-	if finish != null:
-		instance.material_override = finish
-	if not shadows:
-		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(instance)
+	var mesh := _wind_mesh(model.mesh, bend) if bend > 0.0 else model.mesh
+	var cells := {}
+	for placement in transforms:
+		var cell := Vector2i.ZERO
+		if cell_size > 0.0:
+			cell = Vector2i(floori(placement.origin.x / cell_size), floori(placement.origin.z / cell_size))
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(placement * model.transform)
 	sample.free()
+	for placements: Array in cells.values():
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = mesh
+		batch.instance_count = placements.size()
+		for index in range(placements.size()):
+			batch.set_instance_transform(index, placements[index])
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = batch
+		if finish != null:
+			instance.material_override = finish
+		if not shadows:
+			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(instance)
 
 
 static func _wind_mesh(source: Mesh, bend: float) -> Mesh:

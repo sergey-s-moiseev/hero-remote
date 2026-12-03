@@ -50,7 +50,7 @@ class CombatPresentationTest(unittest.TestCase):
         campaign = Campaign(42)
         campaign.location = "field"
         campaign._equip_upgrade("staff.cast.guild.2")
-        member = next(actor for actor, profile in ADVENTURERS.items() if profile.specialization == "class_mage")
+        member = "party_taya"
         solo = independent_campaign(campaign, member, ADVENTURERS[member])
         solo.world.hero.specialization = "class_mage"
         solo._equip_upgrade("staff.cast.guild.2")

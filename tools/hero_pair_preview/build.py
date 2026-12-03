@@ -36,7 +36,7 @@ PROFILES = {
                    arm_line=.083, arm_slope=.33, head_y=.013, boot=.183),
 }
 
-def surface(name, rgb, detail, roughness=.85):
+def surface(name, rgb, detail, roughness=.85, *, light=False):
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = (*rgb, 1)
     mat.use_nodes = True
@@ -44,7 +44,7 @@ def surface(name, rgb, detail, roughness=.85):
     shader.inputs["Base Color"].default_value = (*rgb, 1)
     shader.inputs["Roughness"].default_value = roughness
     if detail:
-        n = 256
+        n = 128 if light else 256
         y, x = np.mgrid[0:n, 0:n] / n
         rng = np.random.default_rng(7)
         noise = rng.normal(0, .028, (n, n))
@@ -438,9 +438,9 @@ def facial_offset(point, profile, expression):
     return Vector((0, .003 * front * lower_lip, -.013 * front * lower_lip))
 
 
-def paint_face(obj, profile):
+def paint_face(obj, profile, light=False):
     skin = (.53, .26, .145)
-    n = 512
+    n = 256 if light else 512
     row, col = np.mgrid[0:n, 0:n] / (n - 1)
     x, z = .29 * col - .145, .755 + .275 * row
     rng = np.random.default_rng(9)
@@ -804,7 +804,14 @@ def action(rig, label, duration):
     strip.action_slot = slot
     track.mute = True
 
-def build(output, profile, chest_volume=0, name=None, strength=0):
+def simplify_for_web(obj, ratio):
+    simplify = obj.modifiers.new("Web silhouette", "DECIMATE")
+    simplify.ratio = ratio
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=simplify.name)
+
+
+def build(output, profile, chest_volume=0, name=None, strength=0, light=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     c = PROFILES[profile]
     coords, faces = load_sculpt(profile)
@@ -813,20 +820,20 @@ def build(output, profile, chest_volume=0, name=None, strength=0):
     mesh.verts.index_update()
     tree = BVHTree.FromPolygons([v.co for v in mesh.verts], [[v.index for v in f.verts] for f in mesh.faces])
     mats = {
-        "body": surface("Warm skin", (.53,.26,.145), "grain", .72),
-        "shirt": surface("Blue-green woven linen", (.040,.116,.101), "linen"),
-        "trim": surface("Olive bound edges", (.104,.178,.128), "linen"),
-        "thread": surface("Ochre thread", (.55,.29,.092), None),
-        "trousers": surface("Earth brown woven trousers", (.132,.077,.039), "linen"),
-        "boots": surface("Boot leather", (.073,.034,.018), "grain", .73),
-        "belt": surface("Belt leather", (.083,.040,.019), "grain", .67),
-        "leather_edge": surface("Leather cuff", (.146,.072,.033), "grain"),
-        "sole": surface("Dark soles", (.060,.032,.018), "grain"),
-        "brass": surface("Antique brass", (.59,.31,.081), None, .47),
+        "body": surface("Warm skin", (.53,.26,.145), "grain", .72, light=light),
+        "shirt": surface("Blue-green woven linen", (.040,.116,.101), "linen", light=light),
+        "trim": surface("Olive bound edges", (.104,.178,.128), "linen", light=light),
+        "thread": surface("Ochre thread", (.55,.29,.092), None, light=light),
+        "trousers": surface("Earth brown woven trousers", (.132,.077,.039), "linen", light=light),
+        "boots": surface("Boot leather", (.073,.034,.018), "grain", .73, light=light),
+        "belt": surface("Belt leather", (.083,.040,.019), "grain", .67, light=light),
+        "leather_edge": surface("Leather cuff", (.146,.072,.033), "grain", light=light),
+        "sole": surface("Dark soles", (.060,.032,.018), "grain", light=light),
+        "brass": surface("Antique brass", (.59,.31,.081), None, .47, light=light),
     }
     mats["brass"].node_tree.nodes.get("Principled BSDF").inputs["Metallic"].default_value = .6
     objects = fit_surfaces(mesh, c, mats)
-    paint_face(objects[0], profile)
+    paint_face(objects[0], profile, light)
     objects.extend((assembled_shirt(profile, c, mats), belt_for(profile, c, mats)))
     objects.extend(boots_for(profile, c, mats))
     objects += trim_front(profile, c, tree, mats)
@@ -834,6 +841,8 @@ def build(output, profile, chest_volume=0, name=None, strength=0):
     mesh.free()
     rig = make_rig(c, transform)
     for obj in objects:
+        if light and len(obj.data.polygons) > 2000:
+            simplify_for_web(obj, .55)
         bind(obj, rig, c)
         positions = [vertex.co.copy() for vertex in obj.data.vertices] if obj.name == "Body" else []
         neutral = [point + facial_offset(point, profile, "Neutral") if point.z > .78 else point
@@ -846,13 +855,14 @@ def build(output, profile, chest_volume=0, name=None, strength=0):
                 shape = obj.shape_key_add(name=f"Face{face_id}")
                 for vertex, position, rest in zip(shape.data, positions, neutral):
                     vertex.co = transform(rest + VARIANTS[profile].transform_face(position, face_id) - position)
-            for expression in ("Smile", "Frown", "BrowRaise", "JawOpen"):
-                shape = obj.shape_key_add(name=expression, from_mix=False)
-                for vertex, position, rest in zip(shape.data, positions, neutral):
-                    if position.z > .78:
-                        vertex.co = transform(rest + facial_offset(position, profile, expression))
-            for side in ("R", "L"):
-                add_hand_grip(obj, rig, profile, side)
+            if not light:
+                for expression in ("Smile", "Frown", "BrowRaise", "JawOpen"):
+                    shape = obj.shape_key_add(name=expression, from_mix=False)
+                    for vertex, position, rest in zip(shape.data, positions, neutral):
+                        if position.z > .78:
+                            vertex.co = transform(rest + facial_offset(position, profile, expression))
+                for side in ("R", "L"):
+                    add_hand_grip(obj, rig, profile, side)
         obj.data.update()
     scene = bpy.context.scene
     scene.render.fps = 30
@@ -869,14 +879,14 @@ def build(output, profile, chest_volume=0, name=None, strength=0):
                              export_animations=True, export_force_sampling=True, export_morph=True)
     print("Built", profile, [(obj.name, len(obj.data.polygons)) for obj in objects], flush=True)
 
-def build_hair(output, profile):
+def build_hair(output, profile, light=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     c = PROFILES[profile]
     coords, faces = load_sculpt(profile)
     mesh = core_mesh(coords, faces)
     mesh.verts.index_update()
     tree = BVHTree.FromPolygons([v.co for v in mesh.verts], [[v.index for v in f.verts] for f in mesh.faces])
-    material = surface("Chestnut hair", (.168,.064,.024), "hair", .66)
+    material = surface("Chestnut hair", (.168,.064,.024), "hair", .66, light=light)
     transform = body_shape(profile, 0, 0)
     for style in VARIANTS[profile].HAIRSTYLES:
         if VARIANTS[profile].hair_parameters(style)["kind"] == "bald":
@@ -884,6 +894,8 @@ def build_hair(output, profile):
         hair = hair_for(profile, c, tree, material, style)
         for vertex in hair.data.vertices:
             vertex.co = transform(vertex.co)
+        if light:
+            simplify_for_web(hair, .55)
         hair.data.update()
     mesh.free()
     bpy.ops.export_scene.gltf(filepath=str(output / f"{profile}-hair.glb"),
@@ -894,20 +906,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--hair-only", action="store_true")
+    parser.add_argument("--light", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     args.output.mkdir(parents=True, exist_ok=True)
     if not args.hair_only:
-        build(args.output, "male")
-        build(args.output, "male", name="male-fuller", strength=1)
-        build(args.output, "male", name="male-slim", strength=-1)
-        build(args.output, "female", .011, "female")
-        build(args.output, "female", .041, "female-fuller", .97)
-        build(args.output, "female", 0, "female-slim", -.94)
+        build(args.output, "male", light=args.light)
+        build(args.output, "male", name="male-fuller", strength=1, light=args.light)
+        build(args.output, "male", name="male-slim", strength=-1, light=args.light)
+        build(args.output, "female", .011, "female", light=args.light)
+        build(args.output, "female", .041, "female-fuller", .97, light=args.light)
+        build(args.output, "female", 0, "female-slim", -.94, light=args.light)
     catalog = {}
     for profile, variants in VARIANTS.items():
         if set(variants.FACES) != set(range(10)) or set(variants.HAIRSTYLES) != set(range(10)):
             raise ValueError(f"Incomplete {profile} face or hair catalogue")
-        build_hair(args.output, profile)
+        build_hair(args.output, profile, args.light)
         catalog[profile] = {
             "faces": [variants.FACES[i] for i in range(10)],
             "hair": [variants.HAIRSTYLES[i] for i in range(10)],

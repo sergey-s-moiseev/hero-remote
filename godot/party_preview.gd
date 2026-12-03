@@ -1,12 +1,14 @@
 extends HBoxContainer
 
 const HeroEquipment = preload("res://hero_equipment.gd")
+const EquipmentVisual = preload("res://equipment_visuals.gd")
 const SLOT_COUNT := 2
 
 var viewports: Array[SubViewport] = []
 var previews: Array[HeroEquipment] = []
 var occupied: Array[bool] = [false, false]
 var last_request := ""
+var last_gear_revision := -1
 var member_revision := -1
 var reported: Array = []
 
@@ -35,12 +37,13 @@ func _process(delta: float) -> void:
 			last_request = ""
 			configure_members([], -1)
 		return
-	if raw != last_request:
+	if raw != last_request or last_gear_revision != EquipmentVisual.gear_revision:
 		var request: Variant = JSON.parse_string(raw)
 		if request is not Dictionary:
 			return
 		last_request = raw
 		configure_members(request.members, int(request.revision))
+		last_gear_revision = EquipmentVisual.gear_revision
 	var ready: Array[bool] = []
 	for index in SLOT_COUNT:
 		ready.append(occupied[index] and previews[index].advance_preview(delta))

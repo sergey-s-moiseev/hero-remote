@@ -49,6 +49,7 @@ class GuildCardsTest(unittest.TestCase):
     def test_gear_keeps_durability_and_rarity(self):
         self.host.world.hero.gold = self.opponent.world.hero.gold = 0
         self.host.backpack.clear()
+        self.opponent.backpack.clear()
         add(self.host.backpack, "gambeson.1.0", durability=21, rarity="green", property_ids=("guild",))
         add(self.opponent.backpack, "gambeson.1.0", durability=17, rarity="green", property_ids=("temple",))
         with patch("hero_remote.guild_cards.Random.sample", return_value=[(14, 1), (2, 0)]):

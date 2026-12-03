@@ -235,6 +235,15 @@ In the Hero, Peace, Fight and Replica tabs, the diary SHALL show the entire self
 - **WHEN** for recording an illustration of the subject, a postcard or a portrait of the interlocutor is available
 - **THEN** the diary shows a thumbnail of an object or an interlocutor. In a single entry, the card is immediately visible. In a group, the summary can show a thumbnail of a postcard, and the card itself is available in detail.
 
+#### Scenario: Opening a party entry from the character card
+- **WHEN** the player selects a Party History entry in the character card on a tablet or desktop
+- **THEN** the journal opens on the Hero tab, expands the matching episode if needed, and scrolls to and focuses the selected entry
+- **AND** the regular journal timeline remains available, including earlier pages.
+
+#### Scenario: Party card on a phone
+- **WHEN** the player opens the Party tab on a phone
+- **THEN** the tab shows the roster with the Party History section hidden.
+
 ### Requirement: Local recording time
 The tape and the full diary SHALL show the time of the event in the `[HH:MM]` format in the browser time zone. The server stores the real moment of the event separately from the game tick. The old timeless record shows `[—]`.
 
@@ -248,3 +257,11 @@ Author and generated dialogues SHALL consider the chosen gender of the hero when
 #### Scenario: Hero returns to the familiar NPC
 - **WHEN** NPC recalls a previous meeting or talks about the hero’s action in the past tense
 - **THEN** the author's replica is chosen in the appropriate form, the generator gets the gender of the hero and the speaker separately from the fact of the event, the diary and voiceover use the chosen replica.
+
+### Requirement: Journal errors during heartbeat
+
+If a journal entry cannot be rendered, the server SHALL log the error and omit the event from the heartbeat response. The server SHALL still return the snapshot and its other entries. Training entries identify the action recorded by the simulation.
+
+#### Scenario: One journal entry fails
+- **WHEN** the journal cannot render an event during heartbeat
+- **THEN** the heartbeat returns the snapshot and the server logs the failure

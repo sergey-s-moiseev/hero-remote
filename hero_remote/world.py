@@ -353,7 +353,8 @@ class World:
         if action == "assist_guard":
             return best_spell(caster, WARD_EFFECTS, incoming=self.actors[fight.enemy_id].damage, mana=mana)
         if action in ("assist_attack", "assist_spell"):
-            return best_spell(caster, ATTACK_EFFECTS, guarded=fight.previous_actions.get(fight.enemy_id) == "defend",
+            enemy_action = fight.choices.get(fight.enemy_id, fight.previous_actions.get(fight.enemy_id))
+            return best_spell(caster, ATTACK_EFFECTS, guarded=enemy_action == "defend",
                               interrupt=self.elite_skill() == "mend", mana=mana)
         return None
 
@@ -435,6 +436,11 @@ class World:
             return False
         self.apply_life_status(("tipsy", "drunk", "legless")[level or 0], "tavern_drink")
         return True
+
+    @property
+    def intoxication(self):
+        drink = self.status_effects.get("drink")
+        return (drink.level or 0) if drink else 0
 
     def effect_modifier(self, stat, *related):
         names = (stat, *related)
@@ -538,6 +544,8 @@ class World:
             defending = False
         if actor is self.hero:
             strength += self.gear.vs_kind.get(target.kind, 0)
+            if action in ATTACKS:
+                strength += getattr(self.gear, action)
             strength += self.effect_modifier("damage", "magic" if action == "magic" else "physical")
         else:
             strength = self._night_scale(strength, NIGHT_MOB_ATTACK_PERCENT)
@@ -642,7 +650,7 @@ class World:
         first_aid = 0
         hero_drank_potion = False
         hero_opening = bool(self.hero.distraction)
-        hero_spell = self.hero_spell(choices["hero"])
+        hero_spell = self.hero_spell(choices["hero"], guarded=choices[fight.enemy_id] == "defend" and not hero_opening)
         enemy_hp_before = self.actors[fight.enemy_id].hp
         spells_cast = {}
         resources_spent = {}
@@ -773,8 +781,8 @@ class World:
                 damage["hero"] -= absorbed
                 ability_guard += absorbed
                 self.hero.next_ability_round = fight.round_id + ward.rounds
-            if hero_spell:
-                spells_cast["hero"] = hero_spell.id
+        if hero_spell and (not escaped or choices["hero"] == "first_aid"):
+            spells_cast["hero"] = hero_spell.id
         if (not escaped or choices["hero"] in {"first_aid", "distract"}) and (
                 cost := self.hero_ability_cost(choices["hero"], hero_spell)):
             if spent := spend_resource(fight.resources, "hero", fight.round_id, self.combat_resource(), cost):

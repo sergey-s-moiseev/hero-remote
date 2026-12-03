@@ -4,6 +4,7 @@ from unittest.mock import patch
 from hero_remote.campaign import Campaign
 from hero_remote.combat_resources import CLASS_COSTS, resource_status
 from hero_remote.hero_tactics import conserve_resource, remember_resource
+from hero_remote.solo_adventures import outing_snapshot
 from hero_remote.spellbook import ATTACK_EFFECTS, BOOKS, best_spell, study_choice
 from hero_remote.store import dump_campaign, dump_world, load_campaign, load_world
 from hero_remote.world import World
@@ -59,6 +60,43 @@ class SpellbookTest(TestCase):
         hero.learned_spells = ["mage_damage_10", "mage_pierce_10"]
         self.assertEqual(best_spell(hero, ATTACK_EFFECTS).effect, "damage")
         self.assertEqual(best_spell(hero, ATTACK_EFFECTS, guarded=True).effect, "pierce")
+
+    def test_resolved_spell_uses_the_current_guard_and_charges_that_spell(self):
+        for enemy_action, previous, expected in (
+            ("defend", "attack", "mage_pierce_10"),
+            ("attack", "defend", "mage_damage_10"),
+        ):
+            with self.subTest(enemy_action=enemy_action):
+                world = World()
+                world.hero.specialization, world.hero.level = "class_mage", 60
+                world.hero.learned_spells = ["mage_damage_10", "mage_pierce_10"]
+                enemy = world.start_combat("rat", 0, stats=(300, 7))
+                world.combat.previous_actions[enemy] = previous
+                world.combat.choices.update({"hero": "magic", enemy: enemy_action})
+                world._resolve_round(1)
+                event = next(event for event in world.events if event.kind == "round_resolved")
+                self.assertEqual(event.details["spellbook_casts"]["hero"], expected)
+                spell = next(spell for spell in BOOKS["class_mage"] if spell.id == expected)
+                self.assertEqual(event.details["resources_spent"]["hero"], spell.mana_cost)
+
+    def test_mending_enemy_prioritizes_affordable_interrupt_over_raw_damage(self):
+        hero = World().hero
+        hero.specialization, hero.level = "class_mage", 60
+        hero.learned_spells = ["mage_damage_10", "mage_interrupt_1"]
+        self.assertEqual(best_spell(hero, ATTACK_EFFECTS, interrupt=True).id, "mage_interrupt_1")
+
+    def test_visible_solo_cast_expires_after_its_round(self):
+        campaign = Campaign(14)
+        campaign.location = "forest"
+        world = campaign.world
+        world.hero.specialization, world.hero.level = "class_mage", 60
+        world.hero.learned_spells = ["mage_damage_1"]
+        enemy = world.start_combat("boar", 0, stats=(300, 7))
+        world.combat.choices.update({"hero": "magic", enemy: "defend"})
+        world._resolve_round(1)
+        self.assertEqual(outing_snapshot(campaign)["cast"]["id"], "mage_damage_1")
+        world.tick += 5
+        self.assertNotIn("cast", outing_snapshot(campaign))
 
     def test_learned_attack_consumes_cast_and_appears_in_round(self):
         world = World()

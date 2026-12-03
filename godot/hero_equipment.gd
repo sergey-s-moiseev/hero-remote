@@ -12,6 +12,7 @@ var avatar := HeroAvatar.new()
 var turntable := Node3D.new()
 var camera := Camera3D.new()
 var last_request := ""
+var last_gear_revision := -1
 var target_angle := -0.30
 var still := false
 var request_revision := -1
@@ -83,13 +84,14 @@ func _process(delta: float) -> void:
 	if raw is not String or raw.is_empty():
 		avatar.hide()
 		return
-	if raw != last_request:
+	if raw != last_request or last_gear_revision != EquipmentVisual.gear_revision:
 		var request: Variant = JSON.parse_string(raw)
 		if request is not Dictionary:
 			return
 		last_request = raw
 		request_revision = int(request.get("revision", -1))
 		apply_look(request)
+		last_gear_revision = EquipmentVisual.gear_revision
 	if advance_preview(delta) and ready_revision != request_revision:
 		ready_revision = request_revision
 		_notify_ready.call_deferred(request_revision)

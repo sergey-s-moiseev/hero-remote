@@ -101,10 +101,11 @@ def _run_limit(value):
 
 
 class SQLiteBudget:
-    def __init__(self, run_limit_usd, path=None, *, run_id=None, daily=False):
+    def __init__(self, run_limit_usd, path=None, *, run_id=None, daily=False, daily_provider_cap=False):
         self.run_limit_usd = _run_limit(run_limit_usd)
         self.run_id = run_id if run_id is not None else uuid4().hex
-        self.daily = daily
+        self.daily = daily or daily_provider_cap
+        self.daily_provider_limit = self.run_limit_usd if daily_provider_cap else None
         self.path = Path(path) if path else USAGE_PATH
         self.path.parent.mkdir(exist_ok=True, parents=True)
         with self._transaction() as db:
@@ -156,7 +157,8 @@ class SQLiteBudget:
                 "SELECT amount FROM charges WHERE provider=?", (provider,))), Decimal(0))
             run_spent = self._run_total(db, day_start if self.daily else None)
             if not allowed(entries, provider, world_id, amount, now, exploratory,
-                           run_spent, self.run_limit_usd, role, provider_spent=provider_total):
+                           run_spent, self.run_limit_usd, role, provider_spent=provider_total,
+                           daily_provider_limit=self.daily_provider_limit):
                 return None
             cursor = db.execute(
                 "INSERT INTO charges (run,provider,world,amount,at,role) VALUES (?,?,?,?,?,?)",
@@ -214,8 +216,9 @@ class PostgresLedger:
         except self._driver.Error:
             raise LedgerError("Не удалось обновить журнал расходов PostgreSQL") from None
 
-    def budget(self, run_limit_usd, *, run_id=None, daily=False):
-        return PostgresBudget(self, run_limit_usd, run_id=run_id, daily=daily)
+    def budget(self, run_limit_usd, *, run_id=None, daily=False, daily_provider_cap=False):
+        return PostgresBudget(self, run_limit_usd, run_id=run_id, daily=daily,
+                              daily_provider_cap=daily_provider_cap)
 
     def campaign_usage(self, world_id):
         with self._transaction() as db:
@@ -236,11 +239,12 @@ class PostgresLedger:
 
 
 class PostgresBudget:
-    def __init__(self, ledger, run_limit_usd, *, run_id=None, daily=False):
+    def __init__(self, ledger, run_limit_usd, *, run_id=None, daily=False, daily_provider_cap=False):
         self._ledger = ledger
         self.run_limit_usd = _run_limit(run_limit_usd)
         self.run_id = uuid4().hex if run_id is None else run_id
-        self.daily = daily
+        self.daily = daily or daily_provider_cap
+        self.daily_provider_limit = self.run_limit_usd if daily_provider_cap else None
 
     def _run_total(self, db, day_start=None):
         if day_start is None:
@@ -271,7 +275,8 @@ class PostgresBudget:
             ).fetchone()
             run_spent = self._run_total(db, day_start if self.daily else None)
             if not allowed(entries, provider, world_id, amount, now, exploratory, run_spent,
-                           self.run_limit_usd, role, provider_spent=provider_total):
+                           self.run_limit_usd, role, provider_spent=provider_total,
+                           daily_provider_limit=self.daily_provider_limit):
                 return None
             (reservation_id,) = db.execute(
                 "INSERT INTO ai_charges (run, provider, world, amount, at, role) VALUES (%s, %s, %s, %s, %s, %s) "

@@ -547,17 +547,18 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     if campaign.world.combat and "companions" not in data["world"]["combat"]:
         campaign.world.combat.companions = tuple(campaign.party)
     saved_stock = data.get("adventurer_stock", {})
-    for member, adventurer in ADVENTURERS.items():
+    for member in ADVENTURERS:
         previous = saved_stock.get(member, {})
         stock = campaign.adventurer_stock[member]
+        if "level" not in previous and (solo := data.get("solo_worlds", {}).get(member)):
+            actor = solo["world"]["actors"]["hero"]
+            stock.update(level=actor["level"], level_xp=actor["xp"], gold=actor["gold"], potions=actor["potions"])
         stock.update(previous)
         if stock["level"] > MAX_HERO_LEVEL:
             stock["level"] = MAX_HERO_LEVEL
             stock["level_xp"] = 0
         if "next_outing_tick" not in previous:
             stock["next_outing_tick"] = next_outing_tick(campaign.seed, member, campaign.world.tick)
-            if "level" not in previous and adventurer.starting_level == 1:
-                stock["level"] = min(MAX_HERO_LEVEL, max(1, hero.level + adventurer.level_offset))
     campaign.durability.update(data.get("durability", {}))
     for slot, durability in campaign.durability.items():
         if durability == 0:
@@ -584,15 +585,17 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
                          if stack.get("durability") != 0 and stack.get("quantity", 1) > 0]
     campaign._restore_item_uids(data.get("next_item_uid"), data.get("equipment_uid", {}))
     saved_properties = data.get("equipment_properties", {})
+    # Reconstruct missing rolls from older saves with the pool they originally used.
     for slot, rarity in campaign.equipment_rarity.items():
         item = campaign.equipment[slot]
         campaign.equipment_properties[slot] = roll_properties(
-            item, rarity, seed=f"{campaign.seed}:{campaign.equipment_uid[slot]}", keep=saved_properties.get(slot, ()))
+            item, rarity, seed=f"{campaign.seed}:{campaign.equipment_uid[slot]}", keep=saved_properties.get(slot, ()),
+            legacy=True)
         campaign.durability[slot] = min(campaign.durability[slot], campaign._max_worn_durability(slot))
     for stack in campaign.backpack:
         if stack.item in GEAR:
             stack.property_ids = roll_properties(stack.item, stack.rarity, seed=f"{campaign.seed}:{stack.uid}",
-                                                   keep=stack.property_ids)
+                                                   keep=stack.property_ids, legacy=True)
             if stack.durability is not None:
                 stack.durability = min(stack.durability, max_durability(stack.item, stack.rarity, stack.property_ids))
     campaign.arena_charge = data.get("arena_charge")

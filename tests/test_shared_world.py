@@ -7,7 +7,7 @@ from pathlib import Path
 from hero_remote.campaign import ADVENTURERS, SURFACE_RESPAWN_TICKS
 from hero_remote.local_quests import BEACON_STAGES, BEACON_STORY
 from hero_remote.session import SessionStore, _owner_key
-from hero_remote.shared_world import public_actor
+from hero_remote.shared_world import GREETING_PAIR_INTERVAL_TICKS, SOCIAL_INTERVAL_TICKS, public_actor
 from hero_remote.solo_adventures import independent_campaign
 from hero_remote.world import DAYLIGHT_TICKS, TICK_SECONDS
 
@@ -117,6 +117,48 @@ class SharedWorldTests(unittest.TestCase):
         self.step()
         self.assertEqual(self.campaign(0).minds["hero"].relationships[self.actor_ids[1]], 51)
         self.assertEqual(self.campaign(1).minds["hero"].relationships[self.actor_ids[0]], 51)
+
+    def test_greetings_vary_after_reunions_and_do_not_repeat_in_place(self):
+        first, second = self.campaign(0), self.campaign(1)
+        realm = self.store._realm
+        first.location = second.location = "square"
+
+        def greetings(campaign):
+            return [event.details["speech"]["line"] for event in campaign.world.events if event.kind == "shared_meeting"]
+
+        realm.interact()
+        [original] = greetings(first)
+        self.assertNotEqual(original, greetings(second)[0])
+
+        second.location = "market"
+        realm.interact()
+        realm.phase.tick += SOCIAL_INTERVAL_TICKS
+        second.location = "square"
+        realm.interact()
+        self.assertEqual(greetings(first), [original])
+
+        realm.phase.tick += GREETING_PAIR_INTERVAL_TICKS
+        realm.interact()
+        self.assertEqual(len(greetings(first)), 2)
+        self.assertNotEqual(greetings(first)[-1], original)
+        realm.phase.tick += GREETING_PAIR_INTERVAL_TICKS
+        realm.interact()
+        self.assertEqual(len(greetings(first)), 2)
+
+    def test_heroes_in_a_crowd_greet_at_most_one_peer_at_a_time(self):
+        for seed, name in enumerate(("Третий герой", "Четвёртая героиня", "Пятый герой", "Шестой герой")):
+            owner = self.store.create(name, "male", 100 + seed)
+            self.keys.append(_owner_key(owner))
+        realm = self.store._realm
+        for index in range(len(self.keys)):
+            self.campaign(index).location = "square"
+        realm.interact()
+        realm.interact()
+
+        counts = [sum(event.kind == "shared_meeting" for event in self.campaign(index).world.events)
+                  for index in range(len(self.keys))]
+        self.assertTrue(any(counts))
+        self.assertLessEqual(max(counts), 1)
 
     def test_surface_encounter_is_claimed_once_across_owners(self):
         first, second = self.campaign(0), self.campaign(1)

@@ -98,10 +98,8 @@ class CampaignTest(unittest.TestCase):
 
     def test_wounded_hero_and_mercenaries_choose_different_hunting_grounds(self):
         campaign = Campaign(42)
-        actors = [campaign]
-        for member, adventurer in ADVENTURERS.items():
-            if adventurer.starting_level == 1:
-                actors.append(independent_campaign(campaign, member, adventurer))
+        actors = [campaign, *(independent_campaign(campaign, member, ADVENTURERS[member])
+                              for member in tuple(ADVENTURERS)[:len(HUNTING_GROUNDS) - 1])]
         for actor in actors:
             actor.location = "square"
             actor.world.hero.hp = 38
@@ -225,7 +223,7 @@ class CampaignTest(unittest.TestCase):
     def test_surface_level_is_shared_by_hero_and_adventurers(self):
         host = Campaign(42)
         host.world.hero.level = 9
-        for member, level in zip(ADVENTURERS, (1, 3, 4, 6, 10)):
+        for member, level in zip(ADVENTURERS, (1, 3, 4, 6, 10, 6, 7, 8)):
             host.adventurer_stock[member]["level"] = level
         solo = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"])
         solo.location = "creek"
@@ -311,14 +309,13 @@ class CampaignTest(unittest.TestCase):
         first_reward = next(event for event in events if event.kind == "quest_reward")
         self.assertEqual(first_reward.details["quest_id"], 1)
         self.assertTrue(world.hero.specialization)
-        boss_rewards = [e.details["gold"] + sum(share["gold"] for share in e.details.get("shares", {}).values())
-                        for e in events
-                        if e.kind == "victory" and e.details["enemy"] == "boss"]
-        self.assertTrue(boss_rewards)
-        self.assertEqual(boss_rewards[0], 100)
-        self.assertTrue(all(reward == 0 for reward in boss_rewards[1:]))
-        self.assertEqual(boss_rewards.count(100), 1)
-        self.assertTrue(campaign.minds["boss"].important)
+        legendary_contracts = {"boss_room": "boss", "overseer_room": "overseer"}
+        legendary_reward = next((event for event in events if event.kind == "quest_reward"
+                                 and event.details["target"] in legendary_contracts), None)
+        self.assertIsNotNone(legendary_reward)
+        enemy = legendary_contracts[legendary_reward.details["target"]]
+        self.assertTrue(any(event.kind == "victory" and event.details["enemy"].split("-", 1)[0] == enemy
+                            and event.seq < legendary_reward.seq for event in events))
         self.assertGreater(campaign.delve_id, 1)
         sources = {e.details["source"] for e in events if e.kind == "decision"}
         self.assertTrue({"provider", "plan"}.issubset(sources))

@@ -6,13 +6,74 @@ from unittest.mock import patch
 
 from hero_remote.campaign import Campaign, Quest
 from hero_remote.enemy_tags import ENEMY_TAGS, TAG_NAMES
+from hero_remote.gear_affixes import AFFIXES, COMMON_AFFIXES, RARE_AFFIXES
 from hero_remote.gear_rules import RULE_VALUES, RuleContext, rule_bonus
+from hero_remote.inventory import describe_item, equipment_stats, roll_properties
 from hero_remote.shared_world import SharedWorld
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import DAYLIGHT_TICKS, ENEMIES, Actor
 
 
 class GearRulesTest(unittest.TestCase):
+    def test_affix_pools_are_unique_eligible_and_reachable(self):
+        item = "ledger.heavy.archive.3"
+        self.assertEqual((len(COMMON_AFFIXES), len(RARE_AFFIXES), len(AFFIXES)), (50, 50, 100))
+        for rarity, count, rare_count in (("green", 1, 0), ("blue", 2, 0), ("purple", 3, 1), ("gold", 4, 1)):
+            rolled = set()
+            for seed in range(600):
+                properties = roll_properties(item, rarity, seed=seed)
+                self.assertEqual(len(set(properties)), count)
+                self.assertEqual(len(set(properties) & RARE_AFFIXES.keys()), rare_count)
+                self.assertEqual(roll_properties(item, rarity, seed=seed + 1, keep=properties), properties)
+                rolled.update(properties)
+            self.assertTrue(COMMON_AFFIXES.keys() <= rolled)
+            if rare_count:
+                self.assertTrue(RARE_AFFIXES.keys() <= rolled)
+        self.assertFalse(describe_item(item, "green", property_ids=("rare.dungeon.quest.attack.find",))["special_properties"])
+
+    def test_all_affixes_change_stats_in_their_context_and_survive_save(self):
+        item = "ledger.heavy.archive.3"
+        for prop_id, prop in AFFIXES.items():
+            with self.subTest(property=prop_id):
+                conditions = prop["conditions"]
+                campaign = Campaign(42)
+                campaign.location = ("trade_port" if "coast" in conditions else "archive" if "dungeon" in conditions
+                                     else "forest" if "outdoors" in conditions else "square")
+                campaign.world.tick = DAYLIGHT_TICKS if "night" in conditions else 0
+                campaign.party = ["party_lada"] if "party" in conditions else []
+                if "quest" in conditions:
+                    campaign.quest = Quest(1, "forest", "accepted")
+                legacy = ("forest", "smith") if prop["rare"] else ()
+                rarity = "purple" if prop["rare"] else "green"
+                campaign._equip_upgrade(item, rarity=rarity, property_ids=(prop_id, *legacy))
+                restored = load_campaign(dump_campaign(campaign))
+                self.assertEqual(restored.equipment_properties["outfit"], (prop_id, *legacy))
+                detail = restored._equipped_details()["outfit"]["special_properties"][0]
+                self.assertTrue(detail["active"])
+                self.assertEqual(detail["rare"], prop["rare"])
+                for effect, amount in prop["effects"].items():
+                    if effect == "armor":
+                        worn_armor = sum(equipment_stats(item, restored.equipment_rarity.get(slot))[1]
+                                         for slot, item in restored.equipment.items())
+                        self.assertEqual(restored.world.hero.armor, worn_armor + amount)
+                    else:
+                        self.assertEqual(getattr(restored.world.gear, effect), amount)
+
+    def test_damage_property_changes_its_action_and_follows_daylight(self):
+        campaign = Campaign(42)
+        world = campaign.world
+        enemy = Actor("enemy", "boar", 20, 20, 2, 0)
+        campaign._equip_upgrade("ledger.heavy.archive.3", rarity="green", property_ids=("common.day.attack",))
+        actions = ("attack", "strike", "magic")
+        with_affix = [world.attack_damage(world.hero, enemy, action) for action in actions]
+        world.gear = replace(world.gear, attack=0)
+        baseline = [world.attack_damage(world.hero, enemy, action) for action in actions]
+        self.assertEqual(with_affix, [baseline[0] + 1, *baseline[1:]])
+        world.tick = DAYLIGHT_TICKS
+        campaign._refresh_equipment_rules()
+        self.assertFalse(campaign._equipped_details()["outfit"]["special_properties"][0]["active"])
+        self.assertEqual(world.gear.attack, 0)
+
     def test_tags_cover_every_enemy_and_define_both_cases(self):
         self.assertEqual(set(ENEMY_TAGS), set(ENEMIES))
         self.assertTrue(all(tags and set(tags) <= TAG_NAMES.keys() for tags in ENEMY_TAGS.values()))

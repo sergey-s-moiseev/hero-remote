@@ -5,6 +5,7 @@ from random import Random
 
 from .equipment import (CATALOG, FAMILIES, GEAR_SCARS, GEAR_SCAR_INDEX, RECIPE_CATALOG, RECIPE_ORIGINS, RECIPE_PAIRS,
                         STARTER_EQUIPMENT, TWO_HANDED_SHAPES, item_full_name, set_details)
+from .gear_affixes import AFFIXES, COMMON_AFFIXES, RARE_AFFIXES
 from .gear_rules import RULE_VALUES, RuleContext, rule_bonus
 from .potions import TONICS
 from .progression import CLASSES
@@ -82,6 +83,10 @@ SKILLS_BY_SLOT = {
 
 PROPERTY_VARIANTS = tuple(tuple(origin for origin, entry in RECIPE_ORIGINS.items() if entry["rule"] == rule)
                           for rule in RULE_VALUES)
+PROPERTY_DEFINITIONS = RECIPE_ORIGINS | AFFIXES
+COMMON_PROPERTY_VARIANTS = (*PROPERTY_VARIANTS, *((affix,) for affix in COMMON_AFFIXES))
+AFFIX_RATING = {"attack": .5, "strike": .5, "magic": .5, "guard": .4, "heal_low": .4,
+                "incoming": 1, "regen": .6, "flee": .04, "find": .04}
 
 
 @dataclass
@@ -105,26 +110,37 @@ def item_rarity(item, rarity=None):
     return rarity or DEFAULT_RARITY.get(item, "white")
 
 
-def roll_properties(item, rarity=None, *, seed=None, keep=()):
-    count = max(0, RARITY_RANK[item_rarity(item, rarity)] - RARITY_RANK["white"])
+def roll_properties(item, rarity=None, *, seed=None, keep=(), legacy=False):
+    rank = RARITY_RANK[item_rarity(item, rarity)]
+    count = max(0, rank - RARITY_RANK["white"])
     if item not in GEAR or not count:
         return ()
     rng = Random(f"gear-properties:{seed if seed is not None else item}")
     chosen = {}
-    for origin in keep:
-        if origin in RECIPE_ORIGINS:
-            chosen.setdefault(RECIPE_ORIGINS[origin]["rule"], origin)
+    epic = rank >= RARITY_RANK["purple"]
+    for prop_id in keep:
+        prop = PROPERTY_DEFINITIONS.get(prop_id)
+        if prop and (epic or not prop.get("rare")):
+            chosen.setdefault(prop_id if prop["rule"] == "affix" else prop["rule"], prop_id)
     if len(chosen) >= count:
         return tuple(chosen.values())[:count]
-    pool = [group for group in PROPERTY_VARIANTS if RECIPE_ORIGINS[group[0]]["rule"] not in chosen]
+    if epic and not legacy and not any(prop_id in RARE_AFFIXES for prop_id in chosen.values()):
+        rare = rng.choice(tuple(RARE_AFFIXES))
+        chosen[rare] = rare
+    variants = PROPERTY_VARIANTS if legacy else COMMON_PROPERTY_VARIANTS
+    pool = [group for group in variants
+            if (group[0] if group[0] in AFFIXES else RECIPE_ORIGINS[group[0]]["rule"]) not in chosen]
     return (*chosen.values(), *(rng.choice(group) for group in rng.sample(pool, count - len(chosen))))
 
 
 def gear_properties(item, rarity=None, property_ids=()):
-    if item not in GEAR or RARITY_RANK[item_rarity(item, rarity)] < RARITY_RANK["green"]:
+    rank = RARITY_RANK[item_rarity(item, rarity)]
+    if item not in GEAR or rank < RARITY_RANK["green"]:
         return ()
-    return tuple({**RECIPE_ORIGINS[origin], "slot": GEAR[item]}
-                 for origin in (property_ids or roll_properties(item, rarity)))
+    return tuple({**prop, "slot": GEAR[item]}
+                 for prop_id in (property_ids or roll_properties(item, rarity))
+                 if (prop := PROPERTY_DEFINITIONS.get(prop_id))
+                 and (rank >= RARITY_RANK["purple"] or not prop.get("rare")))
 
 
 def equipment_stats(item, rarity=None):
@@ -195,6 +211,8 @@ def contextual_rating(item, rarity=None, specialization=None, *, context: RuleCo
         for prop in gear_properties(item, rarity, property_ids):
             modifiers = rule_bonus(prop, context)
             score += modifiers["damage"] + modifiers["armor"] + modifiers["bonus"] / 2
+            if prop["rule"] == "affix":
+                score += sum(modifiers.get(effect, 0) * weight for effect, weight in AFFIX_RATING.items())
     return score, quality
 
 
@@ -221,6 +239,9 @@ def describe_item(item, rarity=None, *, visual=False, context: RuleContext | Non
                    max_durability=max_durability(item, rarity, property_ids), thumbnail=gear_thumbnail(item))
         properties = gear_properties(item, rarity, property_ids)
         row["special_properties"] = [
+            {"id": prop["id"], "text": prop["text"], "text_en": prop["text_en"], "rare": prop["rare"],
+             "active": any(rule_bonus(prop, context).values()) if context is not None else None}
+            if prop["rule"] == "affix" else
             {"id": prop["rule"], "text": prop["text"], "active": prop["rule"] == "sturdy"
              or (context is not None and any(rule_bonus(prop, context).values()))}
             for prop in properties
