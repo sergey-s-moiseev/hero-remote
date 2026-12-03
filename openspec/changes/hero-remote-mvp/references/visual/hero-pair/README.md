@@ -1,16 +1,16 @@
-# Герой и героиня Hero Remote
+# Hero and The Wayward
 
-Утверждённая пара художественных референсов Hero Remote, созданная в ImageGen. Портреты задают лица и степень стилизации. Полнофигурные иллюстрации развивают эти же образы и показывают силуэт, посадку стартового костюма и масштаб головы, рук и обуви.
+ImageGen's approved The Wayward pair of art references, which define faces and stylization, and full-figure illustrations develop these same images and show the silhouette, the landing of the launch suit, and the scale of the head, arms, and shoes.
 
-| | Герой | Героиня |
+| | Hero | heroine |
 |---|---|---|
-| Портрет | ![Портрет героя](hero-portrait.png) | ![Портрет героини](heroine-portrait.png) |
-| В полный рост | ![Полнофигурный прототип героя](hero-full-body.png) | ![Полнофигурный прототип героини](heroine-full-body.png) |
+| Portrait | ![Portrait of the Hero](hero-portrait.png) | ![Portrait of the heroine](heroine-portrait.png) |
+| Full-length | ![Full-figure prototype hero](hero-full-body.png) | ![Full-figure prototype of the heroine](heroine-full-body.png) |
 
-У обоих крупная голова, выразительные брови, округлый нос и компактные взрослые пропорции. Герой шире в плечах, героиня приталеннее. На обоих льняная бирюзовая туника с охристыми швами, коричневые штаны и кожаные сапоги. Ракурс в три четверти, тёплый студийный свет и матовые материалы позволяют сравнить фигуры в одинаковых условиях.
+Both have large heads, expressive eyebrows, round nose and compact adult proportions. The hero is wider in the shoulders, the heroine is more sleek. Both have linen turquoise tunic with ochre seams, brown pants and leather boots. A three-quarter angle, warm studio light and matte materials allow you to compare figures in the same conditions.
 
-Для моделирования пара задаёт художественное направление. В принятой примерке проверены три телосложения каждого профиля, вид сбоку и анатомия в жесте. У героя уменьшены голова и кисти, удлинены ноги и подогнан переход шеи в воротник. У героини сохранены пропорции утверждённых силуэтов. Манжета остаётся выше локтевого сгиба. [Примерочная на стенде](https://hero-remote.test/art/hero-pair-preview/index.html)
+For modeling, the pair sets an artistic direction. In the accepted fitting, three physiques of each profile, a side view and anatomy in the gesture were checked. The hero has a reduced head and hands, lengthened legs and adjusted the transition of the neck into the collar. The heroine retains the proportions of the approved silhouettes. The cuff stays above the elbow fold. [Stand fitting room](https://hero-remote.test/art/hero-pair-preview/index.html)
 
-Лицо `0` и причёска `2` сохраняют исходный облик при расширении каталога. Утверждённая примерка задаёт эталон посадки нового лица и волос. Проверка всех игровых креплений и состояний экипировки выполняется по производственным требованиям. [Требования к телам и экипировке](../../../specs/character-equipment/spec.md)
+The face of the `0` and the hairstyle of the `2` retain their original appearance when expanding the catalog. Approved fitting sets the standard for fitting a new face and hair. All game mounts and equipment conditions are checked according to production requirements. [Body and equipment requirements](../../../specs/character-equipment/spec.md)
 
-Для расширенной партии подготовлены листы образов. Листы задают направления формы и палитры для сравнения в 3D. [Мужской профиль](male-variants-reference.png) · [Женский профиль](female-variants-reference.png)
+For the extended batch, image sheets are prepared. The sheets set the shape directions and palettes for comparison in 3D. [Men profile](male-variants-reference.png) · [Women profile](female-variants-reference.png)

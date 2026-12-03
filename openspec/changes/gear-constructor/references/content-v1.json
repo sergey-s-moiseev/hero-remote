@@ -1,0 +1,2434 @@
+{
+ "version": 1,
+ "note": "Контент конструктора вещей v1. Единственный источник: сервер читает копию hero_remote/gear_content.json, инструменты и модели — этот файл. Названия хранятся в падежах: name(case) = noun[case] + ' «' + title + '»' (title = null у стартовых вещей — там noun уже содержит всю фразу).",
+ "tiers": [
+  {
+   "tier": 1,
+   "fastener": "железо",
+   "material": "iron",
+   "tint": 1.0
+  },
+  {
+   "tier": 2,
+   "fastener": "сталь",
+   "material": "iron",
+   "tint": 1.08
+  },
+  {
+   "tier": 3,
+   "fastener": "латунь",
+   "material": "brass",
+   "tint": 1.0
+  },
+  {
+   "tier": 4,
+   "fastener": "серебро",
+   "material": "brass",
+   "tint": 1.08
+  },
+  {
+   "tier": 5,
+   "fastener": "руны",
+   "material": "rune",
+   "tint": 1.0
+  }
+ ],
+ "materials": [
+  {
+   "id": "wood",
+   "name": "дерево",
+   "grain": "wood",
+   "color": "#a8702f",
+   "roughness": 0.88,
+   "metallic": 0.0
+  },
+  {
+   "id": "iron",
+   "name": "железо",
+   "grain": "metal",
+   "color": "#7d8587",
+   "roughness": 0.69,
+   "metallic": 0.23
+  },
+  {
+   "id": "brass",
+   "name": "латунь",
+   "grain": "metal",
+   "color": "#b06a18",
+   "roughness": 0.69,
+   "metallic": 0.23
+  },
+  {
+   "id": "cloth",
+   "name": "ткань",
+   "grain": "cloth",
+   "color": "#c4a06c",
+   "roughness": 0.88,
+   "metallic": 0.0
+  },
+  {
+   "id": "leather",
+   "name": "кожа",
+   "grain": "hide",
+   "color": "#6b4a2c",
+   "roughness": 0.88,
+   "metallic": 0.0
+  },
+  {
+   "id": "bone",
+   "name": "кость",
+   "grain": "bone",
+   "color": "#e6d9b8",
+   "roughness": 0.88,
+   "metallic": 0.0
+  },
+  {
+   "id": "stone",
+   "name": "камень",
+   "grain": "stone",
+   "color": "#9a958a",
+   "roughness": 0.9,
+   "metallic": 0.0
+  },
+  {
+   "id": "paper",
+   "name": "бумага",
+   "grain": "paper",
+   "color": "#dccba4",
+   "roughness": 0.9,
+   "metallic": 0.0
+  }
+ ],
+ "domains": [
+  {
+   "id": "kitchen",
+   "name": "кухня"
+  },
+  {
+   "id": "household",
+   "name": "дом"
+  },
+  {
+   "id": "port",
+   "name": "порт"
+  },
+  {
+   "id": "office",
+   "name": "контора"
+  },
+  {
+   "id": "farm",
+   "name": "подворье"
+  },
+  {
+   "id": "quarry",
+   "name": "каменоломня"
+  },
+  {
+   "id": "war",
+   "name": "оружейная"
+  }
+ ],
+ "conversions": [
+  {
+   "id": "slash",
+   "slot": "main_hand",
+   "moveset": "slash",
+   "classes": [
+    "class_knight",
+    "class_trickster",
+    "class_hunter"
+   ],
+   "power": 9,
+   "skill": "strike",
+   "grip": "blade",
+   "name": "клинок"
+  },
+  {
+   "id": "thrust",
+   "slot": "main_hand",
+   "moveset": "thrust",
+   "classes": [
+    "class_knight",
+    "class_trickster",
+    "class_hunter"
+   ],
+   "power": 7,
+   "skill": "attack",
+   "grip": "blade",
+   "name": "остриё"
+  },
+  {
+   "id": "blunt",
+   "slot": "main_hand",
+   "moveset": "blunt",
+   "classes": [
+    "class_knight",
+    "class_healer"
+   ],
+   "power": 8,
+   "skill": "attack",
+   "grip": "blade",
+   "name": "удар"
+  },
+  {
+   "id": "polearm",
+   "slot": "main_hand",
+   "moveset": "polearm",
+   "classes": [
+    "class_knight"
+   ],
+   "power": 9,
+   "skill": "strike",
+   "grip": "shaft",
+   "name": "древко"
+  },
+  {
+   "id": "two_handed",
+   "slot": "main_hand",
+   "moveset": "two_handed",
+   "classes": [
+    "class_knight"
+   ],
+   "power": 9,
+   "skill": "attack",
+   "grip": "shaft",
+   "name": "двуручный хват"
+  },
+  {
+   "id": "ranged",
+   "slot": "main_hand",
+   "moveset": "ranged",
+   "classes": [
+    "class_trickster",
+    "class_hunter"
+   ],
+   "power": 8,
+   "skill": "attack",
+   "grip": "bow",
+   "name": "стрельба"
+  },
+  {
+   "id": "cast",
+   "slot": "main_hand",
+   "moveset": "cast",
+   "classes": [
+    "class_mage",
+    "class_healer"
+   ],
+   "power": 8,
+   "skill": "magic",
+   "grip": "shaft",
+   "name": "заклинание"
+  },
+  {
+   "id": "focus",
+   "slot": "off_hand",
+   "moveset": "focus",
+   "classes": [
+    "class_mage",
+    "class_healer"
+   ],
+   "power": 0,
+   "skill": "magic",
+   "grip": "upright",
+   "name": "фокус"
+  },
+  {
+   "id": "guard",
+   "slot": "off_hand",
+   "moveset": "guard",
+   "classes": [
+    "class_knight",
+    "class_trickster",
+    "class_hunter"
+   ],
+   "power": 1,
+   "skill": "defend",
+   "grip": "upright",
+   "name": "заслон"
+  },
+  {
+   "id": "cloth",
+   "slot": "outfit",
+   "moveset": "wear",
+   "classes": [
+    "class_knight",
+    "class_mage",
+    "class_trickster",
+    "class_healer",
+    "class_hunter"
+   ],
+   "power": 0,
+   "skill": "healing",
+   "grip": null,
+   "name": "ткань"
+  },
+  {
+   "id": "padded",
+   "slot": "outfit",
+   "moveset": "wear",
+   "classes": [
+    "class_knight",
+    "class_mage",
+    "class_trickster",
+    "class_healer",
+    "class_hunter"
+   ],
+   "power": 1,
+   "skill": "healing",
+   "grip": null,
+   "name": "подкладка"
+  },
+  {
+   "id": "light",
+   "slot": "outfit",
+   "moveset": "wear",
+   "classes": [
+    "class_knight",
+    "class_trickster",
+    "class_hunter"
+   ],
+   "power": 1,
+   "skill": "defend",
+   "grip": null,
+   "name": "лёгкая броня"
+  },
+  {
+   "id": "heavy",
+   "slot": "outfit",
+   "moveset": "wear",
+   "classes": [
+    "class_knight"
+   ],
+   "power": 2,
+   "skill": "defend",
+   "grip": null,
+   "name": "тяжёлая броня"
+  },
+  {
+   "id": "trinket",
+   "slot": "accessory",
+   "moveset": "trinket",
+   "classes": [
+    "class_knight",
+    "class_mage",
+    "class_trickster",
+    "class_healer",
+    "class_hunter"
+   ],
+   "power": 0,
+   "skill": "healing",
+   "grip": null,
+   "name": "безделушка"
+  }
+ ],
+ "bases": [
+  {
+   "id": "rolling_pin",
+   "name": "скалка",
+   "kind": "household",
+   "material": "wood",
+   "color": "#c5914a",
+   "domain": "kitchen",
+   "length": 0.66
+  },
+  {
+   "id": "pot_lid",
+   "name": "крышка от котла",
+   "kind": "household",
+   "material": "iron",
+   "color": "#9da3a6",
+   "domain": "kitchen",
+   "length": 0.47
+  },
+  {
+   "id": "ladle",
+   "name": "половник",
+   "kind": "household",
+   "material": "iron",
+   "color": "#8d9698",
+   "domain": "kitchen",
+   "length": 0.46,
+   "projectile": true
+  },
+  {
+   "id": "frying_pan",
+   "name": "сковорода",
+   "kind": "household",
+   "material": "iron",
+   "color": "#6f7375",
+   "domain": "kitchen",
+   "length": 0.62
+  },
+  {
+   "id": "baking_tray",
+   "name": "противень",
+   "kind": "household",
+   "material": "iron",
+   "color": "#86827a",
+   "domain": "kitchen",
+   "length": 0.56
+  },
+  {
+   "id": "grater",
+   "name": "тёрка",
+   "kind": "household",
+   "material": "iron",
+   "color": "#9aa0a0",
+   "domain": "kitchen",
+   "length": 0.4
+  },
+  {
+   "id": "colander",
+   "name": "дуршлаг",
+   "kind": "household",
+   "material": "iron",
+   "color": "#8a9092",
+   "domain": "kitchen",
+   "length": 0.42
+  },
+  {
+   "id": "kettle",
+   "name": "чайник",
+   "kind": "household",
+   "material": "iron",
+   "color": "#5e6668",
+   "domain": "kitchen",
+   "length": 0.38,
+   "projectile": true
+  },
+  {
+   "id": "spoon",
+   "name": "ложка",
+   "kind": "household",
+   "material": "wood",
+   "color": "#b5854a",
+   "domain": "kitchen",
+   "length": 0.36
+  },
+  {
+   "id": "mug",
+   "name": "кружка",
+   "kind": "household",
+   "material": "wood",
+   "color": "#926143",
+   "domain": "kitchen",
+   "length": 0.18,
+   "wear": "belt"
+  },
+  {
+   "id": "apron",
+   "name": "фартук",
+   "kind": "household",
+   "material": "cloth",
+   "color": "#d8cdb4",
+   "domain": "kitchen",
+   "length": 0.0
+  },
+  {
+   "id": "door",
+   "name": "дверное полотно",
+   "kind": "household",
+   "material": "wood",
+   "color": "#8a5a2e",
+   "domain": "household",
+   "length": 1.0
+  },
+  {
+   "id": "shutter",
+   "name": "ставень",
+   "kind": "household",
+   "material": "wood",
+   "color": "#6e7f6a",
+   "domain": "household",
+   "length": 0.8
+  },
+  {
+   "id": "crutch",
+   "name": "костыль",
+   "kind": "household",
+   "material": "wood",
+   "color": "#a06a35",
+   "domain": "household",
+   "length": 1.1
+  },
+  {
+   "id": "broom",
+   "name": "метла",
+   "kind": "household",
+   "material": "wood",
+   "color": "#b8894e",
+   "domain": "household",
+   "length": 1.3,
+   "projectile": true
+  },
+  {
+   "id": "bench",
+   "name": "лавка",
+   "kind": "household",
+   "material": "wood",
+   "color": "#8f5f32",
+   "domain": "household",
+   "length": 1.2
+  },
+  {
+   "id": "trough",
+   "name": "корыто",
+   "kind": "household",
+   "material": "wood",
+   "color": "#8b5d31",
+   "domain": "household",
+   "length": 0.7,
+   "projectile": true
+  },
+  {
+   "id": "boot",
+   "name": "сапог",
+   "kind": "household",
+   "material": "leather",
+   "color": "#7a4a2b",
+   "domain": "household",
+   "length": 0.4,
+   "projectile": true
+  },
+  {
+   "id": "lantern",
+   "name": "фонарь",
+   "kind": "household",
+   "material": "iron",
+   "color": "#8e724f",
+   "domain": "household",
+   "length": 0.43
+  },
+  {
+   "id": "horseshoe",
+   "name": "подкова",
+   "kind": "household",
+   "material": "iron",
+   "color": "#55595b",
+   "domain": "household",
+   "length": 0.2
+  },
+  {
+   "id": "candle",
+   "name": "свеча",
+   "kind": "household",
+   "material": "bone",
+   "color": "#efe3c4",
+   "domain": "household",
+   "length": 0.3
+  },
+  {
+   "id": "bell",
+   "name": "колокол",
+   "kind": "household",
+   "material": "brass",
+   "color": "#c59233",
+   "domain": "household",
+   "length": 0.5
+  },
+  {
+   "id": "mop",
+   "name": "швабра",
+   "kind": "household",
+   "material": "wood",
+   "color": "#a87440",
+   "domain": "household",
+   "length": 1.3,
+   "projectile": true
+  },
+  {
+   "id": "wet_towel",
+   "name": "мокрое полотенце",
+   "kind": "household",
+   "material": "cloth",
+   "color": "#b9cfd6",
+   "domain": "household",
+   "length": 0.6,
+   "projectile": true
+  },
+  {
+   "id": "chamber_pot",
+   "name": "ночной горшок",
+   "kind": "household",
+   "material": "stone",
+   "color": "#d9d2c2",
+   "domain": "household",
+   "length": 0.35,
+   "projectile": true
+  },
+  {
+   "id": "key",
+   "name": "ключ",
+   "kind": "household",
+   "material": "brass",
+   "color": "#c08a2e",
+   "domain": "office",
+   "length": 0.35,
+   "wear": "belt"
+  },
+  {
+   "id": "ledger",
+   "name": "гроссбух",
+   "kind": "household",
+   "material": "paper",
+   "color": "#d9c9a4",
+   "domain": "office",
+   "length": 0.38
+  },
+  {
+   "id": "seal",
+   "name": "печать",
+   "kind": "household",
+   "material": "brass",
+   "color": "#b98a3a",
+   "domain": "office",
+   "length": 0.3
+  },
+  {
+   "id": "scroll",
+   "name": "свиток",
+   "kind": "household",
+   "material": "paper",
+   "color": "#e0d2ae",
+   "domain": "office",
+   "length": 0.45
+  },
+  {
+   "id": "signboard",
+   "name": "вывеска",
+   "kind": "household",
+   "material": "wood",
+   "color": "#a3743c",
+   "domain": "office",
+   "length": 0.6
+  },
+  {
+   "id": "oar",
+   "name": "вёсла",
+   "kind": "household",
+   "material": "wood",
+   "color": "#b07a3c",
+   "domain": "port",
+   "length": 1.3
+  },
+  {
+   "id": "anchor",
+   "name": "якорь",
+   "kind": "household",
+   "material": "iron",
+   "color": "#5f6668",
+   "domain": "port",
+   "length": 0.7
+  },
+  {
+   "id": "net",
+   "name": "сеть",
+   "kind": "household",
+   "material": "cloth",
+   "color": "#c9b48a",
+   "domain": "port",
+   "length": 1.0
+  },
+  {
+   "id": "rope",
+   "name": "канат",
+   "kind": "household",
+   "material": "cloth",
+   "color": "#b89a68",
+   "domain": "port",
+   "length": 0.35,
+   "wear": "belt"
+  },
+  {
+   "id": "barrel_lid",
+   "name": "крышка бочки",
+   "kind": "household",
+   "material": "wood",
+   "color": "#96652f",
+   "domain": "port",
+   "length": 0.5
+  },
+  {
+   "id": "crate",
+   "name": "ящик",
+   "kind": "household",
+   "material": "wood",
+   "color": "#a97b45",
+   "domain": "port",
+   "length": 0.5
+  },
+  {
+   "id": "fish",
+   "name": "рыба",
+   "kind": "household",
+   "material": "iron",
+   "color": "#9fb3bd",
+   "domain": "port",
+   "length": 0.6
+  },
+  {
+   "id": "herring",
+   "name": "селёдка",
+   "kind": "household",
+   "material": "iron",
+   "color": "#b9c4cc",
+   "domain": "port",
+   "length": 0.4,
+   "projectile": true
+  },
+  {
+   "id": "scythe",
+   "name": "коса",
+   "kind": "household",
+   "material": "wood",
+   "color": "#8d6234",
+   "domain": "farm",
+   "length": 1.5
+  },
+  {
+   "id": "rake",
+   "name": "грабли",
+   "kind": "household",
+   "material": "wood",
+   "color": "#a5713a",
+   "domain": "farm",
+   "length": 1.4
+  },
+  {
+   "id": "shovel",
+   "name": "лопата",
+   "kind": "household",
+   "material": "wood",
+   "color": "#9a6a38",
+   "domain": "farm",
+   "length": 1.3
+  },
+  {
+   "id": "pitchfork",
+   "name": "вилы",
+   "kind": "household",
+   "material": "wood",
+   "color": "#a06c38",
+   "domain": "farm",
+   "length": 1.4
+  },
+  {
+   "id": "cabbage",
+   "name": "капуста",
+   "kind": "household",
+   "material": "cloth",
+   "color": "#7fae4a",
+   "domain": "farm",
+   "length": 0.3,
+   "projectile": true
+  },
+  {
+   "id": "pick",
+   "name": "кирка",
+   "kind": "household",
+   "material": "iron",
+   "color": "#767c7e",
+   "domain": "quarry",
+   "length": 0.8
+  },
+  {
+   "id": "crowbar",
+   "name": "лом",
+   "kind": "household",
+   "material": "iron",
+   "color": "#6d7476",
+   "domain": "quarry",
+   "length": 0.9
+  },
+  {
+   "id": "wheel",
+   "name": "колесо",
+   "kind": "household",
+   "material": "wood",
+   "color": "#95652f",
+   "domain": "quarry",
+   "length": 0.7
+  },
+  {
+   "id": "millstone",
+   "name": "жернов",
+   "kind": "household",
+   "material": "stone",
+   "color": "#a09b90",
+   "domain": "quarry",
+   "length": 0.6
+  },
+  {
+   "id": "sword",
+   "name": "меч",
+   "kind": "ordinary",
+   "material": "iron",
+   "color": "#bcc3ca",
+   "domain": "war",
+   "length": 0.98
+  },
+  {
+   "id": "dagger",
+   "name": "кинжал",
+   "kind": "ordinary",
+   "material": "iron",
+   "color": "#717789",
+   "domain": "war",
+   "length": 0.56
+  },
+  {
+   "id": "axe",
+   "name": "топор",
+   "kind": "ordinary",
+   "material": "wood",
+   "color": "#8a9391",
+   "domain": "war",
+   "length": 0.98
+  },
+  {
+   "id": "spear",
+   "name": "копьё",
+   "kind": "ordinary",
+   "material": "wood",
+   "color": "#9eabb4",
+   "domain": "war",
+   "length": 1.15
+  },
+  {
+   "id": "great_axe",
+   "name": "секира",
+   "kind": "ordinary",
+   "material": "wood",
+   "color": "#627082",
+   "domain": "war",
+   "length": 1.3
+  },
+  {
+   "id": "war_hammer",
+   "name": "боевой молот",
+   "kind": "ordinary",
+   "material": "wood",
+   "color": "#9b9280",
+   "domain": "war",
+   "length": 1.05
+  },
+  {
+   "id": "bow",
+   "name": "лук",
+   "kind": "ordinary",
+   "material": "wood",
+   "color": "#a77546",
+   "domain": "war",
+   "length": 1.08,
+   "hands": 2,
+   "ammo": "arrow"
+  },
+  {
+   "id": "crossbow",
+   "name": "арбалет",
+   "kind": "ordinary",
+   "material": "wood",
+   "color": "#775946",
+   "domain": "war",
+   "length": 0.8,
+   "hands": 2,
+   "ammo": "bolt"
+  },
+  {
+   "id": "sling",
+   "name": "праща",
+   "kind": "ordinary",
+   "material": "leather",
+   "color": "#8d5e42",
+   "domain": "war",
+   "length": 0.48,
+   "ammo": "sling_stone"
+  },
+  {
+   "id": "staff",
+   "name": "посох",
+   "kind": "ordinary",
+   "material": "wood",
+   "color": "#8a6a3e",
+   "domain": "war",
+   "length": 1.36
+  },
+  {
+   "id": "wand",
+   "name": "жезл",
+   "kind": "ordinary",
+   "material": "wood",
+   "color": "#8d6b3d",
+   "domain": "war",
+   "length": 0.55
+  },
+  {
+   "id": "shield",
+   "name": "круглый щит",
+   "kind": "ordinary",
+   "material": "wood",
+   "color": "#886b52",
+   "domain": "war",
+   "length": 0.51
+  },
+  {
+   "id": "tome",
+   "name": "гримуар",
+   "kind": "ordinary",
+   "material": "paper",
+   "color": "#d9c9a4",
+   "domain": "war",
+   "length": 0.38
+  },
+  {
+   "id": "leather",
+   "name": "кожаная куртка",
+   "kind": "ordinary",
+   "material": "leather",
+   "color": "#835849",
+   "domain": "war",
+   "length": 0.0
+  },
+  {
+   "id": "mail",
+   "name": "кольчуга",
+   "kind": "ordinary",
+   "material": "iron",
+   "color": "#687781",
+   "domain": "war",
+   "length": 0.0
+  },
+  {
+   "id": "medallion",
+   "name": "амулет",
+   "kind": "ordinary",
+   "material": "brass",
+   "color": "#b08a3c",
+   "domain": "war",
+   "length": 0.17,
+   "wear": "neck"
+  },
+  {
+   "id": "robe",
+   "name": "халат",
+   "kind": "ordinary",
+   "material": "cloth",
+   "color": "#ded4b7",
+   "domain": "war",
+   "length": 0.0
+  }
+ ],
+ "props": [
+  {
+   "id": "hammer",
+   "name": "кузнечный молоточек",
+   "material": "wood",
+   "color": "#5a5755",
+   "length": 0.4
+  },
+  {
+   "id": "basket",
+   "name": "корзина",
+   "material": "wood",
+   "color": "#986e47",
+   "length": 0.49
+  },
+  {
+   "id": "herbs",
+   "name": "пучок трав",
+   "material": "cloth",
+   "color": "#527240",
+   "length": 0.37
+  },
+  {
+   "id": "kite_shield",
+   "name": "каплевидный щит",
+   "material": "wood",
+   "color": "#aab1b8",
+   "length": 0.57
+  },
+  {
+   "id": "tray",
+   "name": "поднос",
+   "material": "wood",
+   "color": "#543726",
+   "length": 0.45
+  }
+ ],
+ "origins": [
+  {
+   "id": "guild",
+   "name": "Гильдия",
+   "who": "гильдия искателей приключений",
+   "rule": "on_quest",
+   "tags": [],
+   "phrase": "гильдии",
+   "text": "+1 ко всем характеристикам вещи, пока действует поручение гильдии"
+  },
+  {
+   "id": "port",
+   "name": "Порт",
+   "who": "торговый порт",
+   "rule": "in_place",
+   "tags": [],
+   "phrase": "из порта",
+   "text": "+2 ко всем характеристикам вещи на побережье и в пути туда"
+  },
+  {
+   "id": "smith",
+   "name": "Кузня",
+   "who": "кузня «Две наковальни»",
+   "rule": "sturdy",
+   "tags": [],
+   "phrase": "от кузнеца",
+   "text": "Прочность ×1,5, ремонт дешевле на четверть"
+  },
+  {
+   "id": "hospital",
+   "name": "Госпиталь",
+   "who": "городской госпиталь",
+   "rule": "wounded_heal",
+   "tags": [],
+   "phrase": "из госпиталя",
+   "text": "Лечение +2, когда здоровье ниже половины"
+  },
+  {
+   "id": "archive",
+   "name": "Архив",
+   "who": "подземный архив",
+   "rule": "vs_tag",
+   "tags": [
+    "undead",
+    "construct",
+    "bureaucrat"
+   ],
+   "phrase": "из архива",
+   "text": "+2 урона против нежити, конструктов и чиновников"
+  },
+  {
+   "id": "tavern",
+   "name": "Таверна",
+   "who": "таверна «Кривой гвоздь»",
+   "rule": "at_night",
+   "tags": [],
+   "phrase": "из таверны",
+   "text": "+1 ко всем характеристикам вещи ночью"
+  },
+  {
+   "id": "temple",
+   "name": "Храм",
+   "who": "храм Тихой свечи",
+   "rule": "when_guarding",
+   "tags": [],
+   "phrase": "из храма",
+   "text": "+2 брони в раундах защиты и бегства"
+  },
+  {
+   "id": "quarry",
+   "name": "Каменоломня",
+   "who": "каменоломня Белый срез",
+   "rule": "vs_tag",
+   "tags": [
+    "beast",
+    "vermin"
+   ],
+   "phrase": "из каменоломни",
+   "text": "+2 урона против зверей и вредителей"
+  },
+  {
+   "id": "forest",
+   "name": "Лес",
+   "who": "лесные кордоны",
+   "rule": "vs_tag",
+   "tags": [
+    "beast"
+   ],
+   "phrase": "из леса",
+   "text": "+2 урона против зверей"
+  }
+ ],
+ "town_origins": [
+  "smith",
+  "guild",
+  "hospital",
+  "temple",
+  "tavern",
+  "port"
+ ],
+ "recipes": [
+  {
+   "base": "ladle",
+   "conversion": "blunt",
+   "noun": {
+    "g": "m",
+    "nom": "половник",
+    "gen": "половника",
+    "dat": "половнику",
+    "acc": "половник",
+    "ins": "половником",
+    "pre": "половнике"
+   },
+   "title": "Ночная смена",
+   "caption": "Кухня закрыта, раздача продолжается."
+  },
+  {
+   "base": "oar",
+   "conversion": "blunt",
+   "noun": {
+    "g": "pl",
+    "nom": "вёсла",
+    "gen": "вёсел",
+    "dat": "вёслам",
+    "acc": "вёсла",
+    "ins": "вёслами",
+    "pre": "вёслах"
+   },
+   "title": "Запасные по описи",
+   "caption": "В описи значатся запасными. На деле — единственные."
+  },
+  {
+   "base": "fish",
+   "conversion": "blunt",
+   "noun": {
+    "g": "f",
+    "nom": "рыба",
+    "gen": "рыбы",
+    "dat": "рыбе",
+    "acc": "рыбу",
+    "ins": "рыбой",
+    "pre": "рыбе"
+   },
+   "title": "Контрольная закупка",
+   "caption": "Взвешена, опечатана и пущена в ход."
+  },
+  {
+   "base": "seal",
+   "conversion": "blunt",
+   "noun": {
+    "g": "f",
+    "nom": "булава",
+    "gen": "булавы",
+    "dat": "булаве",
+    "acc": "булаву",
+    "ins": "булавой",
+    "pre": "булаве"
+   },
+   "title": "Последняя печать",
+   "caption": "Ставится один раз. Второй раз не требуется."
+  },
+  {
+   "base": "crowbar",
+   "conversion": "blunt",
+   "noun": {
+    "g": "m",
+    "nom": "лом",
+    "gen": "лома",
+    "dat": "лому",
+    "acc": "лом",
+    "ins": "ломом",
+    "pre": "ломе"
+   },
+   "title": "Вскрытие по акту",
+   "caption": "Вскрывает то, что закрыто, и закрывает то, что вскрыто."
+  },
+  {
+   "base": "kettle",
+   "conversion": "blunt",
+   "noun": {
+    "g": "m",
+    "nom": "чайник",
+    "gen": "чайника",
+    "dat": "чайнику",
+    "acc": "чайник",
+    "ins": "чайником",
+    "pre": "чайнике"
+   },
+   "title": "Свисток отменён",
+   "caption": "Свищет только когда кипит. В бою кипит всегда."
+  },
+  {
+   "base": "spoon",
+   "conversion": "blunt",
+   "noun": {
+    "g": "f",
+    "nom": "ложка",
+    "gen": "ложки",
+    "dat": "ложке",
+    "acc": "ложку",
+    "ins": "ложкой",
+    "pre": "ложке"
+   },
+   "title": "Для тяжёлых больных",
+   "caption": "Кормит и утихомиривает. По назначению — редко."
+  },
+  {
+   "base": "war_hammer",
+   "conversion": "blunt",
+   "noun": {
+    "g": "m",
+    "nom": "молот",
+    "gen": "молота",
+    "dat": "молоту",
+    "acc": "молот",
+    "ins": "молотом",
+    "pre": "молоте"
+   },
+   "title": "Под расписку",
+   "caption": "Возвращать с явными следами работы."
+  },
+  {
+   "base": "sword",
+   "conversion": "slash",
+   "noun": {
+    "g": "m",
+    "nom": "меч",
+    "gen": "меча",
+    "dat": "мечу",
+    "acc": "меч",
+    "ins": "мечом",
+    "pre": "мече"
+   },
+   "title": "Образец",
+   "caption": "Единственный экземпляр. Выдаётся каждому."
+  },
+  {
+   "base": "axe",
+   "conversion": "slash",
+   "noun": {
+    "g": "m",
+    "nom": "топор",
+    "gen": "топора",
+    "dat": "топору",
+    "acc": "топор",
+    "ins": "топором",
+    "pre": "топоре"
+   },
+   "title": "По метке",
+   "caption": "Рубит только помеченное. Помечено всё."
+  },
+  {
+   "base": "frying_pan",
+   "conversion": "slash",
+   "noun": {
+    "g": "f",
+    "nom": "сковорода",
+    "gen": "сковороды",
+    "dat": "сковороде",
+    "acc": "сковороду",
+    "ins": "сковородой",
+    "pre": "сковороде"
+   },
+   "title": "Отбивка",
+   "caption": "Отбивает и отбивается. Кухня понимает оба."
+  },
+  {
+   "base": "dagger",
+   "conversion": "thrust",
+   "noun": {
+    "g": "m",
+    "nom": "кинжал",
+    "gen": "кинжала",
+    "dat": "кинжалу",
+    "acc": "кинжал",
+    "ins": "кинжалом",
+    "pre": "кинжале"
+   },
+   "title": "Столовый прибор",
+   "caption": "Подают к мясу и к спорам за столом."
+  },
+  {
+   "base": "key",
+   "conversion": "thrust",
+   "noun": {
+    "g": "m",
+    "nom": "ключ",
+    "gen": "ключа",
+    "dat": "ключу",
+    "acc": "ключ",
+    "ins": "ключом",
+    "pre": "ключе"
+   },
+   "title": "От всех дверей",
+   "caption": "Подходит к любой двери. Открывает только запертую."
+  },
+  {
+   "base": "spear",
+   "conversion": "thrust",
+   "noun": {
+    "g": "n",
+    "nom": "копьё",
+    "gen": "копья",
+    "dat": "копью",
+    "acc": "копьё",
+    "ins": "копьём",
+    "pre": "копье"
+   },
+   "title": "Выдано на дело",
+   "caption": "Вернуть по описи. С наконечником."
+  },
+  {
+   "base": "scythe",
+   "conversion": "polearm",
+   "noun": {
+    "g": "f",
+    "nom": "коса",
+    "gen": "косы",
+    "dat": "косе",
+    "acc": "косу",
+    "ins": "косой",
+    "pre": "косе"
+   },
+   "title": "Сенокос по меже",
+   "caption": "Косит всё, что перешло межу. Межу — тоже."
+  },
+  {
+   "base": "pitchfork",
+   "conversion": "polearm",
+   "noun": {
+    "g": "pl",
+    "nom": "вилы",
+    "gen": "вил",
+    "dat": "вилам",
+    "acc": "вилы",
+    "ins": "вилами",
+    "pre": "вилах"
+   },
+   "title": "Три аргумента",
+   "caption": "Аргументы простые, зато три."
+  },
+  {
+   "base": "pick",
+   "conversion": "polearm",
+   "noun": {
+    "g": "f",
+    "nom": "кирка",
+    "gen": "кирки",
+    "dat": "кирке",
+    "acc": "кирку",
+    "ins": "киркой",
+    "pre": "кирке"
+   },
+   "title": "Отметка в табеле",
+   "caption": "Ставит отметки в камне и на шкуре. Табель ведёт Глеб."
+  },
+  {
+   "base": "shovel",
+   "conversion": "polearm",
+   "noun": {
+    "g": "f",
+    "nom": "лопата",
+    "gen": "лопаты",
+    "dat": "лопате",
+    "acc": "лопату",
+    "ins": "лопатой",
+    "pre": "лопате"
+   },
+   "title": "Разметка",
+   "caption": "Сначала разметка, потом удар. Проверяется и то и другое."
+  },
+  {
+   "base": "broom",
+   "conversion": "polearm",
+   "noun": {
+    "g": "f",
+    "nom": "метла",
+    "gen": "метлы",
+    "dat": "метле",
+    "acc": "метлу",
+    "ins": "метлой",
+    "pre": "метле"
+   },
+   "title": "Утренний обряд",
+   "caption": "Первым делом подмести. Потом уже чудеса."
+  },
+  {
+   "base": "mop",
+   "conversion": "polearm",
+   "noun": {
+    "g": "f",
+    "nom": "швабра",
+    "gen": "швабры",
+    "dat": "швабре",
+    "acc": "швабру",
+    "ins": "шваброй",
+    "pre": "швабре"
+   },
+   "title": "Палата чистая",
+   "caption": "Пол вымыт. Кто упал — тот сам."
+  },
+  {
+   "base": "rake",
+   "conversion": "polearm",
+   "noun": {
+    "g": "pl",
+    "nom": "грабли",
+    "gen": "грабель",
+    "dat": "граблям",
+    "acc": "грабли",
+    "ins": "граблями",
+    "pre": "граблях"
+   },
+   "title": "Наука",
+   "caption": "Наступить можно один раз. Дальше — по инструкции."
+  },
+  {
+   "base": "anchor",
+   "conversion": "two_handed",
+   "noun": {
+    "g": "m",
+    "nom": "якорь",
+    "gen": "якоря",
+    "dat": "якорю",
+    "acc": "якорь",
+    "ins": "якорем",
+    "pre": "якоре"
+   },
+   "title": "Окончательное решение",
+   "caption": "Спуск согласован. Подъём — по заявке."
+  },
+  {
+   "base": "great_axe",
+   "conversion": "two_handed",
+   "noun": {
+    "g": "f",
+    "nom": "секира",
+    "gen": "секиры",
+    "dat": "секире",
+    "acc": "секиру",
+    "ins": "секирой",
+    "pre": "секире"
+   },
+   "title": "Расширение полномочий",
+   "caption": "Одна рука — ещё просьба, две — уже требование."
+  },
+  {
+   "base": "bench",
+   "conversion": "two_handed",
+   "noun": {
+    "g": "f",
+    "nom": "лавка",
+    "gen": "лавки",
+    "dat": "лавке",
+    "acc": "лавку",
+    "ins": "лавкой",
+    "pre": "лавке"
+   },
+   "title": "Для кающихся",
+   "caption": "Кто под ней оказался, тот и кается."
+  },
+  {
+   "base": "wheel",
+   "conversion": "two_handed",
+   "noun": {
+    "g": "n",
+    "nom": "колесо",
+    "gen": "колеса",
+    "dat": "колесу",
+    "acc": "колесо",
+    "ins": "колесом",
+    "pre": "колесе"
+   },
+   "title": "Запасное",
+   "caption": "В инвентаре значится запасным. Работает как основное."
+  },
+  {
+   "base": "bell",
+   "conversion": "two_handed",
+   "noun": {
+    "g": "m",
+    "nom": "колокол",
+    "gen": "колокола",
+    "dat": "колоколу",
+    "acc": "колокол",
+    "ins": "колоколом",
+    "pre": "колоколе"
+   },
+   "title": "Набат по инструкции",
+   "caption": "Бьёт в крайнем случае. Крайний назначен приказом."
+  },
+  {
+   "base": "bow",
+   "conversion": "ranged",
+   "noun": {
+    "g": "m",
+    "nom": "лук",
+    "gen": "лука",
+    "dat": "луку",
+    "acc": "лук",
+    "ins": "луком",
+    "pre": "луке"
+   },
+   "title": "Старая примета",
+   "caption": "Стрела летит тише, если не свистеть. Примета подтверждена."
+  },
+  {
+   "base": "crossbow",
+   "conversion": "ranged",
+   "noun": {
+    "g": "m",
+    "nom": "арбалет",
+    "gen": "арбалета",
+    "dat": "арбалету",
+    "acc": "арбалет",
+    "ins": "арбалетом",
+    "pre": "арбалете"
+   },
+   "title": "Сборка по чертежу",
+   "caption": "Собран по чертежу. Чертёж снят с арбалета."
+  },
+  {
+   "base": "sling",
+   "conversion": "ranged",
+   "noun": {
+    "g": "f",
+    "nom": "праща",
+    "gen": "пращи",
+    "dat": "праще",
+    "acc": "пращу",
+    "ins": "пращей",
+    "pre": "праще"
+   },
+   "title": "Подручное средство",
+   "caption": "Найден камень — найдено оружие."
+  },
+  {
+   "base": "crutch",
+   "conversion": "cast",
+   "noun": {
+    "g": "m",
+    "nom": "костыль",
+    "gen": "костыля",
+    "dat": "костылю",
+    "acc": "костыль",
+    "ins": "костылём",
+    "pre": "костыле"
+   },
+   "title": "Посох, который прописали",
+   "caption": "Прописан три раза в день. Опираться до выздоровления."
+  },
+  {
+   "base": "staff",
+   "conversion": "cast",
+   "noun": {
+    "g": "m",
+    "nom": "посох",
+    "gen": "посоха",
+    "dat": "посоху",
+    "acc": "посох",
+    "ins": "посохом",
+    "pre": "посохе"
+   },
+   "title": "Допуск к чудесам",
+   "caption": "Чудеса по расписанию. Расписание у мага."
+  },
+  {
+   "base": "wand",
+   "conversion": "cast",
+   "noun": {
+    "g": "m",
+    "nom": "жезл",
+    "gen": "жезла",
+    "dat": "жезлу",
+    "acc": "жезл",
+    "ins": "жезлом",
+    "pre": "жезле"
+   },
+   "title": "Указка наставника",
+   "caption": "Показывает, куда бить. Бить — не её работа."
+  },
+  {
+   "base": "door",
+   "conversion": "guard",
+   "noun": {
+    "g": "m",
+    "nom": "щит",
+    "gen": "щита",
+    "dat": "щиту",
+    "acc": "щит",
+    "ins": "щитом",
+    "pre": "щите"
+   },
+   "title": "Запасной выход",
+   "caption": "Петли сняли. Отступать теперь можно в любую сторону."
+  },
+  {
+   "base": "baking_tray",
+   "conversion": "guard",
+   "noun": {
+    "g": "m",
+    "nom": "противень",
+    "gen": "противня",
+    "dat": "противню",
+    "acc": "противень",
+    "ins": "противнем",
+    "pre": "противне"
+   },
+   "title": "Горячая подача",
+   "caption": "Сначала отбивается, потом подаётся. Порядок утверждён."
+  },
+  {
+   "base": "barrel_lid",
+   "conversion": "guard",
+   "noun": {
+    "g": "f",
+    "nom": "крышка",
+    "gen": "крышки",
+    "dat": "крышке",
+    "acc": "крышку",
+    "ins": "крышкой",
+    "pre": "крышке"
+   },
+   "title": "Под пломбой",
+   "caption": "Пломба целая. Содержимое израсходовано."
+  },
+  {
+   "base": "grater",
+   "conversion": "guard",
+   "noun": {
+    "g": "f",
+    "nom": "тёрка",
+    "gen": "тёрки",
+    "dat": "тёрке",
+    "acc": "тёрку",
+    "ins": "тёркой",
+    "pre": "тёрке"
+   },
+   "title": "Мелкие претензии",
+   "caption": "Обе стороны рабочие. Претензии — на любой."
+  },
+  {
+   "base": "chamber_pot",
+   "conversion": "guard",
+   "noun": {
+    "g": "m",
+    "nom": "горшок",
+    "gen": "горшка",
+    "dat": "горшку",
+    "acc": "горшок",
+    "ins": "горшком",
+    "pre": "горшке"
+   },
+   "title": "Не вставать",
+   "caption": "Приказ госпиталя. На щите — чтобы видели и слушались."
+  },
+  {
+   "base": "millstone",
+   "conversion": "guard",
+   "noun": {
+    "g": "m",
+    "nom": "жернов",
+    "gen": "жернова",
+    "dat": "жернову",
+    "acc": "жернов",
+    "ins": "жерновом",
+    "pre": "жернове"
+   },
+   "title": "Тяжёлая позиция",
+   "caption": "Вес восемь пудов. Отступление не предусмотрено."
+  },
+  {
+   "base": "trough",
+   "conversion": "guard",
+   "noun": {
+    "g": "n",
+    "nom": "корыто",
+    "gen": "корыта",
+    "dat": "корыту",
+    "acc": "корыто",
+    "ins": "корытом",
+    "pre": "корыте"
+   },
+   "title": "Водоотвод",
+   "caption": "Отводит воду и удары. Зверь пьёт, герой держит."
+  },
+  {
+   "base": "shield",
+   "conversion": "guard",
+   "noun": {
+    "g": "m",
+    "nom": "щит",
+    "gen": "щита",
+    "dat": "щиту",
+    "acc": "щит",
+    "ins": "щитом",
+    "pre": "щите"
+   },
+   "title": "Учебный",
+   "caption": "Пробит в двух местах. В обоих по программе."
+  },
+  {
+   "base": "bell",
+   "conversion": "guard",
+   "noun": {
+    "g": "m",
+    "nom": "колокол",
+    "gen": "колокола",
+    "dat": "колоколу",
+    "acc": "колокол",
+    "ins": "колоколом",
+    "pre": "колоколе"
+   },
+   "title": "Отбой тревоги",
+   "caption": "Разрешает отступление. Громко, чтобы слышали все."
+  },
+  {
+   "base": "net",
+   "conversion": "focus",
+   "noun": {
+    "g": "f",
+    "nom": "сеть",
+    "gen": "сети",
+    "dat": "сети",
+    "acc": "сеть",
+    "ins": "сетью",
+    "pre": "сети"
+   },
+   "title": "Отлов по списку",
+   "caption": "Держит всё, что внесено в опись. И кое-что сверх."
+  },
+  {
+   "base": "ledger",
+   "conversion": "focus",
+   "noun": {
+    "g": "m",
+    "nom": "гроссбух",
+    "gen": "гроссбуха",
+    "dat": "гроссбуху",
+    "acc": "гроссбух",
+    "ins": "гроссбухом",
+    "pre": "гроссбухе"
+   },
+   "title": "Свод правил",
+   "caption": "Каждый удар вносится отдельной строкой. Пострадавший расписывается."
+  },
+  {
+   "base": "scroll",
+   "conversion": "focus",
+   "noun": {
+    "g": "m",
+    "nom": "свиток",
+    "gen": "свитка",
+    "dat": "свитку",
+    "acc": "свиток",
+    "ins": "свитком",
+    "pre": "свитке"
+   },
+   "title": "Инструкция к подвигу",
+   "caption": "Пункт первый: развернуть. Дальше по обстановке."
+  },
+  {
+   "base": "candle",
+   "conversion": "focus",
+   "noun": {
+    "g": "f",
+    "nom": "свеча",
+    "gen": "свечи",
+    "dat": "свече",
+    "acc": "свечу",
+    "ins": "свечой",
+    "pre": "свече"
+   },
+   "title": "Рабочий день продлён",
+   "caption": "Горит до последней подписи. Подпись всегда последняя."
+  },
+  {
+   "base": "tome",
+   "conversion": "focus",
+   "noun": {
+    "g": "m",
+    "nom": "гримуар",
+    "gen": "гримуара",
+    "dat": "гримуару",
+    "acc": "гримуар",
+    "ins": "гримуаром",
+    "pre": "гримуаре"
+   },
+   "title": "Памятка героя",
+   "caption": "Триста страниц. На последней — не паниковать."
+  },
+  {
+   "base": "lantern",
+   "conversion": "focus",
+   "noun": {
+    "g": "m",
+    "nom": "светильник",
+    "gen": "светильника",
+    "dat": "светильнику",
+    "acc": "светильник",
+    "ins": "светильником",
+    "pre": "светильнике"
+   },
+   "title": "Фонарь для тайных операций",
+   "caption": "Гаснет по команде. Команда подаётся шёпотом."
+  },
+  {
+   "base": "colander",
+   "conversion": "focus",
+   "noun": {
+    "g": "m",
+    "nom": "дуршлаг",
+    "gen": "дуршлага",
+    "dat": "дуршлагу",
+    "acc": "дуршлаг",
+    "ins": "дуршлагом",
+    "pre": "дуршлаге"
+   },
+   "title": "Сито доводов",
+   "caption": "Пропускает лишнее. Лишним оказывается большинство."
+  },
+  {
+   "base": "wet_towel",
+   "conversion": "focus",
+   "noun": {
+    "g": "n",
+    "nom": "полотенце",
+    "gen": "полотенца",
+    "dat": "полотенцу",
+    "acc": "полотенце",
+    "ins": "полотенцем",
+    "pre": "полотенце"
+   },
+   "title": "Холодный компресс",
+   "caption": "На лоб — от жара, в руку — от врага."
+  },
+  {
+   "base": "wet_towel",
+   "conversion": "cloth",
+   "noun": {
+    "g": "n",
+    "nom": "полотенце",
+    "gen": "полотенца",
+    "dat": "полотенцу",
+    "acc": "полотенце",
+    "ins": "полотенцем",
+    "pre": "полотенце"
+   },
+   "title": "Компресс по расписанию",
+   "caption": "Сначала на лоб, потом на плечи. Порядок не обсуждать."
+  },
+  {
+   "base": "robe",
+   "conversion": "cloth",
+   "noun": {
+    "g": "m",
+    "nom": "халат",
+    "gen": "халата",
+    "dat": "халату",
+    "acc": "халат",
+    "ins": "халатом",
+    "pre": "халате"
+   },
+   "title": "По талону",
+   "caption": "Выдаётся после осмотра. Чудеса — после выписки."
+  },
+  {
+   "base": "net",
+   "conversion": "cloth",
+   "noun": {
+    "g": "f",
+    "nom": "сеть",
+    "gen": "сети",
+    "dat": "сети",
+    "acc": "сеть",
+    "ins": "сетью",
+    "pre": "сети"
+   },
+   "title": "Сушка",
+   "caption": "Сохнет на герое. Герой — на ветру."
+  },
+  {
+   "base": "apron",
+   "conversion": "padded",
+   "noun": {
+    "g": "m",
+    "nom": "фартук",
+    "gen": "фартука",
+    "dat": "фартуку",
+    "acc": "фартук",
+    "ins": "фартуком",
+    "pre": "фартуке"
+   },
+   "title": "Дежурный",
+   "caption": "Дырки от ножа уже есть. Новые считаются рабочими."
+  },
+  {
+   "base": "scroll",
+   "conversion": "padded",
+   "noun": {
+    "g": "m",
+    "nom": "свиток",
+    "gen": "свитка",
+    "dat": "свитку",
+    "acc": "свиток",
+    "ins": "свитком",
+    "pre": "свитке"
+   },
+   "title": "В двух экземплярах",
+   "caption": "Один экземпляр всегда при герое. Второй — при первом."
+  },
+  {
+   "base": "leather",
+   "conversion": "light",
+   "noun": {
+    "g": "f",
+    "nom": "куртка",
+    "gen": "куртки",
+    "dat": "куртке",
+    "acc": "куртку",
+    "ins": "курткой",
+    "pre": "куртке"
+   },
+   "title": "По приметам",
+   "caption": "Справа соль, слева нож. Приметы — в карманах."
+  },
+  {
+   "base": "boot",
+   "conversion": "light",
+   "noun": {
+    "g": "pl",
+    "nom": "сапоги",
+    "gen": "сапог",
+    "dat": "сапогам",
+    "acc": "сапоги",
+    "ins": "сапогами",
+    "pre": "сапогах"
+   },
+   "title": "Выписка своим ходом",
+   "caption": "Госпиталь отпускает только тех, кто уходит пешком."
+  },
+  {
+   "base": "crate",
+   "conversion": "heavy",
+   "noun": {
+    "g": "m",
+    "nom": "ящик",
+    "gen": "ящика",
+    "dat": "ящику",
+    "acc": "ящик",
+    "ins": "ящиком",
+    "pre": "ящике"
+   },
+   "title": "Не кантовать",
+   "caption": "Надпись на боку относится к герою."
+  },
+  {
+   "base": "ledger",
+   "conversion": "heavy",
+   "noun": {
+    "g": "f",
+    "nom": "подшивка",
+    "gen": "подшивки",
+    "dat": "подшивке",
+    "acc": "подшивку",
+    "ins": "подшивкой",
+    "pre": "подшивке"
+   },
+   "title": "Личное дело",
+   "caption": "Толстое дело держит удар дольше тонкого."
+  },
+  {
+   "base": "signboard",
+   "conversion": "heavy",
+   "noun": {
+    "g": "f",
+    "nom": "вывеска",
+    "gen": "вывески",
+    "dat": "вывеске",
+    "acc": "вывеску",
+    "ins": "вывеской",
+    "pre": "вывеске"
+   },
+   "title": "Отдел выдачи подвигов",
+   "caption": "Носится на груди. Очередь подходит сама."
+  },
+  {
+   "base": "mail",
+   "conversion": "heavy",
+   "noun": {
+    "g": "f",
+    "nom": "кольчуга",
+    "gen": "кольчуги",
+    "dat": "кольчуге",
+    "acc": "кольчугу",
+    "ins": "кольчугой",
+    "pre": "кольчуге"
+   },
+   "title": "Сохранная расписка",
+   "caption": "Каждое кольцо пересчитано. Недостающие вписаны отдельной строкой."
+  },
+  {
+   "base": "shutter",
+   "conversion": "heavy",
+   "noun": {
+    "g": "m",
+    "nom": "ставень",
+    "gen": "ставня",
+    "dat": "ставню",
+    "acc": "ставень",
+    "ins": "ставнем",
+    "pre": "ставне"
+   },
+   "title": "Закрыто на обед",
+   "caption": "Закрывает героя от чужих взглядов и тарелок."
+  },
+  {
+   "base": "bell",
+   "conversion": "heavy",
+   "noun": {
+    "g": "m",
+    "nom": "колокол",
+    "gen": "колокола",
+    "dat": "колоколу",
+    "acc": "колокол",
+    "ins": "колоколом",
+    "pre": "колоколе"
+   },
+   "title": "Парадный доспех для задних рядов",
+   "caption": "С задних рядов смотрится величественно. Оттуда и смотреть."
+  },
+  {
+   "base": "rope",
+   "conversion": "trinket",
+   "noun": {
+    "g": "m",
+    "nom": "канат",
+    "gen": "каната",
+    "dat": "канату",
+    "acc": "канат",
+    "ins": "канатом",
+    "pre": "канате"
+   },
+   "title": "Пояс причального",
+   "caption": "Держит штаны и корабль. Корабль — крепче."
+  },
+  {
+   "base": "horseshoe",
+   "conversion": "trinket",
+   "noun": {
+    "g": "f",
+    "nom": "подкова",
+    "gen": "подковы",
+    "dat": "подкове",
+    "acc": "подкову",
+    "ins": "подковой",
+    "pre": "подкове"
+   },
+   "title": "На счастье, с возвратом",
+   "caption": "Удача выдаётся напрокат до первой победы."
+  },
+  {
+   "base": "spoon",
+   "conversion": "trinket",
+   "noun": {
+    "g": "f",
+    "nom": "ложка",
+    "gen": "ложки",
+    "dat": "ложке",
+    "acc": "ложку",
+    "ins": "ложкой",
+    "pre": "ложке"
+   },
+   "title": "Мерная, казённая",
+   "caption": "Отмеряет зелье и терпение. Терпения — с горкой."
+  },
+  {
+   "base": "scroll",
+   "conversion": "trinket",
+   "noun": {
+    "g": "m",
+    "nom": "свиток",
+    "gen": "свитка",
+    "dat": "свитку",
+    "acc": "свиток",
+    "ins": "свитком",
+    "pre": "свитке"
+   },
+   "title": "Разрешение на подвиг",
+   "caption": "Срок действия истёк. Подвиг всё равно считается."
+  },
+  {
+   "base": "candle",
+   "conversion": "trinket",
+   "noun": {
+    "g": "f",
+    "nom": "свеча",
+    "gen": "свечи",
+    "dat": "свече",
+    "acc": "свечу",
+    "ins": "свечой",
+    "pre": "свече"
+   },
+   "title": "За здравие",
+   "caption": "Поставлена за героя. Герою же и выдаётся."
+  },
+  {
+   "base": "medallion",
+   "conversion": "trinket",
+   "noun": {
+    "g": "m",
+    "nom": "амулет",
+    "gen": "амулета",
+    "dat": "амулету",
+    "acc": "амулет",
+    "ins": "амулетом",
+    "pre": "амулете"
+   },
+   "title": "Обет",
+   "caption": "Даётся тем, кто обещал вернуться. Помогает сдержать."
+  },
+  {
+   "base": "seal",
+   "conversion": "trinket",
+   "noun": {
+    "g": "f",
+    "nom": "печать",
+    "gen": "печати",
+    "dat": "печати",
+    "acc": "печать",
+    "ins": "печатью",
+    "pre": "печати"
+   },
+   "title": "Удостоверение",
+   "caption": "Без чернил. Ставится авторитетом."
+  },
+  {
+   "base": "mug",
+   "conversion": "trinket",
+   "noun": {
+    "g": "f",
+    "nom": "кружка",
+    "gen": "кружки",
+    "dat": "кружке",
+    "acc": "кружку",
+    "ins": "кружкой",
+    "pre": "кружке"
+   },
+   "title": "Для своих",
+   "caption": "По ней узнают своих. Чужие ставят вверх дном."
+  },
+  {
+   "base": "cabbage",
+   "conversion": "trinket",
+   "noun": {
+    "g": "f",
+    "nom": "капуста",
+    "gen": "капусты",
+    "dat": "капусте",
+    "acc": "капусту",
+    "ins": "капустой",
+    "pre": "капусте"
+   },
+   "title": "Приманка",
+   "caption": "Зверь идёт на капусту. Герой — за зверем."
+  },
+  {
+   "base": "key",
+   "conversion": "trinket",
+   "noun": {
+    "g": "m",
+    "nom": "ключ",
+    "gen": "ключа",
+    "dat": "ключу",
+    "acc": "ключ",
+    "ins": "ключом",
+    "pre": "ключе"
+   },
+   "title": "Приёмный",
+   "caption": "От приёмной гильдии. Дверь им не запирается уже год."
+  }
+ ],
+ "pools": {
+  "tavern": [
+   "ladle.blunt",
+   "dagger.thrust",
+   "frying_pan.slash",
+   "sling.ranged",
+   "colander.focus",
+   "baking_tray.guard",
+   "apron.padded",
+   "shutter.heavy",
+   "mug.trinket",
+   "lantern.focus"
+  ],
+  "port": [
+   "oar.blunt",
+   "fish.blunt",
+   "anchor.two_handed",
+   "net.focus",
+   "barrel_lid.guard",
+   "crate.heavy",
+   "net.cloth",
+   "rope.trinket"
+  ],
+  "smith": [
+   "sword.slash",
+   "axe.slash",
+   "war_hammer.blunt",
+   "great_axe.two_handed",
+   "crossbow.ranged",
+   "kettle.blunt",
+   "grater.guard",
+   "shield.guard",
+   "mail.heavy",
+   "horseshoe.trinket"
+  ],
+  "hospital": [
+   "spoon.blunt",
+   "crutch.cast",
+   "mop.polearm",
+   "wet_towel.focus",
+   "chamber_pot.guard",
+   "wet_towel.cloth",
+   "robe.cloth",
+   "boot.light",
+   "spoon.trinket"
+  ],
+  "archive": [
+   "seal.blunt",
+   "key.thrust",
+   "bell.two_handed",
+   "door.guard",
+   "ledger.focus",
+   "candle.focus",
+   "ledger.heavy",
+   "scroll.trinket"
+  ],
+  "temple": [
+   "broom.polearm",
+   "bench.two_handed",
+   "bell.guard",
+   "candle.focus",
+   "candle.trinket",
+   "medallion.trinket"
+  ],
+  "guild": [
+   "sword.slash",
+   "spear.thrust",
+   "wand.cast",
+   "staff.cast",
+   "scroll.focus",
+   "tome.focus",
+   "shield.guard",
+   "signboard.heavy",
+   "scroll.padded",
+   "leather.light",
+   "seal.trinket",
+   "mug.trinket",
+   "key.trinket",
+   "bell.heavy"
+  ],
+  "quarry": [
+   "pick.polearm",
+   "shovel.polearm",
+   "crowbar.blunt",
+   "wheel.two_handed",
+   "millstone.guard",
+   "sling.ranged"
+  ],
+  "forest": [
+   "axe.slash",
+   "scythe.polearm",
+   "pitchfork.polearm",
+   "rake.polearm",
+   "bow.ranged",
+   "net.focus",
+   "trough.guard",
+   "leather.light",
+   "cabbage.trinket"
+  ]
+ },
+ "legacy": [
+  {
+   "id": "rolling_pin",
+   "slot": "main_hand",
+   "base": "rolling_pin",
+   "power": 8,
+   "skill": "attack",
+   "sell": 2,
+   "noun": {
+    "g": "f",
+    "nom": "Скалка семейного убеждения",
+    "gen": "Скалки семейного убеждения",
+    "dat": "Скалке семейного убеждения",
+    "acc": "Скалку семейного убеждения",
+    "ins": "Скалкой семейного убеждения",
+    "pre": "Скалке семейного убеждения"
+   },
+   "title": null,
+   "caption": "Рубит тесто и сомнения. Сомнения — охотнее."
+  },
+  {
+   "id": "pot_lid",
+   "slot": "off_hand",
+   "base": "pot_lid",
+   "power": 1,
+   "skill": "defend",
+   "sell": 2,
+   "noun": {
+    "g": "f",
+    "nom": "Крышка от котла полевой обороны",
+    "gen": "Крышки от котла полевой обороны",
+    "dat": "Крышке от котла полевой обороны",
+    "acc": "Крышку от котла полевой обороны",
+    "ins": "Крышкой от котла полевой обороны",
+    "pre": "Крышке от котла полевой обороны"
+   },
+   "title": null,
+   "caption": "Прикрывает котёл и героя. Герою — по остаточному принципу."
+  },
+  {
+   "id": "starter_outfit",
+   "slot": "outfit",
+   "base": null,
+   "power": 0,
+   "skill": "healing",
+   "sell": 2,
+   "noun": {
+    "g": "f",
+    "nom": "Выходная одежда на каждый день",
+    "gen": "Выходной одежды на каждый день",
+    "dat": "Выходной одежде на каждый день",
+    "acc": "Выходную одежду на каждый день",
+    "ins": "Выходной одеждой на каждый день",
+    "pre": "Выходной одежде на каждый день"
+   },
+   "title": null,
+   "caption": "Выдана на каждый день. Подвиги в неё не входили."
+  }
+ ],
+ "adventurers": {
+  "mage_staff": "staff.cast.guild.2",
+  "healer_staff": "staff.cast.guild.2",
+  "mage_robe": "robe.cloth.hospital.2",
+  "healer_robe": "robe.cloth.hospital.2",
+  "war_axe": "axe.slash.smith.2",
+  "longsword": "sword.slash.guild.2",
+  "plate_armor": "mail.heavy.smith.2",
+  "paladin_plate": "mail.heavy.smith.2",
+  "steel_shield": "shield.guard.smith.2",
+  "hunting_bow": "bow.ranged.forest.2",
+  "hunter_fallback": "bow.ranged.forest.2"
+ },
+ "scripted": {
+  "first_finds": [
+   "ladle.blunt.tavern.1",
+   "apron.padded.tavern.1",
+   "baking_tray.guard.tavern.1"
+  ],
+  "archive_find": "door.guard.archive",
+  "rarity": "white",
+  "archive_min_rarity": "blue"
+ },
+ "scars": [
+  {
+   "id": "fang_mark",
+   "name": "след клыка",
+   "phrase": "со следом клыка",
+   "note": "Оставлен зверем в бою."
+  },
+  {
+   "id": "claw_mark",
+   "name": "след когтя",
+   "phrase": "со следом когтя",
+   "note": "Оставлен вредителем в бою."
+  },
+  {
+   "id": "bone_scratch",
+   "name": "царапина от кости",
+   "phrase": "с царапиной от кости",
+   "note": "Оставлена нежитью в бою."
+  },
+  {
+   "id": "dent",
+   "name": "вмятина",
+   "phrase": "с вмятиной",
+   "note": "Оставлена конструктом в бою."
+  },
+  {
+   "id": "ink_stain",
+   "name": "чернильное пятно",
+   "phrase": "с чернильным пятном",
+   "note": "Чиновник расписался, не глядя."
+  },
+  {
+   "id": "mimic_bite",
+   "name": "проколы от зубов",
+   "phrase": "с проколами от зубов",
+   "note": "Сундук оказался с зубами."
+  },
+  {
+   "id": "forge_scorch",
+   "name": "подпалина от горна",
+   "phrase": "с подпалиной от горна",
+   "note": "Горн крепости отметил вещь."
+  },
+  {
+   "id": "semen_patch",
+   "name": "заплатка Семёна",
+   "phrase": "с заплаткой Семёна",
+   "note": "Кузнец залатал то, что ещё служило."
+  },
+  {
+   "id": "surrender_stamp",
+   "name": "печать «сдано»",
+   "phrase": "с печатью «сдано»",
+   "note": "Гильдия поставила отметку на отчёте и на герое."
+  },
+  {
+   "id": "stretcher_dent",
+   "name": "помятка от носилок",
+   "phrase": "с помяткой от носилок",
+   "note": "Герой вернулся в госпиталь лёжа."
+  },
+  {
+   "id": "mug_ring",
+   "name": "круг от кружки",
+   "phrase": "с кругом от кружки",
+   "note": "Кружку поставили на то, что было под рукой."
+  },
+  {
+   "id": "wax_drop",
+   "name": "капля воска",
+   "phrase": "с каплей воска",
+   "note": "Свеча в храме стояла близко."
+  },
+  {
+   "id": "salt_bloom",
+   "name": "соляной налёт",
+   "phrase": "с соляным налётом",
+   "note": "Побережье оставило опись на вещи."
+  },
+  {
+   "id": "stone_chip",
+   "name": "скол от камня",
+   "phrase": "со сколом от камня",
+   "note": "Каменоломня отметила вещь в табеле."
+  },
+  {
+   "id": "resin_smear",
+   "name": "смоляное пятно",
+   "phrase": "со смоляным пятном",
+   "note": "Лес оставил свою печать."
+  },
+  {
+   "id": "card_crease",
+   "name": "залом от карт",
+   "phrase": "с заломом от карт",
+   "note": "Выиграно в ночной партии."
+  },
+  {
+   "id": "gift_ribbon",
+   "name": "лента от подарка",
+   "phrase": "с лентой от подарка",
+   "note": "Получено свыше, без описи."
+  },
+  {
+   "id": "arena_mark",
+   "name": "отметка арены",
+   "phrase": "с отметкой арены",
+   "note": "Вещь выиграна на арене."
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 
-uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec4 deep_water : source_color = vec4(0.16, 0.42, 0.46, 1.0);
 uniform vec4 shallow_water : source_color = vec4(0.34, 0.60, 0.52, 1.0);
 uniform vec4 shore_foam : source_color = vec4(0.67, 0.81, 0.69, 1.0);
@@ -35,12 +35,12 @@ void fragment() {
 	if (sea) {
 		float depth = UV.y;
 		vec2 at = map_position;
-		float swell = sin(at.x * 1.34 - at.y * 0.21 + time * 9.5 + 0.60 * sin(at.y * 0.61));
-		float cap = smoothstep(0.72, 1.0, swell) * smoothstep(0.36, 0.70, wash);
+		float swell = texture(grain, vec2(at.x * 0.14 - time, at.y * 0.20)).r;
+		float cap = smoothstep(0.53, 0.65, swell) * smoothstep(0.36, 0.70, wash);
 		float surf = 1.0 - smoothstep(0.10, 0.83, abs(depth - 0.54 - sin(at.y * 0.73 + time * 8.0) * 0.32));
 		surf *= smoothstep(0.27, 0.68, texture(grain, vec2(at.y * 0.19 - time, depth * 0.32)).r);
 		vec3 sea_color = mix(shallow_water.rgb, deep_water.rgb, smoothstep(0.15, 13.0, depth));
-		water = mix(sea_color * (0.91 + 0.16 * detail + 0.07 * swell), shore_foam.rgb,
+		water = mix(sea_color * (0.91 + 0.16 * detail + 0.15 * (swell - 0.45)), shore_foam.rgb,
 			clamp(0.15 * cap + 0.84 * surf, 0.0, 0.79));
 		edge = 0.0;
 		reflection = cap * 0.19;

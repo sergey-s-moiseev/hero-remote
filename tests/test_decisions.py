@@ -59,3 +59,18 @@ class DecisionTests(unittest.TestCase):
             mind.remember(event_id, "victory", ("hero", "boss_room"), relations={"hero": 10})
         self.assertEqual(mind.relationships["hero"], 70)
         self.assertEqual(reply(), "join_party")
+
+    def test_chat_reply_uses_current_mood_and_shared_history(self):
+        mind = Mind("party_lada", outlook=Outlook("independence", sociability=30))
+
+        def reply(mood=0, fatigue=0):
+            facts = {"visitor": "hero", "hp": 100, "max_hp": 100,
+                     "social_mood": mood, "social_fatigue": fatigue}
+            return choose(mind.observe("social_reply", "answer_tablemate", facts,
+                                       ("accept_chat", "decline_chat"), ("hero",))).action_id
+
+        self.assertEqual(reply(), "decline_chat")
+        self.assertEqual(reply(mood=15), "accept_chat")
+        mind.remember(1, "guild_chat", ("hero",), important=True, relations={"hero": 5})
+        self.assertEqual(reply(), "accept_chat")
+        self.assertEqual(reply(fatigue=8), "decline_chat")

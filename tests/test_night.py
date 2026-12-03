@@ -29,9 +29,10 @@ class NightTest(unittest.TestCase):
         self.assertFalse(campaign.snapshot()["is_night"])
 
     def test_night_round_strengthens_enemy_and_tires_hero_and_companion(self):
-        def round_damage(tick):
+        def round_damage(tick, *, underground=False):
             world = World()
             world.tick = tick
+            world.underground = underground
             ally = "party_lada"
             enemy = world.start_combat("forest", stats=(45, 8), companions=(ally,))
             world.combat.round_id = 3
@@ -43,7 +44,28 @@ class NightTest(unittest.TestCase):
 
         self.assertEqual(round_damage(DAYLIGHT_TICKS - 1), (12, 4, 3))
         self.assertEqual(round_damage(DAYLIGHT_TICKS), (9, 8, 6))
+        self.assertEqual(round_damage(DAYLIGHT_TICKS, underground=True), (12, 4, 3))
         self.assertEqual(round_damage(DAY_CYCLE_TICKS), (12, 4, 3))
+
+    def test_underground_scope_survives_reload_and_does_not_count_missed_nights(self):
+        campaign = Campaign(42)
+        campaign.location = "records_vault"
+        campaign.world.tick = DAYLIGHT_TICKS
+        campaign.world.apply_life_status("sleepless", "no_sleep")
+        campaign._start_combat("crawler", 0)
+        restored = load_campaign(dump_campaign(campaign))
+        snapshot = restored.snapshot()
+        self.assertTrue(snapshot["is_night"])
+        self.assertFalse(snapshot["combat"]["night_empowered"])
+        self.assertFalse({"night_fatigue", "night_enemy_strength", "sleepless"}
+                         & {effect["id"] for effect in snapshot["status_effects"]})
+        restored.life_state.update(night=True, slept=False, missed_nights=1)
+        restored.world.tick = DAY_CYCLE_TICKS
+        restored._advance_life()
+        self.assertEqual(restored.life_state["missed_nights"], 1)
+        restored.location = "forest"
+        restored.world.tick = DAY_CYCLE_TICKS + DAYLIGHT_TICKS
+        self.assertTrue(restored.world.local_night_ticks_left)
 
     def test_solo_mercenary_uses_the_same_night_as_the_hero_after_reload(self):
         campaign = Campaign()
@@ -136,6 +158,7 @@ class NightTest(unittest.TestCase):
             with self.subTest(independent=independent):
                 host = Campaign(42)
                 host.world.tick = DAYLIGHT_TICKS + 1
+                host.npc_jobs["blacksmith"] = "work"
                 actor = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"]) if independent else host
                 actor.location = "smithy"
                 actor.world.hero.gold = 15
@@ -148,6 +171,7 @@ class NightTest(unittest.TestCase):
                 self.assertGreater(actor.durability["outfit"], MAX_DURABILITY["outfit"] // 2)
                 gold = actor.world.hero.gold
                 actor._set_durability("outfit", 1)
+                host.npc_jobs.pop("blacksmith")
                 host.world.tick = DAY_CYCLE_TICKS - HALF_NIGHT_TICKS
                 self.assertFalse(actor._smith())
                 self.assertEqual(actor.world.hero.gold, gold)
@@ -156,14 +180,29 @@ class NightTest(unittest.TestCase):
                 actor.location = "hospital"
                 actor.world.hero.gold = 20
                 actor.world.hero.hp = 39
+                host.npc_jobs["physician"] = "take_break"
                 actor._rest()
                 self.assertEqual(actor.world.hero.gold, 20)
                 self.assertEqual(actor.world.hero.hp, 39)
                 actor.travel = None
+                host.npc_jobs.pop("physician")
                 host.world.tick = DAYLIGHT_TICKS + 1
                 self.assertTrue(actor._rest())
                 self.assertEqual(actor.world.events[-1].kind, "hospital_treatment")
                 self.assertGreater(actor.world.hero.hp, 39)
+
+    def test_unattended_tavern_still_allows_paid_sleep_upstairs(self):
+        campaign = Campaign(42)
+        campaign.location = "tavern"
+        campaign.world.tick = DAYLIGHT_TICKS + 1
+        campaign.npc_jobs["innkeeper"] = "take_break"
+        self.assertTrue(campaign._book_tavern_room())
+        self.assertEqual(campaign.travel.destination, "tavern_upper")
+        campaign.world.tick = campaign.travel.end_tick
+        campaign._arrive()
+        self.assertTrue(campaign._book_tavern_room())
+        self.assertGreater(campaign.rest_until, campaign.world.tick)
+        self.assertFalse(any(event.kind == "room_ready" for event in campaign.world.events))
 
     def test_most_staff_sleep_and_the_temple_remains_open(self):
         host = Campaign(42)
@@ -175,14 +214,14 @@ class NightTest(unittest.TestCase):
             self.assertGreater(len(off_duty), len(NPCS) // 2)
             asleep.append(off_duty)
         self.assertIn("blacksmith", asleep[1])
-        self.assertNotIn("innkeeper", asleep[0] | asleep[1])
+        self.assertTrue({"innkeeper", "tavern_server", "guild_server"}.isdisjoint(asleep[0] | asleep[1]))
         self.assertGreater(len(asleep[0] & asleep[1]), len(NPCS) // 2)
         host.location = "temple"
         host.world.hero.hp = 40
         self.assertIn("caretaker", asleep[1])
         host._pray()
         self.assertEqual(host.world.hero.hp, 50)
-        self.assertIsNone(host.snapshot()["conversation"])
+        self.assertEqual(host.snapshot()["conversation"]["npc"], "caretaker")
 
     def test_auction_waits_for_dawn_across_a_save(self):
         campaign = Campaign(42)
@@ -193,16 +232,18 @@ class NightTest(unittest.TestCase):
         self.assertIsNone(campaign.auction)
         campaign.world.tick = DAYLIGHT_TICKS - 3
         campaign._run_auction()
-        self.assertEqual(campaign.auction["end_tick"], DAY_CYCLE_TICKS + 5)
+        self.assertEqual(campaign.snapshot()["market_auction"]["queued"], 1)
         restored = load_campaign(dump_campaign(campaign))
         restored.world.tick = DAY_CYCLE_TICKS - 1
         gold = restored.world.hero.gold
         restored._run_auction()
         self.assertEqual(restored.world.hero.gold, gold)
-        self.assertEqual(count(restored.backpack, "junk"), 1)
+        self.assertEqual(count(restored.backpack, "junk"), 0)
         self.assertIsNotNone(restored.auction)
-        restored.world.tick = DAY_CYCLE_TICKS + 5
-        restored._run_auction()
+        restored.world.tick = DAY_CYCLE_TICKS
+        restored._advance_market_auction()
+        restored.world.tick = restored.snapshot()["market_auction"]["lot"]["end_tick"]
+        restored._advance_market_auction()
         self.assertGreater(restored.world.hero.gold, gold)
         self.assertFalse(count(restored.backpack, "junk"))
         self.assertIsNone(restored.auction)
@@ -229,7 +270,6 @@ class NightTest(unittest.TestCase):
         self.assertEqual(events.count("tavern_drink"), 1)
         self.assertEqual(events.count("rest_started"), 1)
         self.assertGreater(events.index("tavern_chat"), events.index("rested"))
-        self.assertIn("guild_chat", events)
         self.assertNotIn("encounter_started", events)
         self.assertTrue(all(stock.get("night_social") and not stock.get("outing")
                             for stock in campaign.adventurer_stock.values()))

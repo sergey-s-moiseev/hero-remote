@@ -1,101 +1,101 @@
-# Память
+# Memory.
 
 ## Purpose
-Ограниченная память о фактах, личных выводах и важных отношениях без пересылки полного дневника в AI.
+Limited memory of facts, personal conclusions, and important relationships without sending a full diary to AI.
 
 ## ADDED Requirements
 
-### Requirement: Разделение памяти
-Память SHALL отделять текущий план, недавние эпизоды, важный опыт, убеждения и привычки. Фактические события неизменяемы; убеждение ссылается на события-основания и может быть ошибочным.
+### Requirement: Memory separation
+Memory SHALL separate current plan, recent episodes, important experiences, beliefs and habits. Factual events are immutable; belief refers to background events and can be mistaken.
 
-#### Scenario: Ошибочное суеверие
-- **WHEN** герой связывает найденное золото с молитвой
-- **THEN** хранится личное убеждение, но серверный факт не объявляет молитву причиной находки
+#### Scenario: A Misguided Superstition
+- **WHEN** hero Links Found Gold to Prayer
+- **THEN** personal belief is stored, but server fact does not declare prayer as the cause of the find.
 
-### Requirement: Личные отношения и общий опыт
-Отношение SHALL храниться отдельно для каждой направленной пары персонажей на шкале 0–100 с исходным значением 50. Подтверждённые разговоры и общие бои обновляют собственную память каждого участника. Исходы боя и вид разговора определяют изменение отношения. Повтор применения одного эпизода к тому же персонажу сохраняет уже записанный результат.
+### Requirement: Personal relationships and shared experiences
+The relationship SHALL be kept separate for each directional pair of characters on the 0–100 scale with the initial value of 50. Confirmed conversations and shared fights renew each participant's own memory. The outcome of the fight and the type of conversation determine the change in attitude. Repeating the application of one episode to the same character retains the already recorded result.
 
-#### Scenario: Общая вылазка
-- **WHEN** герой побеждает вместе с наёмником и затем снова предлагает ему поход
-- **THEN** оба помнят общий бой, а наёмнику доступно его личное отношение к герою. Самостоятельные вылазки наёмника продолжают ту же историю
+#### Scenario: A general foray
+- **WHEN** the hero wins with the mercenary and then offers him a campaign again.
+- **THEN** both remember the fight, and the mercenary has access to his personal relationship with the hero.
 
-#### Scenario: Тяжёлая победа
-- **WHEN** группа побеждает с тяжело раненным героем, а один из спутников его прикрыл
-- **THEN** участники сохраняют подтверждённый исход. Наёмник, ценящий подготовку, отмечает тяжёлую победу и повышает отношение меньше обычного. За прикрытие, которое он сам оказал, наёмник с приоритетом взаимовыручки может повысить своё отношение к герою дополнительно
+#### Scenario: Tough win
+- **WHEN** the group wins with a seriously wounded hero, and one of the companions covered him up.
+- **THEN** the mercenary who appreciates training celebrates the hard win and raises the attitude less than usual. With the cover he himself has provided, the mercenary with the priority of mutual assistance can increase his attitude towards the hero.
 
-#### Scenario: Знакомство с NPC
-- **WHEN** городской NPC общался с героем и наёмником по отдельности
-- **THEN** NPC помнит, с кем произошла каждая встреча, и хранит отдельное отношение к обоим
+#### Scenario: Getting to know the NPC
+- **WHEN** the city's NPC communicated with the hero and the mercenary separately.
+- **THEN** the NPC remembers who each meeting was with and keeps separate treatment of both.
 
-### Requirement: Выбор контекста
-Перед запросом система SHALL выбирать личные воспоминания по тегам, важности и давности. Для решения доступны до пяти эпизодов, для реплики — до трёх связанных со сценой эпизодов. Контекст ограничен событиями, записанными в памяти этого персонажа. Полный игровой журнал и художественный дневник исключены из обоих запросов.
+### Requirement: Selecting Context
+Before requesting, the system SHALL select personal memories by tag, importance, and prescription. Up to five episodes are available for resolution, up to three scene-related episodes for replica. The context is limited to events recorded in that character's memory. The full game magazine and art diary are excluded from both requests.
 
-#### Scenario: Знакомый противник
-- **WHEN** герой встречает скелета повторно
-- **THEN** контекст содержит подходящий прошлый опыт, но не секреты босса в закрытой комнате
+#### Scenario: Familiar opponent
+- **WHEN** heroes meet skeletons again
+- **THEN** the context contains appropriate past experiences, but not boss secrets in a locked room.
 
-#### Scenario: Изменение экипировки
-- **WHEN** герой надевает вещь другой редкости или освобождает слот при поломке
-- **THEN** ключ боевой привычки отражает новый комплект и его качество. Накопленная память сохраняется
+#### Scenario: Changing equipment
+- **WHEN** the hero puts on a thing of another rarity or releases the slot when the breakage occurs.
+- **THEN** the key to the fighting habit reflects the new kit and its quality.
 
-### Requirement: Ограничения и сохранение
-Память SHALL иметь настраиваемые лимиты, сохранять важные вехи и сворачивать или вытеснять менее значимые эпизоды без удаления фактов из отдельного журнала аудита.
+### Requirement: Limitations and Preservation
+Memory SHALL have customizable limits, retain important milestones, and fold or displace less significant episodes without removing facts from a separate audit log.
 
-#### Scenario: Переполнение
-- **WHEN** достигнут лимит недавних эпизодов
-- **THEN** менее значимые записи вытесняются, а выбор класса и ключевое поражение остаются доступны
+#### Scenario: Overflow
+- **WHEN** reaching the limit of recent episodes
+- **THEN** lesser entries are being pushed out, and class selection and key defeat remain available
 
-### Requirement: Обновление опыта по событиям
-Python SHALL обрабатывать (actor_id,event_id) однократно: записать наблюдаемый факт, оценить заранее заданный expected_outcome действия, обновить настроение/предпочтение, затем привычку. Успех торговли — завершённая допустимая сделка, лечения — рост здоровья, исследования — новое знание, боя — выбранная цель победы/побега. Исходы fallback не закрепляют привычки.
+### Requirement: Updating the Experience of Events
+Python SHALL process (actor_id, event_id) once: record an observed fact, evaluate a predetermined expected_outcome action, update mood/preference, then habit. Trading success is a complete acceptable trade, treatments are a healthy increase, research is new knowledge, combat is the chosen goal of victory/escape. Fallback outcomes do not establish habits.
 
-#### Scenario: Повтор доставки
-- **WHEN** одно событие победы доставлено дважды
-- **THEN** опыт, память и привычка обновляются один раз
+#### Scenario: Delivery replay
+- **WHEN** one victory event delivered twice
+- **THEN** experience, memory and habit are updated once
 
-### Requirement: Убеждения и черты
-Убеждение SHALL хранить subject_tag, interpretation_id, поддерживающие и противоречащие event_id; толкование знака выбирает DecisionProvider, остальные наблюдаемые связи формируются кодом. Связь становится устойчивой после трёх подтверждений; два противоречия возвращают её в сомнение. Устойчивые пять черт в MVP постоянны; развиваются предпочтения, отношения и привычки. Шкалы 0–100 ограничиваются кодом.
+### Requirement: Beliefs and traits
+The belief SHALL store the subject_tag, the interpretation_id, the supporting and contradictory event_id; the sign interpretation chooses DecisionProvider, the remaining observed relationships are formed by code. The relationship becomes stable after three confirmations; two contradictions return it to doubt. The stable five traits in MVP are constant; preferences, attitudes and habits develop. The 0–100 scales are limited to code.
 
-#### Scenario: Переживание
-- **WHEN** герой потерпел поражение
-- **THEN** страх растёт, личный опыт меняется, но базовая смелость не переписывается
+#### Scenario: The experience
+- **WHEN** hero
+- **THEN** fear grows, personal experiences change, but basic courage is not rewritten.
 
-### Requirement: Отношение героя к божеству
-Доверие героя SHALL храниться на шкале 0–100. При толковании знака система учитывает характер и состояние героя, уместность эффекта и частоту вмешательств. В толковании и изменении доверия есть воспроизводимый разброс. Каждый вид знака может повысить доверие, снизить его или оставить прежним. Дневник показывает личный вывод героя и изменение доверия.
+### Requirement: The Hero's Relation to the Deity
+The character's trust SHALL be stored on the 0–100 scale. When interpreting a sign, the system takes into account the character and state of the hero, the appropriateness of the effect and the frequency of interventions. There is a reproducible spread in interpretation and change of trust. Each type of sign can increase trust, decrease it or leave it the same. The diary shows the hero's personal conclusion and change of trust.
 
-#### Scenario: Помощь и испытание
-- **WHEN** герой получает знак в бою или при низком здоровье
-- **THEN** своевременное лечение и боевой оберег увеличивают ожидаемую прибавку. Смелость и страх влияют на реакцию героя на испытание. Третий знак за 60 активных секунд и последующие знаки в том же окне снижают прибавку
+#### Scenario: Help and Testing
+- **WHEN** hero receives a sign in battle or in low health
+- **THEN** timely treatment and a battle amulet increase the expected increase, courage and fear affect the hero's response to the test, the third sign for the 60 active seconds and subsequent signs in the same window reduce the increase.
 
-#### Scenario: Наблюдение за успехом
-- **WHEN** игрок наблюдал за миром суммарно 30 активных секунд с прошлого зачёта и герой побеждает или сдаёт поручение
-- **THEN** доверие растёт на 1. Скрытые вкладки, пауза и время после ухода игрока не накапливают наблюдение. Без исхода приключения присутствие само по себе сохраняет прежнее доверие
+#### Scenario: Watching Success
+- **WHEN** the player watched the world in total 30 active seconds from the last standings and the hero wins or gives an assignment.
+- **THEN** trust grows on 1, hidden tabs, pauses and post-departure time do not accumulate surveillance, and without the outcome of the adventure, presence itself retains the same trust.
 
-#### Scenario: Длительное отсутствие
-- **WHEN** с последнего наблюдения или принятого знака прошли полные сутки реального времени
-- **THEN** за каждые полные сутки доверие снижается на 5 до минимума 0. Спад действует на паузе и сохраняется после перезапуска сервера. При спаде ранее накопленное время наблюдения обнуляется, а дневник показывает изменение доверия.
+#### Scenario: Long-term absence
+- **WHEN** from the last observation or accepted sign, a full day of real time has passed
+- **THEN** for every full day, trust is reduced to a minimum of 0 on 5. The decline is paused and persists after the server restarts. When the server is down, the previously accumulated observation time is reset, and the diary shows the change in trust.
 
-#### Scenario: Низкий запас праны
-- **WHEN** запас праны героя держится ниже 25 в течение пяти активных минут
-- **THEN** доверие к божеству снижается на 1 до минимума 0 за каждые полные пять минут. Дневник показывает причину каждого снижения. Пауза останавливает отсчёт, сохранение хранит его прогресс, а восстановление запаса до 25 или выше начинает отсчёт заново при следующем снижении.
+#### Scenario: Low supply of prana
+- **WHEN** hero prana stock is kept below 25 for five active minutes
+- **THEN** trust in deity is reduced by 1 to a minimum of 0 for every full five minutes. The diary shows the cause of each decline. The pause stops the countdown, conservation stores its progress, and restoring the stock to 25 or higher starts counting again at the next decline.
 
-#### Scenario: Возвращение при нулевом доверии
-- **WHEN** игрок после спада снова наблюдает за героем суммарно 30 активных секунд и герой побеждает или сдаёт поручение
-- **THEN** доверие восстанавливается до 1. Для восстановления достаточно наблюдения и успеха героя.
+#### Scenario: Return with Zero Trust
+- **WHEN** after the recession, the player again watches the hero in total 30 active seconds and the hero wins or passes an errand.
+- **THEN** the trust is restored to 1, and the hero's observation and success is enough to restore it.
 
-#### Scenario: Исход после знака
-- **WHEN** в течение 60 активных секунд после истолкованного знака герой побеждает, сдаёт поручение или терпит поражение
-- **THEN** герой связывает исход боя с последним подходящим знаком того же боя. Знак вне боя связывается с исходом в том же месте. Итог зависит от толкования и получает воспроизводимый разброс. Зачтённый знак повторно не влияет на следующий исход, в том числе после загрузки
+#### Scenario: Exodus after the sign
+- **WHEN** during the 60 active seconds after the interpreted sign, the hero wins, gives an order or is defeated.
+- **THEN** the hero associates the outcome of the fight with the last suitable sign of the same fight. The sign outside the fight associates with the outcome in the same place. The result depends on the interpretation and gets a reproducible spread. The sign read out does not repeatedly affect the next outcome, including after downloading the result.
 
-### Requirement: Релевантность и лимиты
-Контекст SHALL брать до пяти воспоминаний по совпадению цели или участника, важности и давности. Пределы памяти составляют 12 недавних записей, 20 важных и 10 привычек. При переполнении вытесняются менее значимые записи. Вехи хранятся компактными флагами. На персонажа хранится до 4096 обработанных событий с монотонной нумерацией и до 256 последних запросов знаков для дедупликации. Старые записи вытесняются. Ссылки ведут к журналу с ограниченным сроком хранения. У важного факта есть свой снимок.
+### Requirement: Memory relevance and limits
+Context SHALL use up to five memories selected by goal or participant match, importance, and recency. Keep up to 12 recent memories, 20 important ones, and 10 habits. Evict less important entries on overflow. Store milestones as flags. Keep up to 4096 processed event IDs in monotonic order and 256 recent sign requests for deduplication. Evict old entries. Links point to the journal with limited retention. Important facts also have their own snapshots.
 
-#### Scenario: Очистка журнала
-- **WHEN** старый журнал удалён по сроку хранения
-- **THEN** смысл важной вехи и убеждения остаётся в снимке памяти без обязательного чтения удалённого события
+#### Scenario: Cleaning up the magazine
+- **WHEN** old magazine removed by shelf life
+- **THEN** the meaning of an important milestone and belief remains in the memory snapshot without necessarily reading the remote event.
 
-### Requirement: Память о боевых приёмах
-Герои и наёмники SHALL сохранять наблюдавшиеся приёмы по виду противника. Боевая память наёмника используется и в отряде, и в самостоятельной вылазке после восстановления сохранения.
+### Requirement: Memory of combat techniques
+Heroes and mercenaries SHALL retain the observed techniques in the appearance of the enemy, the combat memory of the mercenary is used both in the squad and in the independent sortie after the restoration of conservation.
 
-#### Scenario: Противник держит защиту
-- **WHEN** герой видел защиту противника и может его отвлечь
-- **THEN** при достаточном запасе здоровья герой может использовать отвлечение. Следующая атака может пробить защиту.
+#### Scenario: The enemy holds the defense
+- **WHEN** he saw the enemy's defense and could distract him.
+- **THEN** if you're healthy enough, you can use distraction, and the next attack can break through the defense.

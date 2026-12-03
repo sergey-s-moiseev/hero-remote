@@ -1,92 +1,100 @@
-# Автономные решения — персонажное обучение
+# Autonomous Solutions – Character Learning
 
 ## ADDED Requirements
 
-### Requirement: Персонажный студент
-Каждый герой и авантюрист SHALL иметь собственную обучаемую политику — MLP поверх линейного prior, обучающую остаточную дельту. Веса персонажей не шарятся и не смешиваются; персональные черты входят во вход сети. Дельта жёстко ограничена доверительной областью, при обнуленных весах поведение совпадает с prior. Сбой или отсутствие студента оставляет поведение prior без остановки симуляции.
+### Requirement: Characteristic student
+Each hero and adventurer SHALL have their own learning policy, an MLP over the linear prior, training the residual delta. Character weights don't squirm or mix; personal traits enter the network. Delta is tightly confined to the trust area, with zero weights, behavior matches prior. Failure or absence of a student leaves prior behavior without stopping the simulation.
 
-#### Scenario: Холодный старт
-- **WHEN** персонаж создан или веса сброшены миграцией
-- **THEN** студент работает с нулевой дельтой, поведение неотличимо от линейного prior, ошибки обучения не влияют на решения
+#### Scenario: A cold start
+- **WHEN** character created or weights dropped by migration
+- **THEN** student works with zero delta, behavior is indistinguishable from linear prior, learning errors do not affect decisions
 
-#### Scenario: Сбой студента
-- **WHEN** весы невалидны, обучение упало или numpy недоступна
-- **THEN** решения принимает prior, симуляция продолжается, сбой виден в телеметрии
+#### Scenario: Student failure
+- **WHEN** libras are invalid, training has fallen or numpy is unavailable
+- **THEN** decisions prior, simulation continues, failure is visible in telemetry
 
-### Requirement: Улучшение линейного prior
-Линейная логика SHALL оставаться базой обучения и запасным поведением. Коэффициенты калибруются офлайн-регрессией на записанных эпизодах; добавляются недостающие признаки (зелья, прочность, элитные приёмы врага для героя, время суток, давление дедлайна поручения); вырожденные ситуации получают различающие условия. Калибровка воспроизводима и версионируется вместе с правилами.
+### Requirement: Improvement of linear prior
+Linear logic SHALL remain the basis of learning and reserve behavior. Coefficients are calibrated by offline regression on recorded episodes; missing features are added (potions, strength, elite enemy techniques for the hero, time of day, pressure of the deadline of the assignment); degenerate situations receive different conditions. Calibration is reproducible and versioned along with the rules.
 
-#### Scenario: Вырожденная ситуация
-- **WHEN** в ситуации допустимо несколько действий, но на накопленных данных выбор всегда один
-- **THEN** калибровка помечает ситуацию для дополнения признаками, а не молча принимает константу
+#### Scenario: The degenerate situation
+- **WHEN** in a situation, several actions are permissible, but on the accumulated data, the choice is always the same.
+- **THEN** calibration marks the situation for addition with features, rather than silently accepting a constant
 
-### Requirement: Регистратор эпизодов
-Сервер SHALL записывать значимые решения героев и авантюристов, включая соло-вылазки. Запись содержит версию вектора, действие, исход, тик и идентификатор эпизода. Корпус сохраняется в PostgreSQL отдельно от логики обрезки журнала, с лимитом на персонажа.
+#### Scenario: Talking at a cold start
+- **WHEN** A hero or adventurer invites another adventurer to talk
+- **THEN** local politics evaluates relationships, sociability, life priority, meeting memory, confidence, fear, health and fatigue, and the scene can be played before the first lesson of Jev.
 
-#### Scenario: Загрузка несовместимой записи
-- **WHEN** загружается запись с неизвестным действием или прежней версией признаков
-- **THEN** запись попадает в карантин, а веса другой версии исключаются из обучения
+#### Scenario: Reinvitation
+- **WHEN** the adventurer rejects the invitation
+- **THEN** the next attempt takes into account the pause between the invitations of the same couple, and the decision and its outcome remain available to learning.
 
-#### Scenario: Обрезка журнала
-- **WHEN** история событий мира обрезается лимитом
-- **THEN** обучающие кортежи остаются доступны для калибровки и уроков
+### Requirement: Episode Registrar
+The server SHALL record significant decisions of heroes and adventurers, including solo forays. The record contains the vector version, action, outcome, tick and episode ID. The case is stored in PostgreSQL separately from the log trimming logic, with a limit on the character.
 
-### Requirement: Урок Jev
-Раз в 15–20 активных минут персонажа сервер SHALL отправлять Jev дайджест трудных эпизодов с прошлого урока: разногласия, поражения, новые ситуации, моменты с божеством. Ответ — валидированный JSON с метками (действие из каталога, уверенность, не больше одного читаемого правила). Jev не изменяет веса напрямую. При недоступности Jev, невалидном ответе или исчерпании бюджета урок пропускается, обучение продолжается на исходах.
+#### Scenario: Downloading incompatible recordings
+- **WHEN** a record with an unknown action or previous version of the features is downloaded
+- **THEN** the entry is quarantined and the weights of the other version are excluded from training.
 
-#### Scenario: Невалидный ответ учителя
-- **WHEN** Jev вернул действие вне каталога или сломанный JSON
-- **THEN** метка отбрасывается, остальные метки урока применяются, инцидент виден в телеметрии
+#### Scenario: A magazine cropping
+- **WHEN** the history of the world is cut off by the limit
+- **THEN** training tuples remain available for calibration and lessons
 
-#### Scenario: Бюджет исчерпан
-- **WHEN** дневной лимит учителя достигнут
-- **THEN** уроки приостанавливаются до окна восстановления, поведение не меняется, студент доучивается только на исходах
+### Requirement: The Jev lesson
+Once in 15–20 active character minutes, the server SHALL send Jev a digest of difficult episodes from the previous lesson: disagreements, defeats, new situations, moments with a deity. The answer is a validated JSON with tags (action from the directory, confidence, no more than one readable rule). Jev does not change the weight directly. If Jev is unavailable, a non-response or budget exhaustion, the lesson is missed, learning continues on the outcomes.
 
-### Requirement: Рефакторинг обращений к провайдерам
-После включения студента сервер SHALL убрать пошаговые вызовы Jev из решений: теневой боевой опрос и предзапросы городских смен исключаются, выбор в меню и бою отдают prior и студенту. Jev вызывается только для пакетных уроков, в том числе по значимым развилкам кампании; DeepSeek остаётся повествованием для видимых вкладок. Целевой расход задаётся метрикой вызовов на активный час мира и проверяется прогонами до и после рефакторинга.
+#### Scenario: Teacher's Unhappy Response
+- **WHEN** Jev Returns Off-Castre Action or Broken JSON
+- **THEN** the tag is dropped, the rest of the lesson tags are applied, the incident is visible in telemetry
 
-#### Scenario: Сравнение до и после
-- **WHEN** мир работает час до и час после рефакторинга при одинаковом поведении
-- **THEN** число вызовов Jev на час падает на порядок, а результаты поведения в headless-прогонах не ухудшаются
+#### Scenario: Budget exhausted
+- **WHEN** teacher's day limit reached
+- **THEN** lessons are suspended until the recovery window, the behavior does not change, the student is completed only on the outcomes
 
-### Requirement: Обучение на исходах и суеверия
-Реальные исходы SHALL использоваться как обучающий сигнал с меньшим весом, чем метки учителя. Непрерывный исход включает здоровье, золото, прочность, время и выполнение цели. Личная примета SHALL отображаться в дневнике. Последовательные противоречащие исходы SHALL ослаблять выученное правило.
+### Requirement: Refactoring calls to providers
+Once the student is turned on, the server SHALL remove Jev turn-based calls from the solutions: shadow combat polling and city shift prequels are excluded, menu and combat choices are prioritized for the student. Jev is called only for batch lessons, including significant forklifts of the campaign; DeepSeek remains the narrative for visible tabs. Targeted expense is set by the call metric for active hour of the world and is checked by runs before and after refactoring.
 
-#### Scenario: Примета не подтвердилась
-- **WHEN** выученное правило дважды подряд привело к худшему исходу
-- **THEN** его влияние гасится до нуля, в дневнике появляется запись о разочаровании
+#### Scenario: A comparison of before and after
+- **WHEN** the world works an hour before and an hour after refactoring with the same behavior
+- **THEN** the number of Jev calls per hour drops by an order of magnitude, and the results of behavior in headless runs do not deteriorate.
 
-### Requirement: Исследование и покрытие
-Студент SHALL получать данные о редких действиях: в безопасных ситуациях (учебный бой, охота с запасом здоровья) политика с малой вероятностью ε выбирает допустимое действие вне подсказки prior. Исследование ограничено по частоте и только ситуациями без невосполнимого риска; в вылазках с поручением и против элитных противников оно отключено. Без этого студент никогда не увидит исходы защиты, зелья или побега и выучит только подтверждение очевидного.
+### Requirement: Learning on outcomes and superstitions
+Real outcomes SHALL be used as a learning signal with less weight than a teacher's tags. Continuous outcomes include health, gold, strength, time and goal fulfillment. Personal signature should be displayed in a diary. Consistent conflicting outcomes should weaken the learned rule.
 
-#### Scenario: Безопасная проба
-- **WHEN** герой с запасом здоровья охотится на знакомом месте
-- **THEN** время от времени он пробует защиту или зелье в раунде, где prior предлагает атаку; проба видна в журнале как тренировка приёма
+#### Scenario: The sign was not confirmed
+- **WHEN** the rule learned twice in a row led to the worst outcome.
+- **THEN** his influence is extinguished to zero, a note of disappointment appears in the diary.
 
-### Requirement: Детерминизм и объяснимость
-Обучение SHALL быть однопоточным и детерминированным: фиксированные семена, отсортированные батчи. Причина решения остаётся объяснимой: `reason_code` формируется из вкладов prior, студент добавляет журналируемую ограниченную дельту. Тесты запускаются со студентом, отключаемым флагом, и с отдельным тестом сходимости потерь.
+### Requirement: Research and Coverage
+The student SHALL be able to get data on rare activities: in safe situations (training, hunting with a margin of health), the politician has a low probability ε chooses the permissible action outside the prompt prior. The study is limited in frequency and only in situations without irreparable risk; in errands and against elite opponents, it is disabled. Without this, the student will never see the outcome of the defense, potion or escape, and will learn only confirmation of the obvious.
 
-#### Scenario: Воспроизводимый прогон
-- **WHEN** один и тот же мир проигрывают дважды с одинаковыми семенами
-- **THEN** решения и веса совпадают
+#### Scenario: Safe trial
+- **WHEN** hero with a reserve of health hunts in a familiar place
+- **THEN** from time to time he tries a defense or potion in a round where he offers an attack; the sample is seen in the journal as a practice of reception.
 
-### Requirement: Социальный контекст решения
-Студент SHALL получать идентификатор доступного собеседника или спутника, направленное отношение к нему, релевантные воспоминания и проверенные личные убеждения. Исход разговора SHALL принадлежать обоим участникам. Исход совместного боя SHALL отдельно учитывать наблюдаемую помощь, включая лечение и предотвращённый урон. Повествование DeepSeek MAY описывать записанный опыт и актуальные приметы персонажа.
+### Requirement: Determinism and Explanation
+Learning SHALL be single-threaded and deterministic: fixed seeds, sorted batches. The reason for the solution remains understandable: `reason_code` is formed from prior contributions, the student adds a journaled limited delta. The tests are run with the student switched off by the flag and with a separate loss convergence test.
 
-#### Scenario: Помощь меняет следующий выбор
-- **WHEN** авантюрист выручил другого в завершённом эпизоде
-- **THEN** участники сохраняют связь с конкретным партнёром и могут иначе выбрать собеседника, спутника или способ помощи при сопоставимом предложении
+#### Scenario: A reproducible run
+- **WHEN** the same world loses twice with the same seeds.
+- **THEN** decisions and weights match
 
-### Requirement: Личные склонности и опыт
-Сервер SHALL учитывать склонности к магии, силе, ловкости и животным при выборах класса, освоении навыков и развитии питомца. Практика и исходы SHALL уточнять предпочтения персонажа. Для охотника SHALL использоваться собственный питомец и опыт взаимодействия с ним.
+### Requirement: The Social Context of the Decision
+The student SHALL have an ID of the person or companion available, a referral, relevant memories, and verified personal beliefs. The outcome of the conversation must be both. The outcome of the joint fight must be separately considered for the assistance observed, including treatment and preventable damage. DeepSeek's narrative MAY describe the recorded experience and actual signs of the character.
 
-#### Scenario: Два ученика
-- **WHEN** у двух учеников различаются склонности и подтверждённые исходы практики
-- **THEN** при одинаковых ресурсах выбор доступного класса или навыка может различаться
+#### Scenario: Help changes next choice
+- **WHEN** the adventurer rescued another in the completed episode
+- **THEN** participants retain communication with a particular partner and may otherwise choose an interlocutor, companion, or method of assistance with a comparable offer.
 
-### Requirement: Проверка влияния обучения
-Исходы SHALL закрываться по наблюдаемой границе эпизода или ограниченному сроку. Headless-репетиция SHALL сравнивать законные действия из одного снимка обучающей ситуации. Её гипотетические исходы SHALL храниться отдельно от фактически сыгранных эпизодов персонажа. После прогрева SHALL оставаться доступными безопасные учебные пробы. A/B SHALL показывать число и долю решений, реально изменённых студентом, доступность и покрытие проб, детерминизм и основные исходы.
+### Requirement: Personal Inclinations and Experiences
+The server SHALL consider the propensities for magic, strength, agility and animals in class selection, skill development and pet development. Practice and outcomes should clarify the preferences of the character.
 
-#### Scenario: Сравнение допустимых действий
-- **WHEN** в безопасной учебной ситуации доступны несколько действий
-- **THEN** репетиция сравнивает их на одинаковом исходном состоянии, а фактическая проба записывает только исполненное действие и его исход
+#### Scenario: Two students
+- **WHEN** two students have different propensities and confirmed outcomes of practice.
+- **THEN** the choice of available class or skill may vary with the same resources.
+
+### Requirement: Testing the impact of learning
+Outcomes SHALL be closed at the observed boundary of the episode or a limited time. Headless rehearsal should compare legal actions from one shot of the training situation. Its hypothetical outcomes should be kept separate from the actual episodes of the character. After warming up, safe learning samples should remain available. A/B should show the number and proportion of decisions actually changed by the student, the availability and coverage of samples, determinism and main outcomes.
+
+#### Scenario: Comparison of permissible actions
+- **WHEN** in a safe learning situation, several activities are available.
+- **THEN** rehearsal compares them on the same initial state, and the actual sample records only the performed action and its outcome.

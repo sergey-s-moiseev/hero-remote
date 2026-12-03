@@ -1,66 +1,66 @@
-# Приёмка локальной кампании
+# Accepting a local campaign
 
-## Боевая тактика и наблюдение Jev
+## Combat Tactics and Jev Surveillance
 
-- Бой разрешается по локальным действиям при задержанном ответе Jev. Журнал связывает позднее предложение с исходным раундом и ревизией.
-- Проверены отвлечение с последующим ударом через защиту, сохранение урока героя и перенос памяти наёмника из отряда в самостоятельную вылазку.
-- Проверено, что знакомая ситуация остаётся локальной после загрузки. Изменение риска снова открывает наблюдение.
-- 238 тестов прошли с отдельной PostgreSQL. Параллельные запросы разделяют накопительный лимит провайдера. Проверки использовали подставные ответы и не расходовали средства.
+- Fighting is allowed on local action with a delayed response Jev. the Journal links the later offer to the initial round and revision.
+- Distraction with subsequent blow through the defense, preservation of the hero's lesson and transfer of the memory of the mercenary from the detachment to an independent sortie were checked.
+- We've verified that the familiar situation remains local after loading, and the change in risk reopens the observation.
+- The 238 tests were run with a separate PostgreSQL. Parallel queries share the provider's cumulative limit. The tests used fake answers and did not spend money.
 
-## Характеры, память и реплики
+## Characters, memory and cues
 
-- Сборка v53 прошла 228 тестов с отдельной PostgreSQL. Godot экспортирован, HTTPS отдаёт пакет v53 и форму создания героя. База стенда очищена и готова к созданию первого мира.
-- Проверены реакции всех 23 именных персонажей, различия противников и три источника местных поручений. Стенд записывает миры и расходы AI в PostgreSQL.
-- На стенде получены допустимый выбор Jev, резервный боевой выбор DeepSeek и персональная реплика DeepSeek. Серийная проверка качества и стоимости остаётся открытой.
-- Локальная проверка подтверждает изменение ответа на найм после общего опыта и однократное обновление отношения при повторе эпизода.
-- Проверен переход совместимых старых сохранений на новый профиль. Память наёмника доступна и после загрузки самостоятельной вылазки. Перенос известных встреч сохраняет собеседника NPC.
-- Проверка с подменой транспорта подтверждает передачу личного контекста NPC в DeepSeek. В сквозной проверке HTTP реплика героя появляется под его именем, а внутренний контекст остаётся на сервере.
-- Проверка узнаваемости голосов на серии сессий остаётся открытой.
+- The v53 assembly passed 228 tests with a separate PostgreSQL. Godot exported, HTTPS gives away the v53 package and the hero creation form. The booth base is cleaned and ready for the first world.
+- Checked the reactions of all 23 named characters, the differences of opponents and three sources of local errands. The stand records AI worlds and costs in PostgreSQL.
+- The stand features a valid Jev selection, DeepSeek's backup combat selection and DeepSeek's personal replica, and a serial quality and cost check remains open.
+- Local check confirms a change in hiring response after a shared experience and a one-time relationship update when the episode is repeated.
+- Checked the transition of compatible old saves to a new profile, the mercenary's memory is available after downloading a self-driving foray, transferring known meetings saves the NPC interlocutor.
+- The Transport Switch Verification confirms that the personal context of the NPC is transferred to DeepSeek, and in HTTP end-to-end, the character's replica appears under his name, while the internal context remains on the server.
+- The vote recognition checks for the series of sessions remain open.
 
-## Принятый пилот редактора
+## Editor's accepted pilot
 
-- Владелец принял мужского героя и стартовый редактор на стенде после правки сетки глаз и переносицы. В браузере проверены живой предпросмотр и переключение рисованных карточек. Для версии 25 подтверждено совпадение пакета стенда с локальным экспортом Godot.
-- По HTTP проверены создание и повторная загрузка выбранной внешности, отклонение идентификатора вне диапазона и доступность 12 портретов. Для двух форм головы и трёх выражений проверен один слой поверхности в области обоих глаз. Крупный план проверен в Blender.
-- Пилот использует цельное тело Meshy, подготовку в Blender и движения ног из клипа Mixamo Walking. Настройки тона кожи и цвета волос применяются к 3D-модели. Рисованные карточки и круглый портрет пока зависят от лица и причёски. Полная палитра портретов, женский профиль и раздельная экипировка вынесены в [следующие задачи](tasks.md#следующая-сессия-портреты-и-женский-профиль).
+- The owner received a male hero and a starter editor on the stand after editing the eye grid and nosebrow, checked live preview and switching of hand-drawn cards, for the 25 version confirmed matching the booth package with the local export of Godot.
+- HTTP checked for the creation and re-loading of selected appearance, the deviation of the ID out of range and the availability of 12 portraits. For two head shapes and three expressions, one surface layer was tested in the area of both eyes. Close-up was checked in Blender.
+- The pilot uses the original Meshy body, prepared in Blender, and leg motion from Mixamo Walking. Skin tone and hair color apply to the 3D model. Painted cards and the circular portrait vary with face and hairstyle. The full portrait palette, female profile, and modular gear are tracked in the [MVP tasks](tasks.md).
 
-## Проверка текущей локальной сборки
+## Checking the current local assembly
 
-- В Chrome проверена подпись у радара на ширине 360 и 1280 пикселей. При смене короткой, двухстрочной и обрезанной подписи её высота и положение радара совпали.
-- Обновление стенда с контракта 12 на 13 проверено по HTTPS. `/health` подтвердил доступ к PostgreSQL, `/api/view` вернул `/scene/v13/` и доступную озвучку Silero. Пакет сцены совпал с локальным экспортом. При выкладке пересоздавался контейнер приложения.
-- Из 145 тестов Python прошли 143, два интеграционных теста PostgreSQL пропущены без тестового подключения. JavaScript и строгая валидация OpenSpec прошли.
-- Проверено, что герой сам берёт и сдаёт поручения у переправы и в каменоломне, а местная цель и проход через брод сохраняются при загрузке.
-- Проверены воскрешение в госпитале, перевязка с одним списанием, молитва при недостатке праны и учёт видимого времени нескольких вкладок. В Godot проверены палата, лекарь и семь вывесок.
-- Озёрные и горные поручения, парикмахерская, длинные прогоны доверия и сравнение затрат с включёнными провайдерами остаются в плане.
+- Chrome has a radar signature that is 360 and 1280 pixels wide, and when you change the short, two-line and cropped signatures, the radar height and position matched.
+- The booth upgrade from 12 to 13 was verified over HTTPS. `/health` confirmed access to PostgreSQL, `/api/view` returned `/scene/v13/` and the available voiceover Silero. The scene pack matched local export. The app container was recreated when it was laid out.
+- 145 Python tests passed 143, two PostgreSQL integration tests were skipped without a test connection. JavaScript and strict OpenSpec validation passed.
+- It is verified that the hero himself takes and gives orders at the crossing and in the quarry, and the local target and passage through the ford are saved when loading.
+- The hospital resurrection, the one-retirement ligation, the Prana Prayer, the visible time of the multiple tabs, Godot, the ward, the doctor, and seven signage.
+- Lake and mountain errands, hairdressing, long trust runs and cost comparisons with the providers included remain on the plan.
 
-## Проверки предыдущего среза
+## Checks of previous cut
 
-- 92 теста Python прошли, один пропущен. OpenSpec проходит строгую проверку, JavaScript проходит проверку синтаксиса.
-- Проверки Godot охватывают оба исхода сундука, подход, сохранение позиций группы при повороте героя и движение лап питомца.
-- Тесты симуляции проверяют сбывание полного рюкзака, сохранение зелий, оплату и сохранение ранга питомца, эффекты трёх видов и восстановление вылазки.
-- Трек Behind the Sealed Door поставляется как `dungeon.mp3`. Проверены выбор подземной темы и плавный возврат к музыке поверхности.
+- The 92 Python test passed, one missed. OpenSpec passes rigorous testing, JavaScript passes syntax testing.
+- Godot checks cover both chest outcomes, approach, keeping the group's positions when turning the hero, and the pet's paw movement.
+- Simulation tests check the sale of a full backpack, preservation of potions, payment and preservation of the rank of the pet, the effects of three types and recovery of the foray.
+- The track Behind the Sealed Door comes as `dungeon.mp3`. Tested the selection of an underground theme and a smooth return to surface music.
 
-- Проверены сохранение времени события после перезапуска, форматирование московского времени в клиенте и отображение старой записи без метки времени.
+- The saving of the event time after the restart, formatting Moscow time in the client and displaying the old record without a time stamp were checked.
 
-## Предыдущая сборка
+## Previous assembly
 
-- Локально запущено 70 тестов. Прошли 69, тест PostgreSQL пропущен без тестового подключения.
-- Строгая валидация OpenSpec для `hero-remote-mvp` прошла.
-- Пять кампаний на 16 000 активных тиков дошли до победы над боссом. В прогонах проверены границы уровня при принятии поручений, обязательная группа для редких противников, сдача побочного задания, ремонт, поломка и сделки.
-- В Chrome проверены обе модели героя, сворачивание экипировки, исчезновение сломанной вещи, бонус качества, уровни и редкость поручений, группа и метки элитных целей. В отдельных сценах проверены сундук, мимик, кузня, тела и участники гильдии.
-- Автоматический файловый журнал Godot отключён для настольного запуска. Его ротация вызывала падение движка на macOS. Экспорт сохраняет отдельный журнал в `.bench/godot-export.log`.
+- 70 tests are running locally, 69 passed, PostgreSQL test missed without a test connection.
+- OpenSpec’s strict validation for `hero-remote-mvp` has passed.
+- Five campaigns on 16 000 active tics went to the defeat of the boss. In runs checked the level limits when taking orders, mandatory group for rare opponents, passing side missions, repairs, breakdowns and deals.
+- Chrome has tested both character models, the rolling of gear, the disappearance of a broken thing, the quality bonus, the levels and rarity of errands, the group and the tags of elite targets. In separate scenes, the chest, facial expressions, the forge, the bodies and the guild members were checked.
+- The automatic file log Godot is disabled for desktop launch, and its rotation caused the engine to crash on macOS. Exports keep a separate log in `.bench/godot-export.log`.
 
-## История приёмки прототипа
+## History of acceptance of the prototype
 
-Ниже сохранены результаты предыдущих проверок. [План разработки](tasks.md)
+Below are the results of previous checks. [Development Plan](tasks.md)
 
-| Этап | Результат проверки | Осталось |
+| Phase | Results of the verification | It's left. |
 |---|---|---|
-| 1 | 12 контрольных ситуаций. В учебных боях с 600 эпизодами на режим число обращений за решениями героя составило 2353, 720 и 480. С учётом противников — 4706, 3073 и 2833 (1,66×). 419 побед и 181 побег во всех режимах, медиана — 6 секунд. Подготовлена матрица из 48 проверок языка и порядка. | Реальная поведенческая матрица, p95, полный сравнительный эксперимент на кампании. |
-| 2 | Python 3.14, FastAPI 0.165.0, Godot 4.6.3, PostgreSQL 16.8. Сервер выдаёт версионированный снимок, курсор и события. Web-сборка предназначена для отображения известный серверный граф и маршрут, а анимация боя использует события разрешённых раундов. | Производственный Meshy → Blender → Mixamo, геометрическая и браузерная приёмка. |
-| 3 | Создание мира, несколько вкладок, пауза, повтор знака, восстановление журнала и состояния RNG. Проверены SQLite и PostgreSQL с запретом второго процесса симуляции. | Проверка миграции на следующей версии формата и длительная нагрузка сессий. |
-| 4–6 | Seed 42 прошёл путь от города до первой победы над боссом на тике 4157. Сохранение на 899-м тике и возобновление до 4399-го совпали с непрерывным прогоном. Повторная победа использовала личность того же босса и не выдала ещё 50 золота. | Баланс на серии миров, проверка реакций на знаки и классов, полный набор исходов захода. |
-| 7 | Фактологический дневник и авторские реплики. Адаптер DeepSeek выбирает реплику из разрешённых вариантов, бюджет и тайм-аут отдельные. | Платная проверка нарратива, динамические диалоги и редакторская приёмка. |
-| 8 | Godot импортирует два тела, одежду и отдельные предметы. Оба профиля прошли проверку синхронизации десяти поз. В интерфейсе есть звук с регулировкой, карта, рюкзак, дневник и прана. Сжатый WebAssembly — 9 423 770 байт. | Финальные модели и аудио, измерения FPS, визуальная приёмка в Chrome и Firefox. |
-| 9 | Пройдены 52 локальные регрессии и строгая валидация OpenSpec. Тест PostgreSQL запускался отдельно на 16.8. HTTP-проверка подтвердила создание мира, отклонение подмены золота, паузу, доставку звука и однократное применение знака. | Слепой плейтест, полный аудит требований, фактическая стоимость активного часа. |
+| 1 | 12 control situations. In training battles with 600 the number of appeals for the decisions of the hero was 2353, 720 and 480. With the adversaries, 4706, 3073 and 2833 (1,66×). 419 victory 181 escape in all modes, the median. 6 seconds. A matrix of 48 language and order checks. | Real Behavioral Matrix, p95, a complete campaign comparison experiment. |
+| 2 | Python 3.14, FastAPI 0.165.0, Godot 4.6.3, PostgreSQL 16.8. The server provides a versioned snapshot, cursor and events. Web-assembly is designed to display the known server graph and route, and combat animation uses the events of the allowed rounds. | Production Meshy → Blender → Mixamo, geometric and browser acceptance. |
+| 3 | Creating a world, a few tabs, pause, repeat a sign, restore a log and RNG state. SQLite and PostgreSQL are tested with the second simulation process prohibited. | Check migration on the next version of the format and the long load of sessions. |
+| 4–6 | Seed 42 went from town to the first win over the boss on the 4157 tick. Saving on the 899-m tick and resuming to 4399-th coincided with a continuous run. The win again used the identity of the same boss and did not give out 50 gold. | Balance on a series of worlds, check reactions to signs and classes, complete set of setting outcomes. |
+| 7 | Factbook and author's lines: DeepSeek adapter chooses a replica from the allowed options, budget and timeout separate. | Paid narrative verification, dynamic dialogue and editorial acceptance. |
+| 8 | Godot imports two bodies, clothes and individual items. Both profiles have been synchronized with ten poses. The interface has an adjustable sound, a map, a backpack, a diary and a prana. Compressed WebAssembly — 9 423 770 byte. | Final models and audio, FPS measurements, visual acceptance in Chrome and Firefox. |
+| 9 | 52 passed local regressions and strict OpenSpec validation. PostgreSQL test was run separately on 16.8. HTTP verification confirmed the creation of the world, rejecting the gold swap, pause, delivery of sound and a single application of the sign. | Blind playtest, full requirements audit, actual cost of active hour. |
 
-В серии из 30 локальных миров на 5 000 активных тиков каждый 21 герой успел победить босса. Выбор специализаций распределился как 12 магов, 10 рыцарей и 8 специалистов по обходным путям. Сервер принял 69 положительных и 40 отрицательных вмешательств.
+In a series of 30 local worlds on 5 000 active tics, each 21 hero managed to defeat the boss. Specializations were distributed as 12 magicians, 10 knights and 8 workaround specialists. The server took 69 positive and 40 negative interventions.

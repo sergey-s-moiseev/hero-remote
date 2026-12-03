@@ -1,104 +1,108 @@
-# Божественная прана
+# divine prana
 
 ## Purpose
-Игрок влияет на автономного героя двумя обычными знаками. Контекст определяет эффект знака и ответ героя. [Вселение](../hero-possession/spec.md) расходует тот же запас праны.
+The player influences the autonomous hero with two usual characters. The context defines the sign effect and the hero’s response. Individuals [pitch-in](../arena-duel/spec.md) and [habitation](../hero-possession/spec.md) they use up the same amount of prana.
 
 ## ADDED Requirements
 
-### Requirement: Два воздействия
-Игрок SHALL выбирать положительный или отрицательный знак. Сервер выбирает применимый эффект из каталога выбранного типа. Игрок не задаёт конкретный эффект или следующее действие героя.
+### Requirement: Two impacts
+The player SHALL choose a positive or negative sign, the server selects the applicable effect from the catalog of the selected type, and the player does not specify the specific effect or the next action of the hero.
 
-#### Scenario: Полное здоровье
-- **WHEN** игрок применяет положительный знак при полном здоровье
-- **THEN** сервер выбирает другой полезный эффект из каталога
+#### Scenario: Full health
+- **WHEN** player uses positive sign in full health
+- **THEN** the server selects another useful effect from the directory
 
-### Requirement: Каталог эффектов
-Каталог SHALL содержать восемь положительных и семь отрицательных игровых эффектов. Положительные включают лечение, золото, ремонт, зелье, предмет, опыт, оберег и ослабление врага. Отрицательные включают молнию, потерю золота, износ вещи, потерю зелья, задержку, уязвимость и оберег врага. Сервер учитывает ситуацию и избегает ближайшего повтора одного знака при наличии альтернативы. Молния оставляет не менее 1 HP. При отсутствии применимого эффекта прана не списывается.
+### Requirement: Sign effect catalog
+The catalog SHALL list eight positive effects (healing, gold, repair, potion, item, experience, ward, enemy weakening) and seven negative effects (lightning, loss of gold, item wear, loss of potion, delay, vulnerability, enemy ward). The server considers the situation and avoids immediately repeating a sign when an alternative applies. Lightning leaves at least 1 HP. Spend prana only if an effect applies.
 
-#### Scenario: Боевой оберег
-- **WHEN** положительный знак создаёт оберег героя
-- **THEN** он ослабляет два следующих входящих попадания. Пропуск попадания не расходует заряд
+#### Scenario: The Battle talisman
+- **WHEN** A positive sign creates a hero's amulet
+- **THEN** it weakens the next two incoming hits.
 
-#### Scenario: Повтор после перезагрузки
-- **WHEN** игрок загружает сессию с эффектом, оставшимся на одно попадание
-- **THEN** эффект срабатывает ещё один раз. Повтор запроса со старым идентификатором не обновляет его
+#### Scenario: Repeat after reboot
+- **WHEN** the player loads the session with the effect remaining on one hit
+- **THEN** the effect is triggered once more, and the request with the old ID does not update it.
 
-### Requirement: Доступность знака и прана
-В готовой активной сессии игрок SHALL иметь возможность отправить знак во время обычных занятий героя. Вселение блокирует новые знаки. Переход, бой, ожидание решения, отдых, восстановление после поражения и сами по себе не ограничивают доступность. Пока герой осмысляет предыдущий знак, следующий не принимается. Цена каждой кнопки — 25 праны, общий перерыв — 15 активных минут с принятия знака. Старт и максимум праны — 100.
+### Requirement: Availability of sign and prana
+In a ready-made active session, the player SHALL be able to send a sign during any normal hero's activity. Transition, field battle, waiting for a decision, rest and recovery do not limit availability by themselves. Arena and indwelling block new signs. While the hero is conceptualizing the previous sign, the next one is not accepted. The price of the sign is 25 Prana, the general break is 15 Active Minutes. Start and maximum Prana is 100.
 
-#### Scenario: Знак в пути
-- **WHEN** герой движется, праны хватает и общий перерыв закончился
-- **THEN** знак применяется с текущим положением героя. Пересмотр маршрута может произойти до прибытия
+#### Scenario: A sign on the road
+- **WHEN** the hero moves, the pranas grab and the general break is over.
+- **THEN** the sign is applied to the current position of the hero, and the route can be revised before arrival.
 
-#### Scenario: Знак во время восстановления
-- **WHEN** герой восстанавливается после поражения, праны хватает и общий перерыв закончился
-- **THEN** сервер применяет эффект, допустимый при восстановлении. Последствия поражения и ограничения восстановления остаются в силе
+#### Scenario: A sign during recovery
+- **WHEN** the hero recovers from defeat, prana is enough and the general break is over
+- **THEN** the server applies the recovery effect, and the effects of the damage and the recovery limitation remain in effect.
 
-#### Scenario: Недостаток праны или общий перерыв
-- **WHEN** праны меньше 25 или общий перерыв ещё действует
-- **THEN** сервер отклоняет воздействие без списания и сообщает причину
+#### Scenario: Lack of Prana or General Break
+- **WHEN** prana is smaller than 25 or the general break is still valid
+- **THEN** the server rejects the effect without writing off and tells the reason
 
-#### Scenario: Ослабление знаков
-- **WHEN** герой принимает положительный или отрицательный знак при доверии ниже 100
-- **THEN** величина числового эффекта умножается на долю доверия и округляется вверх до целой единицы. Эффекты с зельями доступны от 25 доверия, подарок снаряжения — от 50. При нулевом доверии сервер отклоняет оба вида знаков без списания праны.
+#### Scenario: Weakening signs
+- **WHEN** hero takes a positive or negative sign when trusting below 100
+- **THEN** the numerical effect is multiplied by the trust share and rounded up to the whole unit. Potion effects are available from 25 trust, gift equipment from 50. At zero trust, the server rejects both types of characters without writing off prana.
 
-Если праны подолгу не хватает на знак, герой теряет [доверие к божеству](../character-memory/spec.md#scenario-низкий-запас-праны).
+If the pranas are not enough for a long time, the hero loses [godliness](../character-memory/spec.md#scenario-low-supply-of-prana).
 
-### Requirement: Прана только от молитвы в храме
-Сервер SHALL восстанавливать прану за действие молитвы в храме. Молитва восстанавливает до 10% максимального здоровья за действие и доступна без золота. Присутствие в храме само по себе сохраняет здоровье и прану прежними. Воскрешение в госпитале оставляет запас праны прежним.
+### Requirement: Prana from Temple Prayer
+The server SHALL restore prana to the prayer action in the temple. Prayer restores to 10% maximum health per action and is available without gold. Presence in the temple itself keeps the health and prana intact. Resurrection in the hospital leaves the supply of prana unchanged.
 
-#### Scenario: Молитва при полном здоровье
-- **WHEN** герой с неполной праной и полным здоровьем молится в храме
-- **THEN** молитва приносит до 32 праны, пропорционально доверию с округлением вверх и с учётом максимального запаса. При нулевом доверии молитва не даёт праны. Здоровье остаётся на максимуме.
+#### Scenario: Prayer in full health
+- **WHEN** hero with incomplete prana and full health prays in the temple
+- **THEN** prayer brings you up to 32 Prana, proportionally to trust with rounding up and taking into account the maximum margin. With zero trust, prayer does not give you Prana. Health stays at maximum.
 
-#### Scenario: Прерванная молитва
-- **WHEN** герой прекращает молитву или мир ставится на паузу
-- **THEN** начисление прекращается на время, когда молитва не выполняется
+#### Scenario: Interrupted Prayer
+- **WHEN** heroes stop praying or the world pauses.
+- **THEN** the accrual is terminated for a time when prayer is not performed.
 
-#### Scenario: Лечение без молитвы
-- **WHEN** герой отдыхает в таверне, использует зелье или получает помощь лекаря
-- **THEN** лечение меняет здоровье, а запас праны остаётся прежним
+#### Scenario: Treatment without prayer
+- **WHEN** the hero rests in a tavern, uses a potion or receives the help of a doctor
+- **THEN** treatment changes health, but the supply of prana remains the same.
 
-### Requirement: Регулярная молитва и напоминание
-Герой SHALL рассматривать бесплатную молитву как способ залечить раны и пополнить запас знаков. При 25 праны или меньше и положительном доверии он рассматривает визит даже при полном здоровье. При доверии к божеству от 60 из 100 он может зайти уже при запасе ниже 50 праны. Герой может отложить молитву на текущую вылазку и снова рассмотреть её после возвращения.
+### Requirement: Conscious Prayer
+The hero SHALL choose prayer as his own activity, the decision takes into account character, attitude towards the deity, personal experience and current affairs. Suitable motives include gratitude, vow, solace or seeking help. The prana stock affects the result of the prayer, and its decline does not in itself trigger the decision. The server records the chosen motive.
 
-#### Scenario: Молитва без напоминания
-- **WHEN** герой откладывает молитву ради другого дела, а игрок не вмешивается
-- **THEN** герой может закончить дело и самостоятельно вернуться к молитве при следующей подходящей возможности
+#### Scenario: Prayer without reminder
+- **WHEN** the hero puts off prayer for another cause, and the player does not interfere.
+- **THEN** the hero can finish the work and return to prayer at the next opportunity.
 
-#### Scenario: Положительное или отрицательное напоминание
-- **WHEN** герой давно не молился и получает любой из двух знаков
-- **THEN** герой заново оценивает поход в храм с учётом конкретного эффекта, характера и текущих дел. Он может пойти молиться, отложить поход или продолжить прежнее занятие
+#### Scenario: Gratitude with full stock
+- **WHEN** hero is healthy and has 100 Prana, but after a significant event, he wants to thank the deity.
+- **THEN** he can choose to pray consciously, and the prana stock is full, and the diary shows the motive.
 
-#### Scenario: Прана исчерпана
-- **WHEN** запас праны упал ниже стоимости знака, а герой пропустил молитву
-- **THEN** герой продолжает самостоятельно рассматривать храм при следующих выборах. Если он выбирает молитву, запас восстанавливается без участия игрока
+#### Scenario: Positive or negative reminder
+- **WHEN** the hero receives a sign that changes his attitude to the deity or gives him an excuse to turn to him.
+- **THEN** heroes may pray, postpone a visit, or continue the work. The interpretation of the sign and the circumstances of the moment determine the choice of the person.
 
-### Requirement: Атомарность и повтор доставки
-Сервер SHALL атомарно сохранить эффект, списание праны и начало общего перерыва. Событие содержит идентификаторы запроса и эффекта, фактический результат и прежнее намерение героя.
+#### Scenario: Prana is exhausted
+- **WHEN** prana is exhausted, and the circumstances and the chosen intention of the hero do not give him reason to pray.
+- **THEN** if he decides to pray later, the prana will recover according to the usual rules without the player acting.
 
-#### Scenario: Повтор доставки
-- **WHEN** сервер получает тот же идентификатор запроса после принятия знака
-- **THEN** сервер возвращает ранее применённый результат. Эффект, списание и общий перерыв учитываются один раз
+### Requirement: Atomic and Repeated Delivery
+The server SHALL atomically store the effect, write-off of prana and the beginning of the general break. The event contains the identifiers of the request and effect, the actual result and the previous intention of the hero.
 
-### Requirement: Реакция на конкретный эффект
-После применения знака сервер SHALL инициировать пересмотр действия героя. Выбор учитывает конкретный эффект, прежнее намерение, текущие допустимые действия, характер и память. Герой меняет цель, способ действия или тактику, если знак делает другой вариант предпочтительным. Продолжение прежнего действия допустимо как результат пересмотра. Дневник показывает фактический эффект и реакцию. Повторяющиеся знаки учитываются в убеждениях и отношении к божеству.
+#### Scenario: Delivery replay
+- **WHEN** the server receives the same request identifier after accepting the mark.
+- **THEN** the server returns the previously applied result. The effect, debit and total break are counted once.
 
-#### Scenario: Молния перед сундуком
-- **WHEN** молния застаёт героя перед открытием сундука
-- **THEN** герой может отойти или продолжить, сочтя знак испытанием. Дневник отражает принятое решение
+### Requirement: Reaction to a specific effect
+After a sign, the server SHALL reevaluate the hero’s action using the effect, prior intent, allowed actions, traits, and memory. The hero changes goal, approach, or tactics if another option becomes preferable. They may also continue the prior action. The journal records the actual effect and reaction. Recurring signs influence beliefs and the hero’s relationship with their deity.
 
-#### Scenario: Отношение к божеству после знака
-- **WHEN** герой истолковывает знак и его доверие к божеству меняется
-- **THEN** изменение записывается отдельно от отношений с людьми. Профиль личности героя остаётся устойчивым
+#### Scenario: Lightning in front of chest
+- **WHEN** lightning catches the hero before opening the chest
+- **THEN** the hero can move away or continue, considering the sign a test.
 
-#### Scenario: Разные эффекты одного типа
-- **WHEN** лечение в бою возвращает герою достаточно здоровья для наступления, а другой положительный эффект открывает безопасный путь отхода
-- **THEN** пересмотр учитывает разные доступные действия для каждого результата. Общая положительная окраска не подменяет контекст эффекта
+#### Scenario: Attitude to God After the Sign
+- **WHEN** the hero interprets the sign and his trust in the deity changes.
+- **THEN** the change is recorded separately from the relationship with the people, and the character's personality profile remains stable.
 
-### Requirement: Реакция при недоступности AI
-Сервер SHALL принимать знак независимо от доступности AI и его бюджета. Если DecisionProvider доступен в пределах бюджета и срока, он выбирает интерпретацию и действие из допустимых вариантов. Иначе локальная политика использует тот же контекст знака и выбирает допустимую реакцию. Поздний ответ, относящийся к устаревшему состоянию или более раннему знаку, не заменяет уже принятое решение.
+#### Scenario: Different effects of the same type
+- **WHEN** the treatment in combat returns the hero enough health for the attack, and another positive effect opens a safe escape route.
+- **THEN** the review takes into account the different actions available for each outcome.
 
-#### Scenario: Исчерпан бюджет AI
-- **WHEN** игрок отправляет применимый знак после исчерпания бюджета DecisionProvider
-- **THEN** эффект и списание сохраняются, а герой пересматривает действие локально
+### Requirement: Reaction to the Inaccessibility of AI
+The server SHALL accept the sign regardless of AI availability and budget. If DecisionProvider is available within budget and deadline, it chooses interpretation and action from acceptable options. Otherwise, local policy uses the same sign context and chooses the acceptable response. A late response related to an outdated state or an earlier sign does not replace the decision already made.
+
+#### Scenario: AI budget is exhausted
+- **WHEN** the player sends the applicable sign after the budget of the DecisionProvider is exhausted
+- **THEN** the effect and write-off are saved, and the hero revises the action locally.

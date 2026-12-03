@@ -1,21 +1,21 @@
-# Рисованные портреты редактора
+# Drawing portraits of the editor
 
-[Рисованные портреты расширенного каталога](catalog-portraits/README.md) используют восемь листов ImageGen по 3D-обликам. Из них собираются 2960 портретов с учётом лица, причёски, тона кожи и цвета волос. Эти файлы используются для модели каталога в стартовом редакторе, игровом HUD и карточке героя. Прежние сохранения с моделью пилота используют свой каталог, описанный ниже.
+[Extended Portraits of](catalog-portraits/README.md) use eight ImageGen 3D sheets, which are collected from 2960 portraits with facial, hairstyle, skin tone and hair color. These files are used for the directory model in the Start Editor, HUD game editor and hero card. The previous saves with the pilot model use their directory, described below.
 
 
-[Эталонная пара героя и героини](hero-pair/README.md) задаёт степень стилизации и сходство портретов с 3D-моделями.
+[This character and heroine pair](hero-pair/README.md) sets the degree of stylization and similarity of portraits with 3D models.
 
-## Пилот
+## Pilot.
 
-Встроенный ImageGen получил портрет из интерфейса как ориентир манеры и рендер пилотного героя как ориентир внешности. Мужской лист разрезан на 12 квадратных WebP-карточек. Строки соответствуют лицам `0`, `3`, `5`, столбцы причёскам `0`, `1`, `2`, `8`. Женский лист использует ту же матрицу и [новый концепт героини](base-bodies/heroine-starter-concept.webp). При разрезании женского листа снято по два пикселя с каждого края ячейки.
+The built-in ImageGen received a portrait from the interface as a guide of mannerism and rendering of the pilot hero as a guide to appearance. The male leaf is cut into 12 square WebP cards. Lines match faces `0`, `3`, `5` - Hair columns. `0`, `1`, `2`, `8`. The female leaf uses the same matrix and [new concept of heroine](base-bodies/heroine-starter-concept.webp). When cutting a female leaf, two pixels are removed from each edge of the cell.
 
-Пилот покрывает 156 различных вариантов на профиль, включая четыре тона кожи и четыре цвета волос. Для бритой головы достаточно одного портрета на тон кожи и лицо. Варианты палитры пилота собираются из оригиналов командой `node tools/build_creator_portraits.mjs` с помощью ffmpeg и cwebp. Карточки лица, карточки волос, круглый портрет и игровой портрет берут изображение из одного каталога. Форма головы отображается на живой модели.
+The pilot covers the 156 with different profile options, including four skin tones and four hair colors. For a shaved head, one portrait per skin tone and face is enough. The pilot's palette options are assembled from the originals by the `node tools/build_creator_portraits.mjs` team using ffmpeg and cwebp. Face cards, hair cards, round portrait and game portrait take an image from a single catalog. Head shape is displayed on a live model.
 
-## Расширенный каталог
+## Extended catalogue
 
-Эталонные облики используют лицо `0` и причёску `2`. Каждый профиль получает лица `0–9` и причёски `0–9`. Вариант `1` отображает открытую голову, поэтому портрет определяется лицом и тоном кожи. Для остальных причёсок четыре цвета волос комбинируются с четырьмя тонами кожи. Полная матрица покрывает 1480 сочетаний на профиль, 2960 на оба. Число описывает целевое покрытие, а выпуск файлов проверяется отдельно. [Требования редактора](../../specs/web-platform/spec.md)
+Reference appearances use the face `0` and hairstyle `2`. Every profile gets faces `0–9` and hairstyles `0–9`. Option `1` it displays an open head, so the portrait is determined by the face and skin tone. For the rest of the hairstyles, four hair colors are combined with four skin tones. The full matrix covers 1480 profile combinations, 2960 both. The number describes the target coverage, and the file release is checked separately. [Editor's requirements](../../specs/web-platform/spec.md)
 
-## Задание для ImageGen. Лист пилота
+## Task for ImageGen. Pilot sheet
 
 > Create a production sprite atlas of 12 original illustrated portrait icons for a satirical tabletop-fantasy RPG character creator. Use the first reference for expressive hand-painted fantasy caricature, ink accents and chunky warm shadows. Use the second reference for the character’s likeness: very large round nose, wide protruding ears, adult male, warm tan skin and a teal cloth tunic. Make him a witty, down-on-his-luck junior adventurer.
 >

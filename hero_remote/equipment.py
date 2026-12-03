@@ -1,5 +1,7 @@
 """Stable, procedural equipment catalogue. Saves contain catalogue IDs and item quality."""
+import json
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -119,6 +121,8 @@ class Equipment:
 
 
 def ammunition_for(item):
+    if recipe := RECIPE_CATALOG.get(item):
+        return recipe.ammo
     entry = CATALOG.get(item)
     return AMMUNITION_BY_SHAPE.get(entry.shape) if entry else None
 
@@ -160,3 +164,257 @@ def random_equipment(rng, level, *, slots=tuple(MATERIALS), minimum=1, families_
     lower_tier = level > minimum and rng.randrange(4) == 0
     tier = max(minimum, level - int(lower_tier))
     return item_id(family, tier, rng.randrange(len(FINISHES)))
+
+
+# The recipe catalogue is prepared separately until all legacy readers switch together.
+GEAR_CONTENT = json.loads(Path(__file__).with_name("gear_content.json").read_text(encoding="utf-8"))
+RECIPE_BASES = {row["id"]: row for row in GEAR_CONTENT["bases"]}
+RECIPE_CONVERSIONS = {row["id"]: row for row in GEAR_CONTENT["conversions"]}
+RECIPE_ORIGINS = {row["id"]: row for row in GEAR_CONTENT["origins"]}
+RECIPE_TIERS = {row["tier"]: row for row in GEAR_CONTENT["tiers"]}
+RECIPE_PAIRS = {f'{row["base"]}.{row["conversion"]}': row for row in GEAR_CONTENT["recipes"]}
+GEAR_SETS = {row["id"]: row for row in GEAR_CONTENT["sets"]}
+STARTER_EQUIPMENT = {row["id"]: row for row in GEAR_CONTENT["legacy"]}
+GEAR_SCARS = {row["id"]: row for row in GEAR_CONTENT["scars"]}
+GEAR_SCAR_INDEX = {mark: index for index, mark in enumerate(GEAR_SCARS)}
+PROJECTILE_BASES = tuple(base for base, row in RECIPE_BASES.items() if row.get("projectile"))
+_RECIPE_MATERIALS = {row["id"]: row for row in GEAR_CONTENT["materials"]}
+_ORIGIN_STAMPS = {origin: index for index, origin in enumerate(RECIPE_ORIGINS)}
+_CASES = frozenset(("nom", "gen", "dat", "acc", "ins", "pre"))
+
+
+def recipe_id(base, conversion, origin, tier):
+    return f"{base}.{conversion}.{origin}.{tier}"
+
+
+def _tinted_color(color, tint):
+    channels = (min(255, round(int(color[index:index + 2], 16) * tint)) for index in (1, 3, 5))
+    return "#" + "".join(f"{channel:02x}" for channel in channels)
+
+
+@dataclass(frozen=True, slots=True)
+class Recipe:
+    base: str
+    conversion: str
+    origin: str
+    tier: int
+
+    @property
+    def _conversion(self):
+        return RECIPE_CONVERSIONS[self.conversion]
+
+    @property
+    def _pair(self):
+        return RECIPE_PAIRS[f"{self.base}.{self.conversion}"]
+
+    @property
+    def name(self):
+        return _name_form(self._pair, "nom")
+
+    @property
+    def caption(self):
+        return self._pair["caption"]
+
+    @property
+    def slot(self):
+        return self._conversion["slot"]
+
+    @property
+    def domain(self):
+        return RECIPE_BASES[self.base]["domain"]
+
+    @property
+    def level(self):
+        return self.tier
+
+    @property
+    def shape(self):
+        return self.base
+
+    @property
+    def model(self):
+        shape = self.base
+        while RECIPE_BASES.get(shape, {}).get("model"):
+            shape = RECIPE_BASES[shape]["model"]
+        return shape
+
+    @property
+    def set_id(self):
+        return self._pair.get("set")
+
+    @property
+    def skill(self):
+        return self._conversion["skill"]
+
+    @property
+    def moveset(self):
+        return self._conversion["moveset"]
+
+    @property
+    def classes(self):
+        if self.set_id:
+            return (GEAR_SETS[self.set_id]["specialization"],)
+        return tuple(self._conversion["classes"])
+
+    @property
+    def power(self):
+        if self.set_id:
+            return max(row["power"] for row in RECIPE_CONVERSIONS.values() if row["slot"] == self.slot)
+        return self._conversion["power"]
+
+    @property
+    def damage(self):
+        return self.power + self.tier - 1 if self.slot == "main_hand" else 0
+
+    @property
+    def armor(self):
+        if self.slot == "head":
+            return self.power
+        if self.slot == "back":
+            return 1
+        return self.power + self.tier - 1 if self.slot in ("off_hand", "outfit") else 0
+
+    @property
+    def bonus(self):
+        return int(self.tier >= 4)
+
+    @property
+    def sell_price(self):
+        return 3 + 2 * self.tier
+
+    @property
+    def rule(self):
+        return RECIPE_ORIGINS[self.origin]["rule"]
+
+    @property
+    def tags(self):
+        return tuple(RECIPE_ORIGINS[self.origin]["tags"])
+
+    @property
+    def ammo(self):
+        return RECIPE_BASES[self.base].get("ammo")
+
+    @property
+    def two_handed(self):
+        return self._pair.get("two_handed", RECIPE_BASES[self.base].get("hands") == 2
+                              or self.conversion in ("polearm", "two_handed"))
+
+    @property
+    def ranged(self):
+        return self.ammo is not None
+
+    @property
+    def grip(self):
+        if self.slot not in ("main_hand", "off_hand"):
+            return None
+        if self.base == "bow":
+            return "bow"
+        if self.base == "crossbow" or self.conversion in ("guard", "focus"):
+            return "upright"
+        return "shaft"
+
+    def visual(self):
+        base = RECIPE_BASES[self.base]
+        rank = RECIPE_TIERS[self.tier]
+        asset = f"{self.base}_{self.conversion}"
+        fastener = "iron" if rank["material"] == "rune" else rank["material"]
+        surface = _RECIPE_MATERIALS[base["material"]]
+        trim = _RECIPE_MATERIALS[fastener]
+        set_style = GEAR_SETS.get(self.set_id, {})
+        return {
+            "shape": self.base, "asset": asset, "level": self.tier, "origin": self.origin,
+            "model": self.model,
+            "conversion": self.conversion, "length": base["length"],
+            "grip": self.grip, "two_handed": self.two_handed, "ranged": self.ranged,
+            "guard": self.conversion == "guard", "moveset": self.moveset,
+            "color": _tinted_color(base["color"], rank["tint"]),
+            "accent": set_style.get("color") or _tinted_color(_RECIPE_MATERIALS[fastener]["color"], rank["tint"]),
+            "scale": 1.0, "style": asset if self.slot == "outfit" else None,
+            "wear": base.get("wear", "chest") if self.slot == "accessory" else None,
+            "stamp": _ORIGIN_STAMPS[self.origin], "material": base["material"], "fastener": fastener,
+            "material_roughness": surface["roughness"], "material_metallic": surface["metallic"],
+            "fastener_roughness": trim["roughness"], "fastener_metallic": trim["metallic"],
+            "rune": rank["material"] == "rune",
+        }
+
+
+RECIPE_CATALOG = {
+    recipe_id(pair["base"], pair["conversion"], origin, tier): Recipe(pair["base"], pair["conversion"], origin, tier)
+    for pair in RECIPE_PAIRS.values()
+    for origin in (("guild",) if pair.get("set") else RECIPE_ORIGINS)
+    for tier in ((5,) if pair.get("set") else RECIPE_TIERS)
+}
+
+
+def random_set_item(rng, specialization, *, prefer_class=False):
+    own = tuple(row for row in GEAR_SETS.values() if row["specialization"] == specialization)
+    eligible = own if own and (prefer_class or rng.random() < .6) else tuple(GEAR_SETS.values())
+    pair = rng.choice(rng.choice(eligible)["pairs"])
+    return f"{pair}.guild.5"
+
+
+def set_progress(items):
+    counts = {}
+    for item in items:
+        recipe = RECIPE_CATALOG.get(item)
+        if recipe and recipe.set_id:
+            counts[recipe.set_id] = counts.get(recipe.set_id, 0) + 1
+    return counts
+
+
+def set_details(set_id, count=0):
+    definition = GEAR_SETS[set_id]
+    return {"id": set_id, "name": definition["name"], "count": count, "total": len(definition["pairs"]),
+            "skill": definition["skill"], "color": definition["color"], **definition["bonus"]}
+
+
+def legendary_gear(rng, specialization, origin):
+    if rng.random() < .10:
+        return random_set_item(rng, specialization)
+    pair = rng.choice(recipe_pool(origin, specialization=specialization))
+    return recipe_id(pair["base"], pair["conversion"], origin, 5)
+
+
+def recipe_pool(origin, slot=None, specialization=None):
+    pairs = (RECIPE_PAIRS[pair] for pair in GEAR_CONTENT["pools"][origin])
+    return tuple(
+        pair for pair in pairs
+        if (slot is None or RECIPE_CONVERSIONS[pair["conversion"]]["slot"] == slot)
+        and (specialization is None or specialization in RECIPE_CONVERSIONS[pair["conversion"]]["classes"]
+             or slot == "accessory")
+    )
+
+
+def random_recipe(rng, origin, level, *, slot=None, pairs=None):
+    if pairs is None:
+        pairs = recipe_pool(origin, slot) or recipe_pool(origin)
+    pair = rng.choice(pairs)
+    tier = min(max(level, 1), max(RECIPE_TIERS))
+    if tier > max(1, level - 1) and rng.randrange(4) == 0:
+        tier -= 1
+    return recipe_id(pair["base"], pair["conversion"], origin, tier)
+
+
+def _name_form(row, case):
+    noun = row["noun"][case]
+    if case == "nom":
+        noun = noun[:1].upper() + noun[1:]
+    return f'{noun} «{row["title"]}»' if row["title"] else noun
+
+
+def item_name(item, case="nom"):
+    """Return the authored noun form and the recipe's quoted title."""
+    if case not in _CASES:
+        raise ValueError(f"Неизвестный падеж: {case}")
+    entry = RECIPE_CATALOG.get(item)
+    row = entry._pair if entry else STARTER_EQUIPMENT[item]
+    return _name_form(row, case)
+
+
+def item_full_name(item, scars=(), case="nom"):
+    """Append the origin and scars to the item's authored case form."""
+    parts = [item_name(item, case)]
+    if entry := RECIPE_CATALOG.get(item):
+        parts.append(RECIPE_ORIGINS[entry.origin]["phrase"])
+    parts.extend(GEAR_SCARS[scar]["phrase"] for scar in scars)
+    return " ".join(parts)

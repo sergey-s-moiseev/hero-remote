@@ -1,5 +1,4 @@
 """Generate textured cutaway rooms and reusable indoor props for Godot."""
-from array import array
 from functools import lru_cache
 from math import cos, pi, sin, tau
 from pathlib import Path
@@ -7,6 +6,7 @@ from random import Random
 import sys
 
 import bpy
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
@@ -14,6 +14,7 @@ from hero_remote.terrain import TOWN_BUILDINGS
 from build_avatar_assets import material, name_and_finish
 from build_encounter_assets import MATERIALS, box, clear, cylinder, ellipsoid, ring as ring_mesh
 from build_guild_assets import mesh
+from build_surface_textures import tile_noise
 
 OUTPUT = ROOT / "godot" / "assets" / "interiors"
 MATERIALS.update({
@@ -52,29 +53,17 @@ def paint(shade):
         shader.inputs["Roughness"].default_value = .67
     size = 96
     image = bpy.data.images.new(f"Paint_{shade}", size, size, alpha=False)
-    rng = Random(shade)
-    pixels = array("f")
-    for row in range(size):
-        v = row / size
-        for column in range(size):
-            u = column / size
-            strokes = sin(tau*(3*u+v)) * cos(tau*(2*v-u))
-            grain = rng.uniform(-.027, .027)
-            if shade in FLOOR_WOOD:
-                curve = v + .008*sin(tau*u) + .013*cos(tau*(2*u+v))
-                grain = .018*strokes + .025*sin(tau*14*curve) + .017*sin(tau*31*curve) + grain*.52
-            elif shade in WOOD:
-                curve = v + .015*sin(tau*u) + .029*cos(2*tau*u+tau*v)
-                grain += .082*sin(tau*9*curve) + .057*sin(tau*19*curve)
-                grain -= .085 * (cos(tau*5*curve) > .93)
-            elif shade in FABRIC:
-                grain += .040*sin(tau*23*u) * cos(tau*27*v) + .091*strokes
-            else:
-                grain += .11*strokes + .056*sin(tau*(7*u-3*v))*cos(tau*(5*v+u))
-            pixels.extend([*(max(0.0, min(1.0, channel*(1.0+grain)))
-                             for channel in MATERIALS[shade]), 1.0])
+    seed = int.from_bytes(shade.encode(), "little")
+    grain = tile_noise(size, ((4, .10), (11, .04), (29, .035)), seed)
+    if shade in WOOD or shade in FLOOR_WOOD:
+        along_board = tile_noise(size, ((13, .15),), seed + 1).mean(axis=1)
+        grain += along_board[:, None]
+    elif shade in FABRIC:
+        grain *= .65
+    pixels = np.ones((size, size, 4), dtype=np.float32)
+    pixels[:, :, :3] = np.clip((1.0 + grain[:, :, None]) * MATERIALS[shade], 0, 1)
     # Image pixels are authored as linear color and encoded as sRGB for glTF.
-    image.pixels.foreach_set(pixels)
+    image.pixels.foreach_set(pixels.ravel())
     image.pack()
     texture = mat.node_tree.nodes.new("ShaderNodeTexImage")
     texture.image = image
@@ -276,7 +265,7 @@ def fire(x,z,y,warm=True,scale=1.0):
 
 
 def forge():
-    x,z = -1.42,-3.28
+    x,z = -2.28,-3.28
     block("Hearth plinth",x,z,.13,1.28,.99,.26,"flagstone",.055)
     block("Firebrick apron",x,z+.11,.35,1.13,.76,.22,"brick")
     block("Recessed firebox",x,z-.33,.73,.85,.14,.76,"soot",.03)
@@ -299,22 +288,24 @@ def forge():
     fire(x,z+.24,.50)
     for dx in (-.30,-.10,.10,.30):
         spans("Grate rod",(x+dx,z+.38,.452),(x+dx,z-.21,.44),.018,.018,"anvil_iron")
-    anvil(-.78, -2.07)
+    anvil(x+.57, -2.07)
 
     # The air pipe links the leather bellows to the side of the firebox.
-    table(-.37,-3.77,.90,.63,height=.57)
+    table(x+1.05,-3.77,.90,.63,height=.57)
     for level in range(4):
-        oval("Bellows leather fold",-.35,-3.77,.64+level*.053,.345-.02*level,.221,.062,"hide")
-    cover = oval("Bellows top",-.35,-3.77,.84,.345,.225,.044,"oak_edge")
+        oval("Bellows leather fold",x+1.07,-3.77,.64+level*.053,.345-.02*level,.221,.062,"hide")
+    cover = oval("Bellows top",x+1.07,-3.77,.84,.345,.225,.044,"oak_edge")
     cover.rotation_euler.y = -.18
-    oval("Bellows bottom",-.35,-3.77,.621,.37,.235,.045,"oak_shadow")
-    spans("Brass nozzle",(-.66,-3.73,.68),(-1.01,-3.65,.65),.072,.031,"gold")
-    spans("Bellows lever",(-.47,-3.77,.87),(.05,-3.74,1.12),.041,.031,"oak")
-    spans("Lever handle",(.045,-3.88,1.12),(.025,-3.65,1.12),.043,.043,"oak_shadow")
-    cabinet(1.72,-3.89,.69,height=.62)
+    oval("Bellows bottom",x+1.07,-3.77,.621,.37,.235,.045,"oak_shadow")
+    spans("Brass nozzle",(x+.76,-3.73,.68),(x+.41,-3.65,.65),.072,.031,"gold")
+    spans("Bellows lever",(x+.95,-3.77,.87),(x+1.47,-3.74,1.12),.041,.031,"oak")
+    spans("Lever handle",(x+1.465,-3.88,1.12),(x+1.445,-3.65,1.12),.043,.043,"oak_shadow")
+    cabinet(2.89,-3.76,1.06,height=.62)
     for i in range(3):
-        block("Iron stock",1.54+i*.16,-3.89,.71,.083,.31,.082,"anvil_iron",.013)
-    pot(-1.90,-1.62,0,"soot",1.65)
+        block("Iron stock",2.62+i*.26,-3.76,.71,.083,.31,.082,"anvil_iron",.013)
+    cabinet(-2.62,-7.05,1.63,.47,height=.92)
+    cabinet(2.64,-7.05,1.57,.47,height=.93)
+    bucket(-3.77,-1.62,.24)
 
 
 def anvil(x, z):
@@ -345,34 +336,90 @@ def anvil(x, z):
 
 def tavern_ground():
     bucket(-2.86, -2.82, .23)
-    table(-2.83,-4.62,1.18,.67)
-    bench(-2.83,-5.26,1.16)
-    pot(-2.60,-4.55,.82,"terracotta")
-    for index in range(11):
-        height = 2.35*(index+1)/11
-        z = -1.15-(index+.5)*2.51/11
-        block("Tread and riser",-1.88,z,height*.5,1.03,2.51/11+.014,height,
-              "oak" if index%2 else "oak_shadow")
-        block("Tread nosing",-1.88,z+.045,height-.038,1.06,2.51/11+.024,.078,"oak_edge",.018)
-    for i in range(4):
-        t = i/3
-        block("Banister post",-2.42,-1.20-2.4*t,2.35*t+.39,.096,.11,.78,"oak_shadow")
-    rail = block("Shaped handrail",-2.42,-2.40,1.945,.13,3.36,.13,"oak_edge")
-    rail.rotation_euler.x = .75
 
 
 def tavern_upper():
-    planks(1.14,-3.18,4.89,5.10)
-    planks(-1.82,-4.64,1.11,2.10)
-    block("Lime plaster back",1.14,-5.69,.52,4.89,.16,1.05,"limewash")
-    block("Low side wall",3.56,-3.18,.22,.14,5.04,.44,"limewash")
-    block("Stair balustrade",-1.30,-2.03,.24,.12,1.75,.48,"oak")
-    bed(1.52,-2.91,1.18,1.89,"quilt")
-    cabinet(2.58,-5.29,1.30)
-    table(2.90,-3.05,.64,.69)
-    bench(2.93,-3.83,.70)
-    pot(2.91,-3.05,.81,"terracotta")
-    bucket(2.83,-1.45,.34)
+    # Match the stair opening in Town and the route in campaign_map.
+    for x0, x1, z0, z1 in (
+        (-5.90, 5.90, -8.57, -5.20),
+        (-5.90, 5.90, -1.07, -.69),
+        (-5.90, -5.47, -5.20, -1.07),
+        (-4.01, 5.90, -5.20, -1.07),
+    ):
+        x, z = (x0+x1)*.5, (z0+z1)*.5
+        width, depth = x1-x0, z1-z0
+        block("Joist deck", x, z, -.115, width, depth, .11, "floor_seam", .006)
+        planks(x, z, width, depth)
+
+    # Furnish the two bedrooms and leave an open aisle to each bed.
+    for x, quilt in ((-4.88, "quilt_red"), (-2.79, "quilt_green"), (-.75, "quilt_violet"),
+                     (2.98, "quilt"), (4.75, "quilt_red")):
+        bed(x, -7.46, 1.05, 1.89, quilt)
+    cabinet(1.07, -8.26, .97)
+    cabinet(5.04, -4.83, 1.13)
+    cabinet(-2.96, -8.34, .85)
+    block("Bedside stand", 3.88, -7.93, .335, .51, .48, .67, "oak", .036)
+    pot(3.88, -7.93, .675, "terracotta", .63)
+    for x in (-2.62, .59, 3.79):
+        runner(x, -5.73, 2.72, .48, "quilt_red")
+    runner(2.08, -7.15, .49, 1.60, "quilt_green")
+    runner(1.39, -2.61, 3.55, 1.84, "quilt_green")
+    table(1.48, -2.69, 1.22, .70)
+    bench(1.48, -3.41, 1.45)
+    bench(1.48, -2.00, 1.45)
+    pot(1.77, -2.76, .81, "terracotta", .81)
+    book(1.18, -2.60, .81)
+    cabinet(4.53, -3.17, 1.44, .44, height=1.06)
+    bucket(5.19, -1.41, .33)
+    bucket(5.27, -2.36, .29)
+    block("Linen chest", 4.70, -1.21, .31, .68, .48, .62, "oak", .038)
+    block("Linen chest lid", 4.70, -1.21, .64, .73, .52, .115, "oak_edge", .036)
+    block("Linen chest lock", 4.70, -.955, .52, .10, .027, .088, "anvil_iron", .012)
+
+    # The long sides and near edge of the well are fenced. The north landing stays open.
+    for x in (-5.51, -3.97):
+        block("Stair well edge beam", x, -3.135, -.08, .14, 4.23, .22, "oak_shadow", .017)
+        block("Landing handrail", x, -3.135, .94, .125, 4.24, .094, "oak_edge", .028)
+        for index in range(14):
+            z = -1.07 - index*(4.13/13)
+            thick = index in (0, 13)
+            block("Newel" if thick else "Square baluster", x, z, .45, .14 if thick else .072,
+                  .14 if thick else .072, .90, "oak", .018)
+            if thick:
+                block("Newel cap", x, z, .99, .17, .17, .075, "oak_edge", .029)
+    block("Stair well end rail", -4.74, -1.07, .94, 1.58, .125, .094, "oak_edge", .026)
+    for index in range(1, 5):
+        block("End baluster", -5.51+index*.308, -1.07, .45, .072, .072, .90, "oak", .016)
+
+
+def tavern_stairs():
+    x, foot, top, rise, count = -4.74, -1.15, -5.20, 2.35, 14
+    tread, riser = (foot-top)/count, rise/count
+    for index in range(count):
+        z = foot - (index+.5)*tread
+        height = (index+1)*riser
+        block("Rounded oak tread", x, z+.009, height-.040, 1.29, tread+.029, .080,
+              "oak_edge" if index%3 == 0 else "oak", .024)
+        block("Closed stair riser", x, z+tread*.414, height-.123, 1.24, .070, .147,
+              "oak_shadow", .011)
+    for offset in (-.53, .53):
+        spans("Long stair stringer", (x+offset, foot+.01, .025),
+              (x+offset, top-.05, 2.15), .092, .092, "oak_shadow")
+    block("Landing support", x-.51, top+.13, 1.11, .19, .22, 2.22, "oak_shadow", .017)
+    block("Landing support", x+.51, top+.13, 1.11, .19, .22, 2.22, "oak_shadow", .017)
+    for side in (-1, 1):
+        rail_x = x+side*.606
+        spans("Polished banister", (rail_x, foot+.04, .94),
+              (rail_x, top+.03, rise+.94), .061, .054, "oak_edge")
+        for index in range(0, count+1):
+            fraction = index/count
+            z = foot - fraction*(foot-top)
+            height = fraction*rise
+            thick = index in (0, count)
+            block("Stair newel" if thick else "Stair spindle", rail_x, z, height+.46,
+                  .12 if thick else .055, .12 if thick else .055, .92, "oak", .015)
+            if thick:
+                block("Stair newel cap", rail_x, z, height+.98, .152, .152, .080, "oak_edge", .024)
 
 
 def bucket(x, z, radius):
@@ -397,69 +444,99 @@ def bucket(x, z, radius):
         ring("Tub hoop", center(x, z, y), radius*ring_scale, .016, "tin")
 
 
+def hospital():
+    # The central aisle stays open between the front door and the wide ward entry.
+    runner(0, -2.62, 1.38, 3.34, "quilt_green")
+    runner(0, -6.08, 1.38, 2.37, "quilt_green")
+    bench(-3.11, -1.31, 1.78)
+    bed(-2.82, -3.23, .98, 1.96, "quilt")
+    table(-1.83, -4.18, .53, .41, height=.64)
+    pot(-1.83, -4.18, .65, "tin", .73)
+    table(3.13, -2.72, 1.70, .69)
+    book(2.51, -2.66, .82, "quilt_red", .31)
+    for x, shade in ((2.94, "linen_cream"), (3.27, "quilt"), (3.64, "terracotta")):
+        pot(x, -2.80, .82, shade, .81)
+    cabinet(3.30, -4.11, 1.53, .47, height=.94)
+    for i, shade in enumerate(("terracotta", "quilt", "linen_cream", "tin")):
+        pot(2.80+i*.33, -4.12, .99, shade, .76)
+    for x, shade in ((-3.39, "quilt"), (-1.76, "quilt_green"), (1.76, "quilt_green"), (3.39, "quilt")):
+        bed(x, -6.33, .97, 1.93, shade)
+    for x in (-3.50, 3.50):
+        bucket(x, -5.09, .20)
+
+
+def cottage(kind):
+    index = int(kind[-1]) - 1
+    shade = ["quilt_violet", "quilt_red", "quilt_green", "quilt"][index]
+    # One bedroom behind the partition, one living area by the front door.
+    bed(-1.86, -5.30, .97, 1.87, shade)
+    cabinet(2.12, -6.17, 1.16, .42, height=.91)
+    runner(0, -2.05, 1.18, 2.27, shade)
+    table(2.06, -2.53, 1.24, .76)
+    bench(2.06, -1.89, 1.27)
+    book(2.23, -2.56, .81, shade)
+    pot(1.68, -2.56, .82, "terracotta")
+    cabinet(-2.39, -2.76, .91, .40, height=.82)
+    if index == 0:
+        book(-2.39, -2.76, .91, "quilt_violet", .36)
+        book(-2.43, -2.76, .99, "quilt_red")
+    elif index == 1:
+        bucket(-1.65, -2.92, .20)
+    elif index == 2:
+        spans("Broom handle", (-2.97, -2.89, .21), (-2.95, -3.15, 1.21), .028, .024, "oak")
+        oval("Broom straw", -2.97, -2.89, .174, .105, .068, .18, "linen_cream")
+    else:
+        oval("Spare shield", -2.46, -2.87, 1.01, .24, .064, .27, "tin")
+        oval("Shield boss", -2.46, -2.80, 1.02, .087, .041, .087, "gold")
+
+
 def furnishings(kind):
     if kind == "smithy":
         forge()
     elif kind == "tavern":
         tavern_ground()
     elif kind == "hospital":
-        bed(-1.28,-2.67,.91,2.0,"quilt")
-        table(1.12,-3.69,1.19,.51)
-        for x, shade in ((.82,"linen_cream"),(1.05,"quilt"),(1.30,"terracotta")):
-            pot(x,-3.66,.81,shade,.82)
-        runner(-.09,-2.37,.60,1.55,"quilt_green")
+        hospital()
     elif kind in ("ferry","quarry_office"):
-        table(-.94,-2.52,1.04,.55)
-        book(-.98,-2.54,.85)
-        bench(.91,-3.06,.92)
+        table(-1.47,-3.04,1.24,.59)
+        book(-1.45,-3.06,.83)
+        bench(1.59,-3.55,1.06)
         if kind == "ferry":
-            pot(-.71,-2.66,.81,"water")
+            pot(-1.78,-3.09,.82,"water")
             for i in range(3):
-                ring("Coiled rope",center(-1.05,-3.17,.056+i*.041),.17-i*.012,.027,"linen_cream")
+                ring("Coiled rope",center(-1.94,-3.77,.056+i*.041),.17-i*.012,.027,"linen_cream")
         else:
             for i in range(3):
-                block("Stone sample",-.64-.13*i,-2.60,.85,.10,.12,.09,"flagstone")
+                block("Stone sample",-1.01-.13*i,-3.15,.85,.10,.12,.09,"flagstone")
+            cabinet(1.67,-4.92,1.28,.43,height=.88)
     elif kind == "town_hall":
-        table(-1.27,-3.67,1.28,.59)
-        book(-1.34,-3.68,.85)
-        book(-1.65,-3.72,.85,"quilt_red",.24)
-        cabinet(-1.37,-2.93,1.04)
-        bench(1.51,-3.95,1.18)
-        runner(0,-1.55,.92,1.51,"quilt_red")
+        table(-2.68,-3.51,1.67,.69)
+        book(-2.48,-3.59,.82)
+        book(-2.92,-3.47,.82,"quilt_red",.24)
+        cabinet(-3.32,-2.30,1.18)
+        bench(2.72,-2.30,1.38)
+        runner(0,-2.61,1.26,3.51,"quilt_red")
+        for x in (-2.85, 2.85):
+            cabinet(x,-7.02,1.75,.46,height=1.0)
+        table(1.92,-5.96,1.52,.66)
+        book(1.92,-5.96,.81)
     elif kind == "temple":
-        block("Altar foot",0,-3.49,.106,1.28,.62,.21,"flagstone",.06)
-        block("Carved altar",0,-3.49,.50,1.03,.50,.70,"cut_stone",.071)
-        block("Altar cap",0,-3.49,.875,1.36,.67,.14,"flagstone",.055)
-        seal = block("Altar seal",0,-3.221,.57,.21,.05,.21,"gold",.035)
+        block("Altar foot",0,-6.69,.106,1.28,.62,.21,"flagstone",.06)
+        block("Carved altar",0,-6.69,.50,1.03,.50,.70,"cut_stone",.071)
+        block("Altar cap",0,-6.69,.875,1.36,.67,.14,"flagstone",.055)
+        seal = block("Altar seal",0,-6.421,.57,.21,.05,.21,"gold",.035)
         seal.rotation_euler.y = pi/4
         for x in (-.49,-.35,.35,.49):
-            post("Altar candle",x,-3.40,.95,1.10,.043,.039,"linen_cream")
-            oval("Candle flame",x,-3.40,1.13,.024,.021,.044,"gold_ember")
+            post("Altar candle",x,-6.60,.95,1.10,.043,.039,"linen_cream")
+            oval("Candle flame",x,-6.60,1.13,.024,.021,.044,"gold_ember")
         for side in (-1,1):
-            bench(side*1.42,-2.63,.93)
-            cabinet(side*1.36,-3.81,.72)
-        runner(0,-2.23,.85,1.78,"quilt")
+            bench(side*2.49,-2.64,1.36)
+            bench(side*2.49,-3.88,1.36)
+            cabinet(side*2.47,-6.93,.87)
+        runner(0,-2.74,1.15,3.59,"quilt")
+        runner(0,-5.59,1.15,1.32,"quilt")
     elif kind.startswith("house_"):
-        index = int(kind[-1])-1
-        shade = ["quilt_violet","quilt_red","quilt_green","quilt"][index]
-        bed(-1.05,-2.58,.69,1.48,shade)
-        cabinet(.76,-2.92,.66)
-        runner(.07,-1.97,.71,1.75,shade)
-        table(1.09,-1.94,.85,.63)
-        bench(1.075,-1.11,.75)
-        book(1.18,-1.96,.85,shade)
-        pot(.86,-1.94,.81,"terracotta")
-        if index == 0:
-            book(.75,-2.91,.94,"quilt_violet",.34)
-            book(.68,-2.94,1.01,"quilt_red")
-        elif index == 1:
-            bucket(.90,-2.90,.18)
-        elif index == 2:
-            spans("Broom handle",(-1.58,-3.16,.21),(-1.43,-3.43,1.21),.028,.024,"oak")
-            oval("Broom straw",-1.57,-3.16,.174,.105,.068,.18,"linen_cream")
-        else:
-            oval("Spare shield",.75,-3.14,.89,.24,.064,.27,"tin")
-            oval("Shield boss",.75,-3.07,.90,.087,.041,.087,"gold")
+        cottage(kind)
 
 
 def dungeon_prop(kind):
@@ -608,7 +685,8 @@ def build_room(kind):
 def build():
     for kind in TOWN_BUILDINGS:
         build_room(kind)
-    for name, builder in (("lantern",lantern),("tavern_upper",tavern_upper),("portal",portal),("guild_board",guild_board)):
+    for name, builder in (("lantern",lantern),("tavern_upper",tavern_upper),("tavern_stairs",tavern_stairs),
+                          ("portal",portal),("guild_board",guild_board)):
         clear()
         builder()
         export(name)
@@ -621,10 +699,9 @@ def build():
         clear()
         guild_fixture(kind)
         export(kind)
-    for name, shade, bevel in (("stone_module","slate",.036),("fog_module","slate",.014)):
-        clear()
-        block("Quarried module",0,0,0,1,1,1,shade,bevel)
-        export(name,single=True)
+    clear()
+    block("Fog ground",0,0,0,1,1,1,"slate",.014)
+    export("fog_module",single=True)
     clear()
     for x,z,y in ((-.23,.18,-.08),(.26,.20,-.05),(-.09,-.21,.04)):
         oval("Split rubble",x,z,y,.28,.26,.36,"slate")
@@ -641,9 +718,9 @@ if __name__ == "__main__":
         build()
     else:
         for name in sys.argv[sys.argv.index("--") + 1:]:
-            if name == "tavern_upper":
+            if name in {"tavern_upper", "tavern_stairs"}:
                 clear()
-                tavern_upper()
+                {"tavern_upper": tavern_upper, "tavern_stairs": tavern_stairs}[name]()
                 export(name)
             else:
                 build_room(name)

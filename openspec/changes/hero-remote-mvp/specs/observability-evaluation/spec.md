@@ -1,89 +1,93 @@
-# Бюджеты и проверка
+# Budgets and verification
 
 ## Purpose
-Измерение автономности, качества поведения и затрат до масштабирования контента и числа игроков.
+Measure autonomy, behavior quality, and costs before scaling content and player numbers.
 
 ## ADDED Requirements
 
-### Requirement: Учёт AI
-Система SHALL учитывать раздельно по ролям decision/narrative и по фактическому провайдеру запросы, входные и выходные токены, кеш-попадания при наличии, задержки, ошибки, повторы и стоимость на час активного мира.
+### Requirement: AI accounting
+The system SHALL take into account separately by decision/narrative roles and by actual provider requests, input and output tokens, cash hits if available, delays, errors, repetitions and cost per hour of active world.
 
-#### Scenario: Изменение тарифа
-- **WHEN** обновляется настройка цены провайдера
-- **THEN** новые расчёты используют новый тариф, а исторические затраты сохраняют исходную основу
+#### Scenario: Tariff change
+- **WHEN** updated pricing provider
+- **THEN** new calculations use the new tariff, and historical costs retain the original basis.
 
-### Requirement: Суточный отчёт о расходах ИИ
-Админка SHALL показывать последние 30 календарных дней UTC. Для каждого дня видны подтверждённая стоимость, оставшийся резерв, входные и выходные токены и число запросов без данных о токенах. Отчёт объединяет боевые, мирные и нарративные запросы кампании.
+### Requirement: Daily report on AI spending
+The admin SHALL show the last 30 of UTC calendar days. For each day, you can see the confirmed value, the remaining reserve, input and output tokens, and the number of requests without token data.
 
-#### Scenario: Запрос без token usage
-- **WHEN** поставщик подтвердил стоимость запроса без числа токенов
-- **THEN** стоимость входит в сумму дня, а запрос отмечается как запись без данных о токенах
+#### Scenario: Request without token usage
+- **WHEN** the supplier confirmed the cost of the request without the number of tokens
+- **THEN** the cost is included in the amount of the day, and the request is marked as a record without data about tokens.
 
-### Requirement: Причины решений
-Для значимого выбора SHALL сохраняться версия состояния и модели, допустимые варианты, выбранное действие, источник DecisionProvider или привычка, основание пересмотра и итог. Confidence модели не считается уверенностью героя.
+#### Scenario: Cost in player settings
+- **WHEN** the player opens the section "AI expenditure" in the settings
+- **THEN** the price and reserve of each service are shown in US dollars with two decimal places.
 
-#### Scenario: Разбор петли
-- **WHEN** герой повторяет неудачный путь
-- **THEN** журнал позволяет определить план, привычку или ответ AI, вызвавший повтор
+### Requirement: Reasons for decisions
+For meaningful choices, the version of the state and model, the permissible options, the selected action, the source of the DecisionProvider or habit, the reason for the revision and the result SHALL be retained.
 
-#### Scenario: Сравнение боевых решений
-- **WHEN** Jev закончил наблюдение за выбором игрового героя
-- **THEN** событие `combat_observation` содержит бой, раунд, ревизию, здоровье участников, допустимые варианты, локальное действие, предложение модели при валидном ответе и сведения о запросе.
+#### Scenario: Undoing the loop
+- **WHEN** hero repeats the wrong path
+- **THEN** the journal allows you to identify the plan, habit, or response of the AI that caused the replay.
 
-### Requirement: Сравнение режимов
-Проверка SHALL сравнивать DecisionProvider на значимых выборах, DecisionProvider с продолжением планов и DecisionProvider с планами и привычками на одинаковых исходных сценариях. Экономия не считается успехом без проверки поведения.
+#### Scenario: Comparison of Combat Solutions
+- **WHEN** Jev has finished overseeing the selection of the game hero
+- **THEN** the `combat_observation` event contains the fight, round, audit, health of participants, valid options, local action, model proposal for a valid response and information about the request.
 
-#### Scenario: Сравнение
-- **WHEN** снижается число запросов
-- **THEN** параллельно проверяются индивидуальность, реакция на знаки, отсутствие петель и распределение классов
+### Requirement: Comparison of modes
+The audit SHALL compare DecisionProvider in a significant election, DecisionProvider with a continuation of plans and DecisionProvider with plans and habits on the same starting scenarios.
 
-### Requirement: Приёмка MVP
-Приёмка SHALL подтверждать полный автономный цикл, различимые характеры, сохранение памяти, обе реакции на вмешательство, специализацию, подземелье с боссом или восстановлением после поражения, сохранение сессии и измеренную стоимость.
+#### Scenario: Comparison
+- **WHEN** number of requests
+- **THEN** in parallel, individuality, reaction to signs, lack of loops and class distribution are checked.
 
-#### Scenario: Сквозной запуск
-- **WHEN** выполнена контрольная игровая сессия
-- **THEN** собраны журнал событий, запись или наблюдение поведения и отчёт затрат; незавершённые этапы не отмечены выполненными
+### Requirement: Acceptance of MVP
+Acceptance SHALL confirm a full autonomous cycle, distinguishable characters, memory retention, both responses to intervention, specialization, dungeon with boss or recovery from defeat, session preservation, and measured cost.
 
-#### Scenario: Регрессии походов и экипировки
-- **WHEN** меняются правила качества, прочности, заданий или боя
-- **THEN** локальная проверка покрывает зависимость выпадения от уровня, бонус надетого предмета, удаление сломанной вещи, сохранение группы и сундука, а также недоступность редкой цели в одиночку
+#### Scenario: End-to-end launch
+- **WHEN** control play session performed
+- **THEN** a log of events, a record or observation of behavior, and a cost report; unfinished steps are not marked by completed
 
-### Requirement: Бюджет окружения
-До внешнего доступа система SHALL иметь общий дневной лимит окружения и подлимиты обоих провайдеров, лимит активных миров и лимит создания гостевых миров. Резерв максимальной стоимости запроса удерживается атомарно до ответа и сверяется с usage; неизвестная итоговая стоимость сохраняется консервативно. Решения имеют приоритет над рассказчиком. Лимиты и начальные значения определены в mvp-rules.md.
+#### Scenario: Regression of treks and equipment
+- **WHEN** change the rules of quality, strength, tasks or combat
+- **THEN** local check covers level-dependence, item-wearing bonus, removal of broken item, preservation of group and chest, and inaccessibility of rare target alone
 
-#### Scenario: Приближение к накопительному лимиту
-- **WHEN** подтверждённые затраты и открытые резервы вместе со следующим запросом превысят $4,75 для Jev или $9,50 для DeepSeek
-- **THEN** журнал отклоняет новый резерв этого провайдера. Стенд использует локальное решение или авторскую реплику.
+### Requirement: The environment budget
+Before external access, the system SHALL have a total daily environment and sublimite limit of both providers, an active world limit and a limit for creating guest worlds. The reserve for the maximum cost of the request is held atomically until the response is answered and checked against use; the unknown total cost is maintained conservatively. Decisions take precedence over the narrator. Limits and initial values are defined in mvp-rules.md.
 
-#### Scenario: Много гостей
-- **WHEN** число активных миров достигло предела
-- **THEN** новый мир ожидает без запуска AI; лимит одного мира не позволяет обойти общий лимит
+#### Scenario: Approaching the cumulative limit
+- **WHEN** proven costs and open reserves, together with the following request, will exceed $4,75 for Jev or $9,50 for DeepSeek
+- **THEN** the journal rejects the new reserve of this provider. The stand uses a local solution or an author's replica.
 
-### Requirement: Измеримая оценка привычек
-Стенд SHALL использовать 12 фиксированных ситуаций × 5 профилей характера × 10 seed в каждом из трёх режимов, одинаковые rules/model/prompt версии. Сравниваются стоимость часа и завершённого цикла, доля завершений, тупики, задержки, реакции на знаки и различия поведения. Гипотеза 3× проверяется только при снижении завершений не более 5 процентных пунктов, росте медианы длительности не более 20% и отсутствии ошибок инвариантов.
+#### Scenario: Lots of guests
+- **WHEN** the number of active worlds has reached the limit
+- **THEN** A new world awaits without AI; the one-world limit does not allow the total limit to be exceeded
 
-#### Scenario: Ложная экономия
-- **WHEN** расход снизился, но герои чаще стоят на месте
-- **THEN** оптимизация не проходит приёмку по прогрессу даже при экономии 3×
+### Requirement: Measurable assessment of habits
+The stand SHALL be used 12 fixed situations × 5 character profiles × 10 seed in each of the three modes, the same rules/model/prompt versions. Compare the cost of an hour and a completed cycle, the proportion of completions, dead ends, delays, reactions to signs and behavior differences. The hypothesis. 3 × is checked only when the completions are reduced no more than 5 percentage points, the growth of the median duration is no more 20% and the absence of invariant errors.
 
-### Requirement: Проверка личности и памяти
-В трёх заранее размеченных ситуациях риск/добыча/исследование SHALL наблюдаться ожидаемое направление различий профилей минимум на 20 процентных пунктов. Для связанных воспоминаний проводится дополнительная абляция памяти; повторное предупреждение меняет долю пересмотра минимум на 15 пунктов. Это стартовые критерии стенда, подлежащие явной корректировке по результатам, а не скрытому снижению порога.
+#### Scenario: False economy
+- **WHEN** the cost has decreased, but the heroes are more often standing still.
+- **THEN** optimization does not pass acceptance on progress even with savings 3×
 
-#### Scenario: Память не влияет
-- **WHEN** с включённой памятью результаты совпадают с её отключением
-- **THEN** механизм не считается проверенным даже при разнообразных текстах дневника
+### Requirement: Identity and Memory Check
+In three pre-labeled risk/prey/research situations, the expected direction of profile differences at least per 20 percentage points SHALL be observed. For associated memories, additional memory ablation is performed; re-warning changes the revision share to at least 15 points. These are the start-up criteria for the stand, subject to explicit adjustment based on the results, not a hidden reduction of the threshold.
 
-#### Scenario: Повторный найм при одинаковых условиях
-- **WHEN** проверка подставляет одному наёмнику одинаковый контракт, состав и состояние, меняя только предшествующий опыт совместных походов
-- **THEN** в пограничной ситуации локальное решение может измениться. Повторная доставка того же эпизода не увеличивает отношение второй раз
+#### Scenario: Memory doesn't affect
+- **WHEN** with the memory on, the results coincide with its disconnection
+- **THEN** the mechanism is not considered verified even with a variety of diary texts.
 
-#### Scenario: Личный контекст реплики
-- **WHEN** проверка подменяет транспорт DeepSeek и запрашивает реплику героя или NPC
-- **THEN** она подтверждает передачу профиля и связанных воспоминаний именно говорящего. Принятая реплика появляется отдельно от серверного факта. Качество платной генерации и её стоимость проверяются отдельно
+#### Scenario: Re-hiring under the same conditions
+- **WHEN** the test substitutes the same contract, composition and condition for one mercenary, changing only the previous experience of joint campaigns.
+- **THEN** in a border situation, the local solution may change. Re-delivery of the same episode does not increase the ratio a second time.
 
-### Requirement: Приёмка исследования поверхности
-Приёмка SHALL использовать одинаковые seed и окно активного времени для исходной и расширенной кампаний. Без моделей герой сам узнаёт о местных делах, посещает несколько участков и сдаёт хотя бы одно поручение вне гильдии за прогон. Серия покрывает четыре участка. Стенд измеряет уникальные места, повторы маршрутов, направления принятых поручений и местные сдачи. С провайдерами дополнительно сравниваются число запросов и затраты на активный час.
+#### Scenario: The Personal Context of the Remark
+- **WHEN** checking replaces DeepSeek transport and requests hero replica or NPC
+- **THEN** it confirms the transfer of the profile and associated memories of the speaker, the accepted replica appears separately from the server fact, the quality of the paid generation and its cost are checked separately.
 
-#### Scenario: Декорации не меняют маршрут
-- **WHEN** на карте появились новые места, а герой продолжает принимать и сдавать поручения только в гильдии
-- **THEN** проверка исследования не проходит
+### Requirement: Acceptance of surface research
+The reception SHALL use the same seed and active time window for the initial and extended campaigns. Without models, the hero learns about local affairs, visits several precincts and passes at least one errand outside the guild for a run. The series covers four precincts. The stand measures unique locations, route repeats, directions of received orders and local changes.
+
+#### Scenario: The scenery doesn't change the route
+- **WHEN** new places appeared on the map, and the hero continues to take and hand over errands only in the guild.
+- **THEN** examination is not carried out

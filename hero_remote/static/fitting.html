@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Примерочная · Самовольцы</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #171b17; color: #f2ebdb;
+      --ink: #c9c4b5; --line: #4f574a; --panel: #212721; --accent: #eec684; --field: #68725e; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    a { color: var(--accent); }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; padding: .9rem 1.25rem;
+      border-bottom: 1px solid var(--line); }
+    header h1 { font: 1.6rem Georgia, serif; margin: 0; }
+    .brand-link { display: inline-flex; align-items: center; gap: .65rem; }
+    .brand-link img { width: 92px; height: auto; }
+    header .actions { margin-left: auto; display: flex; gap: .5rem; }
+    button, select, input { font: inherit; padding: .45rem .6rem; border-radius: .35rem; }
+    button { background: var(--accent); color: #171b17; border: 1px solid transparent; cursor: pointer; }
+    button.quiet, button.danger { background: transparent; color: inherit; border-color: var(--line); }
+    button.danger { color: #ffb4a8; }
+    button:disabled { opacity: .55; cursor: wait; }
+    select, input[type="number"] { background: #171b17; color: inherit; border: 1px solid var(--field); width: 100%; }
+    input[type="number"] { padding: .3rem .4rem; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); padding: 0; }
+    .room { display: grid; grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr) minmax(16rem, 21rem); gap: 1rem;
+      padding: 1rem 1.25rem 2rem; align-items: start; }
+    @media (max-width: 70rem) { .room { grid-template-columns: 1fr; } }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; padding: .9rem 1rem; }
+    .panel + .panel { margin-top: .9rem; }
+    .panel h2 { font: 1.05rem Georgia, serif; margin: .1rem 0 .7rem; }
+    .fields { display: grid; gap: .55rem; }
+    .fields label { display: grid; gap: .25rem; font-size: .9rem; color: var(--ink); }
+    .segmented { display: flex; gap: .3rem; }
+    .segmented button { flex: 1; background: transparent; color: inherit; border-color: var(--line); }
+    .segmented button[aria-pressed="true"] { background: var(--accent); color: #171b17; }
+    .stage { position: relative; aspect-ratio: 16 / 10; background: #30271c; border: 1px solid var(--line);
+      border-radius: .75rem; overflow: hidden; }
+    .stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .stage .drag { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+    .stage .drag:active { cursor: grabbing; }
+    .stage p { position: absolute; left: 0; right: 0; top: 45%; margin: 0; text-align: center; pointer-events: none;
+      color: #f7efe0; text-shadow: 0 0 6px #000; }
+    .targets { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+    .targets button { width: 100%; text-align: left; background: transparent; color: inherit; border-color: transparent;
+      padding: .35rem .55rem; }
+    .targets button[aria-pressed="true"] { background: #3b3524; border-color: var(--accent); }
+    .targets small { display: block; color: var(--ink); overflow-wrap: anywhere; font-size: .72rem; }
+    .editor { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); display: grid; gap: .6rem; }
+    .vector { display: grid; grid-template-columns: 5rem repeat(3, 1fr); gap: .3rem; align-items: center;
+      font-size: .85rem; color: var(--ink); }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+    .row { display: flex; gap: .5rem; align-items: center; }
+    .row .spacer { flex: 1; }
+    .row code { font-size: .72rem; color: var(--ink); overflow-wrap: anywhere; }
+    .hint, .note, #status { font-size: .85rem; color: var(--ink); }
+    .hint { margin: .6rem 0 0; }
+    .note { color: #e8c79a; }
+    #status { flex-basis: 100%; min-height: 1.4em; margin: 0; }
+    #status[data-tone="error"] { color: #ffb4a8; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<header>
+  <a class="brand-link" href="/admin"><img src="/art/branding/samovoltsy.webp" alt="Самовольцы" width="1774" height="887">← Управление игрой</a>
+  <h1>Примерочная</h1>
+  <div class="actions">
+    <button id="save" disabled>Сохранить</button>
+    <button id="download" class="quiet" disabled>Скачать JSON</button>
+    <button id="reset" class="danger" disabled>Сбросить всё</button>
+  </div>
+  <p id="status" role="status">Загрузка…</p>
+</header>
+<main class="room">
+  <aside>
+    <section class="panel" aria-labelledby="figure-title">
+      <h2 id="figure-title">Персонаж</h2>
+      <div class="fields">
+        <div class="segmented" role="group" aria-label="Пол персонажа">
+          <button type="button" data-gender="male" aria-pressed="true">Герой</button>
+          <button type="button" data-gender="female" aria-pressed="false">Героиня</button>
+        </div>
+        <label>Телосложение<select id="build"></select></label>
+        <label>Тон кожи<select id="skin"></select></label>
+        <label>Черты лица<select id="face"></select></label>
+        <label>Причёска<select id="hair"></select></label>
+        <label>Цвет волос<select id="hair-color"></select></label>
+        <label>Форма головы<select id="head"></select></label>
+        <button id="random" type="button" class="quiet">Случайная внешность</button>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="pose-title">
+      <h2 id="pose-title">Поза</h2>
+      <div class="fields">
+        <label>Поза из игры<select id="pose"></select></label>
+        <label><input id="still" type="checkbox"> Стоп-кадр</label>
+      </div>
+    </section>
+  </aside>
+  <section class="stage" aria-label="Примерка">
+    <iframe id="scene" title="Персонаж в выбранной экипировке"></iframe>
+    <div id="drag" class="drag" tabindex="0" role="region"
+         aria-label="Перетащи предмет, чтобы сдвинуть его. Тяни по фону, чтобы повернуть персонажа. Колесо приближает, Shift с колесом двигает предмет вглубь. Стрелки двигают предмет на полсантиметра, с Shift — на миллиметр."></div>
+    <p id="loading" role="status">Загружаем модель…</p>
+  </section>
+  <aside>
+    <section class="panel" aria-labelledby="kit-title">
+      <h2 id="kit-title">Экипировка</h2>
+      <div class="fields" id="slots"></div>
+    </section>
+    <section class="panel" aria-labelledby="targets-title">
+      <h2 id="targets-title">Что правим</h2>
+      <ul id="targets" class="targets"></ul>
+      <div id="editor" class="editor" hidden></div>
+      <p class="hint">Щёлкни по предмету в сцене или выбери его в списке. Правки действуют на всех персонажей этого пола и видны в игре после сохранения.</p>
+    </section>
+  </aside>
+</main>
+<script>
+  const endpoint = "/api/admin/fit";
+  const el = id => document.getElementById(id);
+  const scene = el("scene");
+  const overlay = el("drag");
+  const statusLine = el("status");
+  const editor = el("editor");
+
+  const POSES = [["idle", "Стоя"], ["walk", "Шаг"], ["attack", "Атака"], ["strike", "Удар"], ["magic", "Магия"],
+    ["shoot", "Выстрел"], ["defend", "Защита"], ["talk", "Разговор"], ["potion", "Зелье"], ["flee", "Бегство"],
+    ["sit", "За столом"], ["prayer", "Молитва"]];
+  const BUILDS = [[0, "Среднее"], [2, "Крепкое"], [1, "Стройное"]];
+  const SKINS = ["Тёплый", "Светлый", "Медный", "Тёмный"];
+  const HAIR_COLORS = ["Тёмный каштан", "Каштан", "Рыжий", "Медовый"];
+  const HEADS = [[0, "Округлая"], [2, "Широкая"]];
+  const SLOTS = [["main_hand", "Оружие"], ["off_hand", "Вторая рука"], ["outfit", "Одежда"], ["accessory", "Аксессуар"],
+    ["head", "Голова"], ["back", "Спина"]];
+  const FIXED_TARGETS = ["main_hand", "off_hand", "off_hand/stowed", "accessory", "head", "back", "hand.R", "hand.L", "body"];
+  const LABELS = {
+    main_hand: "Оружие", off_hand: "Вторая рука", "off_hand/stowed": "Вторая рука · за спиной", accessory: "Аксессуар",
+    head: "Голова", back: "Спина",
+    "hand.R": "Ладонь — правая рука", "hand.L": "Ладонь — левая рука", body: "Фигура", trousers: "Штаны",
+    boot_l: "Ботинок — левый", boot_r: "Ботинок — правый",
+    workwear: "Рабочая одежда", vest: "Жилет", scout: "Куртка следопыта", quilt: "Стёганка", leather: "Кожаная куртка",
+    coat: "Плащ", scholar: "Мантия учёного", healer: "Одеяние целителя", robe: "Мантия", guard: "Доспех дозорного",
+    brigandine: "Бригантина", scales: "Чешуйчатый доспех", mail: "Кольчуга", lamellar: "Ламеллярный панцирь", plate: "Латы",
+  };
+  const BODY = [["size", "Общий размер"], ["torso", "Торс", "Ширина", "Глубина"],
+    ["upper_arm", "Плечо", "Длина", "Толщина"], ["forearm", "Предплечье", "Длина", "Толщина"],
+    ["thigh", "Бедро", "Длина", "Толщина"], ["shin", "Голень", "Длина", "Толщина"]];
+  const VECTORS = [["offset", "Смещение, м", 0.005, 0], ["rotate", "Поворот, °", 1, 0], ["scale", "Масштаб", 0.01, 1]];
+
+  const state = {
+    gender: "male",
+    appearance: {model: "catalog", torso: 0, arms: 0, legs: 0, head: 0, face: 0, hair: 2, skin: 0, hair_color: 1},
+    pose: "idle", angle: -0.3, zoom: 1, still: false,
+    equipment: {main_hand: null, off_hand: null, outfit: "starter_outfit", accessory: null, head: null, back: null}, details: {},
+    target: "", fit: {version: 1, entries: {}},
+  };
+  let catalog = null;
+  let lookNames = null;
+  let keys = {};
+  let fallbacks = {};
+  let revision = "";
+  let dirty = false;
+  let ready = false;
+  let timer;
+  const pending = [];
+  let seq = 0;
+  const drag = {active: false, moving: false, mode: "", x: 0, y: 0, width: 1, dx: 0, dy: 0, frame: 0};
+
+  function status(text, tone = "") {
+    statusLine.textContent = text;
+    statusLine.dataset.tone = tone;
+  }
+
+  async function request(path, options) {
+    // Built from the origin, so a page opened with credentials in its address still fetches cleanly.
+    const response = await fetch(new URL(path, location.origin), options);
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(typeof body.detail === "string" ? body.detail : `Ошибка ${response.status}`);
+    }
+    return response.json();
+  }
+
+  function send() {
+    window.heroRemoteFitting = JSON.stringify(state);
+  }
+
+  function enqueue(...intents) {
+    // Intents wait here until the scene acknowledges them, so none is lost between two of its frames.
+    pending.push(...intents.map(intent => ({seq: ++seq, ...intent})));
+    window.heroRemoteFittingInput = JSON.stringify(pending);
+  }
+
+  const zero = [0, 0, 0];
+  const unit = [1, 1, 1];
+  const same = (value, fallback) => JSON.stringify(value ?? fallback) === JSON.stringify(fallback);
+  const unchanged = (entry, body) => Object.entries(entry).every(([name, value]) =>
+    body ? (name === "size" ? value === 1 : value.every(item => item === 1)) : same(value, name === "scale" ? unit : zero));
+  const choose = values => values[Math.floor(Math.random() * values.length)];
+
+  function revise(key, entry, render) {
+    if (entry && unchanged(entry, key.endsWith("/body"))) entry = null;
+    if (entry) state.fit.entries[key] = entry;
+    else delete state.fit.entries[key];
+    dirty = true;
+    if (render) renderEditor();
+    send();
+  }
+
+  function option(label, value) {
+    const node = document.createElement("option");
+    node.value = String(value);
+    node.textContent = label;
+    return node;
+  }
+
+  function fill(select, entries, value) {
+    select.replaceChildren(...entries.map(([item, label]) => option(label, item)));
+    select.value = String(value);
+  }
+
+  function names(kind) {
+    return [...Array(10).keys()].map(index => [index, lookNames?.[state.gender]?.[kind]?.[index] ?? `Вариант ${index + 1}`]);
+  }
+
+  function syncAppearance() {
+    for (const [id, part] of [["build", "torso"], ["skin", "skin"], ["face", "face"], ["hair", "hair"], ["hair-color", "hair_color"], ["head", "head"]]) {
+      el(id).value = String(state.appearance[part]);
+    }
+  }
+
+  function setPart(part, value) {
+    state.appearance[part] = value;
+    syncAppearance();
+    send();
+  }
+
+  fill(el("build"), BUILDS, 0);
+  fill(el("skin"), SKINS.map((label, index) => [index, label]), 0);
+  fill(el("head"), HEADS, 0);
+  fill(el("hair-color"), HAIR_COLORS.map((label, index) => [index, label]), 1);
+  fill(el("pose"), POSES, "idle");
+  el("build").addEventListener("change", event => {
+    const build = Number(event.target.value);
+    Object.assign(state.appearance, {torso: build, arms: build, legs: build});
+    send();
+  });
+  for (const [id, part] of [["skin", "skin"], ["face", "face"], ["hair", "hair"], ["hair-color", "hair_color"], ["head", "head"]]) {
+    el(id).addEventListener("change", event => setPart(part, Number(event.target.value)));
+  }
+  el("pose").addEventListener("change", event => { state.pose = event.target.value; send(); });
+  el("still").addEventListener("change", event => { state.still = event.target.checked; send(); });
+  for (const button of document.querySelectorAll("[data-gender]")) {
+    button.addEventListener("click", () => {
+      if (state.gender === button.dataset.gender) return;
+      state.gender = button.dataset.gender;
+      for (const other of document.querySelectorAll("[data-gender]")) {
+        other.setAttribute("aria-pressed", String(other === button));
+      }
+      fill(el("face"), names("faces"), state.appearance.face);
+      fill(el("hair"), names("hair"), state.appearance.hair);
+      send();
+    });
+  }
+  el("random").addEventListener("click", () => {
+    const build = choose([0, 1, 2]);
+    Object.assign(state.appearance, {torso: build, arms: build, legs: build, head: choose([0, 2]), skin: choose([0, 1, 2, 3]),
+      face: choose([...Array(10).keys()]), hair: choose([...Array(10).keys()]), hair_color: choose([0, 1, 2, 3])});
+    syncAppearance();
+    send();
+  });
+  fill(el("face"), names("faces"), 0);
+  fill(el("hair"), names("hair"), 2);
+
+  function renderSlots() {
+    el("slots").replaceChildren(...SLOTS.map(([slot, label]) => {
+      const field = document.createElement("label");
+      const select = document.createElement("select");
+      select.append(option("— снять —", ""));
+      for (const family of catalog[slot]) {
+        const single = family.items.length === 1;
+        const group = document.createElement("optgroup");
+        group.label = family.legacy ? `${family.name} · прежний каталог` : family.name;
+        group.append(...family.items.map(item => {
+          const label = family.recipes ? `${item.name} · ранг ${item.level}`
+            : single ? family.name : `${family.name} · ${item.level} ур.`;
+          return option(label, item.id);
+        }));
+        select.append(group);
+      }
+      select.value = state.equipment[slot] ?? "";
+      select.addEventListener("change", () => wear(slot, select.value));
+      field.append(`${label}`, select);
+      return field;
+    }));
+  }
+
+  function wear(slot, id) {
+    const item = catalog[slot].flatMap(family => family.items).find(entry => entry.id === id);
+    state.equipment[slot] = id || null;
+    if (item?.visual) state.details[slot] = {visual: item.visual};
+    else delete state.details[slot];
+    send();
+  }
+
+  function renderTargets() {
+    const order = [...FIXED_TARGETS.slice(0, 4),
+      ...Object.keys(keys).filter(name => !FIXED_TARGETS.includes(name)), ...FIXED_TARGETS.slice(4)];
+    const outfit = catalog?.outfit.flatMap(group => group.items).find(item => item.id === state.equipment.outfit);
+    el("targets").replaceChildren(...order.filter(name => name in keys).map(name => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(name === state.target));
+      const label = LABELS[name] ?? (outfit?.visual?.style === name ? outfit.name : name);
+      button.append(Object.assign(document.createElement("span"), {textContent: label}),
+        Object.assign(document.createElement("small"), {textContent: keys[name]}));
+      button.addEventListener("click", () => select(name));
+      item.append(button);
+      return item;
+    }));
+  }
+
+  function select(name) {
+    if (state.target === name) return;
+    state.target = name;
+    send();
+    renderTargets();
+    renderEditor();
+  }
+
+  function slider(caption, value, change) {
+    const label = document.createElement("label");
+    const output = document.createElement("span");
+    const input = document.createElement("input");
+    Object.assign(input, {type: "range", min: "0.5", max: "2", step: "0.005", value: String(value)});
+    const show = () => { output.textContent = `${caption} · ${Number(input.value).toFixed(3)}`; };
+    input.addEventListener("input", () => { show(); change(Number(input.value)); });
+    show();
+    label.append(output, input);
+    return label;
+  }
+
+  function vector(caption, step, values, change) {
+    const row = document.createElement("div");
+    row.className = "vector";
+    row.append(Object.assign(document.createElement("span"), {textContent: caption}));
+    ["x", "y", "z"].forEach((axis, index) => {
+      const input = document.createElement("input");
+      Object.assign(input, {type: "number", step: String(step), value: String(values[index])});
+      input.setAttribute("aria-label", `${caption}: ${axis}`);
+      input.addEventListener("input", () => {
+        // A half-typed number is left alone; the scene shows whatever is complete.
+        if (input.value === "" || input.value === "-") return;
+        const next = values.slice();
+        next[index] = Number(input.value);
+        change(next);
+      });
+      row.append(input);
+    });
+    return row;
+  }
+
+  function renderEditor() {
+    const key = keys[state.target];
+    if (!key) {
+      editor.hidden = true;
+      editor.replaceChildren();
+      return;
+    }
+    editor.hidden = false;
+    const inherited = state.fit.entries[fallbacks[state.target]];
+    const current = () => state.fit.entries[key] ?? inherited ?? {};
+    const entry = current();
+    // The editor is not rebuilt on every keystroke, so each change reads the entry as it is now.
+    const patch = change => revise(key, {...current(), ...change}, false);
+    const fields = [];
+    if (key.endsWith("/body")) {
+      for (const [name, caption, first, second] of BODY) {
+        const pair = document.createElement("div");
+        if (second) {
+          pair.className = "pair";
+          pair.append(...[first, second].map((label, index) =>
+            slider(`${caption} · ${label}`, entry[name]?.[index] ?? 1, value => {
+              const next = [...(current()[name] ?? [1, 1])];
+              next[index] = value;
+              patch({[name]: next});
+            })));
+        } else {
+          pair.append(slider(caption, entry[name] ?? 1, value => patch({[name]: value})));
+        }
+        fields.push(pair);
+      }
+    } else {
+      const vectors = state.target.startsWith("hand.") ? VECTORS.slice(0, 2) : VECTORS;
+      for (const [name, caption, step, fallback] of vectors) {
+        fields.push(vector(caption, step, entry[name] ?? [fallback, fallback, fallback], values => patch({[name]: values})));
+      }
+    }
+    const row = document.createElement("div");
+    const reset = document.createElement("button");
+    row.className = "row";
+    reset.type = "button";
+    reset.className = "quiet";
+    reset.textContent = inherited ? "Вернуть общую посадку" : "Сбросить";
+    reset.addEventListener("click", () => revise(key, null, true));
+    row.append(Object.assign(document.createElement("code"), {textContent: key}),
+      Object.assign(document.createElement("span"), {className: "spacer"}), reset);
+    editor.replaceChildren(...fields, row);
+  }
+
+  function local(event) {
+    const box = overlay.getBoundingClientRect();
+    return {x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height};
+  }
+
+  function flushDrag() {
+    clearTimeout(drag.frame);
+    drag.frame = 0;
+    if (!drag.mode) return;
+    if (drag.mode === "item") enqueue({kind: "drag", dx: drag.dx, dy: drag.dy, depth: 0});
+    else {
+      state.angle += drag.dx * drag.width * 0.012;
+      send();
+    }
+    drag.dx = 0;
+    drag.dy = 0;
+  }
+
+  function endDrag() {
+    if (!drag.active) return;
+    drag.active = false;
+    // The pick may still be on its way; if so, picked() lands the travel when it answers.
+    if (drag.mode) {
+      flushDrag();  // land the travel since the last flush
+      if (drag.mode === "item") enqueue({kind: "release"});
+    }
+    drag.mode = "";
+  }
+
+  overlay.addEventListener("pointerdown", event => {
+    if (!ready || !event.isPrimary || event.button !== 0) return;
+    overlay.setPointerCapture(event.pointerId);
+    Object.assign(drag, {active: true, moving: false, mode: "", x: event.clientX, y: event.clientY,
+      width: overlay.getBoundingClientRect().width, dx: 0, dy: 0});
+    enqueue({kind: "pick", ...local(event)});
+  });
+  overlay.addEventListener("pointermove", event => {
+    if (!drag.active) return;
+    if (!drag.moving && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return;
+    drag.moving = true;
+    const box = overlay.getBoundingClientRect();
+    drag.dx += (event.clientX - drag.x) / box.width;
+    drag.dy += (event.clientY - drag.y) / box.height;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    // A timer, not an animation frame: the travel must not wait for the page to repaint.
+    if (!drag.frame) drag.frame = setTimeout(flushDrag, 16);
+  });
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) overlay.addEventListener(name, endDrag);
+
+  function picked(name) {
+    // The answer may come before the pointer moved, after it moved, or after it was released.
+    if (name && name !== "body" && name !== state.target) select(name);
+    if (drag.active) {
+      drag.mode = name ? "item" : "orbit";
+      return;
+    }
+    // The pointer is already up: a flick lands its whole travel, a click only selected its target.
+    if (drag.moving) {
+      drag.mode = name ? "item" : "orbit";
+      flushDrag();
+      if (drag.mode === "item") enqueue({kind: "release"});
+    }
+    drag.mode = "";
+  }
+
+  overlay.addEventListener("wheel", event => {
+    if (!ready) return;
+    event.preventDefault();
+    if (event.shiftKey && state.target && state.target !== "body") {
+      enqueue({kind: "drag", dx: 0, dy: 0, depth: -event.deltaY * 0.0008}, {kind: "release"});
+    } else {
+      state.zoom = Math.min(6, Math.max(0.4, state.zoom * Math.exp(-event.deltaY * 0.0012)));
+      send();
+    }
+  }, {passive: false});
+
+  overlay.addEventListener("keydown", event => {
+    const step = event.shiftKey ? 0.001 : 0.005;
+    const moves = {ArrowLeft: {x: -step}, ArrowRight: {x: step}, ArrowUp: {y: step}, ArrowDown: {y: -step},
+      PageUp: {depth: step}, PageDown: {depth: -step}};
+    if (!(event.key in moves) || !state.target || state.target === "body") return;
+    event.preventDefault();
+    enqueue({kind: "nudge", ...moves[event.key]}, {kind: "release"});
+  });
+
+  window.addEventListener("message", event => {
+    if (event.origin !== location.origin || event.source !== scene.contentWindow) return;
+    const data = event.data;
+    if (data === "hero-remote-equipment-ready") {
+      ready = true;
+      clearTimeout(timer);
+      el("loading").hidden = true;
+      for (const id of ["save", "download", "reset"]) el(id).disabled = false;
+    } else if (data?.type === "hero-remote-fitting-keys") {
+      keys = data.keys;
+      fallbacks = data.fallbacks ?? {};
+      if (!(state.target in keys)) state.target = "";
+      renderTargets();
+      renderEditor();
+    } else if (data?.type === "hero-remote-fitting-pick") {
+      picked(data.target);
+    } else if (data?.type === "hero-remote-fitting-entry") {
+      // The scene has just dragged or nudged the target; keep the draft in step with it.
+      revise(data.key, data.entry, true);
+    } else if (data?.type === "hero-remote-fitting-ack") {
+      const index = pending.findIndex(intent => intent.seq > data.seq);
+      pending.splice(0, index < 0 ? pending.length : index);
+    }
+  });
+
+  el("save").addEventListener("click", async () => {
+    const button = el("save");
+    button.disabled = true;
+    status("Сохранение…");
+    try {
+      const saved = await request(endpoint, {method: "PUT", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({revision, fit: state.fit})});
+      state.fit = saved.fit;
+      revision = saved.revision;
+      dirty = false;
+      send();
+      renderEditor();
+      status("Сохранено в hero_remote/equipment_fit.json. Игра возьмёт правки после перезагрузки страницы.");
+    } catch (error) {
+      status(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  el("download").addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(state.fit, null, 2) + "\n"], {type: "application/json"}));
+    const link = Object.assign(document.createElement("a"), {href: url, download: "equipment_fit.json"});
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+
+  el("reset").addEventListener("click", () => {
+    if (!window.confirm("Сбросить всю посадку к исходной? Файл на диске не изменится, пока не сохранишь.")) return;
+    state.fit = {version: 1, entries: {}};
+    dirty = true;
+    send();
+    renderEditor();
+  });
+
+  window.addEventListener("beforeunload", event => {
+    if (!dirty) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+
+  async function start() {
+    try {
+      const [view, saved, items] = await Promise.all([request("/api/view"), request(endpoint), request(`${endpoint}/catalog`)]);
+      catalog = items;
+      state.fit = saved.fit;
+      revision = saved.revision;
+      renderSlots();
+      send();
+      scene.src = new URL(`${view.scene_url}?fitting`, location.origin).href;
+      timer = setTimeout(() => status("Не удалось загрузить модель.", "error"), 20000);
+      status(saved.writable ? "" : "Файл посадки на этом стенде доступен только для чтения: скачайте JSON и добавьте его в репозиторий.");
+      lookNames = await request(`${view.scene_url}creator-catalog.json`).catch(() => null);
+      fill(el("face"), names("faces"), state.appearance.face);
+      fill(el("hair"), names("hair"), state.appearance.hair);
+    } catch (error) {
+      status(error.message, "error");
+    }
+  }
+
+  start();
+</script>
+</body>
+</html>

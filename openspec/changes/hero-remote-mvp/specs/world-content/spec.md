@@ -1,308 +1,383 @@
-# Мир и контент
+# Peace and content
 
 ## Purpose
-Связный игровой мир с городскими обходами, тропами в тренировочной зоне и разветвлённым подземельем.
+A connected game world with city roundabouts, trails in the training area and an extensive dungeon.
 
 ## ADDED Requirements
 
-### Requirement: Стартовый город
-Мир SHALL содержать 3–4 жилых дома, таверну, ратушу, госпиталь, храм, Рыночный двор, кузню и парикмахерскую. В таверне герой отдыхает и покупает зелья. На Рыночном дворе работает аукцион обычных трофеев. В кузне герой покупает, продаёт и чинит снаряжение. Гильдия и местные жители выдают поручения. Госпиталь принимает героя после поражения и предлагает платную перевязку. Молитва в храме восстанавливает здоровье и прану.
+### Requirement: The Starting City
+The world SHALL contain 3–4 dwellings, a tavern, a town hall, a hospital, a temple, a Market Court, a forge, and a barbershop. In a tavern, a hero rests and buys potions. There's an auction of ordinary trophies in the Market Courtyard; in a blacksmith, a hero buys, sells and repairs equipment; the guild and locals issue errands; the hospital receives the hero after defeat and offers a paid dressing; the temple prayer restores health and prana.
 
-#### Scenario: Город после похода
-- **WHEN** герой возвращается с добычей и повреждениями
-- **THEN** доступны продажа, отдых и получение следующего поручения
+#### Scenario: The city after the hike
+- **WHEN** the hero returns with prey and damage
+- **THEN** sale, rest and receipt of the following order are available
 
-### Requirement: Госпиталь в городе
-Город SHALL содержать проходимое здание госпиталя с вывеской, палатой, кушеткой, перевязочным столом и именным лекарем. Госпиталь отображается на карте. Серверная позиция героя после поражения находится в госпитале.
+### Requirement: Hospital in the city
+The city SHALL have a passable hospital building with a sign, a ward, a couch, a dressing table and a registered physician, the hospital is displayed on the map, the hero's server position after defeat is in the hospital.
 
-#### Scenario: Приём героя
-- **WHEN** камера показывает госпиталь после поражения героя
-- **THEN** игрок видит палату и лекаря, а интерфейс показывает, что герой приходит в себя в госпитале
+#### Scenario: Hero reception
+- **WHEN** the camera shows the hospital after the defeat of the hero
+- **THEN** the player sees the ward and the doctor, and the interface shows that the hero recovers in the hospital.
 
-### Requirement: Тренировочная зона
-Мир SHALL содержать одну карту с полем и лесной частью, низкоуровневыми противниками и возможностями попробовать разные способы действий.
+### Requirement: Training area
+The world SHALL contain one map with a field and a forest, low-level opponents and opportunities to try different ways of acting.
 
-#### Scenario: Первый поход
-- **WHEN** неразвитый герой выходит из города
-- **THEN** он может встретить посильного противника, получить опыт и добычу и вернуться
+#### Scenario: First trek
+- **WHEN** undeveloped hero leaves town
+- **THEN** he can meet a feasible opponent, gain experience and extraction and return.
 
-#### Scenario: Разные лесные противники
-- **WHEN** герой отправляется в последовательные походы и посещает лес
-- **THEN** лесная точка меняет противника по циклу «слизень → дикий кабан → гриб-ворчун». Начало цикла зависит от seed мира, вид сохраняется на весь поход
+#### Scenario: Different Forest Adversaries
+- **WHEN** the hero goes on consecutive hikes and visits the forest.
+- **THEN** the forest point changes the enemy in a cycle of slugs → wild boar → mushrooms. The beginning of the cycle depends on the seed world, the view is preserved for the entire hike.
 
-### Requirement: Занятия между вылазками
-Герой SHALL иногда выбирать между продолжением поручений, охотой, таверной и разговором в гильдии. Выбор учитывает здоровье и ресурсы героя, его черты и недавние занятия. Активное занятие и его таймер сохраняются вместе с миром.
+### Requirement: Classes between trips
+The hero SHALL sometimes choose between continuing errands, hunting, tavern and guild conversation, choosing to take into account the hero's health and resources, his traits and recent occupations, and keeping active and his timer with the world.
 
-#### Scenario: Охота без поручения
-- **WHEN** герой выбирает охоту в лесу, у ручья или в каменоломне
-- **THEN** он идёт к выбранному месту, может вступить в бой с местным противником, собрать добычу и вернуться в город. Охота доступна со старым поручением в журнале или без него
+#### Scenario: Hunting without a errand
+- **WHEN** the hero chooses to hunt in the forest, by the stream or in the quarry
+- **THEN** it goes to the chosen location, it can fight the local enemy, collect the loot and return to the city.
 
-#### Scenario: Пауза в городе
-- **WHEN** герой выбирает эль в таверне или разговор в гильдии
-- **THEN** он идёт к столу в таверне или у доски гильдии, задерживается на время сцены и затем возвращается к обычным делам. Заказанный в таверне эль стоит два золотых, стоимость списывается один раз
+#### Scenario: A pause in town
+- **WHEN** hero chooses ale in a tavern or a conversation in a guild
+- **THEN** he goes to the table in the tavern or at the guild board, stays on stage, and then returns to his usual business.
 
-### Requirement: Обслуживание столов
-В таверне и гильдии SHALL быть официанты. Когда помещение видно, каждый официант ходит по проходам между стойкой и столами с подносом кружек.
+### Requirement: Table maintenance
+The tavern and the guild SHALL have waiters, and when you see the room, every waiter walks down the aisles between the counter and the tables with a tray of mugs.
 
-#### Scenario: Видимое помещение со столами
-- **WHEN** камера показывает зал таверны или гильдию
-- **THEN** посетитель видит своего официанта в зале. Официант ненадолго останавливается у столов и продолжает обход
+#### Scenario: A visible room with tables
+- **WHEN** camera shows the tavern or guild hall
+- **THEN** the waiter stops at the tables for a moment and continues to walk around.
 
-### Requirement: Доступная поверхность
-Открытые зоны SHALL включать проходимые участки вне дорог. Площадь, поле и лесная поляна допускают маршруты по открытой поверхности. Здания, стены и крупные препятствия ограничивают движение. В подземелье связи комнат проходят через доступные проходы.
+### Requirement: The available surface
+Open areas SHALL include off-road areas; the area, the field and the forest clearing allow routes over the open surface; buildings, walls and major obstacles limit traffic; and in the dungeon, the rooms' connections pass through accessible passageways.
 
-#### Scenario: Путь поперёк площади
-- **WHEN** герой идёт к цели на другой стороне открытой площади
-- **THEN** маршрут может пересечь проходимую часть площади вне размеченной дороги
+#### Scenario: The path across the square
+- **WHEN** the hero walks on the other side of the open square.
+- **THEN** the route may cross the passable part of the square outside the marked road
 
-#### Scenario: Путь через лес
-- **WHEN** дерево или ограда перекрывает прямой путь к цели
-- **THEN** герой проходит по доступной поверхности вокруг препятствия либо получает статус недоступной цели
+#### Scenario: The Way Through the Forest
+- **WHEN** A tree or fence blocks the straight path to the goal.
+- **THEN** the hero passes on the accessible surface around the obstacle or receives the status of an inaccessible target.
 
-#### Scenario: Пересечение реки
-- **WHEN** водное русло лежит между героем и сухопутной целью
-- **THEN** маршрут использует проходимую переправу. Карта и 3D-сцена показывают русло и мосты
+#### Scenario: Crossing the river
+- **WHEN** the waterway lies between the hero and the land target
+- **THEN** the route uses a traversable crossing, and the map and the 3D scene show the channel and the bridges.
 
-### Requirement: Выбор охотничьих мест
-Герой и самостоятельные наёмники SHALL выбирать места охоты с учётом здоровья, наличия противников и занятости цели. Для охоты доступны тропа вдоль ручья, Луговые норы, Старый погреб, Заброшенный сад, Берёзовая опушка и Прибрежные камни.
+### Requirement: Choosing hunting sites
+The hero and self-employed mercenaries SHALL choose hunting sites based on health, the presence of opponents and the employment of the target. The trail along the stream, the Meadow Burrows, the Old Cellar, the Abandoned Garden, the Birch Edge and the Coastal Stones are available for hunting.
 
-#### Scenario: Чередование поверхности и подземелья
-- **WHEN** после нескольких поверхностных вылазок персонаж ищет следующую цель
-- **THEN** Старый погреб получает приоритет, если свободен и здоровье позволяет пройти бои. В остальных случаях доступны подходящие поверхностные цели.
+#### Scenario: Alternating Surface and Dungeon
+- **WHEN** after a few superficial attacks, the character is looking for the next target.
+- **THEN** the old cellar is given priority if it is free and healthy to fight, and other suitable surface targets are available.
 
-### Requirement: Уровень обитателей поверхности
-Уровень противника на поверхности SHALL равняться среднему уровню героя и всех авантюристов этого мира с округлением до ближайшего целого.
+### Requirement: Level of surface inhabitants
+The level of the enemy on the surface SHALL be equal to the average level of the hero and all the adventurers of this world, rounded to the nearest whole.
 
-#### Scenario: Появление обычного врага или ключевого патруля
-- **WHEN** на поверхности появляется противник
-- **THEN** он получает общий уровень мира. Здоровье и урон обычных противников растут вместе с уровнем. Учебное чучело сохраняет учебные параметры.
+#### Scenario: The emergence of a common enemy or key patrol
+- **WHEN** the enemy appears on the surface.
+- **THEN** it gets a general level of peace. The health and damage of ordinary opponents increases with the level. The effigy training keeps the learning parameters.
 
-### Requirement: Процедурный Старый погреб
-Старый погреб SHALL генерировать от двух до четырёх боевых комнат за отдельным спуском. Размеры помещений и коридоры зависят от вылазки.
+### Requirement: The procedural old cellar
+The old cellar SHALL generate two to four battle rooms behind a separate descent, and the size of the rooms and corridors depend on the foray.
 
-#### Scenario: Сохранение в Старом погребе
-- **WHEN** герой или самостоятельный наёмник спускается в Старый погреб
-- **THEN** уровень противников соответствует уровню вошедшего на момент входа. Сохранение посреди вылазки восстанавливает ту же карту, пройденные комнаты и уровень противников.
+#### Scenario: Preservation in the Old Cellar
+- **WHEN** A hero or self-employed mercenary descends into the Old Cellar
+- **THEN** the level of the opponents is the level of the one who entered at the time of entry, and the preservation in the middle of the sortie restores the same map, the rooms traveled and the level of the opponents.
 
-### Requirement: Развилки в городе и за городом
-Граф мира SHALL давать несколько путей к одной цели. В городе площадь, Рыночный двор и Переулок печатников связывают основные места петлями. От Учебного поля в лес можно идти напрямую или через тропу вдоль ручья. К входу в подземелье ведут прямая дорога и обход через каменоломню.
+### Requirement: The threat of the Old Cellar
+The health and damage of the Old Cellar's inhabitants SHALL scale to the hero level at the entrance, and at the same level, the occupant of any cellar room should have less health and do less baseline damage than a regular guard in the Archive's hallway.
 
-#### Scenario: Выбор на развилке
-- **WHEN** герою доступны прямой путь и боковая тропа к той же цели
-- **THEN** он выбирает путь автономно. Выбранные участки видны в движении героя и на карте
+#### Scenario: Hero of the Eighth Level
+- **WHEN** the hero of the eighth level compares the opponents of two dungeons
+- **THEN** in the Old Cellar, opponents have 37–45 health and 4–7 baseline damage, and the Archive Hallguard has 56 health and 8 baseline damage.
 
-#### Scenario: Привычный путь на поверхности
-- **WHEN** герой здоров, не отступает и повторил один путь в двух или трёх последних известных проходах через ту же развилку
-- **THEN** он заново оценивает оба маршрута. Менее привычный вариант получает больший вес, если ожидаемая польза разведки оправдывает дополнительное время и риск
+### Requirement: Forklifts in and out of town
+The world count SHALL have multiple paths to one goal: In the city square, Market Yard and Printers' Lane, the main places are connected by loops; from the learning field to the forest, you can walk directly or through a path along a stream; to the entrance to the dungeon, there is a direct road and a roundabout through the quarry.
 
-### Requirement: Путь к цели на поверхности
-Герой и самостоятельные авантюристы SHALL строить путь по поверхности до выбранной цели, включая местные поручения, охоту, возвращение в город и визиты. Планировщик соединяет открытые участки графа в непрерывную траекторию между обязательными остановками и спрямляет её на проходимой поверхности, сохраняя укрытия у известных постов противников. План содержит длину, ожидаемое время, долю открытого пути, точки переправ и причины остановок. Улицу, площадь и развилку можно пройти транзитом.
+#### Scenario: Choice at the fork
+- **WHEN** the hero has a straight path and a side path to the same goal.
+- **THEN** it's autonomously choosing the path, and you can see the selected areas in the hero's motion and on the map.
 
-#### Scenario: Из лагеря углежогов в порт
-- **WHEN** Неля направляет героиню за мешками на портовый склад и доступен более быстрый проходимый путь с сопоставимым риском
-- **THEN** героиня выбирает этот путь без остановок в центре развилки, на площади и у кузни. Прохождение мимо места не порождает визит, приветствие или запись о прибытии
+#### Scenario: The usual way on the surface
+- **WHEN** he is healthy, does not retreat, and repeated one path in the last two or three known passages through the same fork.
+- **THEN** it reevaluates both routes, and the less conventional option gets more weight if the expected intelligence benefits justify the extra time and risk.
 
-#### Scenario: Остановка по пути
-- **WHEN** запланирована закупка, встреча или другая обязательная остановка
-- **THEN** персонаж посещает место, а журнал указывает причину визита. После промежуточного действия персонаж может продолжить путь к исходной цели
+### Requirement: The Way to Goal on the Surface
+The hero and the self-adventurer SHALL navigate the surface to the target, including local errands, hunting, return to the city, and visits. The planner connects the open sections of the graph into a continuous trajectory between the mandatory stops and straightens it on the passable surface, keeping shelters at known enemy posts. The plan contains length, expected time, fraction of the open path, crossing points and reasons for stops. Street, square and fork can be transited.
 
-#### Scenario: Обход и засада
-- **WHEN** короткий путь закрыт или спрямление вывело бы персонажа из укрытия рядом с известным постом
-- **THEN** планировщик исключает закрытые узлы и сохраняет дорожные участки у поста. Если противник всё же перехватит персонажа в пути, текущий план отменяется
+#### Scenario: From the coal-burning camp to the port
+- **WHEN** nelia directs the heroine for bags to the port warehouse and a faster trekking path is available with comparable risk.
+- **THEN** the heroine chooses this path without stopping in the center of the fork, in the square and at the forge, and passing by the place does not generate a visit, a greeting or a record of arrival.
 
-#### Scenario: Препятствие, переправа и вход
-- **WHEN** прямая линия пересекает стену, воду, закрытый проход или границу здания
-- **THEN** маршрут пересекает реку только в открытом коридоре моста. При визите персонаж входит в здание через дверь. Порталы и лестницы используют отдельные переходы. Если доступного пути нет, персонаж пересматривает план
+#### Scenario: Stop on the way
+- **WHEN** planned purchase, meeting or other mandatory stop
+- **THEN** the character visits the place, and the log indicates the reason for the visit, and after an intermediate action, the character can continue on to the original goal.
 
-#### Scenario: Пересчёт и восстановление в пути
-- **WHEN** мир загружается посреди перемещения к цели
-- **THEN** движение продолжается с сохранённого места на траектории. Активный участок и оставшиеся остановки сохраняются. Карта, 3D-сцена и время прибытия соответствуют одной траектории
+#### Scenario: Bypass and ambush
+- **WHEN** shortcut closed or straightening would take the character out of hiding next to a famous post
+- **THEN** the planner eliminates the closed nodes and keeps the road sections at the post, and if the enemy does intercept the character while en route, the current plan is canceled.
 
-### Requirement: Значимый выбор маршрута через Jev
-Сервер SHALL строить и проверять проходимые маршруты. При включённом Jev и доступном бюджете новый значимый выбор между допустимыми маршрутами делается одним запросом. Jev получает идентификаторы путей, ожидаемое время, известные персонажу риски, полезные остановки и относящийся к выбору опыт. Сервер исполняет выбранный путь, пока условия позволяют.
+#### Scenario: Obstacle, crossing and entrance
+- **WHEN** a straight line crosses a wall, water, closed passage or building boundary
+- **THEN** the route crosses the river only in the open corridor of the bridge, and when you visit, the character enters the building through the door, portals and stairs use separate passages.
 
-#### Scenario: Короткая тропа или безопасная дорога
-- **WHEN** для поручения или охоты путь по дорогам дольше как минимум на 6 тиков, а доля открытой местности на коротком пути выше как минимум на 10 процентных пунктов
-- **THEN** Jev выбирает из проверенных путей к одной цели с теми же обязательными остановками. Обычные повороты, транзитные точки, ночное движение и отступление не вызывают запросов
+#### Scenario: Recalculation and Recovery on the Road
+- **WHEN** the world loads in the middle of moving to the target
+- **THEN** the movement continues from the saved location on the trajectory, the active area and the remaining stops are saved.
 
-#### Scenario: Очевидный либо знакомый путь
-- **WHEN** есть единственный допустимый или явно лучший маршрут либо действует проверенная привычка в сопоставимых условиях
-- **THEN** сервер выбирает путь локально без обращения к Jev
+### Requirement: A significant route selection through Jev
+The server SHALL build and verify the routes it is passing. With Jev enabled and an available budget, a new meaningful choice between acceptable routes is made by a single request. Jev receives path identifiers, expected time, known risks, useful stops and selection-related experiences. The server executes the selected path as long as conditions allow.
 
-#### Scenario: Ответ Jev недоступен или устарел
-- **WHEN** нет бюджета, ответа в срок или выбранный путь больше недоступен
-- **THEN** сервер повторно проверяет варианты. При отказе запрошенного Jev персонаж с 75% здоровья и выше выбирает короткий путь, а при меньшем здоровье выбирает более укрытую дорогу. Если идти некуда, персонаж пересматривает цель
+#### Scenario: A short trail or a safe road
+- **WHEN** for errand or hunting, the path on roads is longer at least on 6 ticks, and the proportion of open terrain on short track is higher at least on 10 percentage points
+- **THEN** Jev chooses from proven paths to the same target with the same mandatory stops. Normal turns, transit points, night traffic and retreat do not cause requests
 
-### Requirement: Повторяемые поручения местных НПЦ
-После первого сданного поручения и достижения третьего уровня местные НПЦ SHALL предлагать герою и самостоятельным авантюристам повторяемые поручения по их уровню. Персонаж оценивает путь, здоровье, награду и статус. Новую вылазку можно отложить дважды до следующих походов. Очередное поручение появляется после сдачи и передышки между вылазками.
+#### Scenario: The obvious or familiar path
+- **WHEN** have a single, or clearly better, route or have a proven habit in comparable conditions
+- **THEN** the server selects a path locally without accessing Jev.
 
-#### Scenario: Разные квестодатели
-- **WHEN** персонаж сдал повторяемое поручение и несколько квестодателей готовы предложить работу
-- **THEN** следующий заказ предлагает НПЦ, которому персонаж дольше всего не сдавал работу. В очереди участвуют все именные жители с рабочими местами, включая гильдию, дозорные посты и порт. У НПЦ с несколькими подходящими заданиями последнее сданное поручение исключается из выбора
+#### Scenario: Jev's answer is unavailable or out of date
+- **WHEN** no budget, no response on time or no chosen path is available
+- **THEN** the server rechecks the options. If the Jev you asked for fails, the character with 75% health and above chooses a short path, and with less health chooses a more sheltered path.
 
-#### Scenario: Свои поручения у каждого НПЦ
-- **WHEN** персонаж подходит по уровню и наступила очередь работающего НПЦ
-- **THEN** у каждого именного жителя есть хотя бы два повторяемых поручения. Получение и сдача происходят на его рабочем месте. Дозорные и лесные работники видны на своих постах до открытия Горного Затвора
+### Requirement: Repeated instructions from local NPCs
+After the first assignment is given and the local NPC reaches the third level, it SHALL offer the hero and the independent adventurers repeated errands according to their level. The character assesses the path, health, reward and status. The new foray can be postponed twice until the next hike. The next errand appears after the surrender and respite between forays.
 
-#### Scenario: Поручение в пути
-- **WHEN** игра загружает сохранение с принятым повторяемым поручением
-- **THEN** сохраняются квестодатель, идентификатор, уровень, свидетельства и порядок следующих предложений. Герой сдаёт работу там, где получил поручение
+#### Scenario: Different quest-makers
+- **WHEN** the character has passed a repeated assignment and several questoresters are ready to offer a job.
+- **THEN** the next order is offered to the NPC, which the character has not given a job for the longest time, and all registered residents with jobs, including the guild, patrol posts and the port, are in line.
 
-#### Scenario: Очередное дело и поход в архив
-- **WHEN** подготовлена очередная вылазка в архив и герой ещё не принял следующее местное поручение
-- **THEN** новое местное поручение уступает походу. После сдачи местного поручения путь обратно в город считается завершением этой вылазки
+#### Scenario: Each SPC has its own instructions
+- **WHEN** the character is suitable for the level and it is the turn of the working NPC
+- **THEN** every resident has at least two repeatable errands, and the receipt and delivery take place at his or her workplace, and the patrol and forest workers are visible at their posts before the opening of the Mountain Shutter.
 
-#### Scenario: Поручения ратуши до 26-го уровня
-- **WHEN** ратуша подбирает поручение персонажу младше 26-го уровня
-- **THEN** Савва может поручить сверить гири на Рыночном дворе, сверить журнал у паромной будки или проверить межевые метки у верхней выработки
+#### Scenario: An assignment on the way
+- **WHEN** the game loads the save with a accepted repeat order
+- **THEN** the questor, the identifier, the level, the testimonials and the order of the next sentences are saved.
 
-#### Scenario: Новое поручение опытному авантюристу
-- **WHEN** авантюрист 28-го уровня ищет работу и на доске осталось непринятое поручение третьего уровня
-- **THEN** писарь предлагает поручение 28-го уровня с несколькими этапами. С 26-го уровня он выбирает из сводки двух застав, проверки поставок угля и согласования переправы для лекарей. Уровень и прогресс принятого поручения сохраняются при повышении уровня и загрузке мира
+#### Scenario: Another business and a trip to the archives
+- **WHEN** prepared another sortie to the archive and the hero has not yet accepted the next local assignment
+- **THEN** the new local errand gives way to the campaign, and once you've given a local errand, the way back to the city is considered the end of the trip.
 
-#### Scenario: Возвращение за наградой
-- **WHEN** герой выполнил дело ратуши за пределами города и возвращается в безопасную зону
-- **THEN** он сохраняет цель до сдачи в ратуше. Загрузка мира восстанавливает текущую цель, срок следующего предложения и очередь городских поручений
+#### Scenario: Town Hall commissions up to 26 level
+- **WHEN** town Hall picks up an assignment for a character under the 26 level
+- **THEN** savva can instruct to check weights at the Market Yard, to check the magazine at the ferry booth or to check the boundary marks at the upper output.
 
-#### Scenario: Сверка переправы
-- **WHEN** герой берёт с доски поручение о переправе
-- **THEN** он сначала получает выписку у рынка, затем сверяет её с журналом переправы и возвращается к Савве. Дневник показывает каждое найденное свидетельство
+#### Scenario: A new assignment to an experienced adventurer
+- **WHEN** adventurer 28 level looking for a job and the board was left unaccepted assignment of the third level
+- **THEN** the clerk proposes a 28-level assignment with several stages. From 26-level, he chooses from a summary of two outposts, a check on coal supplies and a coordination of the passage for healers. The level and progress of the accepted assignment are maintained as the level rises and the world is loaded.
 
-### Requirement: Дела и открытия на поверхности
-Карта поверхности SHALL включать переправу у ручья, каменоломню, озёрный берег и горный перевал. У каждого места есть строения и реквизит, именные NPC, противники, поручения и пешеходные связи с другими местами. Клиент показывает строения, NPC и противников до взаимодействия с ними.
+#### Scenario: Return for the award
+- **WHEN** hero completes town hall work outside the city and returns to the safe zone
+- **THEN** it keeps the target until it's delivered at the town hall, and the loading of the world restores the current target, the deadline for the next sentence, and the queue of city assignments.
 
-#### Scenario: Пропавший знак на переправе
-- **WHEN** герой узнаёт в таверне о пропавшем знаке безопасного брода и встречает смотрительницу у паромной будки и рыбацкого навеса
-- **THEN** он может разведать брод, пройти берегом в обход гнезда береговых крыс и доложить смотрительнице. После восстановления знака короткий путь к лесу остаётся доступным в следующих вылазках
+#### Scenario: Cross-border reconciliation
+- **WHEN** hero takes off board commission to cross
+- **THEN** he gets a statement from the market, then checks it against the shipping log, and he goes back to Sava.
 
-#### Scenario: Журнал смены в каменоломне
-- **WHEN** мастер у табельной просит принести журнал смены
-- **THEN** герой может пройти за журналом верхней тропой или зачистить нижнюю выработку от грибных мобов и открыть тайник. Вагонетки и навес мастера видны на местности. Сдать журнал и пополнить простые припасы можно у мастера
+### Requirement: Businesses and Discoveries on the Surface
+The surface map SHALL include a creek crossing, a quarry, a lakeside and a mountain pass, each site has buildings and props, NPCs, opponents, errands and foot links to other locations, and the client shows buildings, NPCs and opponents before interacting with them.
 
-#### Scenario: Утраченные буйки у озера
-- **WHEN** лодочница у причала и лодочного сарая просит найти сорванные буйки
-- **THEN** герой обследует камышовые отмели, может обойти гнездо панцирных крабов по берегу и возвращает буйки лодочнице. На карте открывается размеченная тропа вдоль озера
+#### Scenario: Missing sign at crossing
+- **WHEN** the hero learns in the tavern about the missing sign of a safe ford and meets the caretaker at the ferry booth and the fishing canopy.
+- **THEN** he can scout the ford, walk ashore around the nest of the coastal rats, and report to the caretaker, and once the sign is restored, the short path to the forest remains available in the following forays.
 
-#### Scenario: Сети на дальнем берегу
-- **WHEN** береговая тропа открыта и рыбак у коптильни просит вернуть унесённые сети
-- **THEN** герой идёт вдоль озера к дальнему берегу, забирает сети и сдаёт их рыбаку. У коптильни становятся доступны дорожные припасы
+#### Scenario: The change log in the quarry
+- **WHEN** the master of the service asks to bring the change magazine
+- **THEN** the hero can follow the magazine on the upper path, or clean the bottom of the production of mushroom mobs and open the stash. The wagonettes and the canopy of the master are visible on the ground. You can take the magazine and replenish simple supplies from the master.
 
-#### Scenario: Сигнальный огонь в горах
-- **WHEN** дозорная у караульной хижины просит доставить масло к погасшему маяку
-- **THEN** герой поднимается по короткому уступу с гнёздами скальных гарпий или по длинной тропе мимо каменных туров. После возвращения к дозорной маяк становится видимым ориентиром на перевале и открывается поручение о пропавшем геодезисте
+#### Scenario: Lost buoys by the lake
+- **WHEN** boatwoman at the dock and boat shed asks to find thwarted buoys
+- **THEN** he explores the cane banks, can walk around the nest of shell crabs along the shore and returns the buoys to the boathouse.
 
-#### Scenario: Пропавший геодезист
-- **WHEN** дозорная направляет героя к разбитому геодезическому лагерю за маяком
-- **THEN** герой находит геодезиста, выбирает доступный путь обратно и сопровождает его к караульной хижине. Геодезист отмечает на карте постоянный спуск к каменоломне
+#### Scenario: Networks on the far shore
+- **WHEN** the coast trail is open and the fisherman at the smokehouse asks to return the carried-away nets
+- **THEN** he goes along the lake to the far shore, takes the nets and gives them to the fisherman.
 
-### Requirement: Великое море и западный порт
-Вдоль западной стороны карты SHALL проходить берег Великого моря. 3D-сцена показывает прибой, Соляную пристань, портовую контору, склад, маяк и причаленные суда. Карта показывает берег и порт. Соляная тропа от кузни ведёт к пристани и торговому порту.
+#### Scenario: Signal fire in the mountains
+- **WHEN** watchman at the guard hut asks to deliver oil to the extinguished lighthouse
+- **THEN** he climbs a short ledge with nests of rock harpy or a long trail past stone tours, and when he returns to the watch, the lighthouse becomes a visible landmark on the pass, and an errand about the missing surveyor is opened.
 
-#### Scenario: Путь к Соляной пристани
-- **WHEN** герой идёт из города на пристань или к портовому складу
-- **THEN** путь проходит по суше и настилу. Маршруты не пересекают открытое море. Степан работает на пристани, Марфа принимает отчёты у склада
+#### Scenario: Missing surveyor
+- **WHEN** watchman directs hero to broken geodesic camp behind lighthouse
+- **THEN** he finds the surveyor, picks the available way back, and escorts him to the guard hut.
 
-#### Scenario: Соль по описи
-- **WHEN** персонаж подходящего уровня принимает портовое поручение Марфы
-- **THEN** он сверяет пломбы со Степаном на пристани, исправляет номер в ведомости на складе и сдаёт работу Марфе. Поручение сохраняет ход проверки и выдаёт награду один раз
+### Requirement: The Great Sea and the Western Port
+The Great Sea coast SHALL run along the western edge of the map. The 3D scene shows surf, Salt Pier, the port office, the warehouse, the lighthouse, and moored ships. The map shows the coast and port. The Salt Trail leads from the smithy to the pier and trading port.
 
-### Requirement: Парикмахерская в городе
-В городе SHALL быть доступная с улицы парикмахерская с узнаваемой вывеской, рабочим помещением и именным NPC-парикмахером. В помещении видны кресло, зеркало, инструменты для волос и бороды, краски для рисунков на теле и набор для макияжа. [Правила изменения внешности](../character-identity/spec.md).
+#### Scenario: The Way to the Salt Wharf
+- **WHEN** the hero goes from the city to the pier or to the port warehouse
+- **THEN** the route is over land and deck, the routes do not cross the open sea, Stepan works on the marina, Martha takes reports at the warehouse.
 
-#### Scenario: Визит к парикмахеру
-- **WHEN** герой выбирает визит и приходит в парикмахерскую
-- **THEN** он проходит от входа к рабочему месту, взаимодействует с парикмахером и после обслуживания возвращается к своим делам
+#### Scenario: Salt in inventory
+- **WHEN** character of the appropriate level accepts the port order of Marfa
+- **THEN** he checks the seals with Stepan at the marina, corrects the number on the warehouse sheet, and gives the job to Marfa, and the commission keeps the check going and gives the reward once.
 
-### Requirement: Подземелье
-На поверхности SHALL находиться каменная сторожка с лестницей. Её проём переводит героя 5–25 уровня в отдельную сцену Архивов со своей мини-картой. План нового захода зависит от seed мира и номера захода. Прямой путь к начальнику и обход через ремонтный лаз сохраняют связность. В Архивах два эпических и два легендарных противника.
+### Requirement: Barber in the city
+The city SHALL have a street-accessible hairdresser with a recognizable sign, a working room and a personalized NPC hairdressers. In the room you can see a chair, a mirror, tools for hair and beard, paints for drawings on the body and a set for makeup. [Rules for changing appearance](../character-identity/spec.md).
 
-#### Scenario: Герой возвращается из Архивов
-- **WHEN** герой выходит через лестницу, в том числе после превышения предельного уровня входа
-- **THEN** лестница возвращает его на поверхность. Требования к уровню проверяются при новом спуске
+#### Scenario: Visit to the hairdresser
+- **WHEN** the hero chooses a visit and comes to the barbershop
+- **THEN** it goes from the entrance to the workplace, interacts with the barber and after service returns to his business.
 
-#### Scenario: Туман войны
-- **WHEN** герой идёт по неизвестному коридору
-- **THEN** карта и сцена постепенно открывают проход и ближайшую комнату. За пределами изученной области геометрия и мобы скрыты
+### Requirement: Underground
+The surface SHALL have a stone gatehouse with a staircase, and the opening takes the 5–25 level hero into a separate Archives scene with his own mini-map. The plan for a new approach depends on the world's seed and the call number. The direct path to the commander and the detour through the repair manhole retains connectivity. The Archives have two epic and two legendary enemies.
 
-#### Scenario: Осмотр и бой
-- **WHEN** герой приближается к комнате с группой мобов
-- **THEN** мобы видны до боя. Каждый занимает отдельное место и остаётся там после победы над соседним мобом
+#### Scenario: The hero returns from the Archives
+- **WHEN** the hero goes through the stairs, including after exceeding the entry limit
+- **THEN** the ladder brings it back to the surface, and the level requirements are checked on the new descent.
 
-#### Scenario: Зачистка Архивов после выполнения цели
-- **WHEN** группа выполнила цель поручения и может продолжать дневную вылазку
-- **THEN** она идёт к оставшимся принятым целям, а после них выбирает ближайшую по проходам комнату, где остались противники. Бои, открытые проходы и состояния сундуков относятся к тому же плану. Когда противников больше нет, группа идёт к выходу.
+#### Scenario: The Fog of War
+- **WHEN** the hero walks through an unknown corridor.
+- **THEN** the map and the stage gradually open the passageway and the nearest room.
 
-#### Scenario: Продолжение похода
-- **WHEN** игрок возвращается в сохранённый поход
-- **THEN** план, открытая геометрия и ещё живые враги соответствуют текущей вылазке. При следующем заходе исследование начинается заново. Размеры залов, длины коридоров и боковые связи могут измениться
+#### Scenario: Inspection and combat
+- **WHEN** hero approaches room with mob group
+- **THEN** mobs are visible before the fight, each occupying a separate place and staying there after defeating the next mob.
 
-### Requirement: Сундуки и мимики
-В кладовой, хранилище и цистерне SHALL быть сундуки. Если в комнате остались враждебные мобы, взаимодействие ждёт зачистки. У каждого сундука в посещённой зачищенной комнате герой подходит к нему и открывает его до перехода в следующую комнату. Вид обычного сундука до открытия не выдаёт мимика. Исход определяется seed мира, номером захода и комнатой.
+#### Scenario: Cleaning up Archives after completing the goal
+- **WHEN** the group has fulfilled the purpose of the order and can continue the day trip
+- **THEN** it goes to the remaining adopted targets, and then it picks the room next to the aisles, where the opponents are left, and the fighting, the open passages, the states of the chests are all in the same plan, and when the opponents are gone, the group goes to the exit.
 
-#### Scenario: Обычный сундук
-- **WHEN** герой закончил подход к обычному сундуку
-- **THEN** крышка открывается. Модель открытого сундука и доступная добыча сохраняются в текущем заходе. Повторное посещение не выдаёт добычу второй раз
+#### Scenario: Continuing the march
+- **WHEN** player returns to the saved trek
+- **THEN** the plan, the open geometry, the still-living enemies match the current foray. The next time we approach, the exploration starts anew. Hall sizes, corridor lengths, and lateral connections can change.
 
-#### Scenario: Замаскированный мимик
-- **WHEN** герой заканчивает осмотр сундука-мимика
-- **THEN** на месте сундука появляется мимик и начинается бой. Добыча мимика доступна после победы
+### Requirement: Chests and facial expressions
+The storeroom, the vault, the cistern SHALL have chests. If there are hostile mobs in the room, the interaction is waiting to be cleaned. Every chest in the cleaned room visited, the hero walks up to it and opens it before moving to the next room. The appearance of a regular chest before opening does not give a facial expression. The outcome is determined by the seed of the world, the number of call and the room.
 
-### Requirement: Тела побеждённых противников
-Тело побеждённого противника SHALL появляться после завершения боевой анимации на месте схватки. Время его присутствия отсчитывается от победы и сохраняется при перезагрузке.
+#### Scenario: A common chest
+- **WHEN** the hero finished approaching the ordinary chest
+- **THEN** the open chest model and available prey are retained in the current approach.
 
-#### Scenario: Тело исчезает
-- **WHEN** после победы истекают 40 тиков активного времени
-- **THEN** тело исчезает из сцены. На паузе отсчёт останавливается
+#### Scenario: A disguised facial expression
+- **WHEN** hero finishes inspection of chest-familiarism
+- **THEN** the chest is where the facial expressions appear and the fight begins.
 
-### Requirement: Ограниченный состав
-Контент MVP SHALL включать значимых городских и гильдейских NPC, обычных противников разного вида и четырёх редких противников. Действующие персонажи используют общий механизм решений и личное состояние. Герой, пять искателей из гильдии и именные NPC используют [профиль личности](../character-identity/spec.md) и [личную память](../character-memory/spec.md). Фоновая жизнь использует визуальные маршруты.
+### Requirement: Clearing a quest location
+A clearance objective SHALL count enemies that are defeated or flee from the location. It SHALL become ready for turn-in when the last enemy leaves. Enemy flight does not award combat loot or experience. Separate item recovery objectives still require the item.
 
-#### Scenario: Обычный монстр
-- **WHEN** начинается бой с обычным противником
-- **THEN** противник получает собственный профиль и выбирает из действий, доступных его виду и текущему состоянию
+#### Scenario: All enemies flee the pump room
+- **WHEN** the last surviving enemy flees the pump room
+- **THEN** the room is clear and the objective is ready to turn in, including when every enemy fled.
 
-### Requirement: Гильдия приключенцев
-В гильдии SHALL быть доска с поручениями и поиском группы, столы и зона ожидания. В составе гильдии SHALL быть маг, лекарь, воин, паладин и охотница. Гильдия содержит отдельный уголок дрессировки с тренером. Доступность их объявлений меняется от похода к походу.
+#### Scenario: The hero leaves enemies behind
+- **WHEN** the hero retreats and enemies remain in the room
+- **THEN** the objective remains active, and the remaining enemies are present on return.
 
-#### Scenario: Подготовка к групповому походу
-- **WHEN** у героя есть контракт в подземелье и опубликовано объявление свободного искателя приключений
-- **THEN** герой может осмотреть доску и выбрать поход в одиночку или в группе. Свободные искатели приключений видны в гильдии и отмечены на карте
+#### Scenario: An enemy flees during an unrelated hunt
+- **WHEN** a forest enemy flees and the hero has no active clearance quest for the forest
+- **THEN** the encounter ends without completing a quest objective.
 
-### Requirement: Самостоятельные вылазки искателей
-Свободный искатель SHALL периодически выходить из гильдии по собственному маршруту. Он выбирает поручения, сражается, получает награды, отдыхает в общем зале таверны и может молиться своему покровителю. Состояние его кампании, личные запасы и развитие сохраняются.
+#### Scenario: A save already records the room as clear
+- **WHEN** the hero continues an expedition whose accepted clearance objective is still active for a room already marked clear
+- **THEN** the objective becomes ready to turn in with no additional encounter.
 
-#### Scenario: Искатель в пути
-- **WHEN** искатель покидает гильдию для своей вылазки
-- **THEN** он временно исчезает из числа кандидатов на найм. На поверхности виден его маршрут. Личное подземелье искателя остаётся отдельным от карты героя.
+### Requirement: Bodies of defeated opponents
+The body of the defeated opponent SHALL appear after the combat animation is completed at the site of the fight, the time of his presence is counted from the victory and stored during the reboot.
 
-### Requirement: Дворфийская крепость
-Горный Затвор SHALL требовать завершения пяти поручений на детали ключа и уровень героя от 30 до 50 включительно. Каждое поручение ведёт от своего квестодателя по маршруту стоянок наземных дозоров, которые герой зачищает с группой. Сдача последнего поручения собирает ключ.
+#### Scenario: The body disappears
+- **WHEN** after the victory, the 40 active time ticks expire.
+- **THEN** the body disappears from the stage. The countdown stops.
 
-#### Scenario: Проход на следующий этаж
-- **WHEN** герой с ключом заходит в крепость и одолевает стража этажа
-- **THEN** открывается спуск. Крепость содержит казармы, литейную и рунную твердыню с раздельными картами проходов. Этаж, открытые комнаты и прогресс сохраняются.
+### Requirement: Limited composition
+MVP content SHALL include significant urban and guild NPCs, common adversaries of all kinds, and four rare adversaries. The characters use a common decision mechanism and personal state. The hero, five guild seekers, and named NPCs use [personality profile](../character-identity/spec.md) and [Personal Memory](../character-memory/spec.md).
 
-### Requirement: Идентичность при возрождении
-Герой, наёмники, именные NPC и босс SHALL сохранять actor_id и личную память. Профиль наёмника используется и в самостоятельной вылазке, и в группе героя. Обычные монстры при новом появлении получают новый actor_id и личность; прежний опыт героя о типе существа сохраняется. Босс получает новый encounter_id при заходе, сохраняя личность. Поражение героя завершает заход как выход.
+#### Scenario: A Normal Monster
+- **WHEN** beginning a battle with a normal opponent
+- **THEN** the opponent gets his own profile and chooses from the actions available to him or her in the current state.
 
-#### Scenario: Повтор босса
-- **WHEN** герой входит в новый заход
-- **THEN** босс помнит допустимые прошлые встречи, но награды относятся к новому encounter_id
+### Requirement: Characteristic rules of opponents
+Pilot opponents SHALL have discernible habits and at least one reason to change the hero's approach: the Bone Guard holds a post, the boar prepares a jerk, the facial expression opens when interacting with the chest. The hero takes into account the available observations, terrain and capabilities of his equipment. The characteristic actions retain the current rules of reward and exit from battle.
 
-### Requirement: Обновление зон и знаний
-Обычные противники поля/леса SHALL восстанавливаться только при начале нового похода из города и только вне активного боя. Добыча остаётся до конца текущего похода/захода, затем удаляется. Открытая геометрия сохраняется на карте текущего захода. Новый заход сбрасывает туман войны, состояния сундуков и групп.
+#### Scenario: Exiting the Guard Zone
+- **WHEN** the hero successfully goes abroad post bone guard
+- **THEN** the guard stops pursuing and returns to his post, an event considered a way out of battle without victory or prey.
 
-#### Scenario: Новый поход
-- **WHEN** герой зачистил поле и вернулся в город
-- **THEN** следующий поход создаёт новых противников; прежние личности не копируются и не возникают враги поверх текущего боя
+#### Scenario: The hero notices the preparation of the jerk
+- **WHEN** the boar is preparing for a jerk and the hero may notice it.
+- **THEN** the hero can choose to defend, retreat, or take other actions with risk in mind.
 
-### Requirement: Двухэтажная таверна
-Таверна SHALL иметь двухэтажный фасад, общий зал с баром и лестницу в комнату отдыха. Внизу обслуживает трактирщица, бывают отдыхающие приключенцы и городские NPC. В общем зале возможны поручение и потасовка. Наверху находятся кровать и ведро с водой. Платный сон начинается только ночью, если до рассвета хватает времени на весь отдых.
+### Requirement: The Adventure Guild
+The guild SHALL have a board with errands and group searches, tables and a waiting area, a magician, a healer, a warrior, a paladin and a hunter, a guild with a separate training area with a coach, and the availability of their ads varies from hike to hike.
 
-#### Scenario: Отдых наверху
-- **WHEN** герой выбирает платный отдых
-- **THEN** он поднимается по лестнице, платит 5 золотых и через 30 активных секунд восстанавливает до 15% максимального здоровья при стандартном балансе.
+#### Scenario: Preparing for a group hike
+- **WHEN** hero has a contract in the dungeon and published an announcement of a free adventurer
+- **THEN** the hero can look around the board and choose to hike alone or in a group.
 
-#### Scenario: Рассвет близко
-- **WHEN** герой хочет отдохнуть днём или ночь закончится раньше оплаченного отдыха
-- **THEN** комната не оплачивается. Герой рассматривает доступные способы лечения.
+### Requirement: Self-directed searchers
+The free seeker SHALL periodically leave the guild on his own route, picking errands, fighting, receiving awards, resting in the common tavern hall and may pray to his patron, and his campaign condition, personal supplies and development are preserved.
+
+#### Scenario: The Seeker on the Road
+- **WHEN** seeker leaves the guild for his sortie
+- **THEN** he's temporarily out of the recruiting pool, and you can see his route on the surface, and the searcher's personal dungeon is separated from the hero's map.
+
+### Requirement: Personal file of the seeker
+The self-adventurer SHALL have a long-term goal with a personal motive and an immediate step. Training, equipment and errands can help advance a cause when they give the right skill, information, resources or support. The seeker can change the plan after a failure or a new finding. The goal, the steps passed and the confirmed results are preserved.
+
+#### Scenario: Preparation after the ambush
+- **WHEN** lada failed to make the coast trail and sees another path to her goal
+- **THEN** she can prepare, find a roundabout, or call someone she knows, and the card shows what she wants and what she's going to do next.
+
+#### Scenario: Transition from solo outing to squad
+- **WHEN** the searcher joins the hero's squad or the world loads after the restart
+- **THEN** the individual goal, the immediate step, and the history of the confirmed results are preserved.
+
+### Requirement: General history of the city
+The base game SHALL involve multi-stage cases with a set, development and denouement. The stage can open up a new lead, path or possibility of action. The hero and the seekers can participate in the same case for different reasons. The confirmed consequences of the denouement are visible in the world and diary. Access to the story chains is part of the base game.
+
+#### Scenario: One find, two goals
+- **WHEN** in the case of “extinguished lighthouse” Lada and Klim learn about one find on the shore
+- **THEN** lada can use it to find a safe trail, and Klim can use it to find a caretaker.
+
+#### Scenario: Hero was absent at the denouement
+- **WHEN** the case was completed during the absence of the player.
+- **THEN** when you return, you see the outcome and the contributions of the seekers, and the consequences are available in the world.
+
+### Requirement: The Dvorf Fortress
+The Mountain Shutter SHALL complete five key details and hero level assignments from 30 to 50 inclusive, each task leads from its questor to the route of the ground patrols that the hero clears with the group, the delivery of the last order collects the key.
+
+#### Scenario: Passage to the next floor
+- **WHEN** the hero with a key enters the fortress and overcomes the guards of the floor
+- **THEN** the fortress contains barracks, foundry and rune strongholds with separate maps of passageways, floor, open rooms and progress are preserved.
+
+### Requirement: Identity in Revival
+The hero, the mercenaries, the name NPC and the boss SHALL preserve the actor_id and personal memory. The profile of the mercenary is used in both the self-driving and the hero's group. The usual monsters, when they reappear, get a new actor_id and personality; the previous experience of the hero about the type of creature is preserved. The boss receives a new encounter_id on the go, preserving his identity. The defeat of the hero concludes the approach as an exit.
+
+#### Scenario: Boss's replay
+- **WHEN** hero enters a new set
+- **THEN** boss remembers past meetings, but rewards refer to new encounter_id
+
+### Requirement: Updating Zones and Knowledge
+Ordinary field/forest opponents SHALL recover only when they start a new march out of town and only outside of active combat. The prey stays until the end of the current hike/set, then is removed. Open geometry is stored on the map of the current call. The new set drops the fog of war, the state of the chests and groups.
+
+#### Scenario: A New Hike
+- **WHEN** the hero cleared the field and returned to the city.
+- **THEN** the next campaign creates new opponents; the former personalities do not copy and do not appear enemies on top of the current battle.
+
+### Requirement: Two-storey tavern
+The tavern SHALL have a two-story facade, a common hall with a bar and a staircase to five beds. The bottom is served by a tavern. There is a errand and a fight in the common hall. Players and free adventurers share the same beds and get the same rest effect. Paid sleep begins at night, when there is enough time for all the rest before dawn.
+
+#### Scenario: Rest upstairs
+- **WHEN** hero chooses paid rest
+- **THEN** the hero chooses a free bed, walks to it through the stairs and bedroom, pays 5 gold and restores to 15% maximum health through 30 active seconds at standard balance.
+
+#### Scenario: All seats are occupied
+- **WHEN** all five beds have guests.
+- **THEN** the innkeeper reports that there are no vacant seats, the gold remains with the visitor, the vacated bed is available for new armor.
+
+#### Scenario: Dawn is coming
+- **WHEN** the hero wants to rest during the day or the night will end before the paid rest
+- **THEN** the hero is considering the available treatments.
+
+### Requirement: Illustrated Book of Instructions
+
+The magazine SHALL show illustrations for errands on the roads, at the guild, in the archive and at the fortress, names of known destinations and delivery should open a map with a tag, for the not yet open room of the archive, a reference to a known entrance should be shown.
+
+#### Scenario: Switching between orders
+- **WHEN** player opens another order
+- **THEN** the cover is updated with the task, the square thumbnails in the list are kept in shape, and when you load the image on the site, you see the assignment icon.
+
+#### Scenario: Transition to the place of delivery
+- **WHEN** player clicks on the name of the place of delivery
+- **THEN** the card with a mark on the place of delivery is opened, and the order and the route of the hero are saved.

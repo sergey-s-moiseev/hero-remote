@@ -1,19 +1,55 @@
 extends Node3D
 
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
+const EquipmentVisual = preload("res://equipment_visuals.gd")
+const EquipmentFit = preload("res://equipment_fit.gd")
+const GUILD_HALL = preload("res://assets/profile/guild-hall.webp")
+const STONE_TERRACE = preload("res://assets/profile/stone-terrace.webp")
+const MIN_FRAME_HEIGHT := 2.85
+const FRAME_CENTER := 1.12
 
 var avatar := HeroAvatar.new()
+var turntable := Node3D.new()
 var camera := Camera3D.new()
 var last_request := ""
+var last_gear_revision := -1
 var target_angle := -0.30
 var still := false
+var request_revision := -1
+var ready_revision := -2
 var ready_sent := false
+var request_property: String
+
+
+func _init(property := "heroRemoteEquipment") -> void:
+	request_property = property
 
 
 func _ready() -> void:
+	var backdrop := STONE_TERRACE
+	if OS.has_feature("web"):
+		EquipmentFit.load_saved()
+		var panel: Variant = JavaScriptBridge.eval("location.search")
+		if panel == "?honor":
+			request_property = "heroRemoteHonor"
+		if panel in ["?honor", "?party"]:
+			backdrop = GUILD_HALL
+	else:
+		set_process(false)
+	var backdrop_layer := CanvasLayer.new()
+	backdrop_layer.layer = -1
+	add_child(backdrop_layer)
+	var plate := TextureRect.new()
+	plate.texture = backdrop
+	plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	plate.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop_layer.add_child(plate)
+	plate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var lighting := WorldEnvironment.new()
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
+	environment.background_mode = Environment.BG_CANVAS
+	environment.background_canvas_max_layer = -1
 	environment.background_color = Color("#30271c")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#f1e4d3")
@@ -32,42 +68,58 @@ func _ready() -> void:
 	add_child(rim)
 
 	avatar.hide()
-	avatar.rotation.y = target_angle
-	add_child(avatar)
+	turntable.rotation.y = target_angle
+	add_child(turntable)
+	turntable.add_child(avatar)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 2.13
-	camera.position = Vector3(0, 1.40, 4.5)
+	camera.size = MIN_FRAME_HEIGHT
+	camera.position = Vector3(0, FRAME_CENTER + .46, 4.5)
 	add_child(camera)
-	camera.look_at(Vector3(0, .94, 0))
+	camera.look_at(Vector3(0, FRAME_CENTER, 0))
 	camera.make_current()
 
 
 func _process(delta: float) -> void:
-	var raw: Variant = JavaScriptBridge.eval("window.parent.heroRemoteEquipment || ''")
+	var raw: Variant = JavaScriptBridge.eval("window.parent.%s || ''" % request_property)
 	if raw is not String or raw.is_empty():
 		avatar.hide()
 		return
-	if raw != last_request:
+	if raw != last_request or last_gear_revision != EquipmentVisual.gear_revision:
 		var request: Variant = JSON.parse_string(raw)
 		if request is not Dictionary:
 			return
 		last_request = raw
+		request_revision = int(request.get("revision", -1))
 		apply_look(request)
+		last_gear_revision = EquipmentVisual.gear_revision
+	if advance_preview(delta) and ready_revision != request_revision:
+		ready_revision = request_revision
+		_notify_ready.call_deferred(request_revision)
+
+
+func advance_preview(delta: float) -> bool:
 	if avatar.fit_profile.is_empty():
-		return
+		return false
 	avatar.show()
 	var blend := 1.0 if still else 1.0 - exp(-delta * 15.0)
-	avatar.rotation.y = lerp_angle(avatar.rotation.y, target_angle, blend)
+	turntable.rotation.y = lerp_angle(turntable.rotation.y, target_angle, blend)
 	avatar.animate(0.0 if still else delta, 0.0, 0.0, "idle", 1.0)
 	_frame_equipment(blend)
-	if not ready_sent:
-		ready_sent = true
-		_notify_ready.call_deferred()
+	return true
 
 
 func apply_look(request: Dictionary) -> void:
+	EquipmentVisual.set_less_motion(bool(request.get("less_motion", false)))
 	avatar.configure(request.get("gender", "male"), request.get("equipment", {}),
-		request.get("details", {}), false, request.get("appearance", {}))
+		request.get("details", {}), false, request.get("appearance", {}), float(request.get("level", 1)))
+	if is_instance_valid(avatar.meshy) and is_instance_valid(avatar.meshy.skeleton):
+		var rig := avatar.meshy.skeleton
+		var hips := rig.find_bone("hips")
+		if hips >= 0:
+			var pivot := avatar.to_local(rig.to_global(rig.get_bone_global_rest(hips).origin))
+			avatar.position = Vector3(-pivot.x, 0, -pivot.z) * avatar.scale.x
+	else:
+		avatar.position = Vector3.ZERO
 	target_angle = float(request.get("angle", -0.30))
 	still = bool(request.get("still", false))
 
@@ -75,31 +127,30 @@ func apply_look(request: Dictionary) -> void:
 func _frame_equipment(blend: float) -> void:
 	var frame := get_viewport().get_visible_rect().size
 	var aspect := frame.x / maxf(frame.y, 1.0)
-	var left := -.45
-	var right := .45
-	var up := camera.global_basis.y
-	var bottom := 0.0
-	var top := 1.88
-	for slot in ["main_hand", "off_hand"]:
+	var radius := .45
+	var half_height := MIN_FRAME_HEIGHT * .5
+	var pitch := camera.global_basis.y
+	for slot in ["main_hand", "off_hand", "head", "back"]:
 		var item: Node3D = avatar.generated.get(slot)
 		if not item or not item.visible:
 			continue
 		for child in item.find_children("*", "MeshInstance3D", true, false):
 			var mesh := child as MeshInstance3D
-			var bounds := mesh.global_transform * mesh.get_aabb()
-			left = minf(left, bounds.position.x)
-			right = maxf(right, bounds.end.x)
-			var center_height := bounds.get_center().dot(up)
-			var half_height := bounds.size.dot(up.abs()) * .5
-			bottom = minf(bottom, center_height - half_height)
-			top = maxf(top, center_height + half_height)
-	var center := Vector3.RIGHT * ((left + right) * .5)
-	center += up * ((top + bottom) * .5 - .94 * up.y)
-	var size := maxf(2.13, maxf(top - bottom + .20, (right - left + .18) / maxf(aspect, .01)))
-	camera.position = camera.position.lerp(Vector3(0, 1.40, 4.5) + center, blend)
+			if mesh.has_meta("rarity_effect"):
+				continue
+			var bounds := mesh.get_aabb()
+			for index in 8:
+				var point := mesh.global_transform * bounds.get_endpoint(index)
+				var sweep := Vector2(point.x, point.z).length()
+				radius = maxf(radius, sweep)
+				half_height = maxf(half_height, absf((point.y - FRAME_CENTER) * pitch.y) + sweep * absf(pitch.z) + .08)
+	var size := maxf(2.0 * half_height, (2.0 * radius + .18) / maxf(aspect, .01))
 	camera.size = lerpf(camera.size, size, blend)
 
 
-func _notify_ready() -> void:
+func _notify_ready(revision: int) -> void:
 	await RenderingServer.frame_post_draw
-	JavaScriptBridge.eval("window.parent.postMessage('hero-remote-equipment-ready', window.location.origin)")
+	var message: Variant = "hero-remote-equipment-ready"
+	if revision >= 0:
+		message = {"type": "hero-remote-honor-ready", "revision": revision}
+	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin)" % JSON.stringify(message))

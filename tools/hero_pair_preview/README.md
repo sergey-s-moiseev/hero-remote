@@ -1,18 +1,18 @@
-# Примерочная Hero Remote
+# The Wayward fitting
 
-Сборка использует исходные сетки [Meshy](../../openspec/changes/hero-remote-mvp/references/visual/hero-pair/meshy/) и закрепляет одобренные пропорции героя и героини. Blender подгоняет стартовый костюм к каждому телосложению, назначает материалы и экспортирует скелет с покоем, ходьбой и жестом. Godot показывает варианты рядом, в одинаковом свете и масштабе.
+The assembly uses the original [Meshy](../../openspec/changes/hero-remote-mvp/references/visual/hero-pair/meshy/) grids and anchors the approved hero-hero proportions. Blender fits the starting suit to each physique, assigns materials and exports the skeleton with rest, walking and gesture. Godot shows the options side by side, in the same light and scale.
 
-Для каждого профиля сборка экспортирует девять морфов лица поверх эталонного лица `0` и девять сменных мешей волос. Причёска `1` открывает голову, причёска `2` задана эталоном. Четыре тона кожи и четыре цвета волос применяются к материалам в Godot. Проверка перебирает 1480 уникальных сочетаний на профиль и проверяет три телосложения и три анимации.
+For each profile, the assembly exports nine facial morphs over the `0` reference face and nine interchangeable hair mixes. The `1` hairstyle opens the head, the `2` hairstyle is set by the reference. Four skin tones and four hair colors are applied to materials in Godot. The inspection traverses the 1480 unique combinations per profile and checks three physiques and three animations.
 
-Для сборки нужны Blender и web-шаблоны той же версии Godot, что в основном проекте. Запустить из корня:
+To build, you need Blender and web templates from the same version of Godot as the main project.
 
 ```sh
 ./tools/build_hero_pair_preview.sh
 ```
 
-Web-пакет появляется в `.bench/godot/hero-pair/`. На стенде примерочная использует отдельный адрес `/art/hero-pair-preview/index.html`.
+The web package appears in `.bench/godot/hero-pair/`. The fitting room uses a separate `/art/hero-pair-preview/index.html` address on the stand.
 
-Штатный редактор подключает 3D-каталог после экспорта основной сцены командой `./tools/export_web.sh`. Карточки вариантов рендерятся из той же сборки:
+The staff editor connects the 3D catalog after exporting the main scene by the `./tools/export_web.sh` team. Option cards are rendered from the same build:
 
 ```sh
 godot --path .bench/hero-pair-preview-build --resolution 1024x512 \

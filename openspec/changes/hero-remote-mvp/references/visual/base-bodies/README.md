@@ -1,20 +1,20 @@
-# Базовые тела — первая редакция референсов
+# Basic Bodies – First Edition of References
 
-Созданы встроенным imagegen 2026-11-27 для Meshy и дальнейшей подготовки в Blender.
+Created with built-in imagegen 2026-11-27 for Meshy and further training in Blender.
 
-- [Мужское тело: фронт и левый профиль](male-base-front-side-v1.png)
-- [Женское тело: фронт и левый профиль](female-base-front-side-v1.png)
+- [Man's body: front and left profile](male-base-front-side-v1.png)
+- [Female body: front and left profile](female-base-front-side-v1.png)
 
-Оба тела показаны без одежды, обуви, оружия, волос и аксессуаров в нейтральной A-позе. Анатомия условная, техническая; одежда и снаряжение создаются отдельно. Разный цвет материала не задаёт обязательный цвет кожи в игре.
+Both bodies are shown without clothes, shoes, weapons, hair and accessories in neutral A-pose, conditional anatomy, technical, clothing and equipment are created separately, and different color material does not specify the required skin color in the game.
 
-Это начальные визуальные ориентиры, не ортографические рендеры одного проверенного меша. Мужское тело коренастее, женское стройнее; перед производством нужно согласовать высоту, число голов, длины конечностей, форму стоп и расположение суставов. Профиль и фронт могут иметь расхождения генерации. Не считать совместимость одежды, совпадение скелетов, точную A-позу и анатомические размеры уже проверенными.
+These are the initial visual reference points, not the orthographic renderings of one proven mesh: male body is stockier, female body is leaner; before production, you need to agree on height, number of heads, limb lengths, foot shape and joint location. Profile and front may have generational discrepancies. Not consider clothing compatibility, skeleton matching, exact A-position and anatomical dimensions already tested.
 
-В Blender согласовать контуры фронта и профиля, положение ладоней, пальцы и масштаб; затем подтвердить rig, деформации, посадку одежды и хват предметов. Эти изображения не означают выполнения всей задачи 8.8 или проверки pipeline. Для режима, принимающего один ракурс, впоследствии подготовить отдельные файлы нужных видов; не интерпретировать лист из двух видов как двух персонажей.
+In Blender, align front-profile contours, palm position, fingers and scale; then confirm rig, deformation, clothing landing and object grip. These images do not mean completing the entire 8.8 task or checking pipeline. For a mode that takes one angle, then prepare separate files of the desired views; do not interpret the two-view sheet as two characters.
 
-## Задания генератору
+## Generator assignments
 
-Мужской: технический лист взрослого мужского манекена в мультяшной пародийной 3D-стилистике, около 4,5 голов, крупные нос и уши, компактное коренастое тело, нейтральное лицо, матовый терракотовый материал; без одежды, обуви, волос, оружия, предметов и детализированной интимной анатомии. Строгие фронтальный и левый боковой виды в одном масштабе, A-поза, раздельные пальцы, простой светлый фон.
+Male: a technical sheet of an adult male dummy in cartoon parody 3D stylistics, near 4,5 heads, large nose and ears, compact stocky body, neutral face, matte terracotta material; no clothes, shoes, hair, weapons, items and detailed intimate anatomy. Strict front and left side views on the same scale, A-pose, split fingers, simple light background.
 
-Женский (использованный безопасный вариант): технический лист взрослого женского абстрактного манекена, цельный серый пластик, упрощённое гладкое тело без анатомической детализации; более узкие плечи и широкие бёдра, взрослое карикатурное лицо, крупный нос и уши, около 4,5 голов. Без одежды, аксессуаров, волос и предметов; A-поза, открытые ладони, строгий фронт и левый профиль в одном масштабе, белый фон.
+Female (safe option used): a technical sheet of an adult female abstract dummy, a solid gray plastic, a simplified smooth body without anatomical detail; narrower shoulders and wide hips, an adult cartoon face, a large nose and ears, near 4,5 heads. No clothes, accessories, hair and objects; A-pose, open palms, a strict front and left profile on one scale, white background.
 
-Первый терракотовый женский вариант не был получен из-за фильтра сервиса; сохранён результат отдельного запроса на явно технический серый манекен.
+The first female terracotta variant was not received due to the service filter; the result of a separate request for a clearly technical gray dummy is saved.

@@ -1,17 +1,25 @@
-# Калибровка линейной политики
+# Calibration of linear policies
 
-Исходный журнал стенда сохранился под именем «Ыя», ревизия 15314. В окне из 20 000 событий было 2 734 решения героя. Для 860 боевых решений журнал содержал одновременно допустимые действия, HP героя и цели, исполненное действие и результат раунда. У остальных 1 874 решений недостаточно данных для воспроизведения входов политики.
+The original log of the stand was preserved under the name "Yya", revision of 15314. In the window from 20 000 events was 2 734 hero decision. For 860 combat decisions, the magazine contained simultaneously permissible actions, HP hero and goals, executed action and the result of the round. The remaining 1 874 solutions lack data to reproduce the inputs of policy.
 
-Линейная ridge-регрессия восстановила 164 из 164 боевых действий на контрольной выборке по признакам, известным в момент решения. Обучающая выборка содержала 696 действий. Разбиение хронологическое и сохраняет раунды одной схватки в одной выборке. Обучение второй модели на непрерывном исходе раунда дало RMSE 0,05903 против 0,05964 у прогноза средним по обучающей выборке. Исторический исход учитывает полученный и нанесённый урон, время раунда и побег.
+Linear ridge regression restored 164 from the 164 to the control sample for traits known at the time of decision. The training sample contained 696 actions. The split is chronological and saves rounds of one fight in one sample. Training the second model on a continuous round gave RMSE 0,05903 vs. 0,05964 at the average for the training sample. The historical outcome takes into account the damage received and inflicted, round time and escape.
 
-В каждом из семи разных меню герой всегда выбирал одно и то же действие. В доступной для калибровки выборке есть исходы атаки и мощного удара. Коэффициенты описывают историческую выборку. Для включения коррекций prior нужны исходы сравнимых действий из версионированного регистратора.
+In each of the seven different menus, the hero always chose the same action. In the calibrated sample, there are outcomes of attack and powerful impact. Coefficients describe a historical sample. To include corrections prior, you need outcomes of comparable actions from a versioned recorder.
 
-Отчёт по локальному экспорту журнала воспроизводится следующей командой.
+The report on local exports of the journal is reproduced by the following team.
 
 ```sh
 python -m hero_remote.learning_calibration .bench/learning-yya.json
 ```
 
-Результаты, версии и коэффициенты сохранены в [calibration.json](calibration.json).
+Results, versions and coefficients are stored in [calibration.json](calibration.json).
 
-Для нового регистратора команда принимает JSON сохранённого мира. Параметры `--actor` и `--situation` ограничивают отчёт конкретным персонажем и ситуацией. JSON включает версию prior, версию признаков, коэффициенты и покрытие вариантов. Например, `python -m hero_remote.learning_calibration saved-world.json --actor hero --situation combat > combat-calibration.json` формирует отчёт по боям героя для проверки перед обновлением prior.
+For the new registrar, the team accepts JSON of the saved world. `--actor` and `--situation` parameters limit the report to a specific character and situation. JSON includes prior version, feature version, odds and variant coverage. For example, `python -m hero_remote.learning_calibration saved-world.json --actor hero --situation combat > combat-calibration.json` generates a hero fight report for prior update validation.
+
+## Cold Start and Everyday Solutions
+
+In seed enclosures 1, 7 and 42 gathered 935 completed responses to the invitation to talk. Everyone was consenting, so you can't judge the effect of failure on this corpus. In the control samples of the hero, the current prior reproduced from 97,6% before 98,7% decisions. Linear regression in these samples reproduced from 96,5% before 97,4%.
+
+To respond to the invitation, we add observable mood and fatigue signals. When compared to historical episodes, the presence of these fields distinguishes the new assessment from the previous one. Vector version and loaded weights are compatible. In residents with shift schedules, a free evening depends on sociability, company needs, confidence and fatigue.
+
+The `python tools/character_learning_bench.py --seeds 1 7 42 --seconds 1300 --verify-replay` test replicated the same solutions before the training started. After training with a local teacher, the number of completed errands remained equal to 35 for the heroes and 54 for the adventurers in both branches, there were no defeats. This run did not appeal to Jev.

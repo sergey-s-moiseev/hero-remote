@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
 
+from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.campaign import ADVENTURERS, Campaign, Quest
 from hero_remote.decisions import decision_options
 from hero_remote.inventory import count, remove
@@ -19,6 +20,7 @@ class BehaviorTest(unittest.TestCase):
 
     def test_ferryman_issues_a_level_matched_commission_locally(self):
         campaign = self.campaign
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.world.hero.level = 9
         campaign._remember_commission("market_weights")
         self.assertTrue(campaign._post_local_commission())
@@ -95,6 +97,7 @@ class BehaviorTest(unittest.TestCase):
     def test_local_trade_buys_one_potion_in_the_same_call(self):
         campaign = self.campaign
         campaign.location = "tavern"
+        campaign.npc_jobs["innkeeper"] = "work"
         campaign.world.hero.potions = 0
         remove(campaign.backpack, "potion")
         self.assertTrue(campaign._trade())
@@ -158,6 +161,7 @@ class BehaviorTest(unittest.TestCase):
 
     def test_tavern_break_charges_once_across_save_and_resume(self):
         campaign = self.campaign
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.location = "tavern"
         campaign.completed_quests = 1
         campaign.world.hero.trips = campaign.next_pastime_trip

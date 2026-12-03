@@ -1,93 +1,93 @@
-# Вселение в героя
+# Evolution in a hero
 
 ## Purpose
-Игрок ненадолго видит мир глазами автономного героя и может подтолкнуть его к действию. Время в теле расходует прану, а импульсы расходуют доверие.
+The player briefly sees the world through the eyes of an autonomous hero and can push him to action. Time in the body wastes prana, and impulses waste trust.
 
-Параметры предназначены для первого плейтеста.
+The parameters are for the first pleist.
 
 ## ADDED Requirements
 
-### Requirement: Вход и выход из тела героя
-Клиент SHALL показывать «Вселиться» круглой кнопкой справа от отрицательного знака. После подтверждения сервера камера переходит на уровень глаз. Панель вмешательств сохраняет размер, расположение кнопок и обе полосы. Кнопки других воздействий выключаются, а кнопка вселения показывает пиктограмму выхода на том же месте.
+### Requirement: Entry and exit from the hero's body
+The client SHALL show "Occupy" with a round button to the right of the negative sign. After the server is confirmed, the camera goes to the eye level. The intervention panel saves the size, the location of the buttons and both bands. The other impact buttons are turned off, and the info button shows the exit pictogram in the same place.
 
-#### Scenario: Добровольный выход
-- **WHEN** игрок нажимает кнопку с пиктограммой выхода в панели вмешательств или в центре импульсов до исчерпания праны
-- **THEN** сервер завершает вселение и прекращает расход. Клиент возвращает внешний вид камеры. Герой продолжает своё дело
+#### Scenario: Voluntary exit
+- **WHEN** the player presses the button with the exit pictogram in the intervention panel or in the center of impulses before the prana is exhausted.
+- **THEN** the server completes the installation and stops the flow. The client returns the camera's appearance.
 
-### Requirement: Доступ и завершение
-Система SHALL разрешать вход из видимой вкладки с готовой трёхмерной сценой при запасе от 20 праны. Во время молитвы, воскрешения или поединка на арене вход недоступен. Пока игрок в теле, обычные знаки и вызов на арену недоступны.
+### Requirement: Access and End
+The system SHALL allow entry from a visible tab with a finished 3D scene with 20 prana stock. During prayer, resurrection or duel in the arena, entry is not available, while the player is in the body, normal signs and call to the arena are not available.
 
-#### Scenario: Вторая вкладка
-- **WHEN** игрок пытается вселиться из второй вкладки во время активного вселения
-- **THEN** сервер сохраняет одну активную сессию вселения. Камера второй вкладки остаётся в режиме внешнего наблюдения
+#### Scenario: Second tab
+- **WHEN** the player tries to move from the second tab during active settlement
+- **THEN** the server saves one active session of the setup. The second tab camera stays in the external surveillance mode.
 
-#### Scenario: Молитва или потеря вкладки
-- **WHEN** герой начинает молитву либо вкладка теряет аренду наблюдения
-- **THEN** вселение заканчивается без штрафа. Молитва начисляет прану по обычным правилам после выхода
+#### Scenario: Prayer or Loss of Tab
+- **WHEN** the hero begins a prayer or the tab loses the lease of observation
+- **THEN** the indwelling ends without a penalty, and the prayer is awarded by the usual rules after the exit.
 
-#### Scenario: Перезапуск
-- **WHEN** сервер загружает сохранение, сделанное во время вселения
-- **THEN** внешнее наблюдение возобновляется с сохранённым запасом и доверием
+#### Scenario: Reboot
+- **WHEN** the server loads the save made during the setup
+- **THEN** external surveillance resumes with reserve and confidence
 
-### Requirement: Расход праны и принудительный выход
-Сервер SHALL списывать из общего запаса по 1 пране за активную секунду сна, 2 за спокойное занятие, 3 за движение и 5 за бой. При нуле праны вселение заканчивается, а доверие уменьшается на 5 пунктов до минимума 0. Сервер вместе сохраняет остаток праны, доверие и запись о выходе в дневнике. Добровольный выход сохраняет доверие.
+### Requirement: Expenditure of Prana and Forced Exit
+The server SHALL write off the total stock of 1 prana for active second of sleep, 2 for quiet practice, 3 for movement and 5 for combat. At zero prana, the settlement ends, and the trust decreases at 5 points to a minimum of 0. The server together saves the remainder of prana, trust and the entry of the exit in the diary.
 
-#### Scenario: Нехватка праны на тик
-- **WHEN** оставшейся праны хватает не более чем на один тик вселения
-- **THEN** запас становится равен нулю, игрок возвращается к внешней камере, а доверие снижается один раз
+#### Scenario: Lack of prana on tick
+- **WHEN** the remaining prana is not enough for more than one tick of induction
+- **THEN** the stock becomes zero, the player returns to the external camera, and trust decreases once.
 
-#### Scenario: Доверие ниже 15
-- **WHEN** при входе в тело или во время вселения доверие оказывается ниже 15
-- **THEN** вселение немедленно заканчивается, прана обнуляется, а клиент возвращает внешнюю камеру. Дневник сообщает причину. Импульс, вызвавший выход, не успевает подействовать. Сверх его цены доверие за такой выход не списывается
+#### Scenario: Trust below 15
+- **WHEN** when entering the body or during the induction, trust is lower than 15.
+- **THEN** the prana is reset, the prana is reset, and the client returns the external camera. The diary tells the reason. The impulse that caused the exit does not have time to act. Beyond its price, the trust for such an exit is not written off.
 
-#### Scenario: Пауза мира
-- **WHEN** мир на паузе, а сессия вселения активна
-- **THEN** прана за это время не списывается
+#### Scenario: A pause in peace
+- **WHEN** the world is on pause, and the reset session is active.
+- **THEN** prana is not written off during this time.
 
-### Requirement: Взгляд героя и сон
-Клиент SHALL показывать мир с уровня глаз героя, сохраняя читаемый HUD. Камера следует за героем с плавным поворотом. Когда герой засыпает, края экрана сходятся как веки. Пока герой спит, поверх затемнения видны плавно меняющиеся разноцветные пятна без вспышек. При пробуждении веки открываются, если вселение ещё активно.
+### Requirement: The Hero's Look and Dream
+The client SHALL show the world from the level of the hero's eyes, keeping the HUD readable. The camera follows the hero with a smooth turn. When the hero falls asleep, the edges of the screen converge like eyelids. While the hero is asleep, on top of the blackout, you can see smoothly changing colored spots without flashes. When you wake up, the eyelids open if the orbit is still active.
 
-#### Scenario: Вид от первого лица
-- **WHEN** игрок смотрит глазами героя
-- **THEN** клиент скрывает плавающие названия локаций, имена и классы персонажей, подписи противников и числа урона. Названия мест также исчезают с карты и из строки текущего местоположения. Надписи на вывесках остаются видимыми. Внутри здания видны стены и потолок. При выходе из тела клиент возвращает подписи и обзор интерьера сверху
+#### Scenario: First-person view
+- **WHEN** player looks at the hero's eyes
+- **THEN** the client hides floating location names, character names and classes, opponent signatures and damage numbers. Place names also disappear from the map and from the line of the current location. Signs remain visible. Inside the building you can see walls and ceilings. When you leave the body, the client returns signatures and an overview of the interior from above.
 
-#### Scenario: Герой засыпает во время вселения
-- **WHEN** сервер сообщает о начале оплаченного сна в таверне
-- **THEN** клиент показывает закрытие век и сон. Полоса праны и выход из тела остаются доступны
+#### Scenario: Hero falls asleep during the invasion
+- **WHEN** the server reports the beginning of paid sleep in the tavern
+- **THEN** the client shows eyelid closure and sleep, and the prana strips and the exit from the body remain available.
 
-#### Scenario: Прана заканчивается во сне
-- **WHEN** сервер завершает вселение до пробуждения героя
-- **THEN** клиент убирает эффект сна и возвращает внешнюю камеру. Герой продолжает спать
+#### Scenario: Prana ends in a dream
+- **WHEN** the server completes the installation before the hero wakes up.
+- **THEN** the client removes the effect of sleep and returns the external camera.
 
-### Requirement: Влияние на выбор героя
-Клиент SHALL показывать внизу справа четыре круглые кнопки импульсов с цветными пиктограммами вокруг кнопки с пиктограммой выхода. Центральная кнопка красноватая и немного крупнее кнопок импульсов. Подсказка каждого импульса открывается над всей панелью, оставляет все кнопки видимыми и показывает название, описание и диапазон цены от 5 до 15 доверия.
+### Requirement: Influence on the choice of hero
+The client SHALL show at the bottom right four round pulse buttons with colored pictograms around the exit pictogram button. The center button is reddish and slightly larger than the pulse buttons. The tip of each pulse opens above the entire panel, leaves all the buttons visible and shows the name, description and price range from 5 to 15 trust.
 
-#### Scenario: Осторожность перед новым выбором
-- **WHEN** доступен импульс «Осторожнее» и герой выбирает между допустимыми маршрутами
-- **THEN** герой может предпочесть более безопасный маршрут либо продолжить прежний путь. Игрок видит результат
+#### Scenario: Caution before a new choice
+- **WHEN** A "Caution" pulse is available and the hero chooses between acceptable routes
+- **THEN** the hero may choose to take a safer route or continue on the same path.
 
-### Requirement: Рассмотрение и цена импульса
-Сервер SHALL принимать импульсы на протяжении вселения, включая бой и сон, и при каждой активации сразу списывать случайное целое число от 5 до 15 доверия. Контекст и характер героя определяют ответ. Дневник показывает фактическую цену и результат.
+### Requirement: Consideration and price of momentum
+The server SHALL receive impulses throughout the indwelling, including combat and sleep, and at each activation immediately write off a random integer from 5 to 15 trust. The context and character of the hero determine the response. The diary shows the actual price and the result.
 
-#### Scenario: Герой не может откликнуться
-- **WHEN** игрок отправляет импульс в бою, во сне или в других неподходящих обстоятельствах, например просит поторопиться при здоровье ниже 75%
-- **THEN** сервер списывает доверие и фиксирует, что герой не смог откликнуться
+#### Scenario: The hero can't respond
+- **WHEN** the player sends a pulse in combat, in sleep or in other inappropriate circumstances, such as asking to hurry when in health below 75%
+- **THEN** the server writes off trust and records that the hero could not respond.
 
-#### Scenario: Ситуация изменилась
-- **WHEN** за 12 активных секунд не возникло подходящего решения либо раньше начались бой или сон, завершилось вселение или пришёл новый импульс
-- **THEN** ожидающий импульс прекращает действие. Уже списанное доверие сохраняется в расходах
+#### Scenario: The situation has changed
+- **WHEN** 12 active seconds did not have a suitable solution or a fight or sleep began earlier, the induction was completed or a new impulse came.
+- **THEN** the waiting impulse is terminated. The already written-off trust is retained in the costs.
 
-#### Scenario: Повтор доставки
-- **WHEN** клиент повторяет отправленный импульс
-- **THEN** сервер возвращает сохранённое состояние запроса с тем же идентификатором в текущем процессе. Цена списывается один раз
+#### Scenario: Delivery replay
+- **WHEN** the client repeats the sent impulse
+- **THEN** the server returns the saved state of the request with the same identifier in the current process.
 
-### Requirement: Спрятанные сокровища
-Сервер SHALL разрешать поиск только по импульсу «Осмотрись» вблизи открытого места вылазки или комнаты подземелья. Часть мест может содержать спрятанный тайник. У первого поиска в таком месте 40% вероятности обнаружить тайник с 8–15 золотыми. Результат воспроизводим по миру и месту. Обычные действия героя, карта и снимок мира не раскрывают тайники.
+### Requirement: Hidden Treasures
+The server SHALL only allow search on the "Look" pulse near an open foray or dungeon room. Some places may contain a hidden stash. The first search in a 40% location has the probability of finding a stash with 8–15 gold. The result is reproduced around the world and place. The usual actions of the hero, the map and the world picture do not reveal the stashes.
 
-#### Scenario: Удачный поиск
-- **WHEN** герой проверяет место, в котором поиск открывает спрятанный тайник
-- **THEN** сервер начисляет золото и записывает результат в дневник
+#### Scenario: A successful search
+- **WHEN** the hero checks the place where the search opens the hidden stash
+- **THEN** the server charges gold and writes the result in a diary.
 
-#### Scenario: Повторный поиск
-- **WHEN** игрок повторяет поиск в проверенном месте, в том числе после перезагрузки
-- **THEN** герой сообщает об отсутствии находки. Новый бросок и повторное вознаграждение исключены
+#### Scenario: Re-search
+- **WHEN** the player repeats the search in the verified location, including after the reboot
+- **THEN** hero reports no find, new throw and re-reward ruled out

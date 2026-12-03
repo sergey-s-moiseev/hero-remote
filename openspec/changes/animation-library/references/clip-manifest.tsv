@@ -1,0 +1,167 @@
+group	file	frames	prompt	description	motion_id	bytes
+talk	clips/Talking.fbx	156	Talking	Asking A Question	c9c6de72-b96c-11e4-a802-0aaa78deedf9	719696
+talk	clips/Talking_2.fbx	309	Talking	General Conversation	c9c88301-b96c-11e4-a802-0aaa78deedf9	1136720
+talk	clips/Talking_4.fbx	114	Talking	Asking A Question With One Hand	c9c6ffbe-b96c-11e4-a802-0aaa78deedf9	663872
+talk	clips/Talking_5.fbx	179	Talking	Talking Finding Something Funny	c9c6ddb2-b96c-11e4-a802-0aaa78deedf9	792848
+talk	clips/Talking_6.fbx	151	Talking	Talking While Seated	c9c6500d-b96c-11e4-a802-0aaa78deedf9	575840
+talk	clips/Talking_7.fbx	140	Talking	Asking A Question With Two Hands	c9c6fd7b-b96c-11e4-a802-0aaa78deedf9	685920
+talk	clips/Standing_Greeting.fbx	154	Standing Greeting	Greeting While Standing	c9c7996a-b96c-11e4-a802-0aaa78deedf9	709728
+talk	clips/Acknowledging.fbx	59	Acknowledging	Acknowledging Gesture	c9c91c6e-b96c-11e4-a802-0aaa78deedf9	480368
+talk	clips/Agreeing_2.fbx	56	Agreeing	Agreeing Yes	c9c91ec4-b96c-11e4-a802-0aaa78deedf9	465072
+talk	clips/Shaking_Head_No.fbx	55	Shaking Head No	Shaking Head No Dismissively	c9c90b3c-b96c-11e4-a802-0aaa78deedf9	465248
+talk	clips/Lengthy_Head_Nod.fbx	53	Lengthy Head Nod	Nodding Head Yes	c9c91f89-b96c-11e4-a802-0aaa78deedf9	457696
+talk	clips/Shrugging.fbx	61	Shrugging	Shoulder Shrug	c9c69537-b96c-11e4-a802-0aaa78deedf9	418816
+talk	clips/Pointing_Gesture.fbx	60	Pointing Gesture	Pointing Gesture	c9cd9608-b96c-11e4-a802-0aaa78deedf9	484160
+talk	clips/Pointing_Gesture_2.fbx	56	Pointing Gesture	Pointing Gesture	c9cd9ac5-b96c-11e4-a802-0aaa78deedf9	445280
+talk	clips/Waving_Gesture.fbx	45	Waving Gesture	Waving Gesture	c9cd99fc-b96c-11e4-a802-0aaa78deedf9	408448
+talk	clips/Whatever_Gesture.fbx	43	Whatever Gesture	Whatever Gesture	c9cd9b85-b96c-11e4-a802-0aaa78deedf9	401744
+talk	clips/Dismissing_Gesture.fbx	68	Dismissing Gesture	Dismissing With Back Hand	c9c8f19f-b96c-11e4-a802-0aaa78deedf9	514400
+talk	clips/Angry_Gesture_3.fbx	67	Angry Gesture	Angry Forward Gesture	c9c917a2-b96c-11e4-a802-0aaa78deedf9	510624
+talk	clips/Angry_Point.fbx	74	Angry Point	Quickly Pointing Angrily Forward	c9c916ce-b96c-11e4-a802-0aaa78deedf9	537072
+talk	clips/Shake_Fist.fbx	74	Shake Fist	Vexed Shaking Of The Fist	c9cd8a76-b96c-11e4-a802-0aaa78deedf9	523936
+talk	clips/Annoyed_Head_Shake.fbx	78	Annoyed Head Shake	Shaking Head No Annoyed	c9c90fbc-b96c-11e4-a802-0aaa78deedf9	510608
+talk	clips/Cocky_Head_Turn.fbx	77	Cocky Head Turn	Turning Head To The Side In A Cocky Manner	c9c911f9-b96c-11e4-a802-0aaa78deedf9	548416
+talk	clips/Look_Away_Gesture.fbx	71	Look Away Gesture	Sarcastically Looking Away	c9c8dd68-b96c-11e4-a802-0aaa78deedf9	525744
+talk	clips/Sarcastic_Head_Nod.fbx	71	Sarcastic Head Nod	Sarcastically Nodding Head Yes	c9c909bc-b96c-11e4-a802-0aaa78deedf9	525744
+talk	clips/Taunt_Gesture.fbx	60	Taunt Gesture	Taunting Gesture	c9cd92e4-b96c-11e4-a802-0aaa78deedf9	458672
+talk	clips/Beckoning.fbx	79	Beckoning	Waving Someone Over While Seated	c9c795b6-b96c-11e4-a802-0aaa78deedf9	511056
+talk	clips/Sitting_And_Pointing.fbx	91	Sitting And Pointing	Sitting And Pointing Forward	c9c914f6-b96c-11e4-a802-0aaa78deedf9	568928
+talk	clips/Salute.fbx	86	Salute	Formal Military Salute	c9cb0ab6-b96c-11e4-a802-0aaa78deedf9	579376
+talk	clips/Intercepting.fbx	60	Intercepting	Intercept And Wave To Stop	c9c8c0a4-b96c-11e4-a802-0aaa78deedf9	462912
+talk	clips/Sitting_Talking_2.fbx	1350	Sitting Talking	Sitting And Talking To Another Person	c9cd7793-b96c-11e4-a802-0aaa78deedf9	3775136
+emotion	clips/Laughing.fbx	294	Laughing	Laughing Standing	c9c6ec22-b96c-11e4-a802-0aaa78deedf9	1070544
+emotion	clips/Sitting_Laughing.fbx	251	Sitting Laughing	Sitting While Laughing	c9c70079-b96c-11e4-a802-0aaa78deedf9	976560
+emotion	clips/Cheering_2.fbx	58	Cheering	Cheering Head Banging	c9c66ec0-b96c-11e4-a802-0aaa78deedf9	472496
+emotion	clips/Clapping.fbx	36	Clapping	Clap While Standing	c9c60ef2-b96c-11e4-a802-0aaa78deedf9	353120
+emotion	clips/Clapping_2.fbx	36	Clapping	Clap While Seated	c9c60fce-b96c-11e4-a802-0aaa78deedf9	353120
+emotion	clips/Cheering_While_Sitting_2.fbx	67	Cheering While Sitting	Cheering While Sitting With High Enthusiasm	c9cb6e4c-b96c-11e4-a802-0aaa78deedf9	508240
+emotion	clips/Cheering_While_Sitting_3.fbx	63	Cheering While Sitting	Cheering While Sitting With Low Enthusiasm	c9cb6d8d-b96c-11e4-a802-0aaa78deedf9	493264
+emotion	clips/Victory_Idle.fbx	55	Victory Idle	Victory Idle	c9cd9162-b96c-11e4-a802-0aaa78deedf9	441936
+emotion	clips/Victory_Idle_2.fbx	51	Victory Idle	Victory Idle	c9cd9927-b96c-11e4-a802-0aaa78deedf9	432128
+emotion	clips/Victory_Idle_3.fbx	57	Victory Idle	Victory Idle	c9cd953a-b96c-11e4-a802-0aaa78deedf9	472816
+emotion	clips/Defeat_Idle.fbx	50	Defeat Idle	Defeat Idle	c9cd985f-b96c-11e4-a802-0aaa78deedf9	428720
+emotion	clips/Defeat_Idle_2.fbx	53	Defeat Idle	Defeat Idle	c9cd946f-b96c-11e4-a802-0aaa78deedf9	457696
+emotion	clips/Defeat_Idle_3.fbx	47	Defeat Idle	Defeat Idle	c9cd90a6-b96c-11e4-a802-0aaa78deedf9	415152
+emotion	clips/Scared.fbx	303	Scared	Surprised Jumping Out Of Seat	c9c77b46-b96c-11e4-a802-0aaa78deedf9	1121504
+emotion	clips/Reacting.fbx	111	Reacting	Being Surprised And Looking Right	c9c8214a-b96c-11e4-a802-0aaa78deedf9	629408
+emotion	clips/Pain_Gesture.fbx	54	Pain Gesture	Back Pain Gesture	c9cd93a9-b96c-11e4-a802-0aaa78deedf9	442384
+emotion	clips/Wiping_Sweat.fbx	80	Wiping Sweat	Wiping Sweat Idle	c9cc14af-b96c-11e4-a802-0aaa78deedf9	519936
+emotion	clips/Dizzy_Idle.fbx	129	Dizzy Idle	Rocking Back And Forth As If Dizzy	c9c69efe-b96c-11e4-a802-0aaa78deedf9	530064
+emotion	clips/Drunk_Idle_Variation.fbx	120	Drunk Idle Variation	Drunk Idle Variation Hiccup	c9ce60d0-b96c-11e4-a802-0aaa78deedf9	710960
+idle	clips/Idle.fbx	121	Idle	Looking Over Both Shoulders	c9c98e99-b96c-11e4-a802-0aaa78deedf9	671536
+idle	clips/Standing_Idle_02.fbx	162	Standing Idle 02	Standing Idle Looking Around	edc148eb-b0a1-4a9f-80a1-20a72b60456b	731264
+idle	clips/Look_Around.fbx	135	Look Around	Look Around Nervously	c9c8f860-b96c-11e4-a802-0aaa78deedf9	626224
+idle	clips/Looking.fbx	147	Looking	Looking At Something And Shading Eyes	c9c9645b-b96c-11e4-a802-0aaa78deedf9	702768
+idle	clips/Looking_3.fbx	144	Looking	Looking With Hand Shading Eyes	c9c86288-b96c-11e4-a802-0aaa78deedf9	649872
+idle	clips/Looking_Right.fbx	31	Looking Right	Quickly Looking To The Right	c9c8dc34-b96c-11e4-a802-0aaa78deedf9	343216
+idle	clips/Looking_Behind.fbx	122	Looking Behind	Standing Idle Looking Behind Over Right Side	c9c8c433-b96c-11e4-a802-0aaa78deedf9	635744
+idle	clips/Searching_Pockets.fbx	151	Searching Pockets	Searching Front And Back Pockets	c9c965bb-b96c-11e4-a802-0aaa78deedf9	713792
+idle	clips/Inspecting.fbx	97	Inspecting	Looking At Rifle	c9c83c87-b96c-11e4-a802-0aaa78deedf9	575808
+idle	clips/Sitting_5.fbx	121	Sitting	Sitting Looking Side To Side	c9c698e8-b96c-11e4-a802-0aaa78deedf9	580816
+idle	clips/Yawn.fbx	251	Yawn	Big Yawn While Standing	c9c98361-b96c-11e4-a802-0aaa78deedf9	990592
+idle	clips/Arm_Stretching.fbx	267	Arm Stretching	Stretching Arms By Pushing The Elbows	c9c90cbb-b96c-11e4-a802-0aaa78deedf9	1023856
+idle	clips/Neck_Stretching.fbx	97	Neck Stretching	Stretching Neck Rolling Side To Side	c9c9113b-b96c-11e4-a802-0aaa78deedf9	624016
+idle	clips/Happy_Idle_2.fbx	61	Happy Idle	Happy Idle Variation 1	c9ccf37e-b96c-11e4-a802-0aaa78deedf9	487936
+idle	clips/Idle_16.fbx	60	Idle	Standing Short Idle	c9caa05e-b96c-11e4-a802-0aaa78deedf9	462912
+idle	clips/Leaning_On_A_Wall.fbx	59	Leaning On A Wall	Leaning On A Wall Listening To Music	c9c8bace-b96c-11e4-a802-0aaa78deedf9	480368
+walk	clips/Happy_Walk.fbx	34	Happy Walk	Happy Walking Forward	c9cceeed-b96c-11e4-a802-0aaa78deedf9	385872
+walk	clips/Sad_Walk.fbx	45	Sad Walk	Walking Forward In A Sad Disposition	c9ccdb25-b96c-11e4-a802-0aaa78deedf9	424288
+walk	clips/Walking_11.fbx	64	Walking	Drunk Walk	c9c607e0-b96c-11e4-a802-0aaa78deedf9	485664
+walk	clips/Drunk_Walk.fbx	91	Drunk Walk	Drunk Walk Forward	c9ce59ae-b96c-11e4-a802-0aaa78deedf9	601344
+walk	clips/Injured_Walking.fbx	31	Injured Walking	Walking With Arm Injury	c9c641cc-b96c-11e4-a802-0aaa78deedf9	350768
+walk	clips/Injured_Walk.fbx	50	Injured Walk	Injured Walking	c9cdc569-b96c-11e4-a802-0aaa78deedf9	441056
+walk	clips/Injured_Walk_2.fbx	36	Injured Walk	Injury On Right Leg And Arm	c9c6eaa4-b96c-11e4-a802-0aaa78deedf9	388400
+walk	clips/Sneak_Walk.fbx	28	Sneak Walk	Sneak Walk	c9cd223d-b96c-11e4-a802-0aaa78deedf9	334032
+walk	clips/Sneak_Walk_2.fbx	33	Sneak Walk	Sneak Walk	c9cd044a-b96c-11e4-a802-0aaa78deedf9	347536
+walk	clips/Crouch_Walk_Forward_2.fbx	35	Crouch Walk Forward	Walking Forward While Crouched	b9fbd249-a554-423c-aa37-baa98223c4dc	389664
+walk	clips/Jog_Forward.fbx	26	Jog Forward	Soccer Jog Forward	c9cd7a95-b96c-11e4-a802-0aaa78deedf9	355632
+walk	clips/Standing_Run_Forward.fbx	23	Standing Run Forward	Running Forwards	bc9bacbc-3968-41f8-b813-c95471177c00	343504
+walk	clips/Slow_Run.fbx	23	Slow Run	Slow Run Forward	c9ce777f-b96c-11e4-a802-0aaa78deedf9	344288
+walk	clips/Running_Tired.fbx	211	Running Tired	Running Tired To Dizzy	c9c8f9a7-b96c-11e4-a802-0aaa78deedf9	824576
+walk	clips/Goofy_Running.fbx	20	Goofy Running	Feminine Scared Cartoon-Like Goofy Run	c9c66672-b96c-11e4-a802-0aaa78deedf9	319280
+walk	clips/Running_5.fbx	34	Running	Silly Run	c9c8222d-b96c-11e4-a802-0aaa78deedf9	371616
+walk	clips/Holding_Walk.fbx	42	Holding Walk	Holding An Object While Walking	c9cda1e7-b96c-11e4-a802-0aaa78deedf9	413168
+walk	clips/Walking_With_Shopping_Bag.fbx	39	Walking With Shopping Bag	Walking With Shopping Bag	c9c64027-b96c-11e4-a802-0aaa78deedf9	380160
+walk	clips/Box_Walk_Arc.fbx	38	Box Walk Arc	Walking In A Left Arc Carrying A Box	c9cd8e51-b96c-11e4-a802-0aaa78deedf9	394336
+walk	clips/Wheelbarrow_Walk_2.fbx	30	Wheelbarrow Walk	Walking With A Full Wheelbarrow	c9cda90f-b96c-11e4-a802-0aaa78deedf9	339440
+walk	clips/Zombie_Walk.fbx	122	Walk	Walking	c9cbd4d9-b96c-11e4-a802-0aaa78deedf9	587824
+daily	clips/Stand_To_Sit.fbx	68	Stand To Sit	Standing To Sitting Transition	c9ccaece-b96c-11e4-a802-0aaa78deedf9	511984
+daily	clips/Sit_To_Stand.fbx	69	Sit To Stand	Sitting To Standing	c9ccabe2-b96c-11e4-a802-0aaa78deedf9	518176
+daily	clips/Sitting_Idle_4.fbx	90	Sitting Idle	Sitting Still In A Chair	c9cb95c1-b96c-11e4-a802-0aaa78deedf9	587936
+daily	clips/Sitting_2.fbx	64	Sitting	Sitting On A Bench Swinging Legs	c9c89165-b96c-11e4-a802-0aaa78deedf9	431232
+daily	clips/Sitting_4.fbx	36	Sitting	Sit With Fidgeting Feet	c9c699a5-b96c-11e4-a802-0aaa78deedf9	355632
+daily	clips/Sitting_Angry_2.fbx	84	Sitting Angry	Sitting Highly Aggravated	c9cb88ed-b96c-11e4-a802-0aaa78deedf9	568896
+daily	clips/Sitting_Yell.fbx	60	Sitting Yell	Short Yell Sitting Forward	c9cb76de-b96c-11e4-a802-0aaa78deedf9	479904
+daily	clips/Drinking.fbx	267	Drinking	Drinking	c9c63255-b96c-11e4-a802-0aaa78deedf9	742560
+daily	clips/Bartending.fbx	408	Bartending	Pouring And Serving Drinks	c9c78799-b96c-11e4-a802-0aaa78deedf9	1415280
+daily	clips/Writing.fbx	151	Writing	Writing While Seated	c9c64e6f-b96c-11e4-a802-0aaa78deedf9	575840
+daily	clips/Typing.fbx	495	Typing	Sitting At A Computer And Typing	c9ccaf87-b96c-11e4-a802-0aaa78deedf9	1605424
+daily	clips/Cards.fbx	274	Cards	Dealing Cards	c9c7853c-b96c-11e4-a802-0aaa78deedf9	1044672
+daily	clips/Cards_2.fbx	271	Cards	Dealing Cards	c9c92388-b96c-11e4-a802-0aaa78deedf9	1036544
+daily	clips/Praying_3.fbx	36	Praying	Buckled Stand And Praying	c9c69fb6-b96c-11e4-a802-0aaa78deedf9	351856
+daily	clips/Praying_4.fbx	59	Praying	Kneeling In Prayer	c9c6a211-b96c-11e4-a802-0aaa78deedf9	440704
+daily	clips/Laying_Sleeping.fbx	52	Laying Sleeping	Laying Asleep On A Bed	c9ce6e3b-b96c-11e4-a802-0aaa78deedf9	398832
+daily	clips/Waking.fbx	56	Waking	Waking Up While Sitting	c9c82b61-b96c-11e4-a802-0aaa78deedf9	423488
+daily	clips/Laying.fbx	96	Laying	Laying Looking Behind	c9c850ca-b96c-11e4-a802-0aaa78deedf9	586032
+work	clips/Digging.fbx	196	Digging	Digging Hole With Shovel	c9c6cd3e-b96c-11e4-a802-0aaa78deedf9	574768
+work	clips/Watering.fbx	169	Watering	Watering With A Hose	c9cda444-b96c-11e4-a802-0aaa78deedf9	764816
+work	clips/Plant_A_Plant.fbx	228	Plant A Plant	Kneeling Planting A Plant	c9cda04a-b96c-11e4-a802-0aaa78deedf9	932080
+work	clips/Pull_Plant.fbx	250	Pull Plant	Standing Pulling Up A Plant	c9cd9de5-b96c-11e4-a802-0aaa78deedf9	685200
+work	clips/Petting.fbx	228	Petting	Petting A Large Animal	c9c84aa4-b96c-11e4-a802-0aaa78deedf9	665664
+work	clips/Pull_Heavy_Object_Start.fbx	42	Pull Heavy Object Start	Start To Pull A Heavy Object	c9c9b139-b96c-11e4-a802-0aaa78deedf9	401360
+work	clips/Pull_Heavy_Object.fbx	34	Pull Heavy Object	Pulling A Heavy Object	c9c9aef0-b96c-11e4-a802-0aaa78deedf9	374000
+work	clips/Pull_Heavy_Object_Stop.fbx	41	Pull Heavy Object Stop	Stop Pulling A Heavy Object	c9c9b37a-b96c-11e4-a802-0aaa78deedf9	397936
+work	clips/Pick_Up_Item.fbx	37	Pick Up Item	Right Item Pick Up Into Pack When Running	c9cca8c4-b96c-11e4-a802-0aaa78deedf9	384256
+work	clips/Pick_Up_Item_2.fbx	37	Pick Up Item	Left Item Pick Up Into Pack When Running	c9cca803-b96c-11e4-a802-0aaa78deedf9	384256
+work	clips/Open_Door_Outwards.fbx	124	Open Door Outwards	Open Door Outwards While Walking	c9ca4de1-b96c-11e4-a802-0aaa78deedf9	726080
+work	clips/Opening_2.fbx	158	Opening	Attempting To Open A Door	c9c84f3e-b96c-11e4-a802-0aaa78deedf9	679920
+work	clips/Fishing_Cast.fbx	264	Fishing Cast	Fishing Cast And Reel In	c9c9d6d5-b96c-11e4-a802-0aaa78deedf9	919568
+work	clips/Standing_Melee_Attack_Downward.fbx	107	Standing Melee Attack Downward	Downward Attack With Axe	c9ced340-b96c-11e4-a802-0aaa78deedf9	482832
+work	clips/Standing_1H_Magic_Attack_02.fbx	129	Standing 1H Magic Attack 02	One Handed Casting Spell Sweep Right To Left	0a8b4b48-38bc-4a45-befc-7858ee6ed45d	511856
+fun	clips/Silly_Dancing.fbx	116	Silly Dancing	Silly Dancing The Cabbage Patch	c9c65b7c-b96c-11e4-a802-0aaa78deedf9	571632
+fun	clips/Hip_Hop_Dancing_12.fbx	102	Hip Hop Dancing	Hip Hop 'Rib Pops' Dancing	c9c65ff3-b96c-11e4-a802-0aaa78deedf9	566560
+fun	clips/Salsa_Dancing_10.fbx	69	Salsa Dancing	Salsa Dancing Side To Side	c9c766de-b96c-11e4-a802-0aaa78deedf9	508384
+fun	clips/Wave_Hip_Hop_Dance.fbx	36	Wave Hip Hop Dance	Waving The Arms Hip Hop Dance	c9c73b62-b96c-11e4-a802-0aaa78deedf9	385872
+fun	clips/Bboy_Hip_Hop_Move.fbx	67	Bboy Hip Hop Move	Bboy Hip Hop Variation One	c9c76872-b96c-11e4-a802-0aaa78deedf9	496352
+fun	clips/Standing_Taunt_Chest_Thump.fbx	86	Standing Taunt Chest Thump	Banging Axe On Chest	c9cee1d2-b96c-11e4-a802-0aaa78deedf9	530416
+combat	clips/Sword_And_Shield_Idle.fbx	111	Sword And Shield Idle	Sword And Shield Look Around Idle	c9cc6546-b96c-11e4-a802-0aaa78deedf9	550208
+combat	clips/Sword_And_Shield_Attack.fbx	119	Sword And Shield Attack	Sword And Shield Low Attack	c9cc6481-b96c-11e4-a802-0aaa78deedf9	435520
+combat	clips/Sword_And_Shield_Attack_4.fbx	109	Sword And Shield Attack	Sword And Shield High Attack	c9cc63b7-b96c-11e4-a802-0aaa78deedf9	389984
+combat	clips/Sword_And_Shield_Attack_3.fbx	95	Sword And Shield Attack	Sword And Shield Hilt Melee	c9cc6927-b96c-11e4-a802-0aaa78deedf9	344432
+combat	clips/Sword_And_Shield_Block.fbx	18	Sword And Shield Block	Sword And Shield Idle To Block	c9cc52f4-b96c-11e4-a802-0aaa78deedf9	307648
+combat	clips/Sword_And_Shield_Impact.fbx	24	Sword And Shield Impact	Sword And Shield Blocked Impact	c9cc575e-b96c-11e4-a802-0aaa78deedf9	344768
+combat	clips/Standing_Melee_Attack_360_Low.fbx	76	Standing Melee Attack 360 Low	Left To Right Spin Attack With Axe	c9ced5ab-b96c-11e4-a802-0aaa78deedf9	504128
+combat	clips/Standing_Melee_Attack_Horizontal.fbx	171	Standing Melee Attack Horizontal	Right To Left Attack With Axe	c9ced411-b96c-11e4-a802-0aaa78deedf9	494016
+combat	clips/Standing_Melee_Attack_Backhand.fbx	162	Standing Melee Attack Backhand	Backhanded Upward Attack With Axe	c9ced273-b96c-11e4-a802-0aaa78deedf9	566672
+combat	clips/Punching.fbx	27	Punching	Cross Punch	c9c5f8da-b96c-11e4-a802-0aaa78deedf9	330400
+combat	clips/Punching_2.fbx	31	Punching	Hook Punch With The Rear Hand	c9c5fab8-b96c-11e4-a802-0aaa78deedf9	342128
+combat	clips/Right_Hook.fbx	34	Right Hook	Right Hook Punch From Idle	c9c9b7c5-b96c-11e4-a802-0aaa78deedf9	374000
+combat	clips/Standing_Aim_Idle_01.fbx	114	Standing Aim Idle 01	Aiming Idle With Bow	123cd592-6ad3-4ecc-9199-d4179124fa01	558096
+combat	clips/Standing_Aim_Recoil.fbx	25	Standing Aim Recoil	Standing Aim Fire Arrow	c9cebedc-b96c-11e4-a802-0aaa78deedf9	327776
+combat	clips/Standing_Draw_Arrow.fbx	32	Standing Draw Arrow	Reloading Bow	c9ceacc6-b96c-11e4-a802-0aaa78deedf9	359344
+combat	clips/Standing_Aim_Overdraw.fbx	114	Standing Aim Overdraw	Charging Bow For Powershot	c9cebbb5-b96c-11e4-a802-0aaa78deedf9	566240
+combat	clips/Standing_Idle.fbx	57	Standing Idle	Standing Idle Ready To Cast Spell	b3bcc81a-5213-451e-bcec-294026c5984a	472816
+combat	clips/Standing_1H_Magic_Attack_01.fbx	135	Standing 1H Magic Attack 01	One Handed Casting Spell Fowards	a3d120fd-c26a-46c7-a4a0-59c1c5d8157c	520768
+combat	clips/Standing_1H_Cast_Spell_01.fbx	69	Standing 1H Cast Spell 01	One Handed Casting Spell Upwards	4569732c-3f47-466c-bcc7-5beba5d246ce	518176
+combat	clips/Standing_2H_Magic_Attack_01.fbx	82	Standing 2H Magic Attack 01	Two Handed Casting Spell Fowards	d3a09098-c43e-49e7-85f3-fcc86760517a	567312
+combat	clips/Two_Hand_Spell_Casting.fbx	104	Two Hand Spell Casting	Casting A Spell With Two Hands	c9c7ffde-b96c-11e4-a802-0aaa78deedf9	650480
+combat	clips/Casting_Spell.fbx	232	Casting Spell	Conjuring Magic And Throwing	c9c7a014-b96c-11e4-a802-0aaa78deedf9	943104
+combat	clips/Magic_Heal.fbx	81	Magic Heal	Casting A Healing Spell With One Hand	c9c80212-b96c-11e4-a802-0aaa78deedf9	520336
+combat	clips/Spell_Casting.fbx	127	Spell Casting	Casting A Ressurection Or Summon Spell	c9c80157-b96c-11e4-a802-0aaa78deedf9	737424
+combat	clips/Standing_React_Small_From_Front.fbx	37	Standing React Small From Front	Small Hit Reaction From The Front	3faceec0-f022-4e81-8da2-5b0e38a66087	395920
+combat	clips/Standing_React_Large_From_Front_2.fbx	42	Standing React Large From Front	Large Hit Reaction From The Front	7c05dc7e-088a-48f8-a456-5722c6e9b853	416112
+combat	clips/Standing_React_Small_From_Back.fbx	21	Standing React Small From Back	Hit Reaction From Behind With Bow	427da37e-ba1c-4592-aea5-4c9ff9f5dabb	324496
+combat	clips/Standing_React_Large_From_Left.fbx	48	Standing React Large From Left	Large Hit Reaction From The Left	8e0cf713-44d4-4a6e-af01-64e83af3fbb5	438800
+combat	clips/Medium_Hit_To_Head.fbx	33	Medium Hit To Head	Receiving A Medium Hit From A Left Punch	c9cb027f-b96c-11e4-a802-0aaa78deedf9	347536
+combat	clips/Falling_Back_Death.fbx	79	Falling Back Death	Dying Falling Backward	c9cdb40b-b96c-11e4-a802-0aaa78deedf9	513856
+combat	clips/Falling_Forward_Death.fbx	116	Falling Forward Death	Dying Falling Forward	c9cdb289-b96c-11e4-a802-0aaa78deedf9	511984
+combat	clips/Stunned.fbx	126	Stunned	Knocked Down From A Punch	c9ca7f74-b96c-11e4-a802-0aaa78deedf9	505248
+combat	clips/Getting_Up.fbx	82	Getting Up	Getting Up From Being Knocked Down On The Ground	c9c90823-b96c-11e4-a802-0aaa78deedf9	538160
+combat	clips/Standing_Block_Idle_2.fbx	56	Standing Block Idle	Blocking An Attack With Axe	c9ceccf3-b96c-11e4-a802-0aaa78deedf9	433392
+combat	clips/Zombie_Idle.fbx	128	Idle	Twitching Idle	c9c6b3ad-b96c-11e4-a802-0aaa78deedf9	535408
+combat	clips/Zombie_Attack.fbx	219	Attack	Overhead Two-Hand Attack	c9c713dd-b96c-11e4-a802-0aaa78deedf9	682208
+dungeon	clips/Standing_Torch_Walk_Forward.fbx	34	Standing Torch Walk Forward	Walking Forward With Torch	0d90567f-2d0e-4f9a-8e41-f4a53dc0d418	366864
+dungeon	clips/Unarmed_Equip_Torch_01.fbx	56	Unarmed Equip Torch 01	Equipping Torch	8272e524-2315-468a-96df-5a2d1297fd7a	469040
+dungeon	clips/Standing_Torch_Light_Torch.fbx	121	Standing Torch Light Torch	Lighting Torch With Right Hand	48ed6c12-8d10-4198-9ab9-e68844953ced	641296
+walk	clips/Walking.fbx	43	Walking	Happy Walk	c9c609a9-b96c-11e4-a802-0aaa78deedf9	418384
+idle	clips/Breathing_Idle.fbx	299	Breathing Idle	Breathing Idle	c9c6d0d5-b96c-11e4-a802-0aaa78deedf9	1106704

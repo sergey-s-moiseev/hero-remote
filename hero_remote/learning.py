@@ -10,13 +10,15 @@ from functools import cache
 from hashlib import blake2s
 from random import Random
 
-from .decisions import ACTION_CATALOG, decision_options
+from .decisions import ACTION_CATALOG, decision_options, gear_action
+from .life_effects import learning_weight
 
-FEATURE_VERSION = 2
+FEATURE_VERSION = 3
 PRIOR_VERSION = "2026-11-29.3"
 PRIOR_SCORE_SCALE = 20
 MAX_DELTA = .25
 CORPUS_LIMIT = 384
+EXEMPLAR_LIMIT = 96
 QUARANTINE_LIMIT = 32
 WARMUP_SECONDS = 600
 TRAIN_SECONDS = 30
@@ -33,12 +35,15 @@ FEATURE_NAMES = (
     "partner_setback", "belief_support", "magic_affinity", "strength_affinity",
     "agility_affinity", "animal_affinity",
     *(f"action_bit_{index}" for index in range(8)),
+    "gear_domain", "gear_material", "gear_origin", "gear_moveset", "gear_affection", "gear_taste",
 )
 MEASURES = ("hp", "gold", "durability", "quests", "potions")
 TEACHER_FACTS = (
     "hp", "max_hp", "potions", "own_health", "own_max_health", "durability", "durability_ratio",
     "enemy_kind", "elite_skill", "incoming_damage", "opponent_previous_action", "exit_available", "attack_damage",
-    "routes", "candidates", "night", "quest_pressure", "interlocutor", "party_members",
+    "routes", "candidates", "night", "quest_pressure", "interlocutor", "party_members", "impulse", "activity",
+    "life_effects", "learning_modifier", "sign_lessons", "social_mood", "social_fatigue",
+    "resource", "resource_costs",
 )
 OBSERVED_NOTES = {
     ("surface_route", "familiar_route"): "На знакомой дороге мои вылазки обходились легче.",
@@ -93,11 +98,15 @@ def encode(observation, scores, prior, context):
         route = f.get("routes", {}).get(action, {})
         peer = f.get("interlocutors", {}).get(action, f.get("interlocutor", f.get("visitor")))
         related = tuple(memory for memory in observation.memories if peer is not None and peer in memory.tags)
+        candidate = next((row for row in f.get("candidates", ()) if row.get("action") == action),
+                         {}) if observation.situation == "gear_choice" else {}
+        facets = candidate.get("facets", {})
         rows[action] = [
             *shared, min(1, route.get("ticks", 0) / 400), route.get("exposed_percent", 0) / 100,
             *mind, _bounded((scores.get(action, scores[prior] - PRIOR_SCORE_SCALE) - scores[prior])
                             / PRIOR_SCORE_SCALE),
-            _category(action), _category(ACTION_CATALOG[action]), _category(observation.situation),
+            _category(gear_action(action) if candidate else action),
+            _category(ACTION_CATALOG.get(action, option.reason_code)), _category(observation.situation),
             _category(o.priority), _category(f.get("enemy_kind", "")),
             min(1, f.get("incoming_damage", 0) / max(1, f.get("max_hp", 100))),
             f.get("enemy_hp", 100) / max(1, f.get("enemy_max_hp", 100)),
@@ -111,7 +120,9 @@ def encode(observation, scores, prior, context):
             min(1., sum(memory.outcome in {"defeat", "escaped", "hire_declined", "shared_defeat"}
                        for memory in related) / 3),
             belief, *affinities, animal,
-            *_action_bits(action),
+            *_action_bits(gear_action(action) if candidate else action),
+            *(_category(facets[key]) if key in facets else 0. for key in ("domain", "material", "origin", "moveset")),
+            candidate.get("affection", 0) / 30, _bounded(candidate.get("taste", 0)),
         ]
     return rows
 
@@ -123,8 +134,9 @@ def reward(outcome):
         + outcome.get("quests", 0) * .75 - outcome.get("seconds", 0) / (120 + outcome.get("seconds", 0))
         + outcome.get("damage_dealt", 0) / 60 - .18 * outcome.get("escaped", 0)
         + outcome.get("ally_healing", 0) / 35 + outcome.get("ally_damage_prevented", 0) / 35
+        - outcome.get("resource_spent", 0) / 100
         + .35 * outcome.get("social", 0) + outcome.get("relationship_delta", 0) / 35
-        - outcome.get("defeat", 0)
+        - outcome.get("defeat", 0) + .5 * outcome.get("gear_outcome", 0) + .2 * outcome.get("impulse_outcome", 0)
     )
 
 
@@ -139,6 +151,10 @@ def refine_scores(observation, scores, prior, context):
         adjustments = {"defend": min(3, 8 * incoming), "potion": min(3, (1 - hp) * potions),
                        "assist_guard": 3 if facts.get("elite_skill") == "quake" else 0,
                        "assist_attack": 3 if facts.get("elite_skill") == "mend" else 0}
+        if (resource := facts.get("resource")) and hp > .5:
+            for action, cost in facts.get("resource_costs", {}).items():
+                if resource["current"] - cost < resource["max"] / 3:
+                    adjustments[action] = adjustments.get(action, 0) - 3 * cost / resource["max"]
     elif observation.situation in ("trade", "smith"):
         adjustments = {"buy_potion": 3 if not potions else 0,
                        "repair_gear": 3 * (1 - facts["durability_ratio"])}
@@ -167,6 +183,7 @@ class CharacterLearning:
         self.last_practice = -WARMUP_SECONDS
         self.sequence = 0
         self.rows = OrderedDict()
+        self.exemplars = OrderedDict()
         self.pending = {}
         self.quarantine = []
         self.seen_situations = set()
@@ -285,10 +302,28 @@ class CharacterLearning:
             "rule": rule, "reason_code": prior.reason_code,
         }
         self.pending[row_id] = (measurement, settle_at)
-        while len(self.rows) > CORPUS_LIMIT:
-            old, _ = self.rows.popitem(last=False)
-            self.pending.pop(old, None)
+        self._prune_rows()
         return final, source, row_id
+
+    def _keep_exemplar(self, row):
+        outcome = row["outcome"]
+        if not isinstance(outcome, dict) or type(outcome.get("reward")) not in (int, float):
+            return
+        key = (row["situation"], row["action"], outcome["reward"] >= 0)
+        old = self.exemplars.get(key)
+        if old is None or bool(row.get("label")) > bool(old.get("label")):
+            self.exemplars[key] = row
+        if len(self.exemplars) > EXEMPLAR_LIMIT:
+            removable = next((key for key, value in self.exemplars.items() if not value.get("label")),
+                             next(iter(self.exemplars)))
+            self.exemplars.pop(removable)
+
+    def _prune_rows(self, *, protect=None):
+        while len(self.rows) > CORPUS_LIMIT:
+            evict = next((key for key in self.rows if key != protect and key not in self.pending), None)
+            if evict is None:
+                break
+            self._keep_exemplar(self.rows.pop(evict))
 
     def follow_quest(self, row_id, quest_id, due):
         measurement, _ = self.pending[row_id]
@@ -307,6 +342,7 @@ class CharacterLearning:
         outcome["defeat"] = int(defeat or outcome.get("defeat", False))
         outcome["reward"] = reward(outcome)
         self.rows[row_id]["outcome"] = outcome
+        self._prune_rows(protect=row_id)
 
     def discard(self, row_id):
         if row_id in self.pending:
@@ -375,7 +411,7 @@ class CharacterLearning:
             from .learning_student import TrainingSample
 
             labeled = [row for row in rows if row.get("label")]
-            batch = sorted({row["id"]: row for row in (*rows[-64:], *fresh[-64:], *labeled)}.values(),
+            batch = sorted({row["id"]: row for row in (*self.exemplars.values(), *rows[-64:], *fresh[-64:], *labeled)}.values(),
                            key=lambda row: row["id"])
             samples = [
                 TrainingSample(str(row["id"]), row["tick"], {key: row["features"][key] for key in row["allowed"]},
@@ -383,7 +419,8 @@ class CharacterLearning:
                                row["outcome"]["reward"], teacher_action=row.get("label", {}).get("action"),
                                confidence=row.get("label", {}).get("confidence", 0.),
                                rule=row.get("label", {}).get("rule"), actor_id=self.identity,
-                               scope=row["situation"], applied_rule=row["rule"])
+                               scope=row["situation"], applied_rule=row["rule"],
+                               importance=learning_weight(row.get("facts", {}).get("learning_modifier", 0)))
                 for row in batch
             ]
             if samples:
@@ -410,6 +447,7 @@ class CharacterLearning:
             "feature_version": FEATURE_VERSION, "prior_version": PRIOR_VERSION,
             "seen_situations": sorted(self.seen_situations),
             "rows": [row for key, row in self.rows.items() if key not in self.pending or row["kind"] != "combat"],
+            "exemplars": list(self.exemplars.values()),
             "pending": {str(key): value for key, value in self.pending.items()
                         if self.rows[key]["kind"] != "combat"},
             "model": self.model.to_dict() if self.model is not None else None,
@@ -434,7 +472,10 @@ class CharacterLearning:
                 state.telemetry = {key: value for key, value in telemetry.items()
                                    if type(value) is int and value >= 0}
             state.seen_situations = set(data.get("seen_situations", ()))
-        for row in data.get("rows", ())[-CORPUS_LIMIT:]:
+        for row in data.get("exemplars", ())[-EXEMPLAR_LIMIT:]:
+            if _valid_row(row, current):
+                state._keep_exemplar(deepcopy(row))
+        for row in data.get("rows", ()):
             if not _valid_row(row, current):
                 state.quarantine.append({key: row.get(key) for key in ("id", "action", "feature_version")}
                                         if isinstance(row, dict) else {})
@@ -448,6 +489,7 @@ class CharacterLearning:
                 state.pending[row_id] = pending
             state.rows[row_id] = deepcopy(row)
             state.sequence = max(state.sequence, row_id)
+        state._prune_rows()
         state.quarantine = state.quarantine[-QUARANTINE_LIMIT:]
         if current and data.get("model") is not None:
             try:
@@ -465,16 +507,19 @@ def _valid_row(row, current):
     if (not current or not isinstance(row, dict) or row.get("feature_version") != FEATURE_VERSION
             or row.get("prior_version") != PRIOR_VERSION
             or type(row.get("id")) is not int
-            or type(row.get("action")) is not str or type(row.get("prior_action")) is not str
-            or row.get("action") not in ACTION_CATALOG
-            or row.get("prior_action") not in ACTION_CATALOG):
+            or type(row.get("action")) is not str or type(row.get("prior_action")) is not str):
         return False
+    def permitted(action):
+        if row.get("situation") == "gear_choice":
+            return gear_action(action) is not None
+        return action in ACTION_CATALOG
+
     features = row.get("features", {})
     allowed = row.get("allowed")
     return (isinstance(features, dict) and row["action"] in features and row["prior_action"] in features
             and isinstance(allowed, list) and row["action"] in allowed and row["prior_action"] in allowed
             and all(isinstance(action, str) and action in features for action in allowed)
-            and all(action in ACTION_CATALOG and isinstance(vector, list) and len(vector) == len(FEATURE_NAMES)
+            and all(permitted(action) and isinstance(vector, list) and len(vector) == len(FEATURE_NAMES)
                     and all(type(value) in (int, float) and math.isfinite(value) for value in vector)
                     for action, vector in features.items()))
 

@@ -1,5 +1,6 @@
 import unittest
 
+from hero_remote.progression import LEVEL_XP, MAX_HERO_LEVEL
 from hero_remote.world import HEALING_COOLDOWN_TICKS, ROUND_TICKS, SIGN_COOLDOWN_TICKS, TICK_SECONDS, World
 
 
@@ -15,15 +16,23 @@ class WorldTests(unittest.TestCase):
         world = self.world
         return world.submit(actor, world.combat_token(actor), action, world.tick / 4)
 
-    def test_experience_keeps_remainder_and_stops_at_level_100(self):
+    def test_experience_keeps_remainder_and_stops_at_level_60(self):
         world = self.world
         world.award_xp(105)
         self.assertEqual((3, 5, 90), (world.hero.level, world.hero.xp, world.hero.next_level_xp))
         world.hero.level = 20
         self.assertEqual(88674, world.hero.next_level_xp)
-        world.hero.level = 99
+        world.hero.level = MAX_HERO_LEVEL - 1
         world.award_xp(world.hero.next_level_xp + 7)
-        self.assertEqual((100, 12, None), (world.hero.level, world.hero.xp, world.hero.next_level_xp))
+        self.assertEqual((60, 12, None), (world.hero.level, world.hero.xp, world.hero.next_level_xp))
+        self.assertEqual(0, world.award_xp(900))
+        self.assertEqual(12, world.hero.xp)
+
+    def test_level_curve_is_increasing_and_matches_modeled_pace(self):
+        self.assertTrue(all(right > left for left, right in zip(LEVEL_XP, LEVEL_XP[1:])))
+        bands = ((1, 10, 900), (10, 20, 2200), (20, 30, 2700), (30, 45, 3600), (45, 60, 4500))
+        modeled_hours = sum(sum(LEVEL_XP[first - 1:last - 1]) / hourly for first, last, hourly in bands)
+        self.assertLess(abs(modeled_hours - 5150), 5150 * .25)
 
     def test_barrier_waits_then_uses_one_defense(self):
         world = self.world
@@ -51,6 +60,29 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(result.details["choices"], {"hero": "attack", enemy: "idle"})
         self.assertEqual(result.details["damage"], {enemy: 8})
         self.assertFalse(result.details["escaped"])
+
+    def test_knight_spells_use_magic_and_share_the_class_cooldown(self):
+        world = self.world
+        world.hero.specialization = "class_knight"
+        enemy = world.start_combat("forest", stats=(60, 2))
+        self.assertNotIn("magic", world.combat_options("hero"))
+        world.hero.aptitudes["magic"] = 4
+        world.hero.hp = 70
+        self.assertNotIn("magic", world.combat_options("hero"))
+        world.hero.learned_spells = ["flint_spark", "word_of_resolve"]
+        self.assertTrue({"strike", "magic", "first_aid"} <= set(world.combat_options("hero")))
+        self.assertTrue(self.submit("hero", "magic"))
+        self.assertTrue(self.submit(enemy, "defend"))
+        self.ticks(ROUND_TICKS)
+        self.assertEqual(world.events[-1].details["spell"], [{"actor": "hero", "object": "knight_spark"}])
+        self.assertFalse({"strike", "magic", "first_aid"} & set(world.combat_options("hero")))
+
+        world.combat.round_id = world.hero.next_ability_round
+        self.assertTrue(self.submit("hero", "first_aid"))
+        self.assertTrue(self.submit(enemy, "defend"))
+        self.ticks(ROUND_TICKS)
+        self.assertEqual(world.events[-1].details["care"], {"hero": "knight_ward"})
+        self.assertEqual(world.hero.hp, 75)
 
     def test_pause_freezes_world_and_rejects_pre_pause_tokens(self):
         world = self.world
@@ -178,5 +210,5 @@ class WorldTests(unittest.TestCase):
         self.assertFalse(world.select_class("defer_class"))
         self.assertTrue(world.select_class("class_mage"))
         world.start_combat()
-        self.assertIn("magic", world.combat_options("hero"))
+        self.assertNotIn("magic", world.combat_options("hero"))
         self.assertNotIn("strike", world.combat_options("hero"))

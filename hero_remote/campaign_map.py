@@ -6,7 +6,8 @@ from math import ceil, cos, dist, hypot, sin
 from random import Random
 
 from .local_quests import LOCAL_QUESTS
-from .terrain import (BuildingInterior, GUILD, GUILD_FURNISHINGS, HUNTING_GROUNDS, TOWN_BUILDINGS,
+from .terrain import (BuildingInterior, GUILD, GUILD_FURNISHINGS, HUNTING_GROUNDS, TAVERN_BED_X, TAVERN_LAYOUT,
+                      TOWN_BUILDINGS, TOWN_POSITIONS,
                       RIVER, RIVER_RADIUS, Surface, _near_line, _segment_distance, building_visits)
 from .world import TICK_SECONDS
 
@@ -22,22 +23,22 @@ class Place:
 
 PLACES = {place.id: place for place in (
     Place("square", "Колодезная площадь", 0, 0.8, "town"),
-    Place("tavern", "Таверна «Кривой гвоздь»", 0, -4.8, "town"),
-    Place("tavern_upper", "Комната над таверной", 0, -4.8, "town"),
-    Place("town_hall", "Ратуша", 6.9, -3.4, "town"),
-    Place("temple", "Храм Тихой свечи", -6.1, -1.1, "town"),
-    Place("hospital", "Городской госпиталь", -1.0, 7.2, "town"),
-    Place("house_1", "Дом архивариуса", 12.2, -7.3, "town"),
-    Place("house_2", "Дом трактирщицы", -6.7, -7.1, "town"),
-    Place("house_3", "Дом смотрителя", 7.0, 4.4, "town"),
-    Place("house_4", "Дом дозорной", 12.0, 4.9, "town"),
+    Place("tavern", "Таверна «Кривой гвоздь»", *TOWN_POSITIONS["tavern"], "town"),
+    Place("tavern_upper", "Комната над таверной", *TOWN_POSITIONS["tavern"], "town"),
+    Place("town_hall", "Ратуша", *TOWN_POSITIONS["town_hall"], "town"),
+    Place("temple", "Храм Тихой свечи", *TOWN_POSITIONS["temple"], "town"),
+    Place("hospital", "Городской госпиталь", *TOWN_POSITIONS["hospital"], "town"),
+    Place("house_1", "Дом архивариуса", *TOWN_POSITIONS["house_1"], "town"),
+    Place("house_2", "Дом трактирщицы", *TOWN_POSITIONS["house_2"], "town"),
+    Place("house_3", "Дом смотрителя", *TOWN_POSITIONS["house_3"], "town"),
+    Place("house_4", "Дом дозорной", *TOWN_POSITIONS["house_4"], "town"),
     Place("market", "Рыночный двор", -3.7, 3.3, "town"),
-    Place("smithy", "Кузня «Две наковальни»", -8.4, 4.95, "town"),
+    Place("smithy", "Кузня «Две наковальни»", *TOWN_POSITIONS["smithy"], "town"),
     Place("alley", "Переулок печатников", -3.2, -2.8, "town"),
     Place("coast_road", "Соляная тропа", -16.8, -3.0, "outdoors"),
     Place("sea_pier", "Соляная пристань", -29.8, -3.0, "outdoors"),
     Place("trade_port", "Торговый порт", -20.9, 5.9, "outdoors"),
-    Place("crossroads", "Развилка за городом", 16.129, 3.495, "outdoors"),
+    Place("crossroads", "Развилка за Оракуловом", 16.129, 3.495, "outdoors"),
     Place("field", "Учебное поле", 17.1, 1.8, "outdoors"),
     Place("forest", "Лесная межа", 44, -11.2, "outdoors"),
     Place("creek", "Тропа вдоль ручья", 25.5, -10, "outdoors"),
@@ -56,6 +57,7 @@ PLACES = {place.id: place for place in (
     Place("signal_tower", "Сигнальная башня", 100, 16, "outdoors"),
     Place("mountain_pass", "Каменный перевал", 62, -17, "outdoors"),
     Place("fortress_gate", "Ворота Горного Затвора", 62, -25, "outdoors"),
+    Place("arena", "Сыпучий круг", 66, 0, "town"),
     Place("guild_gate", "Гильдия искателей приключений", 50.7, 16, "guild"),
     Place("guild_reception", "Приёмная гильдии", 55.2, 16, "guild"),
     Place("guild_board", "Доска поручений", 58.4, 14.2, "guild"),
@@ -122,6 +124,7 @@ EDGES = (
     ("guild_reception", "guild_training"), ("guild_reception", "guild_office"),
     ("guild_training", "guild_office"), ("guild_office", "guild_kennel"),
     ("guild_reception", "guild_board"),
+    ("guild_gate", "arena"), ("arena", "mountain_pass"),
     ("crossroads", "forest"), ("crossroads", "dungeon_entry"), ("dungeon_entry", "dungeon_landing"), ("dungeon_landing", "archive"),
     ("archive", "pantry"), ("archive", "antechamber"), ("antechamber", "boss_room"),
     ("pantry", "exit_passage"), ("antechamber", "exit_passage"),
@@ -175,16 +178,28 @@ NEIGHBORS = {node: tuple(b if a == node else a for a, b in EDGES if node in (a, 
 PUBLIC_MAP = PLACES.keys() - UNDERGROUND
 POSITIONS = {name: (place.x, place.y) for name, place in PLACES.items()}
 VISITS = building_visits(POSITIONS)
-TAVERN_STAIRS = (
-    (0.0, -1.15, 0.0), (-1.88, -1.15, 0.0), (-1.88, -3.66, 2.35),
-    (-0.78, -3.66, 2.35), (0.22, -2.80, 2.35),
-)
+archive_x, archive_z = POSITIONS["dungeon_entry"]
+VISITS["dungeon_entry"] = ((archive_x, archive_z - 0.60), (archive_x, archive_z - 1.90))
 TAVERN_FLOORS = frozenset(("tavern", "tavern_upper"))
 tx, tz = POSITIONS["tavern"]
 yaw = TOWN_BUILDINGS["tavern"][2]
-TAVERN_ROUTE = tuple((round(tx + x * cos(yaw) + z * sin(yaw), 4),
-                      round(tz - x * sin(yaw) + z * cos(yaw), 4), height)
-                     for x, z, height in TAVERN_STAIRS)
+
+
+def _tavern_waypoints():
+    foot, top = TAVERN_LAYOUT["stair_foot"], TAVERN_LAYOUT["stair_top"]
+    corridor = TAVERN_LAYOUT["corridor_z"]
+    door, approach = TAVERN_LAYOUT["bed_door"], TAVERN_LAYOUT["bed_approach"]
+    return ((0.0, 0.0, -1.02), (foot[0], 0.0, -1.02), foot, top, (top[0], top[1], corridor),
+            (door[0], door[1], corridor), door, approach)
+
+
+def _tavern_world_route(waypoints):
+    return tuple((round(tx + x * cos(yaw) + z * sin(yaw), 4),
+                  round(tz - x * sin(yaw) + z * cos(yaw), 4), height)
+                 for x, height, z in waypoints)
+
+
+TAVERN_ROUTE = _tavern_world_route(_tavern_waypoints())
 ARRIVALS = {**POSITIONS, **{name: path[-1] for name, path in VISITS.items()},
             "tavern_upper": TAVERN_ROUTE[-1][:2]}
 SURFACE = Surface({name: POSITIONS[name] for name in PUBLIC_MAP if name != "tavern_upper"})
@@ -423,8 +438,17 @@ def open_route(origin, destination, *, follow_roads=True):
 
 
 
-def tavern_stair_route(origin):
-    route = ((ARRIVALS["tavern"][0], ARRIVALS["tavern"][1], 0.0), *TAVERN_ROUTE)
+@cache
+def tavern_stair_route(origin, bed=None):
+    waypoints = TAVERN_ROUTE
+    if bed is not None:
+        x = TAVERN_BED_X[bed]
+        door, height, z = TAVERN_LAYOUT["bed_door"]
+        door = -3.89 if bed < 3 else door
+        waypoints = _tavern_world_route((*_tavern_waypoints()[:5],
+                                        (door, height, TAVERN_LAYOUT["corridor_z"]),
+                                        (door, height, z), (door, height, -6.32), (x, height, -6.32)))
+    route = ((ARRIVALS["tavern"][0], ARRIVALS["tavern"][1], 0.0), *waypoints)
     if origin == "tavern_upper":
         route = route[::-1]
     return tuple((x, z) for x, z, _ in route), tuple(height for _, _, height in route)
@@ -634,6 +658,12 @@ def map_snapshot(known_rooms, plan, corridors, lead=(), *, open_routes=(), floor
         if place.id in UNDERGROUND:
             node["x"], node["y"] = node["arrival"] = plan.centers[place.id]
             node["fixtures"] = plan.fixtures[place.id]
+            if place.id in DUNGEON:
+                tiles = plan.rooms[place.id]
+                node["room_extent"] = (max(abs(x - node["x"]) for x, _ in tiles),
+                                       max(abs(z - node["y"]) for _, z in tiles))
+            if place.id in ("cellar_cistern", "cellar_hollows"):
+                node["water_tiles"] = sorted(plan.rooms[place.id])
             if place.id in FORTRESS_SUPPLY_ROOMS:
                 node["supply"] = True
         if place.id == CELLAR_ROOMS[0] or any(place.id in edge for edge in FORTRESS_PORTALS):

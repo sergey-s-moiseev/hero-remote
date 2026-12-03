@@ -1,45 +1,45 @@
-# Закрытие замечаний аудита
+# Closure of audit observations
 
-Редакция 2026-11-27. Все 13 замечаний закрыты **на уровне спецификаций**. Это не отчёт об исполненных тестах: задачи реализации и сценарии приёмки остаются открытыми. Стартовые числа собраны в [mvp-rules.md](mvp-rules.md); обязательные требования — в capability specs. Исторический аудит не переписывается.
+2026-11-27 Editorial Board. All 13 comments are closed by **at the** specification level. This is not a report of executed tests: implementation tasks and acceptance scenarios remain open. Start numbers are collected in [mvp-rules.md](mvp-rules.md); mandatory requirements are in capability specs. Historical audit is not rewritten.
 
-| ID | Закрываемая проблема | Требования и сценарии |
+| ID | The problem at stake | Requirements and scenarios |
 |---|---|---|
-| HR-A01 | Порядок симуляции и ожидание AI | [simulation-runtime](specs/simulation-runtime/spec.md), [agent-decisions](specs/agent-decisions/spec.md) |
-| HR-A02 | Память и привычки не имеют полного контракта обновления | [character-memory](specs/character-memory/spec.md), [agent-decisions](specs/agent-decisions/spec.md), [character-identity](specs/character-identity/spec.md) |
-| HR-A03 | Щит и отдельная одежда не сведены с игровыми слотами | [gameplay-loop](specs/gameplay-loop/spec.md), [character-equipment](specs/character-equipment/spec.md) |
-| HR-A04 | Вмешательство при недоступном решении или отсутствии эффекта | [divine-intervention](specs/divine-intervention/spec.md), [agent-decisions](specs/agent-decisions/spec.md) |
-| HR-A05 | Жизненный цикл уникальности NPC и монстров | [world-content](specs/world-content/spec.md) |
-| HR-A06 | Поручения и переполненный рюкзак | [gameplay-loop](specs/gameplay-loop/spec.md) |
-| HR-A07 | Активность нескольких вкладок и время паузы | [player-session](specs/player-session/spec.md), [simulation-runtime](specs/simulation-runtime/spec.md) |
-| HR-A08 | Эффективность привычек не имеет проверяемых порогов | [observability-evaluation](specs/observability-evaluation/spec.md) |
-| HR-A09 | Выбор класса и конечная цель MVP | [character-identity](specs/character-identity/spec.md), [gameplay-loop](specs/gameplay-loop/spec.md) |
-| HR-A10 | Миграция сохранений и совместимость ассетов | [web-platform](specs/web-platform/spec.md) |
-| HR-A11 | Предел расходов на весь сервис | [observability-evaluation](specs/observability-evaluation/spec.md) |
-| HR-A12 | Путь первого запуска и пользовательские состояния | [player-session](specs/player-session/spec.md) |
-| HR-A13 | Зависимости этапов и статус референсов | [tasks](tasks.md), [правила](mvp-rules.md) |
+| HR-A01 | The order of simulation and waiting for AI | [simulation-runtime](specs/simulation-runtime/spec.md), [agent-decisions](specs/agent-decisions/spec.md) |
+| HR-A02 | Memory and habits don't have a full renewal contract | [character-memory](specs/character-memory/spec.md), [agent-decisions](specs/agent-decisions/spec.md), [character-identity](specs/character-identity/spec.md) |
+| HR-A03 | Shield and separate clothing not mixed with gaming slots | [gameplay-loop](specs/gameplay-loop/spec.md), [character-equipment](specs/character-equipment/spec.md) |
+| HR-A04 | Intervention in an unavailable solution or lack of effect | [divine-intervention](specs/divine-intervention/spec.md), [agent-decisions](specs/agent-decisions/spec.md) |
+| HR-A05 | The Life Cycle of NPC and Monsters | [world-content](specs/world-content/spec.md) |
+| HR-A06 | Tasks and a packed backpack | [gameplay-loop](specs/gameplay-loop/spec.md) |
+| HR-A07 | Multiple tab activity and pause time | [player-session](specs/player-session/spec.md), [simulation-runtime](specs/simulation-runtime/spec.md) |
+| HR-A08 | Habit Effectiveness Has No Verified Thresholds | [observability-evaluation](specs/observability-evaluation/spec.md) |
+| HR-A09 | Class Selection and the Ultimate Purpose of MVP | [character-identity](specs/character-identity/spec.md), [gameplay-loop](specs/gameplay-loop/spec.md) |
+| HR-A10 | Migration of saves and compatibility of assets | [web-platform](specs/web-platform/spec.md) |
+| HR-A11 | Cost limit for the entire service | [observability-evaluation](specs/observability-evaluation/spec.md) |
+| HR-A12 | The first launch path and user states | [player-session](specs/player-session/spec.md) |
+| HR-A13 | Dependencies of stages and status of references | [tasks](tasks.md), [corrected](mvp-rules.md) |
 
-## Принятые упрощения
+## Accepted simplifications
 
-Раундовый бой с общим сроком ожидания; пять постоянных черт и изменяемые настроение/предпочтения; закрытый каталог убеждений; один комплект одежды из отдельных моделей; один активный квест; гостевая сессия; один серверный процесс. Новые этажи, крафт, векторная память и арбитраж моделей не добавляются.
+Round-the-clock combat with a total waiting time; five permanent traits and variable mood/preferences; a closed belief catalog; one set of clothing from individual models; one active quest; guest session; one server process. New floors, crafting, vector memory and arbitrage models are not added.
 
-Jev остаётся основным поставщиком решений после уточнения владельца. DeepSeek — рассказчик и ограниченный резерв решений; единый валидатор, общий deadline, отдельные роли и суммарные лимиты. Ни один текст рассказчика не меняет мир. Нет утверждения, что DeepSeek дешевле Jev.
+Jev remains the primary solution provider after the owner is clarified: DeepSeek is a storyteller and limited solution reserve; a single validator, a common deadline, individual roles and aggregate limits; no storyteller text changes the world. There is no claim that DeepSeek is cheaper than Jev.
 
-Мелкие замечания также исправлены: примеры скалки, нормативный статус гостя, полные пути в config, угол рукавов в исходном задании рубахи. Референсный PNG после изменения текста не регенерирован; до производства требуется сверка позы и посадки. PNG не является проверенной моделью.
+Minor remarks have also been corrected: examples of the roller-coaster, the guest's regulatory status, full paths to the config, the sleeve angle in the original shirt assignment. The reference PNG after text change is not regenerated; posture and landing reconciliation is required before production. The PNG is not a proven model.
 
-## Обязательная приёмка
+## Mandatory admission
 
-- **HR-A01**: Задержать ответ Jev; одновременно отправить молнию и смертельный удар; убедиться в единственном определённом исходе без зависимости от случайного сетевого порядка.
-- **HR-A02**: Один исход повторяется и обрабатывается повторно: память и черты меняются один раз; новая угроза исключает старую привычку.
-- **HR-A03**: Персонаж меняет оружие и броню при полном рюкзаке: щит остаётся в корректном слоте, одежда не исчезает, предметы не теряются.
-- **HR-A04**: Помощь/наказание в паузе, в храме, при 1 HP и недоступном Jev дают определённый результат без пустого списания.
-- **HR-A05**: Второй поход после зачистки даёт доступный цикл и не случайно переносит память между разными существами.
-- **HR-A06**: Герой с полным рюкзаком находит квестовую добычу или теряет доступ к цели и продолжает цикл без бесконечных попыток.
-- **HR-A07**: Одна вкладка скрыта, другая активна: мир не замораживается; после последней вкладки замораживается один раз.
-- **HR-A08**: Режим с меньшими затратами не принимается, если замедляет прогресс или делает характеры неразличимыми.
-- **HR-A09**: Осторожный герой не навечно застревает перед специализацией; после босса остаётся определённая цель или понятное завершение MVP.
-- **HR-A10**: После изменения каталога старый герой загружается корректно либо получает понятный отказ без уничтожения сохранения.
-- **HR-A11**: Создание множества гостевых миров не приводит к неограниченным обращениям провайдера.
-- **HR-A12**: Пользователь открывает игру повторно или теряет связь и понимает, сохранён ли герой и идёт ли симуляция.
-- **HR-A13**: Стенд не изобретает собственные правила, а наличие PNG не считается проверенной посадкой или готовой 3D-моделью.
+- **HR-A01**: Delay Jev's response; send lightning and a fatal strike simultaneously; make sure a single, definitive outcome is not dependent on random network order.
+- **HR-A02**: One outcome is repeated and reprocessed: memory and traits change once; the new threat eliminates the old habit.
+- **HR-A03**: The character changes weapons and armor with a full backpack: the shield remains in the correct slot, the clothes do not disappear, the items are not lost.
+- **HR-A04**: Help/punishment in pause, temple, 1 HP and inaccessible Jev give a certain result without empty write-off.
+- **HR-A05**: The second post-cleaning trip provides an accessible cycle and transfers memories between different beings.
+- **HR-A06**: A hero with a full backpack finds the quest loot or loses access to the target and continues the cycle without endless attempts.
+- **HR-A07**: One tab is hidden, the other is active: the world is not frozen; after the last tab, it is frozen once.
+- **HR-A08**: A lower-cost mode is not accepted if it slows progress or makes characters indistinguishable.
+- **HR-A09**: A cautious hero doesn’t get stuck in front of specialization forever; after a boss, there is a certain goal or understandable conclusion to an MVP.
+- **HR-A10**: After changing the catalog, the old hero is loaded correctly or receives an understandable failure without destroying the save.
+- **HR-A11**: Creating multiple guest worlds does not result in unlimited requests from the provider.
+- **HR-A12**: The user opens the game again or loses touch and understands whether the hero is saved and whether the simulation is underway.
+- **HR-A13**: The stand does not invent its own rules, and having a PNG is not considered a proven fit or a finished 3D model.
 
-Этап 1 реализует правила до сравнения AI; этап 5 настраивает их по измерениям. Графический технический срез предшествует массовой генерации. Структурная валидация OpenSpec проверяет оформление, но не доказывает баланс, производительность, качество AI и совместимость моделей. Тесты выполняются в рамках tasks.md.
+1 implements the rules before AI is compared; 5 adjusts them by measurements; Graphics technical slice precedes mass generation; Structural validation OpenSpec checks the design, but does not prove balance, performance, AI quality and model compatibility. Tests are performed within tasks.md.

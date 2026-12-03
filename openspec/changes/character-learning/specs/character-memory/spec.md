@@ -1,21 +1,21 @@
-# Персонажная память в общем мире
+# Character Memory in the World
 
 ## ADDED Requirements
 
-### Requirement: Единая личная память
-У героя или авантюриста SHALL быть один авторитетный источник черт, отношений, воспоминаний и личного опыта во всех сценах. Соло-вылазка, группа, город и восстановление из сохранения используют один идентификатор персонажа.
+### Requirement: A single personal memory
+A hero or adventurer SHALL have one authoritative source of traits, relationships, memories and personal experiences across all scenes: Solo-running, band, city and recovery from preservation use a single character identifier.
 
-#### Scenario: Соло и группа
-- **WHEN** один и тот же авантюрист возвращается с самостоятельной вылазки и присоединяется к отряду
-- **THEN** он использует прежние отношения и воспоминания, включая события, записанные до сохранения
+#### Scenario: Solo and band
+- **WHEN** the same adventurer returns from an independent sortie and joins the squad.
+- **THEN** uses previous relationships and memories, including events recorded before the conservation
 
-### Requirement: Двустороннее наблюдение
-Встреча SHALL состояться только между доступными персонажами рядом в одной сцене. Общее событие SHALL иметь устойчивый идентификатор и отдельную перспективу для каждого участника. Изменения отношений SHALL применяться не более одного раза на участника. Успех, помощь и поражение в группе SHALL оставлять воспоминания о конкретных спутниках.
+### Requirement: Bilateral observation
+The meeting SHALL only take place between available characters side by side in one scene. The overall event should have a stable identifier and a separate perspective for each participant. Relationship changes should apply no more than once per participant. Success, help and defeat in the group should leave memories of specific companions.
 
-#### Scenario: Недоступный собеседник
-- **WHEN** авантюрист находится в отряде за пределами гильдии
-- **THEN** другой персонаж в гильдии не может начать разговор с ним, и ложная запись о встрече не появляется
+#### Scenario: Unavailable Interviewer
+- **WHEN** the adventurer is in a squad outside the guild
+- **THEN** another character in the guild cannot start a conversation with him, and a false record of the encounter does not appear.
 
-#### Scenario: Сохранение встречи
-- **WHEN** персонажи поговорили рядом и после этого мир перезагружен
-- **THEN** оба могут вспомнить встречу и использовать собственное отношение к партнёру
+#### Scenario: Saving the meeting
+- **WHEN** the characters talked next to each other and then the world rebooted.
+- **THEN** both can remember the meeting and use their own attitude towards the partner.

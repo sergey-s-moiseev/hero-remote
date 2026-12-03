@@ -1,5 +1,6 @@
 import unittest
 
+from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.campaign import ADVENTURERS, NPCS, Campaign
 from hero_remote.flavor import ADVENTURER_REACTIONS, NPC_ENCOUNTERS
 from hero_remote.narrative import NarrativeJournal
@@ -25,6 +26,7 @@ class CastPersonalityTest(unittest.TestCase):
 
     def test_return_visit_uses_the_speakers_relevant_memory(self):
         campaign = Campaign(42)
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.location = "ferry"
         campaign.minds["ferryman"].remember("reward", "local_quest_reward", ("hero", "ferry", "ford_sign"))
         campaign.minds["ferryman"].remember("other", "local_quest_reward", ("party_vara", "ferry", "quarry_log"))
@@ -64,6 +66,7 @@ class CastPersonalityTest(unittest.TestCase):
 
     def test_coal_sack_reward_uses_the_same_contract_and_omits_unrelated_quirk(self):
         campaign = Campaign(42)
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.location = "charcoal_camp"
         campaign.minds["charcoal_burner"].quirk = "spoon_collector"
         world = campaign.world

@@ -1,18 +1,21 @@
 """Кодеки сохранения игрового состояния MVP."""
 
 from collections import deque
-from dataclasses import asdict, astuple
+from dataclasses import asdict, astuple, replace
 
+from .arena import ARENA_COOLDOWN_SECONDS, ArenaMatch
+from .auction import MarketAuction
+from .conversation import Conversation, retain
 from .decisions import Belief, Decision, Episode, Mind, Outlook, Traits
 from .policy import Context, DecisionPolicy, Habit, HabitKey, Selection
-from .progression import CLASSES, allocate_aptitudes
-from .status_effects import ActiveEffect, FORTRESS_KEY_EFFECT
-from .world import Actor, Combat, Event, RECOVERY_DESTINATION, SIGN_DAMAGE, World
+from .progression import CLASSES, MAX_HERO_LEVEL, allocate_aptitudes
+from .status_effects import ActiveEffect, FORTRESS_KEY_EFFECT, LIFE_EFFECTS, PURPOSE_COOLDOWN_SECONDS
+from .world import Actor, Combat, Event, RECOVERY_DESTINATION, SIGN_DAMAGE, TICK_SECONDS, World
 
 
-SCHEMA_VERSION = 1
-RULES_VERSION = "2026-11-27"
-CATALOG_VERSION = 1
+SCHEMA_VERSION = 2
+RULES_VERSION = "2026-11-30"
+CATALOG_VERSION = 2
 
 
 def _dump_journey(journey):
@@ -54,19 +57,25 @@ def dump_world(world):
         combat = asdict(world.combat)
         # Время ожидания решений принадлежит только текущему процессу.
         del combat["deadline"]
+        del combat["movesets"]
         combat["choices"] = {}
         combat["assistance"] = {}
         combat["pet_support"] = {}
+        combat["healer_support"] = {}
+        combat["caster_support"] = {}
+        combat["support_resource_costs"] = {}
     return {
         **{name: getattr(world, name) for name in _WORLD_FIELDS},
         "rng": world.rng.getstate(),
         "sign_effects": world.sign_effects,
         "status_effects": {slot: asdict(effect) for slot, effect in world.status_effects.items()},
         "healing_ready_tick": world.healing_ready_tick,
+        "regeneration_ready_tick": world.regeneration_ready_tick,
         "actors": {key: asdict(actor) for key, actor in world.actors.items()},
         "events": [asdict(event) for event in world.events],
         "event_offset": world.event_offset,
         "combat": combat,
+        "rage": world.rage,
         "pending_sign": world.pending_sign.seq if world.pending_sign else None,
     }
 
@@ -85,8 +94,18 @@ def load_world(data):
     world.status_effects = {slot: ActiveEffect(**effect) for slot, effect in data.get("status_effects", {}).items()
                             if effect["expires_tick"] is None or effect["expires_tick"] > world.tick}
     world.healing_ready_tick = data.get("healing_ready_tick", 0)
-    world.actors = {key: Actor(**actor) for key, actor in data["actors"].items()}
+    world.regeneration_ready_tick = data.get("regeneration_ready_tick")
+    world.actors = {key: Actor(**{name: value for name, value in actor.items() if name != "requested_spell"})
+                    for key, actor in data["actors"].items()}
     world.hero = world.actors["hero"]
+    if world.hero.specialization == "class_trickster" and "distract" in world.hero.skill_experience:
+        world.hero.skill_experience = world.hero.skill_experience.copy()
+        world.hero.skill_experience.setdefault("hidden_stash", world.hero.skill_experience["distract"])
+        world.hero.distraction = 0
+    if world.hero.level > MAX_HERO_LEVEL:
+        hero = world.hero
+        hero.level = MAX_HERO_LEVEL
+        hero.xp = 0
     for actor in world.actors.values():
         if actor.kind == "training":
             actor.damage = 0
@@ -96,7 +115,10 @@ def load_world(data):
         world.combat = Combat(**data["combat"], deadline=0)
         world.combat.sign_effects = _load_sign_effects(world.combat.sign_effects)
         world.combat.companions = tuple(world.combat.companions)
+        if world.combat.reward_scale is not None:
+            world.combat.reward_scale = tuple(world.combat.reward_scale)
         world.combat.revision += 1
+        world.rage = data.get("rage")
     by_seq = {event.seq: event for event in world.events}
     if data["pending_sign"] is not None:
         world.pending_sign = by_seq[data["pending_sign"]]
@@ -119,6 +141,7 @@ def dump_mind(mind):
         "beliefs": [asdict(belief) for belief in mind.beliefs.values()],
         "seen": list(mind._seen.items()),
         "combat_lessons": {kind: sorted(lessons) for kind, lessons in mind.combat_lessons.items()},
+        "long_term": [[asdict(episode), count] for episode, count in mind.long_term.values()],
     }
 
 
@@ -139,6 +162,9 @@ def load_mind(data, *, seed=0, personality_id=None):
         mind.beliefs[(belief.subject_tag, belief.interpretation_id)] = belief
     mind._seen = dict(data["seen"])
     mind.combat_lessons = {kind: set(lessons) for kind, lessons in data.get("combat_lessons", {}).items()}
+    for row, count in data.get("long_term", ()):
+        memory = _episode(row)
+        mind.long_term[(memory.outcome, tuple(sorted(set(memory.tags))))] = (memory, count)
     return mind
 
 
@@ -183,7 +209,7 @@ def load_policy(actor_id, data):
 
 _CAMPAIGN_FIELDS = (
     "location", "quest_cursor", "equipment", "occupancies", "loot", "delve_id",
-    "rest_until", "rest_paid", "at_town_since", "combat_stall", "npc_jobs", "retreating",
+    "rest_until", "rest_paid", "at_town_since", "combat_stall", "retreating",
 )
 
 
@@ -199,20 +225,69 @@ def dump_campaign(campaign, *, include_roster=True):
         "seed": campaign.seed,
         "hero_gender": campaign.hero_gender,
         "solo_adventurer": campaign.solo_adventurer,
+        "active_conversation": campaign.active_conversation,
+        "dialogue_rotation": campaign.dialogue_rotation.copy(),
         **({"solo_worlds": {member: dump_campaign(solo) for member, solo in campaign.solo_worlds.items()},
             "surface_claims": campaign.surface_claims, "npc_injuries": campaign.npc_injuries,
+            "npc_life": campaign.npc_life,
+            "beacon_stage": campaign.beacon_stage,
+            "honor_board": campaign.honor_board.dump(),
+            "conversations": [thread.dump() for thread in campaign.conversations.values()],
+            "market_auction": campaign.market_auction.dump(),
             "adventurer_stock": campaign.adventurer_stock} if include_roster else {}),
         "ambush": campaign.ambush,
+        "festival_treat_day": campaign.festival_treat_day,
+        "festival_offers": campaign.festival_offers,
         "appearance": campaign.appearance.copy(),
+        "god_id": campaign.god_id,
+        "god_name": campaign.god_name,
+        "backstory": campaign.backstory,
+        "first_named_prayer": campaign.first_named_prayer,
         "guild_rotation": campaign.guild_rotation,
         "sign_wait_until": campaign.sign_wait_until,
+        "sign_rules": campaign.sign_rules,
+        "rest_duration": campaign.rest_duration,
+        "rest_bed": campaign.rest_bed,
+        "hospital_bed": campaign.hospital_bed,
+        "life_state": campaign.life_state,
         "guild_rank": campaign.guild_rank, "completed_quests": campaign.completed_quests,
         "auction": campaign.auction, "prayer_until": campaign.prayer_until,
+        "trophies_returned": campaign.trophies_returned,
         "searched_caches": sorted(campaign.possession.searched),
+        "possession_memory": {
+            "day": campaign.possession.search_day, "hunt": campaign.possession.hunt_run,
+            "fear": sorted(campaign.possession.hunt_fear), "luck": campaign.possession.day_luck,
+            "rest_sites": sorted(campaign.possession.rest_sites), "tracks": sorted(campaign.possession.tracks),
+            "refusals": {impulse: list(ticks) for impulse, ticks in campaign.possession.refusals.items()},
+            "receipts": [[*key, receipt] for key, receipt in campaign.possession.receipts.items()],
+            "metrics": campaign.possession.metrics,
+        },
         "watched_ticks": campaign.watched_ticks, "reflected_sign": campaign.reflected_sign,
         "low_prana_ticks": campaign.low_prana_ticks,
         "practice_ability": campaign.practice_ability,
         "pastime": campaign.pastime, "pastime_history": campaign.pastime_history,
+        "weather_departure_considered": campaign._weather_departure_considered,
+        "weather_remark_tick": campaign._weather_remark_tick,
+        "scripted_finds": campaign.scripted_finds,
+        "archive_find": campaign.archive_find,
+        "equipment_scars": campaign.equipment_scars,
+        "equipment_properties": campaign.equipment_properties,
+        "equipment_uid": campaign.equipment_uid,
+        "arena_duel": asdict(campaign.arena_duel) if campaign.arena_duel else None,
+        "arena_charge": campaign.arena_charge,
+        "arena_ready_at": campaign.arena_ready_at,
+        "arena_receipts": {request: asdict(event) for request, event in campaign.arena_receipts.items()},
+        "arena_metrics": campaign.arena_metrics,
+        "next_item_uid": campaign.next_item_uid,
+        "affection": campaign.affection,
+        "taste": campaign.taste,
+        "keepsake_uid": campaign.keepsake_uid,
+        "worn_item_uids": sorted(campaign._worn_uids),
+        "item_omens": sorted(campaign._item_omens),
+        "pack_gear_since": campaign._pack_gear_since,
+        "item_rule_combat": [campaign._gear_rule_encounter, sorted(uid for uid in campaign._gear_rule_used if uid)],
+        "discovered": campaign.discovered,
+        "item_journal_metrics": campaign.item_journal_metrics,
         "night_leisure": campaign.night_leisure,
         "hunts_since_cellar": campaign.hunts_since_cellar,
         "cellar_visit_id": campaign.cellar_visit_id,
@@ -268,20 +343,28 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     from .campaign import ADVENTURERS, NPCS, Campaign, Quest, Travel
     from .campaign_map import (ARRIVALS, CELLAR_ROOMS, FORTRESS_PORTALS, NEIGHBORS, SURFACE,
                                SURFACE_PLACES, UNDERGROUND, unlocked_surface_edges)
-    from .local_quests import CIVIC_QUESTS, FORTRESS_QUESTS, HUNT_PACK_SIZE
+    from .local_quests import BEACON_STAGES, CIVIC_QUESTS, FORTRESS_QUESTS, HUNT_PACK_SIZE
     from .flavor import PEER_TRADE_LINES
-    from .inventory import Stack, item_rarity
-    from .progression import MAX_HERO_LEVEL
+    from .inventory import GEAR, Stack, item_rarity, max_durability, roll_properties
     from .solo_adventures import next_outing_tick
+    from .seasons import HonorBoard
     from .world import ELITE_SKILLS, ENEMY_LEVELS
 
     campaign = Campaign(data["seed"], solo_adventurer=data.get("solo_adventurer", False))
     campaign.hero_gender = data.get("hero_gender", "male")
+    campaign.god_id = data.get("god_id")
+    campaign.god_name = data.get("god_name")
+    campaign.first_named_prayer = data.get("first_named_prayer", False)
     saved_appearance = data.get("appearance", {})
     if saved_appearance:
         campaign.appearance = saved_appearance.copy()
     campaign.practice_ability = data.get("practice_ability")
     campaign.pastime = data.get("pastime")
+    campaign._weather_departure_considered = data.get("weather_departure_considered")
+    campaign._weather_remark_tick = data.get("weather_remark_tick")
+    campaign.scripted_finds = data.get("scripted_finds", 0)
+    campaign.archive_find = data.get("archive_find", False)
+    campaign.equipment_scars = {slot: tuple(marks) for slot, marks in data.get("equipment_scars", {}).items()}
     if campaign.pastime and campaign.pastime["action"] == "guild_chat" and campaign.pastime["target"] == "guild_reception":
         campaign.pastime = {**campaign.pastime, "target": "guild_board"}
     campaign.pastime_history = data.get("pastime_history", [])
@@ -293,6 +376,10 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.local_evidence = {key: list(evidence) for key, evidence in data.get("local_evidence", {}).items()}
     campaign.local_quest_sources = data.get("local_quest_sources", {}).copy()
     campaign.local_quest_levels = data.get("local_quest_levels", {}).copy()
+    campaign.beacon_stage = min(len(BEACON_STAGES), max(0, int(data.get("beacon_stage", 0))))
+    campaign.honor_board = HonorBoard.load(data.get("honor_board", {}))
+    campaign.festival_treat_day = data.get("festival_treat_day", -1)
+    campaign.festival_offers = data.get("festival_offers", {}).copy()
     campaign.fortress_progress = data.get("fortress_progress", 0)
     campaign.fortress_hunt_kills = data.get("fortress_hunt_kills", {}).copy()
     campaign.fortress_room_kills = data.get("fortress_room_kills", {}).copy()
@@ -310,20 +397,41 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.local_deferrals = data.get("local_deferrals", 0)
     campaign.commission_cursor = data.get("commission_cursor", data.get("civic_cursor", 0))
     campaign.commission_history = list(data.get("commission_history", ()))
-    initial_jobs = campaign.npc_jobs.copy()
     for name in _CAMPAIGN_FIELDS:
-        setattr(campaign, name, data[name])
+        if name == "equipment":
+            campaign.equipment.update(data[name])
+        else:
+            setattr(campaign, name, data[name])
     if campaign.location == "temple" and not campaign.rest_paid:
         campaign.rest_until = 0
     campaign.guild_rotation = data.get("guild_rotation", campaign.quest_cursor)
     campaign.sign_wait_until = data.get("sign_wait_until", 0)
+    campaign.sign_rules = data.get("sign_rules", [])
+    campaign.rest_duration = data.get("rest_duration", 0)
+    campaign.rest_bed = data.get("rest_bed")
+    campaign.hospital_bed = data.get("hospital_bed")
+    campaign.life_state = dict(data.get("life_state", {}))
     campaign.world = load_world(data["world"])
+    campaign.world.underground = campaign.location in UNDERGROUND
+    campaign.world.season_event = campaign._record_season_event
+    mood = campaign.world.status_effects.get("mood")
+    if mood and mood.effect_id == "purpose" and mood.expires_tick is None:
+        expires = mood.granted_tick + int(LIFE_EFFECTS["purpose"].seconds / TICK_SECONDS)
+        if expires > campaign.world.tick:
+            campaign.world.status_effects["mood"] = replace(mood, expires_tick=expires)
+        else:
+            del campaign.world.status_effects["mood"]
+        campaign.life_state.setdefault(
+            "purpose_ready_tick", mood.granted_tick + int(PURPOSE_COOLDOWN_SECONDS / TICK_SECONDS))
+    campaign.world.life_event = campaign._remember_life_event
     campaign.learning.load(data.get("learning", {}), ("hero", *ADVENTURERS),
                            roster_seed=data.get("shared_roster_seed"))
     if campaign._fortress_parts() == len(FORTRESS_QUESTS):
         campaign.world.apply_status(FORTRESS_KEY_EFFECT, FORTRESS_KEY_EFFECT, "hero")
-    if campaign.world.combat and campaign.world.combat.reward_level_cap != 0:
-        campaign.world.combat.reward_level_cap = campaign._dungeon_reward_cap(campaign.location)
+    if (fight := campaign.world.combat) and fight.reward_level_cap != 0:
+        fight.reward_level_cap = campaign._dungeon_reward_cap(campaign.location)
+        if "reward_scale" not in data["world"]["combat"]:
+            fight.reward_scale = campaign._combat_reward_scale(campaign.world.actors[fight.enemy_id].kind)
     if campaign.location == "temple" and campaign.world.recovery_end_tick:
         campaign.location = RECOVERY_DESTINATION
     campaign.room_ready = data.get("room_ready", False)
@@ -341,17 +449,24 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
         for key, mind in data["minds"].items()
         if not key.startswith("training-")
     })
+    campaign.minds["hero"].backstory = data.get("backstory", "")
     hero = campaign.world.hero
     campaign.world.award_xp(0)
     if not hero.aptitudes:
         profile = CLASSES.get(hero.specialization)
         hero.aptitudes = ({profile.aptitude: hero.level} if profile else
                           allocate_aptitudes(campaign.minds["hero"], hero.level))
-    campaign.npc_jobs = {**initial_jobs, **campaign.npc_jobs}
     campaign.guild_rank = data.get("guild_rank", 0)
     campaign.completed_quests = data.get("completed_quests",
                                         sum(event.kind == "quest_reward" for event in campaign.world.events))
     campaign.auction = data.get("auction")
+    if "trophies_returned" in data:
+        campaign.trophies_returned = data["trophies_returned"]
+    else:
+        last_trophy_trade = next((event.kind for event in reversed(campaign.world.events)
+                                  if event.details.get("item") == "junk"
+                                  and event.kind in ("auction_returned", "auction_sold", "smith_trade")), None)
+        campaign.trophies_returned = last_trophy_trade == "auction_returned"
     campaign.chests = {room: (dict(chest, state="closed") if chest["state"] == "bypassed" else chest)
                        for room, chest in data.get("chests", {}).items()}
     campaign.delve_level = data.get("delve_level", campaign.world.hero.level if "dungeon_entry" in campaign.occupancies else 0)
@@ -359,6 +474,18 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     campaign.corpses = data.get("corpses", {})
     campaign.prayer_until = data.get("prayer_until", 0)
     campaign.possession.searched = set(data.get("searched_caches", ()))
+    influences = data.get("possession_memory", {})
+    campaign.possession.search_day = influences.get("day")
+    campaign.possession.hunt_run = influences.get("hunt")
+    campaign.possession.hunt_fear = set(influences.get("fear", ()))
+    campaign.possession.day_luck = influences.get("luck")
+    campaign.possession.rest_sites = set(influences.get("rest_sites", ()))
+    campaign.possession.tracks = set(influences.get("tracks", ()))
+    campaign.possession.metrics = influences.get("metrics", {})
+    campaign.possession.restore_receipts(influences.get("receipts", ()))
+    for impulse, ticks in influences.get("refusals", {}).items():
+        if impulse in campaign.possession.refusals:
+            campaign.possession.refusals[impulse].extend(ticks)
     campaign.watched_ticks = data.get("watched_ticks", 0)
     campaign.low_prana_ticks = data.get("low_prana_ticks", 0)
     campaign.reflected_sign = data.get("reflected_sign", 0)
@@ -375,8 +502,16 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
                                       for event in campaign.world.events)
     campaign.ambush = data.get("ambush")
     campaign.npc_injuries = data.get("npc_injuries", {}).copy()
+    campaign.npc_life = data.get("npc_life", {}).copy()
+    campaign.active_conversation = data.get("active_conversation")
+    campaign.dialogue_rotation = data.get("dialogue_rotation", {}).copy()
+    for row in data.get("conversations", ()):
+        retain(campaign.conversations, Conversation(**row))
+    campaign.market_auction = MarketAuction.load(data.get("market_auction", {}))
     campaign.journey = _load_journey(data.get("journey"))
-    campaign.travel = Travel(**data["travel"]) if data["travel"] else None
+    travel = data["travel"]
+    campaign.travel = (Travel(**{**travel, "approach": tuple(tuple(point) for point in travel.get("approach", ()))})
+                       if travel else None)
     campaign.layout_id = data.get("layout_id", 0)
     campaign.cellar_visit_id = data.get("cellar_visit_id", 0)
     campaign.cellar_level = data.get("cellar_level", 1 if campaign.location in CELLAR_ROOMS else 0)
@@ -412,14 +547,18 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     if campaign.world.combat and "companions" not in data["world"]["combat"]:
         campaign.world.combat.companions = tuple(campaign.party)
     saved_stock = data.get("adventurer_stock", {})
-    for member, adventurer in ADVENTURERS.items():
+    for member in ADVENTURERS:
         previous = saved_stock.get(member, {})
         stock = campaign.adventurer_stock[member]
+        if "level" not in previous and (solo := data.get("solo_worlds", {}).get(member)):
+            actor = solo["world"]["actors"]["hero"]
+            stock.update(level=actor["level"], level_xp=actor["xp"], gold=actor["gold"], potions=actor["potions"])
         stock.update(previous)
+        if stock["level"] > MAX_HERO_LEVEL:
+            stock["level"] = MAX_HERO_LEVEL
+            stock["level_xp"] = 0
         if "next_outing_tick" not in previous:
             stock["next_outing_tick"] = next_outing_tick(campaign.seed, member, campaign.world.tick)
-            if "level" not in previous:
-                stock["level"] = min(MAX_HERO_LEVEL, max(1, hero.level + adventurer.level_offset))
     campaign.durability.update(data.get("durability", {}))
     for slot, durability in campaign.durability.items():
         if durability == 0:
@@ -442,7 +581,54 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
             previous = next((key for key in CIVIC_QUESTS if campaign.local_quests.get(key) == "rewarded"), None)
         if previous:
             campaign._remember_commission(previous)
-    campaign.backpack = [Stack(**stack) for stack in data["backpack"] if stack.get("durability") != 0]
+    campaign.backpack = [Stack(**stack) for stack in data["backpack"]
+                         if stack.get("durability") != 0 and stack.get("quantity", 1) > 0]
+    campaign._restore_item_uids(data.get("next_item_uid"), data.get("equipment_uid", {}))
+    saved_properties = data.get("equipment_properties", {})
+    # Reconstruct missing rolls from older saves with the pool they originally used.
+    for slot, rarity in campaign.equipment_rarity.items():
+        item = campaign.equipment[slot]
+        campaign.equipment_properties[slot] = roll_properties(
+            item, rarity, seed=f"{campaign.seed}:{campaign.equipment_uid[slot]}", keep=saved_properties.get(slot, ()),
+            legacy=True)
+        campaign.durability[slot] = min(campaign.durability[slot], campaign._max_worn_durability(slot))
+    for stack in campaign.backpack:
+        if stack.item in GEAR:
+            stack.property_ids = roll_properties(stack.item, stack.rarity, seed=f"{campaign.seed}:{stack.uid}",
+                                                   keep=stack.property_ids, legacy=True)
+            if stack.durability is not None:
+                stack.durability = min(stack.durability, max_durability(stack.item, stack.rarity, stack.property_ids))
+    campaign.arena_charge = data.get("arena_charge")
+    if "arena_ready_at" in data:
+        campaign.arena_ready_at = data["arena_ready_at"]
+    else:
+        campaign.arena_ready_at = next(
+            (event.occurred_at_ms / 1000 + ARENA_COOLDOWN_SECONDS for event in reversed(campaign.world.events)
+             if event.kind == "arena_finished" and event.occurred_at_ms is not None), 0)
+    if arena := data.get("arena_duel"):
+        try:
+            campaign.arena_duel = ArenaMatch(**arena)
+        except (KeyError, TypeError, ValueError):
+            campaign._cancel_arena(arena.get("id", "arena:recovery"))
+    old_calls = {event.seq: event for event in campaign.world.events if event.kind == "arena_called"}
+    campaign.arena_receipts = {request: old_calls.get(event["seq"]) or Event(**event)
+                               for request, event in data.get("arena_receipts", {}).items()}
+    campaign.arena_metrics.update(data.get("arena_metrics", {}))
+    campaign.affection = {actor: {int(uid): score for uid, score in scores.items()}
+                          for actor, scores in data.get("affection", {}).items()}
+    campaign.taste = data.get("taste", {})
+    campaign.keepsake_uid = data.get("keepsake_uid")
+    campaign._worn_uids = set(data.get("worn_item_uids", campaign.equipment_uid.values()))
+    campaign._item_omens = set(data.get("item_omens", ()))
+    campaign._pack_gear_since = {int(uid): tick for uid, tick in data.get("pack_gear_since", {}).items()}
+    encounter, item_uids = data.get("item_rule_combat", (0, ()))
+    campaign._gear_rule_encounter = encounter
+    campaign._gear_rule_used = set(item_uids)
+    campaign.discovered = data.get("discovered", {})
+    metrics = data.get("item_journal_metrics", {})
+    for key in campaign.item_journal_metrics:
+        if key in metrics:
+            campaign.item_journal_metrics[key] = metrics[key]
     campaign.ammunition.update({kind: data.get("ammunition", {}).get(kind, 0) for kind in campaign.ammunition})
     campaign._stow_incompatible_gear()
     campaign.known_rooms = set(data["known_rooms"]) & UNDERGROUND
@@ -491,6 +677,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
     for member, solo in campaign.solo_worlds.items():
         solo._surface_host, solo._surface_actor = campaign, member
         solo.world.phase_clock = campaign.world
+        solo._refresh_equipment_rules()
         solo.minds["hero"].actor_id = member
         campaign.minds[member] = solo.minds["hero"]
         if "outlook" not in data["minds"]["hero"]:
@@ -509,4 +696,8 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
         if holder and holder.location == site and holder.world.combat:
             enemy = holder.world.actors[holder.world.combat.enemy_id]
             claim["stats"] = [enemy.level, enemy.max_hp, enemy.damage]
+    if pending := data.get("hesitation"):
+        slot = pending.get("slot")
+        if slot in campaign.equipment:
+            campaign._consider_gear(slot)
     return campaign

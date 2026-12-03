@@ -3,28 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Герой на удалёнке</title>
-<link rel="stylesheet" href="/play.css?v=speaker-portraits">
-<script src="/play.js?v=speaker-portraits" defer></script>
+<title>Самовольцы</title>
+<link rel="icon" type="image/png" sizes="96x96" href="/art/branding/favicon.png?v=115">
+<link rel="stylesheet" href="/play.css?v=118">
+<script src="/i18n.js?v=118" defer></script>
+<script src="/god-onboarding.js?v=115&amp;rev=codex" defer></script>
+<script src="/play.js?v=118" defer></script>
 </head>
 <body>
 <main>
   <header class="game-header">
-    <h1>Герой на удалёнке</h1>
+    <h1 class="brand-mark"><img src="/art/branding/samovoltsy.webp" alt="Самовольцы" width="1774" height="887"></h1>
     <span id="connection" role="status" data-tone="idle">Проверяем соединение…</span>
   </header>
   <p id="error" role="alert"></p>
+  <template id="language-flags">
+        <button type="button" data-auth-language="ru" aria-label="Русский" aria-pressed="false" title="Русский">
+          <svg aria-hidden="true" viewBox="0 0 24 16">
+            <path fill="#fff" d="M0 0h24v16H0z"/><path fill="#1554a7" d="M0 5.33h24V16H0z"/><path fill="#bc353c" d="M0 10.67h24V16H0z"/>
+          </svg><span lang="ru">RU</span>
+        </button>
+        <button type="button" data-auth-language="en" aria-label="English" aria-pressed="false" title="English">
+          <svg aria-hidden="true" viewBox="0 0 24 16">
+            <path fill="#253b71" d="M0 0h24v16H0z"/><path stroke="#fff" stroke-width="3" d="m0 0 24 16m0-16L0 16"/>
+            <path stroke="#b92c42" stroke-width="1.2" d="m0 0 24 16m0-16L0 16"/><path stroke="#fff" stroke-width="5" d="M12 0v16M0 8h24"/>
+            <path stroke="#b92c42" stroke-width="2.8" d="M12 0v16M0 8h24"/>
+          </svg><span lang="en">EN</span>
+        </button>
+  </template>
+  <span id="menu-sound-home" hidden></span>
+  <button id="menu-sound" class="menu-sound" type="button" aria-pressed="true" aria-label="Выключить звук">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M11 5 6 9H3v6h3l5 4z"/>
+      <path class="sound-on" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
+      <path class="sound-off" d="m16 9 5 6m0-6-5 6"/>
+    </svg>
+  </button>
 
-  <section id="welcome" aria-labelledby="creator-title" hidden>
-    <div class="creator-preview">
-      <div class="creator-intro">
-        <img id="creator-portrait" alt="" width="55" height="55">
-        <h2 id="creator-title">Создать героя</h2>
+  <section id="auth-gate" class="auth-gate" aria-labelledby="auth-title" hidden>
+    <div class="auth-landscape">
+      <img class="brand-mark auth-brand" src="/art/branding/samovoltsy.webp" alt="Самовольцы" width="1774" height="887">
+      <span class="auth-place">Оракулово</span>
+    </div>
+    <div class="auth-page">
+      <div id="auth-content"></div>
+      <div class="auth-tools">
+        <div class="language-switch" data-language-flags role="group" aria-label="Язык"></div>
       </div>
+    </div>
+  </section>
+  <section id="welcome" aria-labelledby="creator-title" hidden>
+    <div class="welcome-brand">
+      <img class="brand-mark" src="/art/branding/samovoltsy.webp" alt="Самовольцы" width="1774" height="887">
+      <h2 id="creator-title" class="visually-hidden">Создать героя</h2>
+      <div class="creator-tools">
+        <div class="language-switch" data-language-flags role="group" aria-label="Язык"></div>
+      </div>
+    </div>
+    <div class="creator-preview">
+      <img id="creator-portrait" alt="" width="55" height="55">
       <iframe id="creator-scene" tabindex="-1" title="Трёхмерный облик героя" hidden></iframe>
       <p id="creator-loading" class="creator-loading" role="status"></p>
       <div id="creator-drag" class="creator-drag" tabindex="0" role="region"
            aria-label="Поворот героя стрелками влево и вправо" hidden></div>
+      <button id="creator-frame" class="creator-frame" type="button" aria-pressed="false" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/art/sheet-icons.svg#expand"/></svg>
+        <span>Крупный план</span>
+      </button>
     </div>
     <form id="create" class="creator-editor">
       <div class="creator-profiles" role="group" aria-label="Пол персонажа">
@@ -37,7 +83,8 @@
           <button type="button" data-creator-section="face" aria-pressed="false" aria-controls="creator-face">Лицо</button>
           <button type="button" data-creator-section="hair" aria-pressed="false" aria-controls="creator-hair">Волосы</button>
         </div>
-        <button id="creator-random" type="button" aria-label="Случайная внешность" title="Случайная внешность">
+        <button id="creator-random" type="button" aria-label="Случайная внешность и предыстория"
+                title="Случайная внешность и предыстория">
           <span class="dice-icon" aria-hidden="true"></span>
         </button>
       </div>
@@ -71,8 +118,17 @@
             </button>
           </div>
         </div>
+        <div class="creator-backstory">
+          <div class="creator-backstory-heading">
+            <label for="hero-backstory" id="backstory-label">Предыстория</label>
+            <button type="button" id="generate-backstory">Предложить историю</button>
+          </div>
+          <textarea id="hero-backstory" name="backstory" rows="3" maxlength="480" required
+                    aria-describedby="backstory-hint"></textarea>
+          <p id="backstory-hint"></p>
+        </div>
         <p id="creator-error" role="alert"></p>
-        <button class="creator-submit" type="submit">Войти в город <span aria-hidden="true">→</span></button>
+        <button class="creator-submit" type="submit">Войти в Оракулово <span aria-hidden="true">→</span></button>
       </div>
     </form>
   </section>
@@ -81,6 +137,16 @@
     <section class="stage" aria-label="Игровой мир">
       <iframe id="scene" title="Трёхмерная сцена" hidden></iframe>
       <canvas id="map" width="960" height="600" role="img" aria-label="Карта известных герою мест"></canvas>
+      <div id="scene-loader" class="scene-loader" hidden>
+        <img id="scene-loader-art" alt="" fetchpriority="high">
+        <div class="scene-loader-panel">
+          <strong>Оракулово</strong>
+          <p id="scene-loader-status" role="status">Загружаем город…</p>
+          <progress id="scene-loader-progress" max="100" aria-label="Загрузка трёхмерной сцены"></progress>
+          <button id="scene-loader-map" type="button">Играть на карте</button>
+        </div>
+      </div>
+      <div id="intoxication-view" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
       <div id="hero-dream" class="hero-dream" aria-hidden="true"><div></div></div>
     </section>
     <section class="hero-hud" aria-label="Герой">
@@ -96,9 +162,15 @@
             <span id="hero-class-icon" class="hero-class-icon" aria-hidden="true"></span>
             <span id="specialization" class="hero-specialization"></span>
           </p>
+          <p class="hero-patron" hidden><span class="hero-patron-icon" aria-hidden="true"></span><span class="hero-patron-name"></span></p>
           <div class="health">
             <meter id="health" min="0" max="100" value="100" aria-label="Здоровье"></meter>
             <span id="health-value" aria-hidden="true"></span>
+          </div>
+          <div id="combat-pool" class="combat-pool" hidden>
+            <span id="combat-pool-icon" aria-hidden="true"></span>
+            <meter id="combat-pool-meter" min="0" max="1" value="0"></meter>
+            <span id="combat-pool-value" aria-hidden="true"></span>
           </div>
           <div class="hero-experience">
             <meter id="experience" min="0" max="1" value="0" aria-label="Опыт до следующего уровня"></meter>
@@ -112,17 +184,17 @@
         </div>
         <span id="hero-status-text" class="status-tooltip" role="tooltip"></span>
       </div>
-      <section class="influence hud-ink" aria-label="Божественное воздействие">
-        <button id="positive" class="sign-button" type="button" aria-label="Сделать хорошо (25 праны)"
-                title="Сделать хорошо · 25 праны" aria-describedby="sign-status">
-          <span class="sign-icon sun" aria-hidden="true">☀</span>
-        </button>
+      <section id="influence-controls" class="influence hud-ink" aria-label="Божественное воздействие">
         <div class="influence-meters">
           <label for="prana-meter">Прана <strong id="prana"></strong></label>
           <meter id="prana-meter" min="0" max="100" value="0" title="Стоимость знака — 25 праны"></meter>
           <label for="divine-trust-meter" title="Доверие влияет на прану от молитв и силу знаков. Каждые сутки без наблюдения или вмешательства отнимают 5 доверия.">Доверие <strong id="divine-trust"></strong></label>
           <meter id="divine-trust-meter" min="0" max="100" value="50"></meter>
         </div>
+        <button id="positive" class="sign-button" type="button" aria-label="Сделать хорошо (25 праны)"
+                title="Сделать хорошо · 25 праны" aria-describedby="sign-status">
+          <span class="sign-icon sun" aria-hidden="true">☀</span>
+        </button>
         <button id="negative" class="sign-button" type="button" aria-label="Сделать плохо (25 праны)"
                 title="Сделать плохо · 25 праны" aria-describedby="sign-status">
           <span class="sign-icon bolt" aria-hidden="true"></span>
@@ -132,13 +204,20 @@
           <span class="sign-icon possession-eye" aria-hidden="true"></span>
           <svg class="sign-icon possession-exit-icon" aria-hidden="true" hidden><use href="/art/sheet-icons.svg?v=66#exit"/></svg>
         </button></span>
+        <span id="arena-control" class="possession-action">
+          <button id="arena" class="sign-button" type="button" disabled aria-label="Отправить на арену"
+                  aria-describedby="arena-summary">
+            <span class="sign-icon" aria-hidden="true">⚔</span>
+          </button>
+        </span>
+        <p id="arena-summary" class="arena-summary" role="status"><strong>Арена</strong><span id="arena-summary-text"></span></p>
         <p id="sign-status" class="visually-hidden" role="status"></p>
       </section>
       <section id="target-panel" class="target-panel hud-ink" aria-label="Цель боя" hidden>
         <div id="target-portrait" aria-hidden="true"><img alt="" hidden><span>◆</span></div>
         <div class="target-identity">
           <h3 id="target-name"></h3>
-          <p id="target-level"></p>
+          <p class="target-details"><span id="target-rank" role="img" hidden></span><span id="target-level"></span></p>
         </div>
         <div class="health">
           <meter id="target-health" min="0" max="1" value="0" aria-label="Здоровье цели"></meter>
@@ -159,6 +238,7 @@
               <span class="hero-class-icon" aria-hidden="true"></span>
               <span class="hero-specialization"></span>
             </p>
+            <p class="hero-patron" hidden><span class="hero-patron-icon" aria-hidden="true"></span><span class="hero-patron-name"></span></p>
             <div class="health">
               <meter min="0" max="100" value="100" aria-label="Здоровье"></meter>
               <span aria-hidden="true"></span>
@@ -182,8 +262,9 @@
             <svg class="radar-expand" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#expand"/></svg>
           </summary>
           <div class="map-detail hud-paper">
-            <canvas id="minimap" width="420" height="226" role="img" aria-label="Известные места и положение героя"></canvas>
-            <p id="map-adventurers" class="map-adventurers" hidden></p>
+            <canvas id="minimap" width="420" height="226" role="img" tabindex="-1"
+                    aria-label="Известные места и положение героя"></canvas>
+            <p id="quest-map-mark" hidden></p>
             <p id="map-rares" class="map-adventurers" hidden></p>
           </div>
         </details>
@@ -198,59 +279,39 @@
           </svg>
           <span id="map-clock-tooltip" class="map-clock-tooltip hud-ink" role="tooltip"></span>
         </div>
-        <details id="smith-stock" class="hud-disclosure" name="hud-panel" hidden>
-          <summary class="map-action" aria-label="Кузня" title="Кузня">
-            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#hammer"/></svg>
-          </summary>
-          <div class="hud-paper hud-detail">
-            <h2 id="shop-stock-heading">В наличии у кузнеца</h2>
-            <ul id="smith-items" class="smith-items"></ul>
+        <div id="map-weather" class="map-weather">
+          <button id="map-weather-open" class="map-action" type="button" aria-label="Погода и события"
+                  aria-describedby="map-weather-tooltip" aria-disabled="true">
+            <svg aria-hidden="true"><use id="map-weather-icon" href="/art/sheet-icons.svg?v=96#weather-clear"/></svg>
+          </button>
+          <div id="map-weather-tooltip" class="map-weather-popup hud-ink" role="tooltip">
+            <strong id="map-weather-name"></strong>
+            <p id="map-weather-festival" hidden></p>
           </div>
-        </details>
+        </div>
+        <button id="honor-open" class="map-action" type="button" aria-label="Доска почёта" title="Доска почёта"
+                aria-haspopup="dialog" aria-controls="honor-dialog">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55"
+               stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="9" r="5.2"/>
+            <path d="m8.8 13.1-2.1 7.2 4.3-2.2 1 .6 1-.6 4.3 2.2-2.1-7.2M12 6.7v4.5m-2.2-2.3h4.4"/>
+          </svg>
+        </button>
         <button id="quest-heading" class="map-action" type="button" aria-label="Журнал поручений"
                 aria-haspopup="dialog" aria-controls="quest-book" title="Журнал поручений">
           <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#scroll"/></svg>
         </button>
-        <details class="hud-disclosure settings-panel" name="hud-panel">
-          <summary class="map-action" aria-label="Настройки" title="Настройки">
-            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#settings"/></svg>
-          </summary>
-          <div class="hud-paper hud-detail">
-    <div class="header-tools">
-      <div id="sound-settings" class="sound-settings" role="group" aria-label="Настройки звука" hidden>
-        <button id="sound" class="icon-button" type="button" aria-label="Звук" aria-pressed="false" title="Включить звук">
-          <span class="speaker-icon" aria-hidden="true"></span>
+        <button id="settings-open" class="map-action" type="button" aria-label="Настройки" title="Настройки"
+                aria-haspopup="dialog" aria-controls="settings-dialog">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#settings"/></svg>
         </button>
-        <label>Музыка и эффекты
-          <input id="volume" type="range" min="0" max="1" value=".4" step=".05">
-        </label>
-        <label>Диалоги
-          <input id="dialogue-volume" type="range" min="0" max="1" value=".7" step=".05">
-        </label>
       </div>
-      <details id="usage" class="usage" hidden>
-        <summary>Расход ИИ</summary>
-        <div class="usage-panel paper">
-          <table>
-            <caption>Токены и стоимость за этот мир</caption>
-            <thead>
-              <tr><th scope="col">Провайдер</th><th scope="col">Вход</th><th scope="col">Выход</th><th scope="col">Стоимость</th></tr>
-            </thead>
-            <tbody id="usage-rows"></tbody>
-          </table>
-          <p id="usage-status" role="status">Загружаем статистику…</p>
-          <p class="usage-note">Стоимость рассчитана по тарифам игры.</p>
-        </div>
-      </details>
-    </div>
-          </div>
-        </details>
-      </div>
-      <ul id="active-effects" class="active-effects hud-ink" aria-label="Эффекты героя и навыки спутников" hidden></ul>
       <section id="quest-tracker" class="quest-tracker" aria-labelledby="quest-tracker-title" hidden>
         <h2 id="quest-tracker-title">Поручения</h2>
+        <p id="quest-tracker-empty" class="quest-tracker-empty" hidden>Нет активных поручений</p>
         <ul id="tracked-quests" class="tracked-quests" tabindex="0"></ul>
       </section>
+      <ul id="active-effects" class="active-effects hud-ink" aria-label="Эффекты героя и навыки спутников" hidden></ul>
     </div>
 
     <div id="effect-tooltip" class="effect-tooltip hud-ink" role="tooltip" hidden>
@@ -259,31 +320,50 @@
       <p id="effect-tooltip-meta"></p>
     </div>
     <div class="possession-overlay">
+      <nav id="mobile-pad" class="mobile-pad" aria-label="Управление игрой">
+        <button id="mobile-character" type="button" aria-haspopup="dialog" aria-controls="hero-sheet">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=118#profile"/></svg><span>Персонаж</span>
+        </button>
+        <button id="mobile-journal" type="button" aria-expanded="false" aria-controls="journal">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=118#book"/></svg><span>Дневник</span>
+        </button>
+        <i aria-hidden="true"></i>
+        <button id="mobile-influence" type="button" aria-expanded="false" aria-controls="influence-controls">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=118#spark"/></svg><span>Влияние</span>
+        </button>
+        <button id="mobile-quests" type="button" aria-haspopup="dialog" aria-controls="quest-book">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=118#scroll"/></svg><span>Задания</span>
+        </button>
+      </nav>
       <section id="possession-pad" class="possession-pad" aria-label="Импульсы героя" hidden>
-        <span class="possession-action" data-petal="caution"><button class="sign-button" type="button" data-impulse="caution" data-label="Осторожнее" aria-label="Осторожнее">
-          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#shield"/></svg>
-        </button></span>
         <span class="possession-action" data-petal="look"><button class="sign-button" type="button" data-impulse="look" data-label="Осмотрись" aria-label="Осмотрись">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#lantern"/></svg>
+        </button></span>
+        <span class="possession-action" data-petal="inspect"><button class="sign-button" type="button" data-impulse="inspect" data-label="Загляни" aria-label="Загляни">
+          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#book"/></svg>
+        </button></span>
+        <span class="possession-action" data-petal="unwind"><button class="sign-button" type="button" data-impulse="unwind" data-label="Развейся" aria-label="Развейся">
+          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#spark"/></svg>
         </button></span>
         <span class="possession-action" data-petal="exit"><button id="possession-exit" class="sign-button" type="button" aria-label="Выйти из тела">
           <svg class="sign-icon possession-exit-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=66#exit"/></svg>
         </button></span>
-        <span class="possession-action" data-petal="hurry"><button class="sign-button" type="button" data-impulse="hurry" data-label="Поторопись" aria-label="Поторопись">
-          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#dash"/></svg>
-        </button></span>
-        <span class="possession-action" data-petal="rest"><button class="sign-button" type="button" data-impulse="rest" data-label="Передохни" aria-label="Передохни">
-          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#potion"/></svg>
+        <span class="possession-action" data-petal="hunt"><button class="sign-button" type="button" data-impulse="hunt" data-label="Охота" aria-label="Охота">
+          <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#sword"/></svg>
         </button></span>
       </section>
+      <p id="impulse-result" class="hud-ink" role="status" hidden></p>
     </div>
 
     <div class="hud-bottom">
       <div class="stage-events">
-        <section id="journal" class="hud-paper" aria-labelledby="journal-heading" hidden>
-          <div class="journal-heading">
+        <section id="journal" aria-labelledby="journal-heading" hidden>
+          <div class="quest-book-header journal-heading">
+            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#book"/></svg>
             <h2 id="journal-heading">Дневник</h2>
-            <button id="close-journal" type="button">Свернуть</button>
+            <button id="close-journal" class="sheet-close" type="button" aria-label="Закрыть дневник">
+              <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+            </button>
           </div>
           <div id="journal-tabs" class="journal-tabs" role="tablist" aria-label="Записи дневника">
             <button id="journal-hero" type="button" role="tab" data-filter="hero" aria-selected="true" aria-controls="journal-content">Герой</button>
@@ -294,11 +374,21 @@
           <div id="journal-content" class="journal-content" role="tabpanel" aria-labelledby="journal-hero">
             <ol id="journal-log" class="journal-log"></ol>
             <p id="journal-status" role="status"></p>
-            <button id="older-journal" type="button" hidden>Показать более ранние записи</button>
+            <button id="older-journal" type="button" aria-label="Более ранние записи" hidden>
+              <span>Раньше</span>
+              <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#dash"/></svg>
+            </button>
           </div>
         </section>
         <div class="event-dock hud-ink">
           <div id="event-feed" class="event-feed" role="log" aria-label="Последние события" tabindex="0">
+            <details id="conversation-thread" hidden>
+              <summary id="conversation-topic"></summary>
+              <ol id="conversation-turns"></ol>
+              <p id="conversation-promise" hidden></p>
+            </details>
+            <p id="market-auction" hidden></p>
+            <p id="resident-greeting" hidden></p>
             <p id="event-empty">Событий пока нет</p>
             <ul id="event-list"></ul>
           </div>
@@ -308,23 +398,210 @@
           </button>
         </div>
       </div>
-      <section id="scene-dialogue" class="hud-ink" aria-label="Реплика в сцене" hidden>
-        <div id="scene-dialogue-scroll" class="dialogue-scroll" tabindex="0">
-          <header class="dialogue-speaker">
-            <img id="dialogue-portrait" alt="" width="36" height="36" hidden>
-            <div class="dialogue-identity">
-              <strong id="dialogue-speaker"></strong>
-              <span id="dialogue-character" class="dialogue-character" hidden>
-                <span id="dialogue-class" class="dialogue-class" role="img"></span>
-                <span id="dialogue-level"></span>
-              </span>
-            </div>
+      <div class="hud-context">
+        <aside id="loot-showcase" class="hud-ink item-card" aria-label="Новая находка" hidden>
+          <header class="item-card-header">
+            <div class="item-card-identity"></div>
+            <button id="loot-showcase-close" class="sheet-close" type="button" aria-label="Скрыть находку" title="Скрыть находку">
+              <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+            </button>
           </header>
-          <p id="dialogue-line"></p>
-        </div>
-      </section>
+          <div id="loot-showcase-item" class="item-card-body"></div>
+        </aside>
+        <section id="trade-receipt" class="hud-ink" aria-label="Сделка" hidden>
+          <div id="trade-scroll" class="dialogue-scroll" tabindex="0">
+            <header class="dialogue-speaker">
+              <span id="trade-portrait" class="trade-portrait" aria-hidden="true"></span>
+              <div class="dialogue-identity">
+                <strong id="trade-name"></strong>
+                <span id="trade-role" class="dialogue-character" hidden></span>
+              </div>
+            </header>
+            <p id="trade-line" hidden></p>
+            <ul id="trade-items" class="sheet-list"></ul>
+          </div>
+        </section>
+        <section id="scene-dialogue" class="hud-ink" aria-label="Реплика в сцене" hidden>
+          <div id="scene-dialogue-scroll" class="dialogue-scroll" tabindex="0">
+            <header class="dialogue-speaker">
+              <span class="dialogue-avatar" aria-hidden="true">
+                <img id="dialogue-portrait" alt="" width="36" height="36" hidden>
+              </span>
+              <div class="dialogue-identity">
+                <strong id="dialogue-speaker"></strong>
+                <span id="dialogue-character" class="dialogue-character" hidden>
+                  <span id="dialogue-class" class="dialogue-class" role="img"></span>
+                  <span id="dialogue-level"></span>
+                  <span id="dialogue-role" hidden></span>
+                </span>
+              </div>
+            </header>
+            <p id="dialogue-line"></p>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
+  <dialog id="weather-dialog" aria-labelledby="weather-card-title">
+    <header class="weather-card-cover">
+      <img id="weather-card-art" width="764" height="337" alt="" decoding="async">
+      <div class="weather-card-title">
+        <p id="weather-card-kicker"></p>
+        <h2 id="weather-card-title"></h2>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Закрыть карточку" autofocus>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </form>
+    </header>
+    <div class="weather-card-body">
+      <p id="weather-card-story"></p>
+      <section id="weather-card-benefits" class="weather-card-benefits" aria-labelledby="weather-card-benefits-title" hidden>
+        <h3 id="weather-card-benefits-title">Что даёт</h3>
+        <p id="weather-card-benefit"></p>
+      </section>
+      <div id="weather-card-event-meta" class="weather-card-event-meta" hidden>
+        <p>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/>
+          </svg>
+          <span id="weather-card-place"></span>
+        </p>
+        <p id="weather-card-quest"></p>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="honor-dialog" aria-labelledby="honor-title">
+    <header class="settings-header">
+      <img class="honor-emblem" src="/art/honor/emblem.webp" width="52" height="52" alt="">
+      <h2 id="honor-title">Доска почёта</h2>
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Закрыть доску почёта" autofocus>
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+      </form>
+    </header>
+    <section id="honor-festival" class="honor-festival" aria-labelledby="honor-festival-title" hidden>
+      <h3 id="honor-festival-title"></h3>
+      <p id="honor-festival-note"></p>
+    </section>
+    <nav class="journal-tabs honor-season-select" aria-label="Сезон доски">
+      <button type="button" data-honor-season="current" aria-pressed="true">Текущий сезон</button>
+      <button type="button" data-honor-season="previous" aria-pressed="false">Прошлый сезон</button>
+    </nav>
+    <div class="honor-content">
+      <div class="honor-season-summary">
+        <h3 id="honor-season-title"></h3>
+        <p id="honor-season-note" hidden></p>
+      </div>
+      <div id="honor-columns" class="honor-columns" aria-hidden="true">
+        <span>Место</span><span>Участник</span><span>Очки</span>
+      </div>
+      <ol id="honor-rows" aria-label="Места участников"></ol>
+      <p id="honor-empty" hidden>Итоги пока не подведены.</p>
+    </div>
+  </dialog>
+  <dialog id="honor-profile" aria-labelledby="honor-profile-title">
+    <header class="settings-header">
+      <h2 id="honor-profile-title"></h2>
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Вернуться к доске почёта" autofocus>
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+      </form>
+    </header>
+    <p id="honor-profile-rank" class="honor-profile-rank"></p>
+    <div class="honor-profile-content">
+      <div id="honor-profile-view" class="honor-profile-view" hidden>
+        <img id="honor-profile-portrait" width="144" height="144" alt="">
+        <iframe id="honor-profile-model" title="Трёхмерная модель участника" tabindex="-1" hidden></iframe>
+        <div id="honor-profile-drag" class="equipment-drag" tabindex="0"
+             role="group" aria-label="Повернуть модель стрелками влево и вправо или перетаскиванием" hidden></div>
+      </div>
+      <div class="honor-profile-facts">
+        <h3 id="honor-profile-class" hidden></h3>
+        <dl id="honor-profile-stats" class="honor-profile-stats" hidden></dl>
+        <p id="honor-profile-status" role="status" hidden></p>
+        <p id="honor-profile-archived" hidden>Характеристики на конец сезона</p>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="settings-dialog" class="hud-ink" aria-labelledby="settings-title">
+    <header class="settings-header">
+      <h2 id="settings-title">Настройки</h2>
+      <form method="dialog">
+        <button type="submit" class="sheet-close" aria-label="Закрыть настройки" title="Закрыть" autofocus>
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+        </button>
+      </form>
+    </header>
+    <div class="settings-body">
+      <div class="settings-section settings-language">
+        <span>Язык</span>
+        <div class="language-switch" data-language-flags role="group" aria-label="Язык"></div>
+      </div>
+      <div class="settings-section" role="group" aria-label="Звук">
+        <button id="sound" type="button" aria-pressed="true" title="Выключить звук">
+          <span class="speaker-icon" aria-hidden="true"></span><span>Звук</span>
+          <strong id="sound-state" aria-hidden="true">Вкл.</strong>
+        </button>
+        <label class="settings-slider" for="volume">
+          <span>Музыка и эффекты</span><output id="volume-value" for="volume" aria-hidden="true">10%</output>
+          <input id="volume" type="range" min="0" max="1" value=".1" step=".05">
+        </label>
+        <label class="settings-slider" for="dialogue-volume">
+          <span>Диалоги</span><output id="dialogue-volume-value" for="dialogue-volume" aria-hidden="true">70%</output>
+          <input id="dialogue-volume" type="range" min="0" max="1" value=".7" step=".05">
+        </label>
+      </div>
+      <div class="settings-section" role="group" aria-label="Изображение">
+        <label class="settings-toggle" for="render-3d">
+          <span>Трёхмерная сцена <small id="scene-mode-detail" role="status">Отключите, чтобы играть на карте и меньше загружать.</small></span>
+          <input id="render-3d" type="checkbox">
+        </label>
+        <label class="settings-toggle" for="less-motion">
+          <span>Облегчённая графика <small>Убирает декоративные эффекты и уменьшает движение.</small></span>
+          <input id="less-motion" type="checkbox">
+        </label>
+        <label class="settings-toggle" for="combat-blood">
+          <span>Кровь в бою</span><input id="combat-blood" type="checkbox" checked>
+        </label>
+      </div>
+      <div class="settings-section settings-account">
+        <span id="settings-connection"></span>
+        <span id="account-logout-home" hidden></span>
+        <button id="account-logout" class="account-logout" type="button" aria-label="Выйти" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/art/sheet-icons.svg#exit"/></svg>
+          <span>Выйти</span>
+        </button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="absence-digest" aria-labelledby="absence-digest-title">
+    <header class="digest-masthead">
+      <form method="dialog">
+        <button type="submit" class="digest-close" aria-label="Закрыть выпуск" autofocus>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="m6 6 12 12M18 6 6 18"/>
+          </svg>
+        </button>
+      </form>
+      <h2 id="absence-digest-title">Вести Оракулова</h2>
+      <div class="digest-edition">
+        <span id="absence-digest-duration"></span>
+        <time id="absence-digest-date"></time>
+      </div>
+    </header>
+    <article class="digest-body">
+      <p id="absence-digest-lead"></p>
+      <div id="absence-digest-stories"></div>
+    </article>
+    <footer class="digest-footer">
+      <form method="dialog"><button type="submit">Продолжить игру</button></form>
+    </footer>
+    <div id="digest-reference" popover="manual" role="tooltip"></div>
+  </dialog>
   <dialog id="quest-book" aria-labelledby="quest-book-title">
     <header class="quest-book-header">
       <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#scroll"/></svg>
@@ -341,6 +618,7 @@
         <div id="quest-groups"></div>
       </nav>
       <article id="quest-page" aria-labelledby="quest-page-title">
+        <div id="quest-page-art" class="quest-chapter-art"></div>
         <p id="quest-page-status"></p>
         <h3 id="quest-page-title"></h3>
         <section id="quest-page-brief" hidden>
@@ -365,8 +643,7 @@
       <div id="sheet-portrait" class="portrait" aria-hidden="true"></div>
       <div class="sheet-identity">
         <h2 id="sheet-name"></h2>
-        <p><span id="sheet-level"></span> <span id="sheet-class"></span></p>
-        <p id="sheet-experience"></p>
+        <p><span id="sheet-level"></span> <span id="sheet-class"></span> <span id="sheet-experience"></span></p>
       </div>
       <p class="sheet-gold">
         <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#coin"/></svg>
@@ -380,10 +657,7 @@
     </header>
     <div class="sheet-tabs" role="tablist" aria-label="Карточка героя">
       <button id="sheet-gear-tab" type="button" role="tab" aria-selected="true" aria-controls="sheet-gear">
-        <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#armor"/></svg><span>Экипировка</span>
-      </button>
-      <button id="sheet-bag-tab" type="button" role="tab" aria-selected="false" aria-controls="sheet-bag" tabindex="-1">
-        <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#bag"/></svg><span>Рюкзак</span>
+        <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#profile"/></svg><span>Герой</span>
       </button>
       <button id="sheet-skills-tab" type="button" role="tab" aria-selected="false" aria-controls="sheet-skills" tabindex="-1">
         <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#book"/></svg><span>Умения</span>
@@ -391,57 +665,161 @@
       <button id="sheet-party-tab" type="button" role="tab" aria-selected="false" aria-controls="sheet-party" tabindex="-1">
         <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#party"/></svg><span>Отряд</span>
       </button>
+      <button id="sheet-discoveries-tab" type="button" role="tab" aria-selected="false" aria-controls="sheet-discoveries" tabindex="-1">
+        <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#spark"/></svg><span>Опись</span>
+      </button>
     </div>
     <div class="sheet-body">
       <section id="sheet-gear" role="tabpanel" aria-labelledby="sheet-gear-tab" tabindex="0">
-        <div class="equipment-view">
-          <figure id="equipment-preview" class="equipment-preview" hidden>
+        <div id="worn-items" class="equipment-layout">
+          <ul id="worn-left" class="item-grid worn-items" aria-label="Голова, оружие, одежда и броня"></ul>
+          <figure id="equipment-preview" class="equipment-preview">
+            <div id="equipment-portrait" class="portrait" role="img" aria-label="Портрет героя"></div>
             <iframe id="equipment-model" tabindex="-1" title="Герой в надетых вещах" hidden></iframe>
             <div id="equipment-drag" class="equipment-drag" tabindex="0" role="region"
                  aria-label="Повернуть героя клавишами влево и вправо или перетаскиванием" hidden></div>
-            <figcaption id="equipment-loading" role="status">Загружаем модель…</figcaption>
+            <figcaption id="equipment-loading" role="status" hidden>Загружаем модель…</figcaption>
           </figure>
-          <div class="equipment-info">
-            <h3>Надето</h3>
-            <ul id="worn-items" class="sheet-list worn-items"></ul>
-            <p id="class-rules" class="sheet-note" hidden></p>
+          <ul id="worn-right" class="item-grid worn-items" aria-label="Аксессуар, вторая рука, спина"></ul>
+        </div>
+        <section class="equipment-bag" aria-labelledby="equipment-bag-title">
+          <div class="bag-capacity">
+            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#bag"/></svg>
+            <h3 id="equipment-bag-title">Рюкзак</h3>
+            <span id="item-count" class="sheet-counter"></span>
           </div>
-        </div>
-      </section>
-      <section id="sheet-bag" role="tabpanel" aria-labelledby="sheet-bag-tab" tabindex="0" hidden>
-        <div class="sheet-section-heading">
-          <h3>Содержимое рюкзака</h3>
-          <span id="item-count" class="sheet-counter"></span>
-        </div>
-        <ul id="items" class="sheet-list bag-items"></ul>
-        <p id="empty-bag" class="sheet-note" hidden>Рюкзак пуст.</p>
-        <section id="ammunition-supplies" hidden>
-          <h3>Боеприпасы</h3>
-          <ul id="ammunition-items" class="sheet-list bag-items"></ul>
+          <ul id="items" class="item-grid bag-items" aria-label="Предметы в рюкзаке"></ul>
+          <section id="ammunition-supplies" hidden>
+            <h3>Боезапас</h3>
+            <ul id="ammunition-items" class="ammo-items"></ul>
+          </section>
         </section>
       </section>
       <section id="sheet-skills" role="tabpanel" aria-labelledby="sheet-skills-tab" tabindex="0" hidden>
-        <h3>Активное умение класса</h3>
-        <ul id="class-ability" class="sheet-list"></ul>
-        <p id="no-class-ability" class="sheet-note" hidden>Откроется после выбора класса.</p>
-        <div class="sheet-section-heading">
-          <h3>Навыки гильдии</h3>
-          <span id="guild-rank" class="sheet-counter"></span>
-        </div>
-        <ul id="guild-skills" class="sheet-list"></ul>
-        <p id="no-guild-skills" class="sheet-note" hidden>Герой пока не проходил обучение в гильдии.</p>
-        <h3>Характеристики</h3>
-        <dl id="aptitudes" class="aptitude-list"></dl>
+        <section class="skill-aptitudes" aria-labelledby="aptitudes-heading">
+          <h3 id="aptitudes-heading">Характеристики</h3>
+          <ul id="aptitudes" class="skill-cards"></ul>
+        </section>
+        <section id="skill-ability" aria-label="Умение класса и питомец">
+          <ul id="class-ability" class="skill-cards"></ul>
+          <p id="no-class-ability" class="sheet-note" hidden>Класс ещё не выбран.</p>
+        </section>
+        <section id="skill-spells" aria-labelledby="skill-spells-heading" hidden>
+          <h3 id="skill-spells-heading">Заклинания</h3>
+          <div class="spell-overview">
+            <ul id="spell-cards" class="skill-cards"></ul>
+            <button id="spellbook-toggle" type="button" aria-haspopup="dialog" aria-controls="spellbook" hidden>
+              <span class="spellbook-seal"><svg aria-hidden="true"><use href="/art/sheet-icons.svg#book"/></svg></span>
+              <span class="skill-label"><strong>Книга заклинаний</strong><small id="spellbook-count" class="sheet-counter"></small></span>
+              <span class="spellbook-enter" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </section>
+        <section id="skill-guild" aria-labelledby="guild-skill-heading">
+          <header class="skill-heading">
+            <span class="skill-picture"><img src="/art/skills/guild-certificate.webp" alt="" width="104" height="104"></span>
+            <div class="skill-label">
+              <h3 id="guild-skill-heading">Гильдия</h3>
+              <span id="guild-rank" class="sheet-counter"></span>
+            </div>
+            <strong id="guild-skill-count" class="skill-score"></strong>
+          </header>
+          <ul id="guild-skills" class="skill-cards"></ul>
+          <p id="no-guild-skills" class="sheet-note" hidden>Нет навыков.</p>
+        </section>
       </section>
       <section id="sheet-party" role="tabpanel" aria-labelledby="sheet-party-tab" tabindex="0" hidden>
-        <h3>Спутники</h3>
-        <ul id="party" class="sheet-list"></ul>
-        <p id="empty-party" class="sheet-note" hidden>Герой путешествует в одиночку.</p>
+        <div class="party-roster">
+          <iframe id="party-models" tabindex="-1" title="Спутники в надетых вещах" hidden></iframe>
+          <ul id="party" class="party-slots" aria-label="Спутники"></ul>
+        </div>
+        <section id="party-interactions" aria-labelledby="party-interactions-heading">
+          <h3 id="party-interactions-heading">История отряда</h3>
+          <ul id="party-interaction-list"></ul>
+          <p id="party-interactions-empty" class="sheet-note">Отряд ещё не собирался.</p>
+        </section>
+        <template id="party-slot">
+          <li class="party-slot">
+            <figure class="party-model">
+              <div class="party-portrait portrait" aria-hidden="true" hidden></div>
+              <img class="party-vacant-art" src="/art/party/vacant.webp" alt="" decoding="async" loading="lazy">
+              <div class="party-drag equipment-drag" tabindex="0" role="region" hidden></div>
+            </figure>
+            <div class="party-info">
+              <h3 class="party-name">Свободное место</h3>
+              <p class="party-class" hidden></p>
+              <dl class="party-stats" hidden>
+                <div>
+                  <dt>Здоровье</dt>
+                  <dd class="party-hp-value"></dd>
+                  <dd class="party-bar"><meter class="party-hp-meter" min="0" max="1" value="0" aria-label="Здоровье спутника"></meter></dd>
+                </div>
+                <div>
+                  <dt>Опыт</dt>
+                  <dd class="party-xp-value"></dd>
+                  <dd class="party-bar"><meter class="party-xp-meter" min="0" max="1" value="0" aria-label="Опыт спутника до следующего уровня"></meter></dd>
+                </div>
+                <div><dt>Золото</dt><dd class="party-gold"></dd></div>
+                <div class="party-earned" hidden><dt>Заработано опыта</dt><dd></dd></div>
+              </dl>
+              <ul class="party-effects" hidden></ul>
+            </div>
+          </li>
+        </template>
+      </section>
+      <section id="sheet-discoveries" role="tabpanel" aria-labelledby="sheet-discoveries-tab" tabindex="0" hidden>
+        <div class="discovery-catalog" tabindex="0" aria-label="Силуэты находок">
+          <div class="bag-capacity">
+            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#spark"/></svg>
+            <span id="discovery-count" class="sheet-counter"></span>
+          </div>
+          <div id="discovery-domains"></div>
+        </div>
+        <div class="discovery-preview" tabindex="0" aria-label="Сведения о находке">
+          <p id="discovery-empty" class="sheet-note">Находок пока нет.</p>
+          <div id="discovery-detail" hidden aria-live="polite">
+            <article id="discovery-item" class="item-card">
+              <header class="item-card-header"><div class="item-card-identity"></div></header>
+              <div class="item-card-body"></div>
+            </article>
+          </div>
+        </div>
       </section>
     </div>
+    <div id="item-tooltip" class="item-tooltip hud-ink" role="tooltip" popover="manual"></div>
+    <dialog id="item-inspection" class="item-card" aria-labelledby="inspected-item-name">
+      <header class="item-card-header">
+        <div class="item-card-identity"></div>
+        <form method="dialog">
+          <button type="submit" class="sheet-close" aria-label="Закрыть сведения о предмете" title="Закрыть" autofocus>
+            <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#close"/></svg>
+          </button>
+        </form>
+      </header>
+      <div id="inspected-item" class="item-card-body"></div>
+    </dialog>
   </dialog>
 
+  <dialog id="spellbook" aria-labelledby="spellbook-title">
+    <div class="spellbook-tools">
+      <form method="dialog"><button class="spellbook-control" autofocus>← К персонажу</button></form>
+      <h2 id="spellbook-title">Книга заклинаний</h2>
+      <p id="spellbook-progress" class="spellbook-progress"></p>
+    </div>
+    <p id="spellbook-status" role="status" hidden></p>
+    <div class="spellbook-spread">
+      <ol id="spellbook-left" class="spellbook-page"></ol>
+      <ol id="spellbook-right" class="spellbook-page"></ol>
+    </div>
+    <div class="spellbook-navigation">
+      <button id="spellbook-prev" class="spellbook-control" type="button" aria-label="Предыдущий разворот">←</button>
+      <output id="spellbook-pagination" aria-live="polite"></output>
+      <button id="spellbook-next" class="spellbook-control" type="button" aria-label="Следующий разворот">→</button>
+    </div>
+    <aside id="spellbook-tooltip" role="tooltip" hidden></aside>
+  </dialog>
 </main>
 
+<small id="app-build" hidden></small>
 </body>
 </html>

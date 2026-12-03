@@ -1,6 +1,7 @@
 """Campaign progression, divine intervention, and market accounting."""
 import unittest
 
+from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.campaign import Campaign, DANGERS, Quest
 from hero_remote.campaign_map import DUNGEON, GUILD_PLACES
 from hero_remote.inventory import SLOTS, Stack, count, gear_price
@@ -16,6 +17,8 @@ class GuildEconomyTest(unittest.TestCase):
                 campaign = Campaign(42)
                 campaign.location = location
                 campaign.world.tick = DAYLIGHT_TICKS
+                if location == "tavern":
+                    campaign.npc_jobs["innkeeper"] = "work"
                 campaign.backpack.clear()
                 hero = campaign.world.hero
                 hero.potions = 0
@@ -29,8 +32,59 @@ class GuildEconomyTest(unittest.TestCase):
                 self.assertEqual(hero.potions, 1)
                 self.assertEqual(count(campaign.backpack, "potion"), 1)
 
+    def test_daytime_shop_services_skip_absent_vendors_and_recheck_on_arrival(self):
+        tavern = Campaign(42)
+        tavern.world.tick = 4 * HOUR_TICKS
+        tavern.world.hero.potions = 0
+        tavern.backpack.clear()
+        tavern.npc_jobs["innkeeper"] = "take_break"
+        self.assertFalse(tavern._trade())
+        self.assertIsNone(tavern.travel)
+        tavern.npc_jobs["innkeeper"] = "work"
+        self.assertTrue(tavern._trade())
+        self.assertEqual(tavern.travel.destination, "tavern")
+        tavern.world.tick = tavern.travel.end_tick
+        tavern._arrive()
+        tavern.npc_jobs["innkeeper"] = "take_break"
+        gold = tavern.world.hero.gold
+        self.assertFalse(tavern._trade())
+        self.assertEqual((tavern.world.hero.gold, tavern.world.hero.potions), (gold, 0))
+        self.assertFalse(any(event.kind == "trade" for event in tavern.world.events))
+        tavern.npc_jobs["innkeeper"] = "work"
+        self.assertTrue(tavern._trade())
+        self.assertEqual(tavern.snapshot()["conversation"]["npc"], "innkeeper")
+
+        smithy = Campaign(42)
+        smithy.world.tick = 4 * HOUR_TICKS
+        smithy.durability["outfit"] = 1
+        smithy.npc_jobs["blacksmith"] = "take_break"
+        self.assertFalse(smithy._smith())
+        self.assertIsNone(smithy.travel)
+        smithy.npc_jobs["blacksmith"] = "work"
+        self.assertTrue(smithy._smith())
+        self.assertEqual(smithy.travel.destination, "smithy")
+        smithy.world.tick = smithy.travel.end_tick
+        smithy._arrive()
+        smithy.npc_jobs["blacksmith"] = "take_break"
+        gold = smithy.world.hero.gold
+        self.assertFalse(smithy._smith())
+        self.assertEqual((smithy.world.hero.gold, smithy.durability["outfit"]), (gold, 1))
+        self.assertFalse(any(event.kind == "gear_repaired" for event in smithy.world.events))
+        smithy._move("square")
+        smithy.world.tick = smithy.travel.end_tick
+        smithy._arrive()
+        self.assertFalse(smithy._smith())
+        self.assertIsNone(smithy.travel)
+        smithy.npc_jobs["blacksmith"] = "work"
+        self.assertTrue(smithy._smith())
+        smithy.world.tick = smithy.travel.end_tick
+        smithy._arrive()
+        self.assertTrue(smithy._smith())
+        self.assertEqual(smithy.snapshot()["conversation"]["npc"], "blacksmith")
+
     def test_smith_repairs_multiple_items_in_one_conversation_with_limited_gold(self):
         campaign = Campaign()
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.location = "smithy"
         campaign.quest = Quest(1, "field", "accepted")
         campaign.world.hero.guild_training = 1
@@ -51,6 +105,7 @@ class GuildEconomyTest(unittest.TestCase):
 
     def test_bulk_potion_sale_keeps_one_potion_and_records_one_trade(self):
         campaign = Campaign()
+        campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.location = "tavern"
         campaign.quest = Quest(1, "field", "accepted")
         campaign.world.hero.guild_training = 1
@@ -236,13 +291,12 @@ class GuildEconomyTest(unittest.TestCase):
         campaign.backpack.append(Stack("junk", 2))
         campaign._run_auction()
         campaign = load_campaign(dump_campaign(campaign))
-        campaign.world.tick += 4
-        campaign._run_auction()
-        lot = campaign.auction.copy()
+        lot = campaign.snapshot()["market_auction"]["lot"]
         campaign.world.tick = lot["end_tick"]
         gold = campaign.world.hero.gold
-        campaign._run_auction()
-        campaign._run_auction()
-        self.assertEqual(campaign.world.hero.gold - gold, lot["price"])
+        campaign._advance_market_auction()
+        campaign._advance_market_auction()
+        result = campaign.snapshot()["market_auction"]["last_result"]
+        self.assertEqual(campaign.world.hero.gold - gold, result["price"] - result["fee"])
         self.assertEqual(0, count(campaign.backpack, "junk"))
         self.assertEqual(1, sum(event.kind == "auction_sold" for event in campaign.world.events))

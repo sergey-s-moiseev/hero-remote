@@ -52,6 +52,8 @@ class AmmunitionTest(unittest.TestCase):
     def test_last_shot_stows_weapon_and_the_next_attack_is_unarmed(self):
         campaign = Campaign(42, solo_adventurer=True)
         weapon = self.equip(campaign, "crossbow", "bolt", 1)
+        uid = campaign.equipment_uid["main_hand"]
+        properties = campaign.equipment_properties["main_hand"]
         campaign.ammunition["arrow"] = 4
         self.encounter(campaign)
 
@@ -61,7 +63,7 @@ class AmmunitionTest(unittest.TestCase):
         self.assertEqual(campaign.ammunition, {"arrow": 4, "bolt": 0, "sling_stone": 0})
         self.assertIsNone(campaign.equipment["main_hand"])
         self.assertEqual(campaign.world.hero.damage, UNARMED_DAMAGE)
-        self.assertIn(Stack(weapon, durability=8, rarity="blue"), campaign.backpack)
+        self.assertIn(Stack(weapon, durability=8, rarity="blue", uid=uid, property_ids=properties), campaign.backpack)
         self.assertIsNone(self.resolve_round(campaign)["shot"])
 
     def test_full_backpack_disables_empty_weapon_and_increases_retreat_pressure(self):
@@ -113,6 +115,7 @@ class AmmunitionTest(unittest.TestCase):
         campaign = Campaign(42)
         member = "party_lada"
         companion = independent_campaign(campaign, member, ADVENTURERS[member])
+        companion._equip_upgrade("bow.ranged.forest.2")
         companion.ammunition["arrow"] = 1
         weapon = companion.equipment["main_hand"]
         campaign.party = [member]

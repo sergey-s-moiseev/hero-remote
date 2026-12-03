@@ -1,5 +1,10 @@
 """Общий справочник классов, характеристик и допусков к экипировке."""
 from dataclasses import dataclass
+from fractions import Fraction
+from math import ceil
+from random import Random
+
+from .spellbook import ATTACK_EFFECTS, known_spells
 
 
 APTITUDES = {
@@ -13,17 +18,50 @@ ABILITY_NAMES = {
     "magic": "Бытовое заклинание",
     "distract": "Отвлекающий манёвр",
     "first_aid": "Срочная перевязка",
+    "hidden_stash": "Тайник",
 }
+
+
+@dataclass(frozen=True)
+class SpellLesson:
+    id: str
+    action: str
+    name: str
+    cost: int
+    magic_required: int = 0
+
+
+SPELL_LESSONS = {
+    "class_mage": (SpellLesson("household_spell", "magic", ABILITY_NAMES["magic"], 12),),
+    "class_knight": (
+        SpellLesson("flint_spark", "magic", "Кремнёвая искра", 14, 1),
+        SpellLesson("word_of_resolve", "first_aid", "Слово стойкости", 18, 1),
+    ),
+}
+KNIGHT_SPELLS = {lesson.action: lesson.name for lesson in SPELL_LESSONS["class_knight"]}
 RESPEC_COST = 25
 RESPEC_SECONDS = 24 * 60 * 60
-MAX_HERO_LEVEL = 100
+MAX_HERO_LEVEL = 60
 HUNTER_AFFINITY = 70
 MASTERY_THRESHOLDS = (12, 32, 64)
 PREFERRED_SKILLS = {"strike": "melee", "magic": "magic", "distract": "cunning", "first_aid": "medicine"}
 PAST_EXPERIENCE = {"party_lada": {"animals": HUNTER_AFFINITY - 2}}
 
-# Round each term up independently so rounding never changes later thresholds.
-LEVEL_XP = tuple(-(-40 * 3 ** step // 2 ** step) for step in range(MAX_HERO_LEVEL - 1))
+def _level_thresholds():
+    threshold = Fraction(40)
+    for level in range(1, MAX_HERO_LEVEL):
+        yield ceil(threshold)
+        if level < 20:
+            threshold *= Fraction(3, 2)
+        elif level < 30:
+            threshold *= Fraction(28, 25)
+        elif level < 45:
+            threshold *= Fraction(53, 50)
+        else:
+            threshold *= Fraction(103, 100)
+
+
+LEVEL_XP = tuple(_level_thresholds())
 
 
 def next_level_xp(level: int) -> int | None:
@@ -57,7 +95,7 @@ CLASSES = {
         "Посохи, жезлы, фокусы, гримуары и ткань",
         frozenset(("staff", "wand", "focus", "tome", "robe", "vest", "quilt")), 1, "#d9b8ff"),
     "class_trickster": HeroClass(
-        "Специалист по лазейкам", "agility", "damage", "distract",
+        "Специалист по лазейкам", "agility", "damage", "hidden_stash",
         "Лёгкие клинки, стрелковое оружие, круглые щиты и лёгкая броня",
         LIGHT_ARMOR | {"rapier", "sabre", "dagger", "bow", "crossbow", "sling", "round_shield"}, 2, "#9be5fa"),
     "class_healer": HeroClass(
@@ -67,9 +105,20 @@ CLASSES = {
     "class_hunter": HeroClass(
         "Охотник со зверем", "agility", "damage", "distract",
         "Луки, арбалеты, пращи, лёгкие клинки, круглые щиты и лёгкая броня",
-        LIGHT_ARMOR | {"bow", "crossbow", "sling", "rapier", "sabre", "dagger", "round_shield"}, 2, "#9be1a2"),
+        LIGHT_ARMOR | {"bow", "crossbow", "sling", "rapier", "sabre", "dagger", "round_shield"}, 4, "#9be1a2"),
 }
 CLASS_NAMES = {key: profile.name for key, profile in CLASSES.items()}
+
+
+def class_combat_abilities(actor):
+    profile = CLASSES.get(actor.specialization)
+    if profile is None:
+        return ()
+    abilities = () if profile.ability in ("magic", "hidden_stash") else (profile.ability,)
+    learned = (lesson.action for lesson in SPELL_LESSONS.get(actor.specialization, ())
+               if lesson.id in actor.learned_spells)
+    book = ("magic",) if any(spell.effect in ATTACK_EFFECTS for spell in known_spells(actor)) else ()
+    return tuple(dict.fromkeys((*abilities, *learned, *book)))
 
 
 def animal_affinity(personality):
@@ -80,7 +129,11 @@ def animal_affinity(personality):
     return personality.preferences.get("animals", default)
 
 
-def aptitude_affinities(personality):
+def starting_vocation(seed):
+    return Random(f"guild-vocation:{seed}").choice(tuple(APTITUDES))
+
+
+def aptitude_affinities(personality, *, vocation=None):
     traits, preferences = personality.traits, personality.preferences
     affinity = {
         "brawn": traits.bravery / 3 + preferences.get("melee", 50),
@@ -91,6 +144,9 @@ def aptitude_affinities(personality):
     animals = animal_affinity(personality)
     if animals >= HUNTER_AFFINITY:
         affinity["agility"] += (animals - 50) * .75
+    if vocation in affinity:
+        strongest = max(preferences.get(skill, 50) for skill in ("melee", "magic", "cunning", "medicine"))
+        affinity[vocation] += 28 * min(1, (100 - strongest) / 20)
     return affinity
 
 
@@ -101,23 +157,23 @@ def class_candidates(aptitudes, *, animals=0):
                  and (key != "class_hunter" or animals >= HUNTER_AFFINITY))
 
 
-def preferred_adventurer_class(personality, background):
-    """Начальная профессия учитывает прежнюю подготовку именованного персонажа."""
-    affinity = aptitude_affinities(personality)
-    affinity[CLASSES[background].aptitude] += 35
-    animals = animal_affinity(personality)
-    options = class_candidates(affinity, animals=animals)
-    if "class_hunter" in options:
-        return "class_hunter"
-    return background if background in options else options[0]
-
-
 def skill_rank(experience):
     return sum(experience >= threshold for threshold in MASTERY_THRESHOLDS)
 
 
-def allocate_aptitudes(mind, level, current=None, *, focus=None):
-    affinity = aptitude_affinities(mind)
+def mastery_progress(actor, action):
+    experience = actor.skill_experience.get(action, 0)
+    rank = skill_rank(experience)
+    return {"rank": rank, "experience": experience,
+            "next": MASTERY_THRESHOLDS[rank] if rank < len(MASTERY_THRESHOLDS) else None}
+
+
+def ability_wait(actor, action):
+    return 3 if action == "distract" and skill_rank(actor.skill_experience.get(action, 0)) >= 2 else 4
+
+
+def allocate_aptitudes(mind, level, current=None, *, focus=None, vocation=None):
+    affinity = aptitude_affinities(mind, vocation=vocation)
     if focus:
         affinity[focus] += 20
     points = {key: (current or {}).get(key, 0) for key in APTITUDES}

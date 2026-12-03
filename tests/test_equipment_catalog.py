@@ -4,7 +4,7 @@ from collections import Counter
 from random import Random
 
 from hero_remote.campaign import Campaign
-from hero_remote.equipment import CATALOG, FAMILIES, random_equipment
+from hero_remote.equipment import CATALOG, FAMILIES, RECIPE_CATALOG, random_equipment
 from hero_remote.inventory import RARITY_RANK
 from hero_remote.store import dump_campaign, load_campaign
 
@@ -52,7 +52,7 @@ class EquipmentCatalogTest(unittest.TestCase):
         self.assertEqual(restored.durability["off_hand"], 14)
         restored._set_durability("main_hand", 0)
         self.assertEqual(restored.equipment["off_hand"], shield)
-        self.assertEqual(restored.world.hero.armor, CATALOG[shield].armor)
+        self.assertEqual(restored.world.hero.armor, CATALOG[shield].armor + 1)
         self.assertEqual(restored.world.hero.skill_bonuses["defend"], 2)
 
     def test_legendary_boss_and_smith_supply_different_slots(self):
@@ -60,12 +60,13 @@ class EquipmentCatalogTest(unittest.TestCase):
         campaign.location = "boss_room"
         campaign._drop_loot(("junk",), 5, source="boss")
         drop = campaign.loot["boss_room"][0]
-        self.assertIn(CATALOG[drop["item"]].level, (4, 5))
+        self.assertIn(RECIPE_CATALOG[drop["item"]].level, (4, 5))
         self.assertGreaterEqual(RARITY_RANK[drop["rarity"]], RARITY_RANK["purple"])
 
         campaign.location = "smithy"
         stock = campaign.snapshot()["smith_stock"]
-        self.assertEqual(len({item["slot"] for item in stock}), 4)
+        self.assertEqual({item["slot"] for item in stock},
+                         {"main_hand", "off_hand", "outfit", "accessory", "head", "back"})
         self.assertEqual(stock, campaign.snapshot()["smith_stock"])
         campaign.world.hero.trips += 1
         self.assertNotEqual(stock, campaign.snapshot()["smith_stock"])

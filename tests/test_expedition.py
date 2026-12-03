@@ -3,11 +3,11 @@ import json
 import unittest
 from collections import Counter
 
-from hero_remote.campaign import CORPSE_TICKS, Campaign, Quest, Travel
+from hero_remote.campaign import ADVENTURERS, CORPSE_TICKS, Campaign, Quest, Travel
 from hero_remote.campaign_map import DUNGEON
 from hero_remote.decisions import Traits
-from hero_remote.equipment import CATALOG
-from hero_remote.inventory import MAX_DURABILITY, RARITY_ROLLS, Stack, count, roll_rarity
+from hero_remote.equipment import CATALOG, RECIPE_CATALOG
+from hero_remote.inventory import MAX_DURABILITY, RARITY_RANK, RARITY_ROLLS, Stack, count, roll_rarity
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import DAYLIGHT_TICKS, ROUND_TICKS, TICK_SECONDS
 
@@ -70,7 +70,7 @@ class ExpeditionTest(unittest.TestCase):
         campaign._outside(0)
         self.assertIsNotNone(campaign.travel)
 
-    def test_group_retreats_from_archives_at_night_even_with_full_health(self):
+    def test_group_keeps_fighting_in_archives_at_night(self):
         campaign = Campaign()
         campaign.party = ["party_klim"]
         campaign.quest = Quest(1, "cistern", "objective_complete")
@@ -81,9 +81,9 @@ class ExpeditionTest(unittest.TestCase):
 
         campaign.advance(TICK_SECONDS)
 
-        self.assertTrue(campaign.retreating)
-        self.assertIsNone(campaign.world.combat)
-        self.assertIsNotNone(campaign.travel)
+        self.assertFalse(campaign.retreating)
+        self.assertIsNotNone(campaign.world.combat)
+        self.assertIsNone(campaign.travel)
         self.assertEqual(campaign.side_quest.status, "accepted")
 
     def test_curious_hero_collects_supplies_and_rare_gear_with_room_in_pack(self):
@@ -122,8 +122,10 @@ class ExpeditionTest(unittest.TestCase):
             with self.subTest(result=result):
                 campaign = Campaign(seed)
                 campaign.delve_id = 1
+                campaign.world.hero.level = 5
                 campaign.travel = Travel("archive", "pantry", 0, 1)
                 campaign._arrive()
+                campaign.occupancies["pantry"] = "cleared"
                 self.assertEqual(campaign.snapshot()["chests"], [{"location": "pantry", "open": False}])
                 self.assertFalse(campaign.loot)
                 campaign = reload_campaign(campaign)
@@ -139,9 +141,10 @@ class ExpeditionTest(unittest.TestCase):
                 self.assertEqual(campaign.chests["pantry"]["state"], result)
                 if result == "open":
                     self.assertIsNone(campaign.world.combat)
-                    equipment, supplies = campaign.loot["pantry"]
-                    self.assertIn(equipment["item"], CATALOG)
-                    self.assertEqual(supplies, "junk")
+                    equipment, *supplies = campaign.loot["pantry"]
+                    self.assertEqual(RECIPE_CATALOG[equipment["item"]].base, "door")
+                    self.assertGreaterEqual(RARITY_RANK[equipment["rarity"]], RARITY_RANK["blue"])
+                    self.assertEqual(supplies, ["junk", "potion"])
                 else:
                     self.assertEqual(campaign.snapshot()["chests"], [])
                     self.assertTrue(campaign.world.combat.enemy_id.startswith("mimic-"))
@@ -156,15 +159,16 @@ class ExpeditionTest(unittest.TestCase):
         campaign.location = "forest"
         campaign.backpack = [Stack("junk", 5) for _ in range(8)]
         campaign.durability["main_hand"] = 12
+        uid = campaign.equipment_uid["main_hand"]
         weapon = "long_sword.3.0"
         campaign.loot["forest"] = [{"item": weapon, "rarity": "white"}, "junk"]
         self.assertTrue(campaign._collect_loot())
         self.assertEqual(campaign.equipment["main_hand"], weapon)
         self.assertEqual(campaign.world.hero.damage, 11)
         self.assertEqual(len(campaign.backpack), 8)
-        self.assertEqual(campaign.backpack[-1], Stack("rolling_pin", durability=12, rarity="white"))
-        self.assertEqual([event.kind for event in campaign.world.events][-3:],
-                         ["loot_discarded", "loot", "equipped"])
+        self.assertEqual(campaign.backpack[-1], Stack("rolling_pin", durability=12, rarity="white", uid=uid))
+        self.assertEqual([event.kind for event in campaign.world.events][-4:],
+                         ["loot_discarded", "loot", "equipped", "gear_choice"])
 
     def test_chest_waits_until_room_is_clear_and_then_always_opens(self):
         campaign = Campaign()
@@ -203,7 +207,7 @@ class ExpeditionTest(unittest.TestCase):
         self.assertEqual(set(combat.details["assistance"]), set(resumed.party))
         resumed._finish_trip()
         self.assertFalse(resumed.party)
-        self.assertEqual(len(resumed.snapshot()["guild_adventurers"]), 5)
+        self.assertEqual({member["id"] for member in resumed.snapshot()["guild_adventurers"]}, set(ADVENTURERS))
 
     def test_blacksmith_repairs_and_barter_transfers_items(self):
         campaign = Campaign(0)
@@ -211,6 +215,7 @@ class ExpeditionTest(unittest.TestCase):
         campaign.durability["main_hand"] = 1
         campaign._wear_gear("attack", {"training-1": 4})
         campaign = reload_campaign(campaign)
+        campaign.npc_jobs["blacksmith"] = "work"
         self.assertIsNone(campaign.equipment["main_hand"])
         self.assertEqual(count(campaign.backpack, "rolling_pin"), 0)
         self.assertEqual(campaign.world.hero.damage, 4)
@@ -238,7 +243,7 @@ class ExpeditionTest(unittest.TestCase):
     def test_armor_break_loses_bonus_and_uses_intact_spare_with_saved_condition(self):
         campaign = Campaign()
         campaign._equip_upgrade("guard_outfit")
-        self.assertEqual(campaign.world.hero.armor, 3)
+        self.assertEqual(campaign.world.hero.armor, 5)
         campaign.backpack[0] = Stack("fine_outfit", durability=21)
         campaign.durability["outfit"] = 1
         campaign._wear_gear("defend", {"hero": 3})
@@ -248,7 +253,7 @@ class ExpeditionTest(unittest.TestCase):
         self.assertTrue(campaign._equip_spare())
         self.assertEqual(campaign.equipment["outfit"], "fine_outfit")
         self.assertEqual(campaign.durability["outfit"], 21)
-        self.assertEqual(campaign.world.hero.armor, 2)
+        self.assertEqual(campaign.world.hero.armor, 3)
 
     def test_rarity_odds_rise_with_enemy_level_and_skill_bonuses_follow_the_item(self):
         low = Counter(roll_rarity(roll, 1) for roll in range(RARITY_ROLLS))
@@ -268,14 +273,16 @@ class ExpeditionTest(unittest.TestCase):
         self.assertTrue(world.submit("hero", world.combat_token("hero"), "attack", 0))
         for tick in range(1, ROUND_TICKS + 1):
             world.advance(tick * TICK_SECONDS)
-        self.assertEqual(world.events[-1].details["damage"][target], 13)
+        self.assertEqual(world.status_effects["mood"].effect_id, "gear_pride")
+        self.assertEqual(world.events[-1].details["damage"][target], 19)
         restored._set_durability("main_hand", 0)
         self.assertNotIn("attack", world.hero.skill_bonuses)
 
     def test_quest_tracker_distinguishes_active_and_rewarded(self):
         campaign = Campaign()
-        campaign.quest = Quest(4, "boss_room", "accepted")
-        campaign.side_quest = Quest("dungeon_seal", "reliquary", "accepted")
+        campaign.world.hero.level = 5
+        campaign.quest = Quest(4, "boss_room", "accepted", 5)
+        campaign.side_quest = Quest("dungeon_seal", "reliquary", "accepted", 5)
         self.assertEqual(len(campaign.snapshot()["quests"]), 2)
         campaign._complete_quest(campaign.side_quest)
         self.assertEqual(campaign.side_quest.status, "accepted")
@@ -285,8 +292,8 @@ class ExpeditionTest(unittest.TestCase):
         restored = reload_campaign(campaign)
         self.assertEqual([quest["status"] for quest in restored.snapshot()["quests"]], ["accepted", "rewarded"])
         self.assertEqual(restored.completed_quests, 1)
-        self.assertEqual(restored.world.hero.xp, 19)
-        self.assertEqual(restored.adventurer_stock["party_klim"]["xp"], 19)
+        self.assertEqual(restored.world.hero.xp, 64)
+        self.assertEqual(restored.adventurer_stock["party_klim"]["xp"], 65)
 
     def test_quests_match_level_and_elites_require_a_balanced_group(self):
         campaign = Campaign()

@@ -2,6 +2,7 @@
 import unittest
 from unittest import mock
 
+from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.campaign import (ADVENTURERS, DANGERS, SURFACE_COMBAT, SURFACE_HUNTS_BEFORE_CELLAR,
                                   SURFACE_HUNTS_BEFORE_DELVE, Campaign, Quest, Travel)
 from hero_remote.campaign_map import (CELLAR_ROOMS, EDGES, FORTRESS_PORTALS, SURFACE, UNDERGROUND,
@@ -74,6 +75,7 @@ class CampaignTest(unittest.TestCase):
     def test_unready_hero_completes_safe_civic_work_before_retrying_dungeon(self):
         campaign = Campaign(42)
         world = campaign.world
+        world.tick = 4 * HOUR_TICKS  # 09:00
         campaign.quest = Quest(7, "antechamber", "accepted", 5)
         campaign.completed_quests = 3
         campaign.local_quests = dict.fromkeys(("ford_sign", "quarry_log", "ferry_manifest", "market_weights"), "rewarded")
@@ -82,7 +84,7 @@ class CampaignTest(unittest.TestCase):
         world.hero.level, world.hero.max_hp, world.hero.hp = 7, 130, 30
         world.hero.potions = 0
         campaign.backpack.clear()
-        campaign.surface_claims.update({target: {"respawn": 100} for target in SURFACE_COMBAT})
+        campaign.surface_claims.update({target: {"respawn": world.tick + DAYLIGHT_TICKS} for target in SURFACE_COMBAT})
         campaign._depart()
         self.assertEqual(campaign.local_goal, "quarry_markers")
 
@@ -96,9 +98,8 @@ class CampaignTest(unittest.TestCase):
 
     def test_wounded_hero_and_mercenaries_choose_different_hunting_grounds(self):
         campaign = Campaign(42)
-        actors = [campaign]
-        for member, adventurer in ADVENTURERS.items():
-            actors.append(independent_campaign(campaign, member, adventurer))
+        actors = [campaign, *(independent_campaign(campaign, member, ADVENTURERS[member])
+                              for member in tuple(ADVENTURERS)[:len(HUNTING_GROUNDS) - 1])]
         for actor in actors:
             actor.location = "square"
             actor.world.hero.hp = 38
@@ -208,7 +209,7 @@ class CampaignTest(unittest.TestCase):
         self.assertGreater(len({tuple(plan.centers.values()) for plan in plans}), 3)
         campaign = Campaign(42)
         campaign.location = "old_cellar"
-        campaign.world.hero.level = 12
+        campaign.world.hero.level = 8
         campaign._move(CELLAR_ROOMS[0])
         campaign._arrive()
         campaign._move("cellar_store")
@@ -217,12 +218,12 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(restored._dungeon_plan(), plans[0])
         self.assertEqual(restored._travel_snapshot(restored.travel), march)
         restored.world.hero.level += 1
-        self.assertEqual(restored.snapshot()["delve_level"], 12)
+        self.assertEqual(restored.snapshot()["delve_level"], 8)
 
     def test_surface_level_is_shared_by_hero_and_adventurers(self):
         host = Campaign(42)
         host.world.hero.level = 9
-        for member, level in zip(ADVENTURERS, (1, 3, 4, 6, 10)):
+        for member, level in zip(ADVENTURERS, (1, 3, 4, 6, 10, 6, 7, 8)):
             host.adventurer_stock[member]["level"] = level
         solo = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"])
         solo.location = "creek"
@@ -240,7 +241,8 @@ class CampaignTest(unittest.TestCase):
     def test_supply_hunt_prefers_surface_and_rotates_to_a_safe_cellar(self):
         campaign = Campaign(17)
         campaign.location = "west_post"
-        campaign.world.hero.hp = 36
+        campaign.world.hero.level = 3
+        campaign.world.hero.hp = campaign._retreat_hp() + campaign._surface_fight_cost("old_cellar", "bat") + 3
         campaign.occupancies["meadow_burrows"] = "cleared"
 
         for prefer_cellar in (False, False, False, True, False):
@@ -251,6 +253,7 @@ class CampaignTest(unittest.TestCase):
     def test_supply_hunt_uses_cellar_as_fallback_only_with_enough_hp(self):
         campaign = Campaign(17)
         campaign.location = "west_post"
+        campaign.world.hero.level = 3
         campaign.occupancies.update({target: "cleared" for target in SURFACE_COMBAT if target != "old_cellar"})
         cost = campaign._surface_fight_cost("old_cellar", "bat")
         campaign.world.hero.hp = campaign._retreat_hp() + cost + 2
@@ -297,22 +300,22 @@ class CampaignTest(unittest.TestCase):
 
     def test_autonomous_first_quest_and_boss(self):
         campaign = Campaign(42)
-        # Сценарий читает полную историю (~75 тыс. событий), поэтому лимит журнала поднят.
+        # Сохраняем всю историю до первого поручения и победы над начальником архива.
         with mock.patch("hero_remote.campaign.HISTORY_LIMIT", 1_000_000):
-            for tick in range(1, 80001):
+            for tick in range(1, 100_001):
                 campaign.advance(tick * TICK_SECONDS)
         world = campaign.world
         events = world.events
         first_reward = next(event for event in events if event.kind == "quest_reward")
         self.assertEqual(first_reward.details["quest_id"], 1)
         self.assertTrue(world.hero.specialization)
-        boss_rewards = [e.details["gold"] + sum(share["gold"] for share in e.details.get("shares", {}).values())
-                        for e in events
-                        if e.kind == "victory" and e.details["enemy"] == "boss"]
-        self.assertEqual(boss_rewards[0], 50)
-        self.assertTrue(all(reward == 0 for reward in boss_rewards[1:]))
-        self.assertEqual(boss_rewards.count(50), 1)
-        self.assertTrue(campaign.minds["boss"].important)
+        legendary_contracts = {"boss_room": "boss", "overseer_room": "overseer"}
+        legendary_reward = next((event for event in events if event.kind == "quest_reward"
+                                 and event.details["target"] in legendary_contracts), None)
+        self.assertIsNotNone(legendary_reward)
+        enemy = legendary_contracts[legendary_reward.details["target"]]
+        self.assertTrue(any(event.kind == "victory" and event.details["enemy"].split("-", 1)[0] == enemy
+                            and event.seq < legendary_reward.seq for event in events))
         self.assertGreater(campaign.delve_id, 1)
         sources = {e.details["source"] for e in events if e.kind == "decision"}
         self.assertTrue({"provider", "plan"}.issubset(sources))
@@ -423,6 +426,7 @@ class CampaignTest(unittest.TestCase):
         hero = campaign.world.hero
         hero.guild_training = 1
         hero.specialization = "class_mage"
+        hero.learned_spells = ["household_spell"]
         campaign._queue_practice()
         self.assertEqual(campaign.practice_ability, "magic")
         self.assertTrue(campaign._practice_new_ability())

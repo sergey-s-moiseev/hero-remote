@@ -56,6 +56,21 @@ class SessionTests(unittest.TestCase):
     def beat(self, tab, seq, visible=True):
         return self.store.heartbeat(self.owner, tab, seq, visible)
 
+    def test_possession_postcard_is_private_and_survives_storage(self):
+        other = self.store.create("Мира", "female", 43)
+        session = next(entry for entry in self.store._sessions.values() if entry.name == "Лада")
+        event = session.campaign.world.record("possession_impulse", "hero", postcard={"location": "square"})
+        self.assertFalse(self.store.save_postcard(other, event.seq, "another-owner"))
+        self.assertTrue(self.store.save_postcard(self.owner, event.seq, "first-picture"))
+        self.assertTrue(self.store.save_postcard(self.owner, event.seq, "retry"))
+        row = self.store.journal_page(self.owner)["events"][0]
+        self.assertEqual(row["details"]["postcard"]["asset"], f"/api/world/postcard/{event.seq}")
+        self.assertNotIn("_postcard_image", row["details"])
+        self.store.close()
+        self.store = self.new_store()
+        self.assertEqual(self.store.read_postcard(self.owner, event.seq), "first-picture")
+        self.assertIsNone(self.store.read_postcard(other, event.seq))
+
     def test_admin_lists_and_deletes_an_active_hero_without_affecting_other_worlds(self):
         other = self.store.create("Лада", "female", 43)
         self.beat("visible", 1)
@@ -302,7 +317,7 @@ class CampaignSaveTest(unittest.TestCase):
             store = SessionStore(path, clock=lambda: now)
             owner = store.create("Света", "female", 42)
             saved = store.heartbeat(owner, "one", 1, True)
-            for seq in range(2, 60):
+            for seq in range(2, 80):
                 now += 2
                 saved = store.heartbeat(owner, "one", seq, True)
             self.assertGreater(saved["hero"]["trips"], 0)

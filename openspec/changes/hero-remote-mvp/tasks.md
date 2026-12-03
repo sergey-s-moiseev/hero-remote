@@ -1,193 +1,220 @@
-# Этапы разработки MVP
+# Stages of MVP development
 
-Владелец посмотрел и принял локальную кампанию как прототип. Доступ к обоим провайдерам проверен на одном наблюдении (seed 42). Запуск описан в README.md, результаты и открытые проверки — в [отчёте](local-acceptance.md). Порядок задаёт зависимости; календарные сроки не обещаются до первого стенда. GPT и Kimi работают по одним требованиям и контрактам; разделение задач между инструментами не требует отдельного runtime.
+The owner looked at and accepted the local campaign as a prototype. Both providers are accessed in a single observation (seed 42). The launch is described in README.md, the results and open checks are described in [report](local-acceptance.md). The order sets dependencies; calendar dates are not promised until the first stand. GPT and Kimi work under the same requirements and contracts; the division of tasks between tools does not require a separate runtime.
 
-## Пилот редактора и референсы
+## Editor's pilot and references
 
-- [x] 8.19 Собрать и принять на стенде стартовый редактор с одним мужским профилем Meshy, 12 рисованными сочетаниями лица и причёски, сохранением внешности и проверкой крупного плана.
-- [x] 8.20 Сгенерировать портреты для всех доступных тонов кожи и цветов волос мужского профиля. Проверить совпадение круглого портрета, карточек и выбранного сочетания. Вариант без волос переиспользует портрет между цветами волос.
-- [x] 8.21 Подготовить женский профиль из референса через Meshy и Blender. Подогнать скелет, стартовую одежду и крепления. Проверить кисти, крупный план лица, причёски при повороте, спокойную стойку и ходьбу.
-- [x] 8.22 Подключить женский профиль в редактор и сгенерировать его рисованные портреты по той же матрице внешности. Проверить создание и возобновление мира для обоих профилей.
-- [x] 8.23 Зафиксировать общую стилистику профилей парой портретов и полнофигурных иллюстраций. [Референсы](references/visual/hero-pair/README.md)
-- [x] 8.24 Принять три телосложения на профиль в примерочной со стартовым костюмом. Проверить мужские пропорции в профиль и посадку рукава на обоих профилях при поднятой руке. [Примерочная](https://hero-remote.test/art/hero-pair-preview/index.html)
-- [x] 8.25 Собрать в примерочной десять лиц и десять причёсок на профиль. Проверить переключение четырёх тонов кожи и четырёх цветов волос, сохранение идентификаторов пилота и 2960 уникальных сочетаний на двух профилях.
-- [ ] 8.26 Подготовить и сверить портреты полной матрицы с живой моделью. Проверить круглый портрет, карточки редактора, HUD и старые сохранения.
+- [x] 8.19 Collect and take on the stand a starter editor with one male profile Meshy, 12 hand-drawn facial and hairstyle combinations, preservation of appearance and close-up check.
+- [x] 8.20 Generate portraits for all available male skin tones and hair colors. Check for matching round portraits, cards and matching matching match. The hairless option reuses the portrait between hair colors.
+- [x] 8.21 Prepare a female profile from the reference through Meshy and Blender, fit the skeleton, starting clothes and mounts, check brushes, close-up facials, hairstyles when turning, calm stand and walking.
+- [x] 8.22 Connect a female profile to an editor and generate her painted portraits from the same physical matrix.
+- [x] 8.23 To capture the overall profile style with a pair of portraits and full-figure illustrations. [References](references/visual/hero-pair/README.md)
+- [x] 8.24 Take three physiques per profile in the fitting room with the starting suit. Check the male proportions in the profile and fit the sleeve on both profiles with the hand raised. [Approximate](https://hero-remote.test/art/hero-pair-preview/index.html)
+- [x] 8.25 Gather ten faces and ten hairstyles per profile in the fitting room, check the switching of four skin tones and four hair colors, save the pilot IDs and 2960 unique combinations on two profiles.
+- [ ] 8.26 Prepare and compare portraits of the full matrix with a living model. Check the round portrait, editor cards, HUD and old saves.
 
-## Следующая сессия. Производство ассетов
+## Next session, Asset production
 
-[Порядок производства](asset-production-handoff.md) связывает принятую примерочную с выпуском лиц, волос и портретов на этапах 8.25–8.26. Полный комплект снаряжения, проверка стыков и остальной каталог частей продолжаются по этапам 2.8–2.10, 8.5–8.8 и 8.17–8.18.
+[Procedure for production](asset-production-handoff.md) connects the adopted fitting room with the release of faces, hair and portraits at the stages 8.25–8.26. The complete set of equipment, check joints and the rest of the catalog of parts continue in stages. 2.8–2.10, 8.5–8.8 and 8.17–8.18.
 
-## Движение героя
+## Movement of the hero
 
-- [ ] 2.5a Собрать контрольный маршрут по стартовой площади с проходимой землёй вне дорог и препятствием. Сохранить текущий городской граф как связи целей.
-- [ ] 2.5b Проложить маршрут на сервере, передать участок пути и положение в снимке. Проверить обход, недоступную цель, паузу и восстановление посреди пути.
-- [ ] 8.14 Настроить старт, остановку, поворот и темп походки относительно серверной скорости. Проверить оба профиля на одном маршруте с игровой камеры.
-- [ ] 2.5c Расширить проверенный подход на поле и лес. Проверить проходы подземелья, возврат из похода и совпадение проходимости с видимой геометрией.
-- [x] 2.5d Прокладывать путь к конечной цели для героя и самостоятельных искателей. Сравнить переходы «лагерь углежогов → порт» и «кузня → Учебное поле» до и после по длине, времени и остановкам. Проверить оправданный обход, переправу, обнаружение угрозы и восстановление посреди пути.
-  - Лагерь углежогов → порт: 85,91 → 57,38 единицы пути, 90 → 50 тиков, 5 → 0 промежуточных остановок.
-  - Кузня → Учебное поле: 40,41 → 29,71 единицы пути, 44 → 34 тика, 2 → 0 промежуточных остановок.
-- [x] 2.5e Подключить Jev к значимому выбору между проверенными маршрутами. В одинаковых прогонах измерить число запросов, токены и стоимость на активный час. Проверить локальный выбор очевидного маршрута и продолжение при отказе Jev.
-  - Восемь маршрутных проб за виртуальный активный час на seed 42. Локальный прогон сделал 0 запросов. Прогон с Jev сделал 4 запроса, использовал 3 341 входной и 144 выходных токена и стоил $0,000140322. В остальных четырёх пробах путь выбран локально. Jev четырежды выбрал более укрытую дорогу.
-- [ ] 8.15 Показать непрерывный проход в браузере и проверить, что герой действительно сворачивает с дороги, обходит препятствие и останавливается без заметного скольжения.
+- [ ] 2.5a Collect a control route over the launch area with off-road ground and obstacle, and save the current city graph as target connections.
+- [ ] 2.5b - Route the server, transmit the path section and position in the image, check for bypass, unavailable target, pause and recovery in the middle of the path.
+- [ ] 8.14 Set up start, stop, turn and gait pace relative to server speed. Check both profiles on the same route from the game camera.
+- [ ] 2.5c Extend the proven approach to the field and the forest, check the passages of the dungeon, return from the hike and match the terrain with visible geometry.
+- [x] 2.5d To pave the way for hero and self-seekers to reach their ultimate goal: Compare the transitions of coal-earth-port camp and blacksmith-field training before and after in length, time and stops; check the justified bypass, crossing, threat detection and recovery in the middle of the journey.
+  - Carbon Camp → port: 85,91 → 57,38 path units, 90 → 50 ticks, 5 → 0 intermediate stops.
+  - Training field: 40,41 → 29,71 path units, 44 → 34 tick, 2 → 0 intermediate stops.
+- [x] 2.5e Connect Jev to a meaningful choice between proven routes. Measure the number of requests, tokens and value per active hour in identical runs. Check local choice of obvious route and continuation if Jev fails.
+  - Eight itinerary samples per virtual active hour on seed 42. Local run made 0 queries. Run with Jev made 4 requests, used 3 341 input and 144 output tokens and cost $0,000140322. In the remaining four samples, the path was chosen locally. Jev four times chose a more sheltered road.
+- [ ] 8.15 Show continuous passage in the browser and check that the hero really turns off the road, bypasses the obstacle and stops without noticeable slipping.
 
-## 1. Доменный стенд и проверка AI — до 3D
-- [ ] 1.0 Реализовать общий контракт mvp-rules.md и simulation-runtime до экспериментов: временные правила боя, праны, классов и NPC, нормализованные схемы Jev/DeepSeek. Начальные решения уже зафиксированы; на этапе 5 они проверяются и настраиваются.
-- [x] 1.1 Зафиксировать каталог действий, формат наблюдения и результаты; связать поля с agent-decisions и character-memory.
-- [x] 1.2 Создать Python-симуляцию нескольких персонажей без внешних сервисов и графики.
-- [x] 1.3 Реализовать состояния характера, кратковременных переживаний, целей и видимых персонажу фактов.
-- [x] 1.4 Подготовить 12 контрольных ситуаций по mvp-rules.md: сундук, страх, жадность, знакомое поражение, монстр, торг, помощь, молния, новый класс, петля.
-- [x] 1.5 Подключить основной Jev Choice и резерв DeepSeek Flash; проверить общий контракт, маршрутизацию отказов, deadline, бюджеты, реальный доступ и тарифы.
-- [ ] 1.6 Измерить базовое поведение, задержки, стоимость, влияние языка и порядка вариантов.
-- [x] 1.7 Реализовать продолжение и прерывание планов, затем личные привычки и их инвалидаторы.
-- [ ] 1.8 Сравнить три режима на одинаковых исходных сценариях; определить применимость целевого сокращения запросов в 3 раза.
-- [ ] 1.9 Зафиксировать начальные параметры памяти, привычек, изменения настроения/предпочтений и защиты от циклов по результатам.
+## 1. Domain stand and AI verification – up to 3D
+- [ ] 1.0 To implement the common contract mvp-rules.md and simulation-runtime before experiments: temporary rules of combat, prana, classes and NPC, normalized Jev / DeepSeek schemes. Initial solutions are already fixed; in the 5 stage they are tested and configured.
+- [x] 1.1: Record the action catalog, the observation format and the results; link the fields to agent-decisions and character-memory.
+- [x] 1.2 Create a Python simulation of multiple characters without external services and graphics.
+- [x] 1.3: Implement states of character, short-term experiences, goals, and facts visible to the character.
+- [x] 1.4 Prepare 12 control situations by mvp-rules.md: chest, fear, greed, familiar defeat, monster, bargaining, help, lightning, new class, loop.
+- [x] 1.5 Connect the main Jev Choice and DeepSeek Flash reserve; check the general contract, bounce routing, deadline, budgets, real access and tariffs.
+- [ ] 1.6 Measure basic behavior, delays, cost, language impact, and order of options.
+- [x] 1.7: Implement continuation and interruption of plans, then personal habits and their disability.
+- [ ] 1.8 Compare three modes on the same source scenarios; determine the applicability of target reduction requests in 3 times.
+- [ ] 1.9: Record the initial parameters of memory, habits, mood/preference changes, and cycle protection based on the results.
 
-Критерий выхода: есть наблюдаемое различие персонажей, корректное применение памяти и отчёт затрат; экономия не скрывает деградацию поведения.
+Exit criterion: There is an observable character difference, correct memory use, and cost reporting; savings do not hide behavior degradation.
 
-## 2. Ранний web-срез и контракты
-- [x] 2.1 Зафиксировать версии Godot/Python/FastAPI/PostgreSQL; framework и хранилище уже выбраны в design.md.
-- [x] 2.2 Определить схемы снимка мира, событий, ревизий, decision_id и intervention_id.
-- [ ] 2.3 Проверить путь Meshy (тело без одежды и оружия) → Blender → Mixamo → Blender при необходимости → Godot web, отдельно добавив одежду и предметы.
-- [x] 2.4 Реализовать простой маршрут и бой с визуализацией авторитетных серверных событий.
-- [ ] 2.5 Проверить совпадение серверной проходимости с видимой геометрией на открытой поверхности и в проходах между комнатами.
-- [ ] 2.6 Проверить браузеры, звук, потерю связи, скрытие вкладки и восстановление; утвердить измеримые performance budgets.
-- [x] 2.7 Подготовить обязательный шаблон задания Meshy на базовое тело без встроенной одежды, обуви, оружия и аксессуаров; отделить его от одетых визуальных концептов.
-- [ ] 2.8 Зафиксировать поддерживаемые мужское/женское тела, позу, масштаб, скелет, fit-profile, sockets и метаданные совместимости.
-- [ ] 2.9 Подогнать в Blender отдельную одежду, скалку и крышку-щит; проверить смену ассетов и все анимации на обоих телах до масштабирования контента.
-- [ ] 2.10 Разделить эталонные тела в Blender, описать стыки и собрать в Godot по два перекрёстно совместимых варианта каждого из шести типов на профиль. Проверить стыки и экипировку в движении до производства серии.
+## 2. Early Web Slice and Contracts
+- [x] 2.1 Lock versions of Godot/Python/FastAPI/PostgreSQL; framework and storage are already selected in design.md.
+- [x] 2.2 Identify the schemas of the world, events, revisions, decision_id and intervention_id.
+- [ ] 2.3 Check Meshy (body without clothes and weapons) → Blender → Mixamo → Blender if necessary → Godot web, separately adding clothes and items.
+- [x] 2.4: Implement a simple route and combat with the visualization of authoritative server events.
+- [ ] 2.5 Check for matching server patency with visible geometry on the open surface and in the passageways between rooms.
+- [ ] 2.6 Check browsers, sound, loss of communication, tab hiding and recovery; approve measurable performance budgets.
+- [x] 2.7 Prepare a mandatory Meshy base body task template without built-in clothing, shoes, weapons, and accessories; separate it from the clothed visual concepts.
+- [ ] 2.8 Record supported male/female body, posture, scale, skeleton, fit-profile, sockets and compatibility metadata.
+- [ ] 2.9 Fit Blender with separate clothing, roller-roller and shield cover; check the change of assets and all animations on both bodies before scaling the content.
+- [ ] 2.10 Separate reference bodies in Blender, describe joints and assemble two cross-compatible versions of each of the six types per profile in Godot. Check joints and equipment in motion before production of the series.
 
-Критерий выхода: работающий web-экран показывает серверное действие, а не только локальную анимацию; подтверждена пригодность ассетного pipeline.
+Exit criterion: a working web screen shows server action, not just local animation; the suitability of an access pipeline is confirmed.
 
-## 3. Мир, сессия и сохранение
-- [x] 3.1 Реализовать гостевого владельца мира, проверку доступа, одну симуляцию на мир и поведение второй вкладки.
-- [x] 3.2 Реализовать heartbeat, grace period, паузу и возобновление без офлайн-прогресса.
-- [x] 3.3 Сохранить персонажей, планы, память, привычки, RNG, курсор и ревизию схемы.
-- [x] 3.4 Реализовать идемпотентное применение наград и атомарное списание праны.
-- [x] 3.5 Реализовать восстановление после прерывания процесса и отбрасывание устаревших AI-ответов.
-- [ ] 3.6 Завершить проверку миграции на следующей версии формата и несовместимости каталога. Агрегация аренд, отмена устаревших решений, резервная копия и проверка версии клиента реализованы.
-- [x] 3.7 Сохранять отметку активности и применять спад доверия по реальному времени с проверкой после перезапуска.
+## 3. World, sessions, and saves
+- [x] 3.1 Implement a guest world owner, access verification, one simulation on the world and the behavior of the second tab.
+- [x] 3.2: Implement heartbeat, grace period, pause, and resumption without offline progress.
+- [x] 3.3 Save characters, plans, memory, habits, RNG, cursor and circuit revision.
+- [x] 3.4 To implement idempotent application of rewards and atomic write-off of prana.
+- [x] 3.5: Implement process interruption recovery and discard outdated AI responses.
+- [ ] 3.6 Complete migration checks on the next version of the format and directory incompatibility. Rental aggregation, cancellation of outdated solutions, backup and client version verification implemented.
+- [x] 3.7 Save the activity mark and apply a real-time confidence drop with post restart check.
 
-Критерий выхода: перезапуск, повтор запроса и две вкладки не дублируют прогресс или затраты симуляции.
+Exit criteria: restart, repeat request and two tabs do not duplicate the progress or costs of the simulation.
 
-## 4. Полный цикл в городе и тренировочной зоне
-- [x] 4.1 Собрать город с 3–4 домами, таверной, ратушей и храмом.
-- [x] 4.2 Создать 3–4 значимых NPC с индивидуальностью, распорядками и DecisionProvider-выбором при новых событиях.
-- [x] 4.3 Реализовать поле/лес, низкоуровневых противников, доступные цели и несколько поручений.
-- [x] 4.4 Утвердить и реализовать бой, побег, опыт, золото, рюкзак и таблицу добычи.
-- [x] 4.5 Реализовать самостоятельную продажу, покупку, экипировку, отдых и бесплатное восстановление после поражения.
-- [x] 4.6 Проверить путь от первого поручения до следующего похода без команд игрока.
-- [x] 4.7 Реализовать игровые слоты, защиту базовой одежды, полный рюкзак, состояния поручений и жизненный цикл NPC/монстров. Отображение смены экипировки проверяется в 8.7.
+## 4. Full cycle in the city and training area
+- [x] 4.1 Gather the city with 3–4 houses, tavern, town hall and temple.
+- [x] 4.2 Create a 3–4 meaningful NPC with personality, routines and DecisionProvider-choices for new events.
+- [x] 4.3 Implement field/forest, low-level opponents, available targets and multiple assignments.
+- [x] 4.4 Approve and implement combat, escape, experience, gold, backpack and table of production.
+- [x] 4.5 Implement self-selling, buying, equipping, resting and free recovery after defeat.
+- [x] 4.6 Check the path from the first errand to the next hike without player commands.
+- [x] 4.7 Implement gaming slots, basic clothing protection, full backpack, errand states and NPC/monster life cycle. Display of changing gear is checked in 8.7.
 
-Критерий выхода: замкнутый автономный цикл доступен в браузере; нет тупика при отсутствии денег.
+Exit Criterion: A closed offline cycle is available in the browser; there is no dead end in the absence of money.
 
-## 5. Прана и самостоятельная специализация
-- [x] 5.1 Проверить стартовые параметры праны из mvp-rules.md и реализовать две кнопки с pending-реакцией и отказом без списания.
-- [x] 5.2 Реализовать применимые положительные/отрицательные эффекты, cooldown и невозможность прямого убийства знаком.
-- [x] 5.3 Реализовать пересмотр после вмешательства, согласованную интерпретацию и действие, обновление памяти и отношения к богу.
-- [ ] 5.4 Проверить заметную связь помощи/наказания с поведением и объяснимые исключения разных характеров.
-- [x] 5.5 Проверить и настроить три специализации и пробы из mvp-rules.md, реализовать выбор без бесконечных отсрочек.
-- [ ] 5.6 Проверить, что стартовое оружие не предопределяет класс, а каждая специализация отличается способностью.
-- [ ] 5.7 Разрешить знаки при любом занятии героя. Реализовать пересмотр из текущего положения в пути и локальную реакцию при недоступности AI.
-- [ ] 5.8 Проверить восемь положительных и семь отрицательных эффектов. Сверить применимость эффекта, прохождение общего перерыва и списание праны по состоянию героя.
-- [ ] 5.9 Начислять прану и здоровье при молитве в храме. Проверить отсутствие начислений праны при других занятиях и на паузе. Добавить самостоятельный выбор молитвы, возможность пропуска и реакцию на оба знака после пропуска.
-- [ ] 5.10 Добавить еду и лечебные заклинания как дополнительные способы восстановления здоровья. Согласовать их параметры с лечением молитвой, зельями и отдыхом в таверне.
-- [x] 5.11 Связать прану от молитв и силу обоих знаков с доверием. Проверить восстановление с нуля через наблюдение за успехом.
+## 5. Prana and Self-Specialization
+- [x] 5.1 Check the starting parameters of prana from mvp-rules.md and implement two buttons with a pending reaction and a failure without writing off.
+- [x] 5.2 Implement applicable positive/negative effects, cooldown and impossibility of direct killing sign.
+- [x] 5.3: Implement post-intervention revision, coherent interpretation and action, memory renewal, and relationship to God.
+- [ ] 5.4 Test for a noticeable association of help/punishment with behavior and explainable exceptions of different natures.
+- [x] 5.5 Check and configure three specializations and samples from mvp-rules.md, implement the choice without endless delays.
+- [ ] 5.6 Check that the launcher weapon does not predetermine the class, and each specialization is different ability.
+- [ ] 5.7 Allow signs for any hero activity, implement revision from the current position in the path and local reaction when AI is not available.
+- [ ] 5.8 Test eight positive and seven negative effects, verify the applicability of the effect, passing a general break and writing off prana as a hero.
+- [ ] 5.9 Accrue Prana and Health in Prayer in the Temple, Check for no Prana accruals in other classes and on pause, Add the choice of prayer, the ability to skip and the response to both signs after skipping.
+- [ ] 5.10 Add food and healing spells as complementary ways to restore health, align their parameters with treatment with prayer, potions and rest in the tavern.
+- [x] 5.11 Link Prana from Prayer and the Power of both Signs to Trust. Test recovery from scratch through observation of success.
 
-Критерий выхода: игрок влияет знаками и кратким вселением. Последствия видны в мире, дневнике и дальнейших решениях.
+The exit criterion: the player is influenced by signs and brief intrusions, and the consequences are visible in the world, in the diary and in the decisions that follow.
 
-### Вселение в героя
+### Evolution in a hero
 
-- [x] 5.12 Подключить владение вкладкой, переключение режима, расход по тикам и завершение вселения при исчерпании праны, молитве и потере вкладки.
-- [x] 5.13 Подключить четыре расходуемых импульса к маршрутам, поиску тайников и обычному восстановлению. Сохранить проверенные тайники и результат в дневнике.
-- [x] 5.14 Добавить HUD с четырьмя кнопками, камерой на уровне глаз и эффектом сна.
-- [ ] 5.15 Проверить прогон на стенде с двумя вкладками, поиском тайника, пробуждением и принудительным выходом.
+- [x] 5.12 Connect tab ownership, mode switching, tick flow and completion of settling when prana is exhausted, prayer and tab loss.
+- [x] 5.13 Connect four consumable pulses to routes, stash search and routine recovery, and save verified stashes and results in a diary.
+- [x] 5.14 Add HUD with four buttons, an eye-level camera and sleep effect.
+- [ ] 5.15 Check run on stand with two tabs, stash search, wake up and forced exit.
 
-## 6. Подземелье
-- [x] 6.1 Реализовать отдельную процедурную карту подземелья и туман войны. Добавить короткий подход к боссу через караульную, обход через служебные помещения и петли для возврата.
-- [x] 6.2 Реализовать знания героя, открытие комнат и карту без утечки скрытых сведений в AI.
-- [x] 6.3 Реализовать исследование, сундуки, автономные бои, сбор добычи и отступление.
-- [x] 6.4 Добавить индивидуальность и DecisionProvider-тактики босса в пределах доступных способностей.
-- [x] 6.5 Реализовать жизненный цикл захода, сброс после выхода и различие обычной/первой награды.
-- [ ] 6.6 Проверить победу, бегство, поражение, паузу в комнате и повторный заход.
+## 6. Underground
+- [x] 6.1 Implement a separate procedural dungeon and fog war map. Add a short approach to the boss through the guard, bypass through office spaces and loops for return.
+- [x] 6.2 Realize the knowledge of the hero, opening rooms and map without leaking hidden information in AI.
+- [x] 6.3 Implement exploration, chests, autonomous combat, loot collection and retreat.
+- [x] 6.4 Add personality and DecisionProvider boss tactics within the available abilities.
+- [x] 6.5 Implement the call life cycle, reset after exit, and distinction of the usual/first reward.
+- [ ] 6.6 Check victory, escape, defeat, pause in the room and reentry.
 
-Критерий выхода: подземелье завершается победой или корректным возвращением и не требует ручного управления.
+Exit Criterion: The dungeon ends with a victory or a correct return and does not require manual control.
 
-## 7. DeepSeek и редактура юмора
-- [x] 7.1 Подготовить краткие правила тона, карточки речи и библиотеку собственных комедийных ситуаций.
-- [x] 7.2 Проверить платный нарративный запрос, фактический расход и обработку ответа. Одна персональная реплика получена на стенде v53, расход записан в PostgreSQL.
-- [x] 7.3 Реализовать асинхронный дневник важных событий, реакции на знаки и итоги походов с запасными шаблонами.
-- [x] 7.4 Добавить короткие реплики NPC в сценах и реакции героя, наёмников и NPC в дневнике поверх подтверждённых событий.
-- [x] 7.5 Передавать профиль говорящего, до трёх связанных эпизодов и до четырёх недавних реплик. Отклонять дословный повтор.
-- [ ] 7.5a Проверить, узнаваемы ли голоса в серии живых реплик, а отсылки основаны на доступном персонажу опыте.
-- [ ] 7.6 Проверить JSON, длину, участников, числа и невозможность изменения мира текстом; обработать пустые/поздние ответы.
-- [ ] 7.7 Измерить стоимость с кешированием и без, настроить лимит генераций и шаблонный режим.
-- [ ] 7.8 Провести редакторскую проверку русского юмора, разнообразия и отсутствия серьёзных героических клише.
-- [ ] 7.9 Разделить бюджеты decision/narrative и обоих аккаунтов; приоритет решений, глобальные лимиты и резервирование стоимости.
-- [x] 7.10 Проверить ленту и дневник по эпизодам на одном поручении, одном бою и визите к кузнецу. По сводке должно быть понятно, чем занят герой, зачем он пошёл в другую локацию и чем закончилось дело.
-  - В Chrome проверены «Мешки для угля» через две страницы истории, бой с тремя раундами и визит к кузнецу с ремонтом и продажей. Раскрытие поручения сохранилось при загрузке предыдущей страницы. Самостоятельная победа Мирона видна в разделе «Мир».
-- [x] 7.11 Отредактировать реплики этих сцен. Проверить связь выдачи и сдачи «Мешков для угля», повтор одного воспоминания у Семёна, ложки вне подходящей сцены и замену китайской реплики в новом ответе и старом сохранении.
+## 7. DeepSeek and Humor Editorial
+- [x] 7.1 Prepare short rules of tone, speech cards and a library of your own comedy situations.
+- [x] 7.2 Check for paid narrative query, actual flow rate and response processing. One personalized replica is received at booth v53, the flow is recorded in PostgreSQL.
+- [x] 7.3 Implement an asynchronous diary of important events, reactions to signs and results of hikes with spare templates.
+- [x] 7.4 Add short NPC lines in scenes and reactions of the hero, mercenaries and NPCs in the diary on top of confirmed events.
+- [x] 7.5 Transmit the speaker's profile, up to three related episodes and up to four recent lines. Reject verbatim repetition.
+- [ ] 7.5a Check to see if the voices in the live replica series are recognizable, and the references are based on the character's experience.
+- [ ] 7.6 Check JSON, length, participants, numbers and the impossibility of changing the world with text; process empty/late answers.
+- [ ] 7.7 Measure the cost with and without caching, adjust the generation limit and template mode.
+- [ ] 7.8 To conduct an editorial check of Russian humor, diversity and lack of serious heroic clichés.
+- [ ] 7.9 Separate decision/narrative budgets and both accounts; decision priority, global limits and value reservations.
+- [x] 7.10 Check the tape and diary from episodes on one errand, one fight and a visit to the blacksmith. The summary should be clear what the hero is doing, why he went to another location and how the case ended.
+  - Chrome has checked "Coal Bags" through two pages of history, a three-round fight and a visit to a blacksmith with repairs and sales. The disclosure of the errand survived when the previous page loaded. Miron's self-made victory is visible in the “World” section.
+- [x] 7.11 Edit the lines of these scenes, check the connection between the issuance and delivery of "Coal Bags," repeat one memory at Semyong, spoons outside the appropriate scene, and replace the Chinese replica in the new response and the old save.
 
-Критерий выхода: тексты узнаваемо принадлежат персонажам, соответствуют фактам и не задерживают игру.
+Outcome Criterion: The lyrics are recognizably character-driven, match the facts and do not delay the game.
 
-## 8. Интерфейс, звук и производительность
-- [ ] 8.1 Собрать сцену на всю игровую область. Перенести состояние героя, цель, мини-карту и вмешательство в HUD. Сделать сведения о герое, поручения, подробную карту и настройки раскрываемыми.
-- [ ] 8.2 Реализовать следящую камеру, осмотр локации и скрытие мешающих стен/крыш.
-- [ ] 8.3 Подготовить музыкальные петли Suno и отдельные звуковые эффекты, управление громкостью.
-- [x] 8.4 Вести каталог происхождения и условий использования моделей, анимаций, музыки и эффектов.
-- [ ] 8.5 Оптимизировать меши, текстуры, освещение, загрузку и число активных анимаций под бюджеты этапа 2.
-- [ ] 8.6 Подготовить каталог пародийной экипировки, варианты посадки и матрицу поддерживаемых сочетаний тел, одежды, волос, головных уборов и предметов.
-- [ ] 8.7 Проверить отсутствие заметных пересечений и отрывов в позах и переходах, корректность масок тела при снятии одежды и визуальную смену экипировки по серверным событиям.
+## 8. Interface, sound and performance
+- [ ] 8.1 Gather the scene across the entire game area, transfer the hero state, target, minimap and HUD intervention, make the hero information, errands, detailed map and settings disclosed.
+- [ ] 8.2 Implement a tracking camera, view the location and hide interfering walls/roofs.
+- [ ] 8.3 Prepare Suno music loops and individual sound effects, volume control.
+- [x] 8.4 Catalogue the origin and use of models, animations, music and effects.
+- [ ] 8.5 Optimize the mixes, textures, lighting, download and number of active animations for the budgets of the 2 stage.
+- [ ] 8.6 Prepare a catalog of parody equipment, planting options and a matrix of supported combinations of bodies, clothing, hair, hats and objects.
+- [ ] 8.7 Check the absence of noticeable intersections and breaks in postures and transitions, the correctness of body masks when removing clothes and visual change of equipment by server events.
 
-- [ ] 8.8 Согласовать уже созданные черновые референсы обоих базовых тел: нейтральную позу, ракурсы, пропорции и production sheets; черновые PNG не считать проверенной геометрией. Выполнить до серийного моделирования этапа 2.9.
-- [ ] 8.9 Проверить читаемость HUD, кириллицу, клавиатуру, касания, 2D-режим и узкий экран. Утвердить палитру по реальным кадрам. В прототипе заголовки используют PT Serif Bold с лицензией SIL OFL.
-- [ ] 8.10 Привести город, поле/лес, подземелье, NPC и монстров к единому мультяшному стилю; проверить читаемые силуэты и свободные проходы.
-- [ ] 8.11 Подготовить боевые анимации и эффекты скалки, крышки, урона, лечения и молнии, проверить отсутствие перекрытия действия.
-- [ ] 8.12 Сравнить реальные web-кадры города и подземелья с локальными референсами, проверить оба тела, актуальную экипировку/портрет, карту и смену боевого состояния HUD.
-- [ ] 8.13 Проверить состояния соединения и загрузки гостевого onboarding, в том числе недоступную сцену редактора.
-- [ ] 8.14 Добавить краткую ленту целых записей и раскрываемый дневник с фильтрами, пагинацией, сохранением позиции чтения и переходом к новым событиям.
-- [ ] 8.15 Показать цель боя в сцене и пункт назначения рядом с картой. Проверить смену назначения после знака, наложение реплик, переход между картами и сохранение доступных сведений в 2D-режиме.
-- [ ] 8.16 Проверить пограничные состояния и первый взгляд по [матрице HUD](visual-guide.md#приёмка-hud).
-- [ ] 8.17 Довести каталог до 120 вариантов частей. Проверить попарную совместимость стыков, крайние сборки, шлем и волосы, посадку стартовой одежды и силуэты с игровой камеры.
-- [ ] 8.18 Назначать и сохранять шесть идентификаторов внешности. Сверить сцену, портрет и модель экипировки, проверить старое сохранение, смену класса и оборудования, измерить загрузку web-сборки.
+- [ ] 8.8 Coordinate the already created draft references of both basic bodies: neutral posture, angles, proportions and production sheets; PNG is not considered a proven geometry. Perform before serial modeling of the stage 2.9.
+- [ ] 8.9 Check HUD readability, Cyrillic, keyboard, touch, 2D mode and narrow screen. Approve palette on real frames. In the prototype, headers use PT Serif Bold with a SIL OFL license.
+- [ ] 8.10 Bring the city, field/forest, dungeon, NPC and monsters to a single cartoon style; check the readable silhouettes and free passages.
+- [ ] 8.11 Prepare combat animations and effects of roller, cover, damage, treatment and lightning, check the absence of overlapping action.
+- [ ] 8.12 Compare real web-frames of the city and dungeons with local references, check both bodies, current equipment / portrait, map and change of combat status of HUD.
+- [ ] 8.13 Check the connection and download status of guest onboarding, including an unavailable editor scene.
+- [ ] 8.14 Add a short ribbon of entire records and a diary with filters, pagination, preservation of reading position and transition to new events.
+- [ ] 8.15 Show the target of the battle in the scene and the destination next to the map. Check the change of destination after the sign, overlay replicas, transition between maps and save available information in 2D mode.
+- [ ] 8.16 Check the border states and first look at the [HUD](visual-guide.md#hud-acceptance) matrix.
+- [ ] 8.17 Bring the catalog to 120 parts options, check pairwise compatibility joints, extreme assemblies, helmet and hair, landing of starting clothes and silhouettes from the game camera.
+- [ ] 8.18 Assign and save six identifiers of appearance: compare scene, portrait and model of equipment, check old preservation, change of class and equipment, measure the load of the web-build.
 
-Критерий выхода: согласованная браузерная матрица проходит измерения; visual-direction и character-equipment проверены в реальных сценах, интерфейс позволяет понять действия без чтения технических логов.
+Output criterion: the agreed browser matrix is measured; visual-direction and character-equipment are tested in real scenes, the interface allows you to understand actions without reading technical logs.
 
-## 9. Сквозная приёмка и подготовка следующей итерации
-- [ ] 9.0 Проверить сценарии HR-A01–HR-A13 из audit-resolution.md: порядок событий, привычки, слоты, pending-знаки, респаун, поручения, вкладки, метрики, специализацию, миграции, лимиты и запуск.
-- [ ] 9.1 Пройти сценарии каждой из 13 capability specs и сохранить отчёт результатов.
-- [x] 9.2 Проверить недоступность провайдеров, исчерпание бюджета, повторные сообщения и некорректные ответы.
-- [ ] 9.3 Провести серию миров с разными характерами; оценить петли, разнообразие классов, память и реакцию на знаки.
-- [ ] 9.4 Провести слепой просмотр поведения и редакторскую оценку юмора.
-- [ ] 9.5 Подготовить стоимость активного часа по ролям и обоим провайдерам и инфраструктуре с фактическими тарифами.
-- [ ] 9.6 Сверить реализованные решения и параметры с design/specs, зафиксировать оставшиеся ограничения.
-- [ ] 9.7 Выполнить strict OpenSpec validation и архивировать change только после реализации и приёмки.
+## 9. End-to-end reception and preparation of the next iteration
+- [ ] 9.0 Check HR-A01–HR-A13 scripts from audit-resolution.md: event order, habits, slots, pending signs, respawn, orders, tabs, metrics, specialization, migrations, limits and launch.
+- [ ] 9.1 - Go through all the feature specifications and save the results report.
+- [x] 9.2 Check for unavailability of providers, budget exhaustion, repeated messages and incorrect answers.
+- [ ] 9.3: To conduct a series of worlds with different characters; to evaluate loops, class diversity, memory, and character responses.
+- [ ] 9.4 Conduct blind behavior review and editorial evaluation of humor.
+- [ ] 9.5 Prepare the cost of an active hour by roles and both providers and infrastructure with actual tariffs.
+- [ ] 9.6 Verify implemented solutions and parameters with design/specs, fix the remaining limitations.
+- [ ] 9.7 Perform strict OpenSpec validation and archive change only after implementation and acceptance.
 
-Критерий выхода: воспроизводимый демонстрационный MVP и честный отчёт о поведении, производительности и стоимости; сроки публичного запуска определяются отдельно.
+Exit criteria: reproducible demo MVP and honest reporting on behavior, performance and cost; public launch timing is set separately.
 
-## Развитие локальной кампании
+## Development of a local campaign
 
-- [x] Добавить каменную сторожку, отдельную сцену, генерацию вылазки и раскрытие проходов.
-- [x] Разместить мобов до боя, фиксировать их позиции и показывать подход к каждому сундуку в зачищенной комнате.
-- [x] Добавить двухэтажную таверну, платный отдых, поручения и потасовки.
-- [x] Добавить каталог из 1000 процедурных вещей, приоритет сбыта и замену при ценной находке.
-- [x] Добавить контекстные знаки и визуальные эффекты, сатирические названия и журнал.
-- [x] Добавить классовый внешний вид спутников, отдельное движение группы, анимации питомцев и платное обучение.
-- [x] Согласовать версию браузерного контракта и сборки Godot.
-- [x] Показать местное время события в ленте и дневнике с сохранением метки после перезапуска.
-- [x] Добавить сохраняемый выбор местной цели вылазки, зацепки, журнал, сдачу у квестодателя и открытие маршрута.
-- [x] Построить переправу и каменоломню и добавить первые местные поручения.
-- [x] Добавить городской госпиталь, перенести воскрешение и дать лекарю платную перевязку.
-- [x] Связать доверие со знаками, наблюдением за приключениями и их исходами. Учитывать доверие при визите в храм.
-- [x] Пересмотреть названия мест и брать подписи на вывесках, карте и в дневнике из серверного каталога.
-- [x] Добавить фасадные таблички с размером надписи по ширине вывески.
-- [x] Добавить повторяемые поручения ратуши и переоценку привычного пути на поверхности.
-- [x] Сдавать готовые отчёты гильдии одним визитом, включая сдачу с полным рюкзаком.
-- [x] Учитывать состояние героя, срочность помощи и частоту знаков при расчёте доверия. Проверить разброс и повтор исхода после загрузки.
-- [ ] Проверить на длинных прогонах, как часто герои с разным доверием идут в храм и за сколько вылазок отношение заметно меняется.
-- [ ] Добавить озёрный берег и горный перевал со строениями, NPC, противниками и цепочками поручений.
-- [x] Добавить память о встречах и совместных боях, устойчивые приоритеты, отношения, авторские реакции и фоновую генерацию отдельных реплик.
-- [ ] Проверить повторный найм и узнаваемость персонажей в длинных прогонах. Включить в сравнение разные исходы общего боя и запуски с выключенным DeepSeek.
-- [ ] Проработать и проверить различимые решения героя, всех пятерых наёмников, каждого именного NPC и поведение противников по [предложению для всего состава](design.md#предложение-по-развитию-характеров-всего-состава).
-- [ ] Проверить три разных типа поручений на существующей карте. Сравнить выдачу через доску, встречу и находку. Проверить сохранение условий и прогресса, отсутствие дублей и доступность обязательных дел по [предложению о поручениях](design.md#предложение-по-разнообразию-поручений).
-- [ ] Построить парикмахерскую, добавить NPC и косметический каталог. Реализовать автономные визиты, сохранение облика и ограничение в 24 часа реального времени.
-- [ ] Проверить исследование на фиксированных seed без внешних моделей и сравнить поведение и затраты с включёнными провайдерами. Проверить загрузку местного поручения, открытого маршрута, нового облика и таймера визита.
+- [x] Add a stone gatehouse, a separate scene, foray generation and opening passages.
+- [x] Place mobs before the fight, fix their positions and show the approach to each chest in the cleaned room.
+- [x] Add a two-storey tavern, paid rest, errands and scuffles.
+- [x] Add a catalog of 1000 procedural items, priority sales and replacement at a valuable find.
+- [x] Add contextual signs and visuals, satirical titles and magazine.
+- [x] Add class-based satellite appearance, separate group movement, pet animations and paid training.
+- [x] Consistent with the browser contract and build Godot.
+- [x] Show local event time in the tape and diary with the tag saved after the restart.
+- [x] Add a retained choice of local destination for a sortie, leads, log, surrender from the questor and route opening.
+- [x] Build a ferry and quarry and add the first local instructions.
+- [x] Add a city hospital, resuscitate the resurrection, and give the doctor a paid bandage.
+- [x] Link trust to signs, to watching adventures and their outcomes, to taking trust into account when visiting a temple.
+- [x] Revise the names of places and take signatures on signs, maps and diaries from the server directory.
+- [x] Add facade plates with the size of the inscription on the width of the sign.
+- [x] Add repeatable town hall errands and reassessment of the usual path on the surface.
+- [x] Hand over the guild’s reports in one visit, including a full backpack.
+- [x] Consider the status of the hero, the urgency of the help and the frequency of the signs in calculating trust, check for scattering and repeating the outcome after download.
+- [ ] Check on long runs, how often the heroes with different trust go to the temple and for how many sorties the attitude changes noticeably.
+- [ ] Add the lakeside and mountain pass with buildings, NPCs, opponents and chains of errands.
+- [x] Add the memory of meetings and joint fights, sustainable priorities, relationships, author’s reactions and background generation of individual replicas.
+- [ ] Check rehiring and character recognition in long runs, compare different outcomes of a common fight and launches with DeepSeek turned off.
+- [ ] To work out and test the distinguishable solutions of the hero, all five mercenaries, each named NPC and the behavior of opponents according to the [offer for the entire composition of the](design.md#proposal-for-the-development-of-the-character-of-the-whole-composition).
+- [ ] Check out three different types of assignments on an existing map. Comparison of checkout through board, meeting and find. Verify the preservation of conditions and progress, the absence of duplicates and the availability of mandatory cases [commissioner](design.md#proposal-for-diversity-of-mandates).
+- [ ] Build a hair salon, add an NPC and a cosmetic catalog, implement standalone visits, look preservation and real-time 24 hour limit.
+- [ ] Check the study on fixed seed without external models and compare the behavior and costs with the providers included, check the load of the local order, open route, new look and timer of the visit.
+
+## Arena and Conscious Prayer
+
+- [ ] Test the personal motives of prayer with full and empty supplies, measure the frequency of voluntary prayer and the time of recovery of prana from the arena.
+- [ ] Prepare one arena scene and three styles of local rivals, check the clearance, the button next to the signs, confirmation, rejection in the absence of an opponent and a one-time write-off.
+- [ ] To win, lose, draw and technical cancellation, to check the recovery in the middle of the match, the release of the opponent, the only award and return to the assignment.
+- [ ] Check the link between the call, the outcome and the next meeting in the diary, compare the interest in a re-fight and the reward for an active hour with the usual errands.
+
+## Personal Affairs and cards of adventurers
+
+- [ ] Prepare a pilot of the "Blowdown Lighthouse" from four stages in accessible areas of the world, describe the personal goals of Lada and Klim, the different ways to use the common find and the visible consequences of the endgame.
+- [ ] Check to preserve personal goals and history between single-person sortie, hiring and restarting the world, and see how preparation helps the next step.
+- [ ] Make Lada and Klim cards with portrait, level, health, current business and history, check the transitions from the list, map, diary and arena episode, check the status of the hiring, wounding and first acquaintance.
+- [ ] In the playtest, check if the player can explain what both adventurers want, why they act differently after one find and what has changed since the denouement.
+
+## Recognisable equipment and humor
+
+- [ ] Prepare eight pieces of art from four existing slots, for two things, check for a separate reason to pick them up, save the identifiers and parameters of the available equipment.
+- [ ] Collect control models and compare individual materials with those that are reused, check the silhouettes, landing, screenshots on the game camera and in the card, the size of the web-build and the frame time in the same scene.
+- [ ] Collect signatures and compare current and new DeepSeek prompts on the same scenes. Check speaker recognition, facts, stage, Russian, repetition of motive, delay and expense. [Prompt drafts](design.md#deepseek-prompts-for-equipment-and-live-replicas)
+
+## Recognizable adversaries
+
+- [ ] Gather a bone guard and facial expression pilot for one short trip to the Archives, check the sekach boar separately on the surface.
+- [ ] For three opponents, prepare a characteristic stand, one noticeable action and response to the outcome, reuse compatible joints, loops, mounts and materials, check the silhouette and contact on the game camera and card.
+- [ ] Check the exit from the guard zone, the hidden facial expressions, the preparation of the jerk and the boar miss, check the animation with the server outcome and check the download during preparation.
+- [ ] Show the fight without sound and temporarily without names, check if the player recognizes the view and sees the threat, check the time frame and size of the web-assembly, from the read episode to select one short author's reference for the diary.

@@ -9,9 +9,10 @@ from mathutils import Vector
 sys.path[:0] = [str(path) for path in Path(__file__).resolve().parents[:2]]
 from build import PROFILES, body_shape, make_rig, smoothstep
 from build_avatar_assets import cylinder
+from build_field_equipment import texture_material
 from build_world_characters import MATERIALS, box, ellipsoid
 from fit_wardrobe import BUILDS, fit_lower_layers, section
-from paint_game_assets import painted_material, repaint_base_colors
+from paint_game_assets import repaint_base_colors
 
 STYLES = {
     "workwear": (.04, 1.02, "vest"), "vest": (.00, 1.03, "vest"),
@@ -26,7 +27,7 @@ STYLES = {
 PAINT = {
     "garment_cloth": ((.32, .30, .25), "cloth"),
     "garment_trim": ((.67, .45, .19), "cloth"),
-    "garment_shadow": ((.14, .080, .050), "hide"),
+    "garment_shadow": ((.24, .145, .093), "leather"),
     "garment_metal": ((.38, .43, .45), "metal"),
     "garment_brass": ((.72, .44, .17), "metal"),
     "garment_thread": ((.45, .30, .15), "cloth"),
@@ -41,11 +42,19 @@ def build_garment(name, profile, transform, rig):
     fitted = PROFILES[profile]
 
     def point(angle, height, relief=0):
-        z, width, front, back = section(profile, max(0, height))
+        side = abs(sin(angle))
+        fitted_height = height
+        if style == "vest" and height > .44:
+            # The rim follows the armhole around the outer shoulder rather than
+            # continuing as a full-height collar around the torso.
+            fitted_height -= (height - .44) * .70 * smoothstep(.58, .99, side)
+        z, width, front, back = section(profile, max(0, fitted_height))
         if height < 0:
             z += height * (.64 + .13 * sin(angle) ** 2)
         flare = hem * max(0, 1 - height * 3) * .85
         shoulder = 1 + (bulk - 1) * smoothstep(.23, .77, height)
+        if style == "vest":
+            shoulder *= 1 - .11 * smoothstep(.52, .94, height) * side
         x = copysign(abs(sin(angle)) ** .86, sin(angle))
         depth = front if cos(angle) > 0 else back
         return (x * (width * (1 + flare) * shoulder + relief + .005),
@@ -70,9 +79,16 @@ def build_garment(name, profile, transform, rig):
 
     skirt = -hem
     strip(skirt, 1, -pi, pi, cloth, columns=36, rows=15)
-    strip(skirt, skirt + .067, -pi, pi, trim, .013, 36, 4)
-    strip(.935, 1, -pi, pi, trim, .011, 36, 4)
-    strip(.21, .32, -pi, pi, shadow, .012, 36, 4)
+    strip(skirt, skirt + .062, -pi, pi, trim, .013, 36, 4)
+    for height in (skirt + .016, skirt + .052):
+        strip(height, height + .011, -pi, pi, thread, .016, 36, 2)
+    if style == "vest":
+        strip(.967, 1, -pi, pi, trim, .006, 36, 4)
+    else:
+        strip(.952, 1, -pi, pi, trim, .011, 36, 4)
+    strip(.21, .315, -pi, pi, shadow, .016, 36, 4)
+    for height in (.22, .295):
+        strip(height, height + .014, -pi, pi, thread, .020, 36, 2)
     buckle = box("Belt buckle", point(.10, .264, .018), (.071, .021, .038), brass, bevel=.006)
     inset = box("Buckle inset", point(.10, .264, .031), (.043, .010, .021), shadow, bevel=.004)
     decor = [buckle, inset]
@@ -83,12 +99,22 @@ def build_garment(name, profile, transform, rig):
             start.x *= side
             end.x *= side
             radius = .076 if profile == "male" else .055
-            sleeve_end = start.lerp(end, .68 if style != "plate" else .44)
+            sleeve_end = start.lerp(end, .68 if style != "plate" else .48)
             cap = cylinder("Sleeve cap", start.lerp(end, -.10), sleeve_end,
-                           radius, radius * .78, metal if style == "plate" else cloth)
+                           radius, radius * .78, shadow if style == "plate" else cloth)
             cuff = cylinder("Tailored cuff", sleeve_end.lerp(start, .20), sleeve_end.lerp(end, .05),
                             radius * .85, radius * .83, trim)
-            for piece in (cap, cuff):
+            pieces = [cap, cuff]
+            if style == "plate":
+                for row in range(3):
+                    fraction = row * .12
+                    shoulder = start.lerp(end, fraction + .033)
+                    lame = ellipsoid("Curved shoulder lame", shoulder,
+                                     (radius * (.92 - row * .08), radius * (1.35 - row * .12),
+                                      radius * (.90 - row * .10)), metal)
+                    lame.rotation_euler.y = side * (.14 + row * .13)
+                    pieces.append(lame)
+            for piece in pieces:
                 weights = piece.vertex_groups.new(name=arm)
                 weights.add(list(range(len(piece.data.vertices))), 1, "REPLACE")
                 decor.append(piece)
@@ -114,11 +140,14 @@ def build_garment(name, profile, transform, rig):
         for height in (.43, .56, .69, .82):
             strip(height, height + .022, -pi, pi, thread, .011, 36, 2)
     elif style == "mail":
-        for row in range(6):
-            height = .37 + .084 * row
-            strip(height, height + .052, -pi, pi, metal, .010 + .003 * (row % 2), 36)
+        for row in range(12):
+            height = .335 + .051 * row
+            for col in range(28):
+                angle = (col + .5 * (row % 2)) * tau / 28
+                strip(height, height + .032, angle - .072, angle + .081,
+                      metal if (row + col * 2) % 5 else shadow, .010 + .003 * (row % 2), 2)
         for angle in (-.81, -.41, 0, .41, .81):
-            strip(.37, .89, angle - .047, angle + .047, shadow, .015, 2, 8)
+            strip(.37, .89, angle - .030, angle + .030, shadow, .016, 2, 8)
     elif style in ("scales", "lamellar"):
         for row in range(4):
             height = .37 + .12 * row
@@ -128,24 +157,34 @@ def build_garment(name, profile, transform, rig):
                       metal if style == "scales" else trim, .022, 4, 3)
                 strip(height, height + .020, angle - .20, angle + .20, shadow, .025, 4)
     elif style == "brigandine":
-        strip(.34, .88, -.87, .87, cloth, .012, rows=8)
-        for height in (.40, .54, .68, .81):
-            for angle in (-.83, -.46, .44, .8):
-                decor.append(ellipsoid("Brigandine rivet", point(angle, height, .016),
-                                       (.010, .009, .011), brass))
+        for center in (0, pi):
+            strip(.34, .88, center - 1.19, center + 1.19, shadow, .014, columns=18, rows=10)
+            for row, height in enumerate((.38, .51, .64, .77, .86)):
+                for col in range(7):
+                    angle = center + (col - 3.10 + .32 * (row % 2)) * .30
+                    strip(height, height + .027, angle - .056, angle + .056, brass, .021, 2)
+            for angle in (-.89, .89):
+                strip(.35, .89, center + angle - .030, center + angle + .030, trim, .024, 2, 10)
     else:
-        strip(.35, .91, -1.10, 1.10, metal, .028, rows=10)
-        strip(.38, .83, -.09, .09, trim, .035, rows=8)
-        for side in (-1, 1):
-            angle = side * 1.08
-            strip(.64, .90, angle - .25, angle + .25, trim, .049, rows=5)
-            decor.append(ellipsoid("Shoulder rivet", point(angle, .80, .058), (.020, .015, .018), brass))
+        for center in (0, pi):
+            for low, high, width, relief in ((.33, .46, 1.08, .027), (.43, .57, 1.16, .035),
+                                              (.54, .71, 1.24, .040), (.68, .92, 1.07, .036)):
+                strip(low, high, center - width, center + width, metal, relief, 16, 5)
+                strip(low + .008, low + .036, center - width, center + width, shadow, relief + .005, 16, 3)
+                for offset in (-.78, -.38, .38, .78):
+                    angle = center + offset
+                    strip(low + .042, low + .067, angle - .047, angle + .047, brass, relief + .008, 3)
+            strip(.685, .915, center - .085, center + .085, metal, .053, 6, 8)
+            for side in (-1, 1):
+                angle = center + side * 1.03
+                strip(.57, .89, angle - .062, angle + .062, trim, .050, 3, 8)
+                strip(.768, .805, angle - .038, angle + .038, brass, .054, 3)
 
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(vertices, [], faces)
     uv = mesh.uv_layers.new()
-    for material_name, (color, grain) in PAINT.items():
-        mesh.materials.append(painted_material(material_name, color, grain))
+    for material_name in PAINT:
+        mesh.materials.append(bpy.data.materials[material_name])
     for face, shade, coords in zip(mesh.polygons, surface_ids, face_uvs):
         face.material_index = shade
         face.use_smooth = True
@@ -178,6 +217,8 @@ def main():
     for profile, builds in BUILDS.items():
         for name, strength, chest in builds:
             bpy.ops.wm.read_factory_settings(use_empty=True)
+            for material_name, (color, grain) in PAINT.items():
+                texture_material(material_name, color, grain)
             transform = body_shape(profile, strength, chest)
             rig = make_rig(PROFILES[profile], transform)
             for style in STYLES:

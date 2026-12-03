@@ -4,7 +4,7 @@ from unittest import mock
 
 from hero_remote import campaign as campaign_module
 from hero_remote.campaign import Campaign, _trim_events
-from hero_remote.journal import episode_ref, journal_event, recent_feed
+from hero_remote.journal import episode_ref, journal_event, party_episode, recent_feed, recent_party_interactions
 from hero_remote.narrative import NarrativeJournal
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
@@ -34,6 +34,49 @@ def _campaign_with_sign():
 
 
 class JournalTrimTest(unittest.TestCase):
+    def test_party_history_lists_only_three_assemblies_and_opens_their_episodes(self):
+        world = Campaign(42).world
+        assemblies = []
+        for _ in range(4):
+            assembly = world.record("party_formed", "hero", members=["Лада"])
+            for _ in range(40):
+                world.record("npc_routine", "clerk", job="work")
+            end = world.record("party_disbanded", "hero")
+            assemblies.append(assembly.seq)
+            self.assertEqual([event["seq"] for event in party_episode(world.events, assembly.seq - 1)],
+                             [end.seq, assembly.seq])
+        world.record("hire_declined", "party_miron")
+        world.record("adventurer_trade", "hero", partner="Лада")
+        self.assertEqual([event["seq"] for event in recent_party_interactions(world.events)], assemblies[::-1][:3])
+
+    def test_arena_match_rounds_share_an_episode_and_feed_indicates_result(self):
+        world = Campaign(42).world
+        for kind in ("arena_called", "arena_transferred", "arena_round", "arena_round", "arena_finished"):
+            world.record(kind, "hero", match_id="first")
+        world.record("arena_called", "hero", match_id="second")
+        world.record("arena_cancelled", "hero", match_id="second")
+        episodes = [episode_ref(world.events, index) for index in range(len(world.events))]
+        self.assertEqual([entry["id"] for entry in episodes], ["arena:first"] * 5 + ["arena:second"] * 2)
+        self.assertEqual({entry["category"] for entry in episodes}, {"battle"})
+        self.assertTrue(episodes[2]["detail"])
+        self.assertEqual([row["kind"] for row in recent_feed(world.events)], ["arena_cancelled", "arena_finished"])
+
+    def test_service_reply_takes_precedence_over_the_same_speakers_arrival_remark(self):
+        world = Campaign(42).world
+        arrival = world.record("arrived", "hero", origin="square", destination="tavern",
+                               _reaction={"actor": "innkeeper", "location": "tavern", "line": "Помню тебя."})
+        journal = NarrativeJournal()
+        self.assertEqual(journal.entry(journal_event(world.events, 0), "world")["speech"]["line"], "Помню тебя.")
+        world.tick += 2
+        world.record("tavern_chat", "hero", speech={"npc": "tavern_server", "location": "tavern",
+                                                   "speaker": "Мира", "line": "Садись."})
+        self.assertIsNotNone(journal.entry(journal_event(world.events, 0), "world")["speech"])
+        world.record("room_ready", "hero", speech={"npc": "innkeeper", "location": "tavern",
+                                                  "speaker": "Агата", "line": "Ключ в замке."})
+        self.assertIsNone(journal.entry(journal_event(world.events, 0), "world")["speech"])
+        self.assertEqual(journal.entry(journal_event(world.events, 2), "world")["speech"]["line"], "Ключ в замке.")
+        self.assertIn("_reaction", arrival.details)
+
     def test_routine_events_do_not_displace_meaningful_road_entries(self):
         campaign = Campaign(42)
         world = campaign.world

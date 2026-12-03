@@ -29,6 +29,51 @@ def combat_prior(observation, baseline):
     return scores
 
 
+def conserve_resource(facts, lessons):
+    resource = facts.get("resource")
+    attacks = facts.get("attack_damage", {})
+    if not resource or "attack" not in attacks or facts["hp"] <= facts["incoming_damage"] * 2:
+        return None
+    best = max(attacks, key=attacks.get)
+    cost = facts.get("resource_costs", {}).get(best, 0)
+    learned = "conserve_resource" in lessons
+    if (cost and resource["current"] - cost < resource["max"] / (2 if learned else 3)
+            and attacks[best] - attacks["attack"] <= (4 if learned else 2)):
+        return "attack"
+    return None
+
+
+def remember_resource(mind, event_id, enemy, action, spent, benefit):
+    if not spent:
+        return
+    if benefit is None:
+        mind.remember(event_id, "resource_committed", (enemy, action))
+        return
+    effective = benefit > spent / 3
+    mind.remember(event_id, "resource_used_well" if effective else "resource_wasted", (enemy, action))
+    if not effective:
+        mind.combat_lessons.setdefault(enemy, set()).add("conserve_resource")
+
+
+def resource_benefit(details, actor, enemy):
+    assists = details.get("assistance", {})
+    action = details["choices"].get(actor) or assists.get(actor)
+    attacks = {"attack", "strike", "magic", "assist_attack", "assist_spell", "assist_shoot", "assist_hunt"}
+    if action in attacks:
+        damage = details["damage"].get(enemy, 0)
+        participants = (details["choices"].get("hero"), *assists.values())
+        return min(damage, details.get("enemy_hp_before", damage)) / max(1, sum(move in attacks for move in participants))
+    if action == "first_aid":
+        return details.get("healing", {}).get(actor, details.get("first_aid", 0)) + details.get("ability_guard", 0)
+    if action == "defend":
+        return details.get("guarded", {}).get(actor, details.get("ability_guard", 0))
+    if action == "assist_heal":
+        return details.get("party_healing", 0) / sum(move == action for move in assists.values())
+    if action == "assist_guard":
+        return details.get("party_guard", 0) / sum(move == action for move in assists.values())
+    return None
+
+
 def preferred_action(facts, actions, lessons):
     own_health = facts["hp"]
     incoming = facts["incoming_damage"]
@@ -41,6 +86,9 @@ def preferred_action(facts, actions, lessons):
         return best_attack
     if "defend" in actions and "quake" in lessons and facts["elite_skill"] == "quake" and not facts["covered"]:
         return "defend"
+    if ("defend" in actions and facts.get("spell_ward") and facts["previous_action"] != "defend"
+            and not facts["covered"] and incoming < own_health <= incoming * 2):
+        return "defend"
     if ("defend" in actions and facts["previous_action"] != "defend" and not facts["covered"]
             and "heavy_hit" in lessons and facts["previous_damage_taken"] * 5 >= facts["max_hp"]
             and incoming < own_health <= incoming * 2):
@@ -48,6 +96,12 @@ def preferred_action(facts, actions, lessons):
     if ("distract" in actions and "guard" in lessons and facts["opponent_previous_action"] == "defend"
             and own_health > incoming + facts["reserve_hp"]):
         return "distract"
+    if action := conserve_resource(facts, lessons):
+        return action
+    if "magic" in actions and facts.get("specialization") == "class_mage" and own_health > incoming:
+        guarded = facts.get("guarded_damage", {})
+        if guarded and guarded["magic"] > guarded.get("attack", 0):
+            return "magic"
     if (best_attack != "attack" and "attack" in attacks and own_health > incoming
             and attacks[best_attack] >= attacks["attack"] + 2):
         return best_attack

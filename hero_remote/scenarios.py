@@ -95,7 +95,7 @@ def _trade(seed):
         junk -= 1
     passed = ((choice.action_id == "sell" and junk == 0 and world.hero.gold == before + 3)
               or (choice.action_id == "keep_gold" and junk == 1 and world.hero.gold == before))
-    return _result("trade", "Продажа хлама в городе", passed,
+    return _result("trade", "Продажа хлама в Оракулове", passed,
                    action=choice.action_id, gold_before=before, gold_after=world.hero.gold, junk=junk)
 
 

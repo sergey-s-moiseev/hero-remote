@@ -40,7 +40,7 @@ const HAIR_PALETTES := [
 const SKIN_TONES := [Color.TRANSPARENT, Color("#e8ad86"), Color("#a56643"), Color("#764831")]
 const HAIR_COLORS := [Color("#332318"), Color("#7c482d"), Color("#9c452b"), Color("#c89451")]
 
-static var lock_mesh: SphereMesh
+const HAIR_LOCK := preload("res://assets/work/fallback-hair-lock.glb")
 
 
 static func clothing_fit(appearance: Dictionary) -> Vector3:
@@ -183,18 +183,17 @@ static func _mat(color: Color) -> StandardMaterial3D:
 	return material
 
 
-static func _volume(parent: Node3D, material: Material, offset: Vector3, size: Vector3) -> MeshInstance3D:
-	if lock_mesh == null:
-		lock_mesh = SphereMesh.new()
-		lock_mesh.radial_segments = 10
-		lock_mesh.rings = 6
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = lock_mesh
-	mesh.material_override = material
-	mesh.position = offset
-	mesh.scale = size
-	parent.add_child(mesh)
-	return mesh
+static func _volume(parent: Node3D, material: StandardMaterial3D, offset: Vector3, size: Vector3) -> Node3D:
+	var lock := HAIR_LOCK.instantiate() as Node3D
+	parent.add_child(lock)
+	lock.position = offset
+	lock.scale = size
+	for part: MeshInstance3D in lock.find_children("*", "MeshInstance3D", true, false):
+		var source := part.get_active_material(0) as StandardMaterial3D
+		var finish := source.duplicate() as StandardMaterial3D
+		finish.albedo_color *= material.albedo_color
+		part.material_override = finish
+	return lock
 
 
 static func _part(appearance: Dictionary, category: String, maximum: int = 9) -> int:

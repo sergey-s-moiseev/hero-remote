@@ -1,17 +1,17 @@
-# Общая симуляция героев
+# General simulation of heroes
 
 ## ADDED Requirements
 
-### Requirement: Общая поверхность мира
-Герои игроков и единый состав авантюристов SHALL встречаться на общей поверхности мира. Сервер авторитетно определяет позиции, фазу мира, доступность авантюристов и занятость общих встреч. Управление и приватные данные героя остаются привязаны к владельцу. У отдельного подземелья сохраняются границы экземпляра.
+### Requirement: The total surface of the world
+Player heroes and a single lineup of adventurers SHALL meet on the common surface of the world. The server authoritatively determines the position, the phase of the world, the availability of adventurers and the employment of general meetings. The management and private data of the hero remain tied to the owner. The individual dungeon retains the boundaries of the instance.
 
-#### Scenario: Два владельца
-- **WHEN** два владельца заходят в одну область общей поверхности
-- **THEN** сервер показывает им согласованные позиции друг друга, и они могут повлиять друг на друга через допустимую совместную сцену
+#### Scenario: Two owners
+- **WHEN** two owners enter the same area of the common surface
+- **THEN** the server shows them each other's agreed positions, and they can influence each other through a permissible joint scene.
 
-### Requirement: Совместная вылазка героев
-Доступные герои рядом SHALL иметь возможность принять совместную вылазку на поверхности. Сервер SHALL применять наблюдаемое действие и его последствия к обоим участникам, сохранять личную память и защищать группу от повторного зачёта.
+### Requirement: Joint sortie of heroes
+The available heroes nearby SHALL be able to take a joint foray on the surface, and the server should apply the observed action and its consequences to both participants, preserve personal memory and protect the group from re-crediting.
 
-#### Scenario: Восстановление общей сцены
-- **WHEN** сервер перезапущен
-- **THEN** ранее сохранённые герои и канонические авантюристы сохраняют личные данные и снова входят в одну поверхность
+#### Scenario: Rebuilding the Common Scene
+- **WHEN** server restarted
+- **THEN** previously saved heroes and canonical adventurers keep personal data and re-enter the same surface.

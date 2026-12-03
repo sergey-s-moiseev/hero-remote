@@ -4,14 +4,16 @@ from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 from xml.etree.ElementTree import fromstring
 
 from hero_remote.campaign import ADVENTURERS, NPCS, Campaign, Quest
 from hero_remote.game_server import DialogueSpeech, Heartbeat, create_app
 from hero_remote.narrative import NarrativeJournal
+from hero_remote.npc_brain import HOUR_TICKS
 from hero_remote.session import CLIENT_VERSION, SessionStore, _owner_key
 from hero_remote.solo_adventures import independent_campaign
-from hero_remote.speech import VOICES, speech_markup
+from hero_remote.speech import SCENE_PROSODY, VOICES, speech_markup
 from hero_remote.store import dump_campaign, load_campaign
 from hero_remote.world import TICK_SECONDS
 from fastapi import HTTPException
@@ -23,6 +25,7 @@ class DialogueTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.now = 100
         self.campaign = Campaign(42)
+        self.campaign.world.tick = 4 * HOUR_TICKS  # 09:00
         self.campaign.location = "guild_reception"
         self.event = self.campaign.world.record("quest_available", "hero")
         self.store = SessionStore(Path(directory.name) / "worlds.sqlite", clock=lambda: self.now,
@@ -38,6 +41,7 @@ class DialogueTest(unittest.TestCase):
         restored = load_campaign(dump_campaign(self.campaign))
         self.assertEqual(restored.hero_gender, "female")
         for actor, ending in ((restored, "вам одной"), (Campaign(42), "вам одному")):
+            actor.world.tick = 4 * HOUR_TICKS
             actor.location = "guild_reception"
             lines = [actor._dialogue_line(actor.world.record("quest_accepted", "hero"))["line"]
                      for _ in range(20)]
@@ -49,6 +53,7 @@ class DialogueTest(unittest.TestCase):
 
     def test_remembered_npc_line_agrees_with_the_visitor(self):
         host = Campaign(42)
+        host.world.tick = 4 * HOUR_TICKS
         solo = independent_campaign(host, "party_lada", ADVENTURERS["party_lada"])
         solo.location = "temple"
         event = solo.world.record("arrived", "hero", destination="temple")
@@ -65,7 +70,8 @@ class DialogueTest(unittest.TestCase):
             for tab in ("one", "two"):
                 snapshot = self.beat(tab, dialogue_seq=self.event.seq)
                 self.assertEqual(snapshot["conversation"]["seq"], self.event.seq)
-        self.assertEqual(tuple(self.campaign.world.events), (self.event,))
+        self.assertEqual(tuple(event for event in self.campaign.world.events
+                               if not event.kind.startswith("adventurer_solo_")), (self.event,))
 
         self.now += .25
         self.beat("one", dialogue_finished_seq=self.event.seq)
@@ -74,7 +80,8 @@ class DialogueTest(unittest.TestCase):
                          self.event.seq)
         self.now += .25
         self.store.step_all()
-        self.assertGreater(len(self.campaign.world.events), 1)
+        self.assertGreater(sum(not event.kind.startswith("adventurer_solo_")
+                               for event in self.campaign.world.events), 1)
 
     def test_text_only_dialogue_expires_and_unrelated_finish_is_ignored(self):
         self.now += 2
@@ -100,7 +107,9 @@ class DialogueTest(unittest.TestCase):
         self.assertFalse(journal.use_dialogue(conversation, "world", "Вымышленная реплика."))
         self.assertTrue(journal.use_dialogue(conversation, "world", conversation["line"]))
         entry = journal.entry(self.event, "world")
-        self.assertEqual(entry["speech"], {"speaker": conversation["speaker"], "line": conversation["line"]})
+        self.assertEqual(entry["speech"], {"speaker": conversation["speaker"], "line": conversation["line"],
+                                           "speaker_name": "Фрол", "speaker_role": "писарь гильдии",
+                                           "speaker_gender": "male"})
         self.assertNotIn(conversation["line"], entry["text"])
 
     def test_smith_speaks_once_per_visit_and_stalled_audio_expires(self):
@@ -110,6 +119,8 @@ class DialogueTest(unittest.TestCase):
         first = world.record("smith_trade", "hero", action="sell_gear")
         first.details["speech"] = campaign._dialogue_line(first)
         self.assertIsNotNone(first.details["speech"])
+        self.assertEqual(campaign._conversation()["speaker_name"], "Семён")
+        self.assertEqual(campaign._conversation()["speaker_role"], "кузнец")
         campaign.playing_dialogues = {first.seq}
         world.tick += int(8 / TICK_SECONDS)
         self.assertIsNone(campaign._conversation())
@@ -120,33 +131,64 @@ class DialogueTest(unittest.TestCase):
         next_visit = world.record("gear_repaired", "hero")
         self.assertIsNotNone(campaign._dialogue_line(next_visit))
 
-    def test_voice_profiles_cover_the_cast_and_use_five_speakers(self):
+    def test_voice_profiles_cover_the_cast_and_use_distinct_speakers(self):
         self.assertEqual(set(VOICES), set(NPCS) | set(ADVENTURERS) | {"hero_female", "hero_male"})
-        self.assertEqual(len({VOICES[actor].speaker for actor in ADVENTURERS}), 5)
-        self.assertEqual(len({(voice.speaker, voice.rate, voice.pitch) for voice in VOICES.values()}), len(VOICES))
+        speakers = {"aidar", "baya", "kseniya", "xenia", "eugene"}
+        for voice in VOICES.values():
+            self.assertIn(voice.speaker, speakers)
+        self.assertEqual(len({(v.speaker, v.rate, v.pitch, v.pause_ms) for v in VOICES.values()}),
+                         len(VOICES))
 
-    def test_speech_marks_contextual_stresses_without_changing_other_words(self):
-        line = "В отчёте Семена. Семен отдал Савве табель. Дверь заперта на замок, замок на холме."
-        text = "".join(fromstring(speech_markup(VOICES["clerk"], line)).itertext())
-        self.assertEqual(text, "В отчёте Семена. Семён отдал С+авве т+абель. Дверь заперта на зам+ок, з+амок на холме.")
+    def test_speech_markup_wraps_line_and_drops_untrusted_markup(self):
+        voice = VOICES["clerk"]
+        markup = speech_markup(voice, "Проверь <метку> & **запись**, [[журнал]] + табель?")
+        self.assertTrue(markup.startswith("<speak><prosody "))
+        self.assertEqual(fromstring(markup).find("prosody").get("rate"), f"{voice.rate + SCENE_PROSODY['question'][0]}%")
+        self.assertIn("&amp;", markup)
+        self.assertIn(" плюс ", markup)
+        self.assertNotIn("*", markup)
+        self.assertNotIn("[[", markup)
 
-    def test_speech_adds_a_punchline_pause_and_uses_authoritative_scene(self):
-        voice = VOICES["guild_registrar"]
-        line = "Есть поручение. Сложность предварительная, опасность окончательная."
-        prosody = fromstring(speech_markup(voice, line, "quest_reward")).find("prosody")
-        self.assertEqual(prosody.attrib, {"rate": "92%", "pitch": "+6%"})
-        pause, = prosody
-        self.assertEqual((pause.tag, pause.attrib["time"]), ("break", "310ms"))
-        self.assertEqual(pause.tail.strip(), "опасность *окончательная*.")
+    def test_sentence_pause_uses_character_profile(self):
+        line = "Заявки принимаются у меня. Савва & Лука."
+        for actor in ("guard", "caretaker"):
+            with self.subTest(actor=actor):
+                voice = VOICES[actor]
+                sentence = fromstring(speech_markup(voice, line)).find("./prosody/s")
+                pause, = sentence
+                self.assertEqual(sentence.text, "Заявки принимаются у **меня**.")
+                self.assertEqual(pause.attrib["time"], f"{voice.pause_ms}ms")
+                self.assertEqual(pause.tail, " С+авва & Лук+а.")
 
-    def test_speech_escapes_literal_markup_and_drops_untrusted_focus_markers(self):
-        line = "Проверь <метку> & **запись**, [[журнал]] + табель?"
-        prosody = fromstring(speech_markup(VOICES["clerk"], line)).find("prosody")
-        self.assertEqual(list(prosody), [])
-        self.assertEqual(prosody.text, "Проверь <метку> & запись, журнал плюс т+абель?")
+    def test_room_dialogue_cycles_without_immediate_repeats(self):
+        self.campaign.location = "tavern"
+        lines = []
+        for index in range(8):
+            if index == 2:
+                self.campaign = load_campaign(dump_campaign(self.campaign))
+            event = self.campaign.world.record("room_ready", "hero", location="tavern")
+            speech = self.campaign._dialogue_line(event, advance_rotation=True)
+            lines.append(speech["line"])
+        self.assertEqual(len(set(lines[:4])), 4)
+        self.assertTrue(all(left != right for left, right in zip(lines, lines[1:])))
+
+    def test_scene_prosody_slows_defeat_and_lifts_guild_rank(self):
+        self.assertLess(SCENE_PROSODY["defeat"][0], 0)
+        self.assertLess(SCENE_PROSODY["defeat"][1], 0)
+        self.assertGreater(SCENE_PROSODY["guild_rank"][1], 0)
+        self.assertNotIn("quest_available", SCENE_PROSODY)
+
+        voice = VOICES["hero_female"]
+        text = "Я вернулась. Дело сделано."
+        defeat = fromstring(speech_markup(voice, text, "defeat")).find("prosody")
+        victory = fromstring(speech_markup(voice, text, "victory")).find("prosody")
+        self.assertLess(int(defeat.get("rate").rstrip("%")), int(victory.get("rate").rstrip("%")))
+        self.assertLess(int(defeat.get("pitch").rstrip("%")), int(victory.get("pitch").rstrip("%")))
+        self.assertGreater(int(defeat.find("s/break").get("time")[:-2]), int(victory.find("s/break").get("time")[:-2]))
 
     def test_registrar_speaks_once_for_a_batch_of_ready_quests(self):
         campaign = Campaign(42)
+        campaign.world.tick = 4 * HOUR_TICKS
         campaign.location = "guild_reception"
         campaign.quest = Quest(1, "forest", "objective_complete")
         campaign.side_quest = Quest(2, "reliquary", "objective_complete")
@@ -303,6 +345,50 @@ class DialogueTest(unittest.TestCase):
         page = run(journal(request, hero_owner=self.owner))
         entry = next(event for event in page["events"] if event["seq"] == lesson.seq)
         self.assertEqual(entry["text"], expected)
+
+    def test_combat_practice_is_rendered_in_heartbeat_and_journal(self):
+        practice = [
+            (self.campaign.world.record("combat_practice", "hero", action="distract"), "отвлекать противника"),
+            (self.campaign.world.record("combat_practice", "hero", action="strike"), "наносить сильный удар"),
+            (self.campaign.world.record("adventurer_solo_practice", "party_lada", action="magic"),
+             "применять заклинание"),
+        ]
+        app = create_app(self.store.path)
+        app.state.store = self.store
+        app.state.journal = NarrativeJournal()
+        self.addCleanup(app.state.journal.close)
+        heartbeat = next(route.endpoint for route in app.routes if route.path == "/api/heartbeat")
+        journal = next(route.endpoint for route in app.routes if route.path == "/api/journal")
+        request = SimpleNamespace(app=app)
+        command = Heartbeat(tab_id="practice", seq=1, visible_ready=True, client_version=CLIENT_VERSION)
+
+        for result in (run(heartbeat(command, request, self.owner)), run(journal(request, hero_owner=self.owner))):
+            text = {event["seq"]: event["text"] for event in result["events"]}
+            for event, expected in practice:
+                self.assertIn(expected, text[event.seq])
+
+    def test_journal_failure_does_not_interrupt_heartbeat(self):
+        broken = self.campaign.world.record("adventurer_solo_practice", "party_lada", action="strike")
+        kept = self.campaign.world.record("victory", "hero", gold=1, xp=1)
+        app = create_app(self.store.path)
+        app.state.store = self.store
+        journal = app.state.journal = NarrativeJournal()
+        self.addCleanup(journal.close)
+        heartbeat = next(route.endpoint for route in app.routes if route.path == "/api/heartbeat")
+        command = Heartbeat(tab_id="journal", seq=1, visible_ready=True, client_version=CLIENT_VERSION)
+        original_entry = journal.entry
+
+        def entry(event, *args, **kwargs):
+            if event["seq"] == broken.seq:
+                raise ValueError("invalid journal entry")
+            return original_entry(event, *args, **kwargs)
+
+        with patch.object(journal, "entry", side_effect=entry), self.assertLogs("hero_remote.game_server", level="ERROR"):
+            snapshot = run(heartbeat(command, SimpleNamespace(app=app), self.owner))
+        for field in ("events", "feed"):
+            seqs = {event["seq"] for event in snapshot[field]}
+            self.assertIn(kept.seq, seqs)
+            self.assertNotIn(broken.seq, seqs)
 
     def test_journal_includes_level_and_actual_item_rarity(self):
         journal = NarrativeJournal()

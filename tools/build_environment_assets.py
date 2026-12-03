@@ -26,8 +26,13 @@ PALETTE.update({
     "petal": ((.83, .70, .36), (1, 1, 1)),
     "berry": ((.52, .18, .12), (1, 1, 1)),
     "brass": ((.52, .34, .16), (1, 1, 1)),
+    "iron": ((.20, .21, .21), (1, 1, 1)),
     "plaster": ((.66, .53, .34), (1, 1, 1)),
     "wine": ((.37, .11, .07), (1, 1, 1)),
+    "canvas_plain": ((.57, .43, .31), (1.4, .67, 1)),
+    "canvas_trim": ((.43, .28, .16), (1.4, .67, 1)),
+    "canvas_teal": ((.17, .29, .26), (1.4, .67, 1)),
+    "canvas_green": ((.28, .39, .31), (1.4, .67, 1)),
 })
 MATERIALS.update({name: color for name, (color, _) in PALETTE.items()})
 
@@ -245,7 +250,7 @@ def archive_lodge():
             box("Lodge rear wall", ((index-3.5)*.65, 5.42, .23+row*.39),
                 (.66, .41, .39), "shale", bevel=.047)
     arch(1.28, base=.15, radius=.92, spring=1.25)
-    box("Archive doorway shadow", (0, 1.67, 1.17), (2.08, .25, 2.40), "soot", bevel=.10)
+    box("Dark vestibule backing", (0, 3.78, 1.17), (2.08, .24, 2.40), "soot", bevel=.10)
     for i in range(3):
         height = .10 + .086 * i
         box("Dressed entry step", (0, .52+.30*i, height*.50), (2.22, .34, height), "ashlar", bevel=.034)
@@ -262,6 +267,24 @@ def archive_lodge():
     for index in range(4):
         box("Chimney masonry", (-1.71, 4.52, 3.50+index*.23), (.51, .58, .24), "stone", bevel=.047)
     box("Chimney cap", (-1.71, 4.52, 4.37), (.66, .71, .16), "shale", bevel=.052)
+
+
+def timber_door():
+    for index in range(5):
+        x = .10 + index * .20
+        box("Oak door plank", (x, 0, 1.06), (.196, .115, 2.08),
+            ("oak", "oak", "dark_wood", "oak", "oak")[index], bevel=.013)
+    for face in (-1, 1):
+        for z in (.32, 1.74):
+            box("Iron hinge strap", (.35, face * .069, z), (.65, .032, .095), "iron", bevel=.012)
+            for x in (.11, .35, .61):
+                cylinder("Forged rivet", (x, face * .085, z), (x, face * .105, z), .025, .019, "brass")
+        box("Handle plate", (.86, face * .072, 1.05), (.115, .035, .205), "iron", bevel=.020)
+        for index in range(12):
+            a = index * tau / 12
+            b = (index + 1) * tau / 12
+            cylinder("Hammered ring pull", (.86 + .060 * cos(a), face * .118, 1.056 + .062 * sin(a)),
+                     (.86 + .060 * cos(b), face * .118, 1.056 + .062 * sin(b)), .012, .012, "iron")
 
 
 def fortress():
@@ -343,16 +366,37 @@ def mushrooms():
         shaped_stone("Rust mushroom cap", (x, y, h), (h*.53, h*.48, h*.32), ("wine", "berry")[i % 2], i)
 
 
-def canopy(half_width, depth, *, height, teal=False):
+def canvas_roof(half_width, depth, height, drop, shades):
+    rows, columns = 12, 24
     for side in (-1, 1):
-        for row in range(5):
-            x = side * (row+.5) * half_width/5
-            for i in range(6):
-                cloth = box("Colored canopy panel", (x, (i-2.5)*depth/6, height-.34*abs(x)),
-                            (half_width/5+.045, depth/6+.041, .078),
-                            ("roof_teal", "roof_light")[(row+i) % 2] if teal else
-                            ("plaster", "wine")[(i+row//3) % 2], bevel=.027)
-                cloth.rotation_euler.y = side*.32
+        vertices = []
+        for row in range(rows + 1):
+            hem = row / rows
+            for column in range(columns + 1):
+                along = column / columns
+                ripple = .027 * hem * hem * sin(along * 12 * pi)
+                vertices.append((side * hem * half_width, (along - .5) * depth,
+                                 height - drop * hem - .04 * sin(pi * hem) + ripple))
+        faces = []
+        for row in range(rows):
+            for column in range(columns):
+                vertex = row * (columns + 1) + column
+                face = (vertex, vertex + columns + 1, vertex + columns + 2, vertex + 1)
+                faces.append(face if side > 0 else face[::-1])
+        sheet = mesh("Sewn canvas", vertices, faces, shades[0])
+        sheet.data.materials.append(material(shades[1]))
+        uv = sheet.data.uv_layers.new().data
+        for face in sheet.data.polygons:
+            row, column = divmod(face.index, columns)
+            face.material_index = int(row == rows - 1 or column % 8 in (0, 7))
+        for loop in sheet.data.loops:
+            row, column = divmod(loop.vertex_index, columns + 1)
+            uv[loop.index].uv = (column / columns, 1 - row / rows)
+
+
+def canopy(half_width, depth, *, height, teal=False):
+    shades = ("canvas_teal", "canvas_green") if teal else ("canvas_plain", "canvas_trim")
+    canvas_roof(half_width, depth, height, half_width * .34, shades)
     timber("Roof ridge", (0, -depth*.52, height+.04), (0, depth*.52, height+.04),
            (.12, .12), "dark_wood")
 
@@ -384,12 +428,7 @@ def tent():
         timber("A-frame tent strut", (-.91, y, .03), (.012, y, 1.87), (.10, .105), "dark_wood")
         timber("A-frame tent strut", (.91, y, .02), (-.015, y, 1.87), (.10, .105), "dark_wood")
     timber("Tent ridge pole", (0, -.88, 1.86), (0, .94, 1.86), (.09, .10), "oak")
-    for side in (-1, 1):
-        for i in range(8):
-            y = (i-3.5)*.215
-            sheet = box("Sewn canvas panel", (side*.45, y, .95), (.072, .223, 1.99),
-                        ("plaster", "oak")[(i in (0, 7))], bevel=.025)
-            sheet.rotation_euler.y = -side*.47
+    canvas_roof(.99, 1.91, 1.87, 1.74, ("canvas_plain", "canvas_trim"))
     box("Camp bedroll", (-.12, .33, .12), (.82, .75, .22), "roof_teal", bevel=.07)
     for x in (-.38, .13):
         box("Bed roll tie", (x, .33, .228), (.06, .71, .024), "maple", bevel=.01)
@@ -514,7 +553,7 @@ if __name__ == "__main__":
         "rock": rock, "cliff": cliff, "oak": lambda: tree(2), "pine": pine, "hawthorn": hawthorn, "branch": branch, "idol": idol,
         "grass": grass, "wildflowers": lambda: grass(True), "bridge": bridge,
         "cellar-entrance": cellar_entrance, "cellar-wall": cellar_wall, "cellar-tile": cellar_tile,
-        "archive-lodge": archive_lodge, "fortress": fortress, "portcullis": portcullis,
+        "archive-lodge": archive_lodge, "timber-door": timber_door, "fortress": fortress, "portcullis": portcullis,
         "cellar-steps": cellar_steps, "lantern": lantern, "mushrooms": mushrooms,
         "watch-post": watch_post, "camp-tent": tent, "charcoal-kiln": lambda: kiln(lit=True),
         "cold-kiln": kiln, "signal-tower": signal_tower, "cairn": cairn, "burrow": burrow,

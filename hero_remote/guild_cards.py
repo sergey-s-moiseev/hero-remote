@@ -3,6 +3,8 @@ from dataclasses import asdict
 from random import Random
 
 from .inventory import GEAR, add, can_add, count, gear_price, remove, take_equipment
+from .gear_scars import add_scar
+from .seasons import festival_at
 from .world import TICK_SECONDS
 
 
@@ -20,8 +22,10 @@ def _wagers(first, second):
     if all(count(c.backpack, "junk") > (c.auction["quantity"] if c.auction else 0)
            and can_add(c.backpack, "junk") for c in (first, second)):
         bets["cards_trophy"] = "junk"
-    spare_first = [stack for stack in first.backpack if stack.item in GEAR and stack.durability != 0]
-    spare_second = [stack for stack in second.backpack if stack.item in GEAR and stack.durability != 0]
+    spare_first = [stack for stack in first.backpack if stack.item in GEAR and stack.durability != 0
+                   and (stack.uid is None or stack.uid != first.keepsake_uid)]
+    spare_second = [stack for stack in second.backpack if stack.item in GEAR and stack.durability != 0
+                    and (stack.uid is None or stack.uid != second.keepsake_uid)]
     pairs = [(a, b) for a in spare_first for b in spare_second
              if abs(gear_price(a) - gear_price(b)) <= 2
              and can_add(first.backpack, b.item) and can_add(second.backpack, a.item)]
@@ -40,6 +44,7 @@ def _available(campaign):
     world = campaign.world
     return (not world.combat and not world.recovery_end_tick and not campaign.rest_until
             and not campaign.retreating and world.hero.hp * 5 >= world.hero.max_hp * 3
+            and world.tick >= campaign.life_state.get("no_cards_until", 0)
             and not campaign._night_leisure().get("played_cards"))
 
 
@@ -51,7 +56,9 @@ def _ready(campaign):
 
 def _card_night(campaign):
     leisure = campaign._night_leisure()
-    return bool((campaign.seed + leisure["cycle"]) % 2) and not leisure.get("played_cards")
+    festival = festival_at(campaign._surface_tick())
+    return ((festival and festival.id == "cards" or bool((campaign.seed + leisure["cycle"]) % 2))
+            and not leisure.get("played_cards"))
 
 
 def plan_card_visit(campaign):
@@ -121,19 +128,33 @@ def _play(host, first, second, action, bet, table):
     first_rank, second_rank = cards[0][0], cards[1][0]
     winner = None if first_rank == second_rank else int(second_rank > first_rank)
     stakes = {"gold": bet} if action == "cards_gold" else (
-        {"item": bet} if action == "cards_trophy" else {"gear": [asdict(stack) for stack in bet]})
+        {"item": bet} if action == "cards_trophy" else
+        {"gear": [dict(asdict(stack), scars=list(stack.scars)) for stack in bet]})
     if winner is not None:
         victor, loser = players[winner], players[1 - winner]
+        victor.world.apply_life_status("inspired", "cards_won")
+        festival = festival_at(host._surface_tick())
+        if festival and festival.id == "cards":
+            victor.world.change_gold(4, "festival")
+            victor.world.apply_status("drink", "tipsy", "hero", reason="festival_cards")
+            loser.world.apply_life_status("card_loss", "festival_cards")
+            victor.world.record("festival_cards_won", "hero", gold=4)
         if action == "cards_gold":
-            loser.world.hero.gold -= bet
-            victor.world.hero.gold += bet
+            loser.world.change_gold(-bet, "cards")
+            victor.world.change_gold(bet, "cards")
         elif action == "cards_trophy":
             remove(loser.backpack, bet)
             add(victor.backpack, bet)
+            loser.world.apply_life_status("card_loss", "cards_lost")
         else:
             stack = bet[1 - winner]
-            take_equipment(loser.backpack, stack)
-            add(victor.backpack, stack.item, stack.durability, stack.rarity)
+            scars = add_scar(stack.scars, "card_crease")
+            if victor._add_pack_item(stack.item, stack.durability, stack.rarity,
+                                     scars=scars, acquisition="card", new_scar=scars != stack.scars,
+                                     property_ids=stack.property_ids):
+                take_equipment(loser.backpack, stack)
+                loser._forget_item(stack.uid)
+                loser.world.apply_life_status("card_loss", "cards_lost")
     event = host.world.record(ACTION, actors[0], location=BOARD, actors=actors, cards=cards,
                               winner=actors[winner] if winner is not None else None, **stakes)
     for index, player in enumerate(players):

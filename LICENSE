@@ -1,0 +1,295 @@
+THE WAYWARD NONCOMMERCIAL LICENSE 1.1
+НЕКОММЕРЧЕСКАЯ ЛИЦЕНЗИЯ «САМОВОЛЬЦЫ» 1.1
+
+Copyright (c) 2026 Sergei Moiseev / Моисеев Сергей Сергеевич
+
+ENGLISH
+
+1. Scope and definitions
+
+The "Licensor" is Sergei Moiseev, creator of The Wayward and
+holder of the exclusive rights in the original Project Material he releases
+under this license. "Project Material" means the original software,
+documentation and assets that the Licensor releases under this license.
+It excludes material with separate terms and material in which the Licensor
+cannot grant the relevant rights.
+"Adaptation" means a fork, port, translation, modification, or other work to
+the extent it copies, incorporates, or adapts Project Material and permission
+from the Licensor is required. Merely using the same ideas, or interoperating
+with the project without using protected Project Material, does not make a
+work an Adaptation. "Your Changes" are your additions and modifications to
+Project Material in an Adaptation, to the extent you can license them.
+
+2. Acceptance and noncommercial permission
+
+The Licensor offers these terms to anyone who receives Project Material. By
+exercising a right that requires permission under this license, you accept
+its terms. Subject to these terms, the Licensor grants you a worldwide,
+royalty-free, nonexclusive license, for the applicable term of protection,
+to download, install, run, reproduce, study, translate, adapt, distribute,
+and make Project Material and Adaptations available, solely for
+noncommercial purposes. This permission also covers noncommercial hosted
+play and testing. Each recipient receives permission to use Project
+Material directly from the Licensor under these terms.
+
+3. Commercial rights reserved to the Licensor
+
+As between you and the Licensor, only the Licensor retains the right
+to exploit Project Material commercially. This license grants you no
+right to exploit Project Material or an Adaptation commercially, directly
+or indirectly, or to authorize or arrange such use by another party.
+"Commercial use" means use primarily intended for commercial advantage
+or monetary compensation, regardless of whether it makes a profit or is
+free to the end user. It includes using Project Material or an Adaptation
+in or to support:
+
+(a) sales, rentals, paid access, subscriptions, in-game purchases, paid
+    hosting or paid support;
+(b) advertising, sponsorship, or contributions tied to access, privileges,
+    development or operation of a commercial service;
+(c) paid client work or an organization's business operations, including
+    using a free deployment to advertise, sell or enable a commercial offering.
+
+The restriction applies regardless of whether the Project Material or
+Adaptation is distributed as source, packaged with other material, or run
+remotely. Changing its name, distributing it through an intermediary, or
+offering access for free does not remove the restriction. The Licensor
+may monetize the project and its versions that incorporate Your Changes
+under Section 5, and retains the right to relicense the material for which
+the Licensor holds sufficient rights.
+
+4. Conditions for sharing
+
+If you share Project Material or an Adaptation, keep a copy of this
+entire bilingual license with it and preserve the copyright, attribution,
+and applicable third-party notices. Clearly identify modified versions,
+with a brief description of the changes and the upstream version or
+revision if known. Provide recipients with the corresponding Project
+Material and Your Changes in the preferred form for modification, including
+scripts and instructions necessary to build your version that you control.
+You may include a clear link to an exact source revision accessible to
+recipients for as long as you share that version. Share Project Material
+and Your Changes under these same terms. Do not apply further contractual
+or technical restrictions that prevent recipients from exercising the
+permissions granted here.
+
+These conditions also apply when you let others use an Adaptation as an
+externally accessible hosted service. In that case, make the license,
+notices and source available to those users through the service. Private
+use by you or solely by people within your organization does not, by
+itself, require you to release source code.
+
+5. Permission for the Licensor to use Your Changes
+
+When you share Your Changes, including through an independently maintained
+fork or a hosted service for others, or submit them to the project with the
+intent that they be considered for inclusion, you grant the Licensor a
+worldwide, royalty-free, nonexclusive, irrevocable license, for the
+applicable term of protection, to reproduce, run, display, adapt,
+translate, combine, publish, distribute, make available, sublicense and
+commercially exploit Your Changes, in source or other form, under terms
+of the Licensor's choosing. To the extent you can grant such rights, this
+includes permission under patent claims that Your Changes necessarily
+infringe alone or in combination with the Project Material you changed.
+
+You retain ownership of Your Changes and any rights in them that you can
+exercise independently of Project Material. You grant only rights you have
+authority to license. If your employer, a client or another party controls
+those rights, obtain their permission before sharing or submitting the
+changes under this license. The grant requires no payment. It leaves
+intact any attribution and other moral rights that applicable law makes
+inalienable.
+
+6. Separate rights and official identity
+
+Third-party software, fonts, dependencies, media, and other assets remain
+under their own terms. This license does not grant rights in trademarks,
+logos, or branding beyond keeping required attribution. You may identify
+the project as the origin of a fork, but may not imply endorsement,
+affiliation, or official status without permission. Except for the rights
+expressly granted here, all rights are reserved.
+
+7. Termination
+
+Your permissions end automatically if you violate these terms, to the
+extent applicable law permits. On termination, stop exercising those
+permissions and stop providing access or copies under them. The Licensor
+may reinstate your permissions in writing. Termination does not affect
+licenses already received by recipients who remain in compliance. The
+grants made to the Licensor and the provisions on liability and separate
+rights survive termination.
+
+8. Warranties, liability, and support
+
+To the fullest extent permitted by applicable law, Project Material is
+provided as is and as available, without express, implied, or statutory
+warranties, including warranties of merchantability, fitness for a
+particular purpose, noninfringement, security, or availability. The Licensor
+has no obligation under this license to provide support, updates, or
+continued operation. To the fullest extent permitted by applicable law,
+the Licensor is not liable for claims, losses, or damages arising from this
+license or use of, or inability to use, Project Material or an Adaptation,
+including lost revenue, lost data, service interruption, and direct,
+indirect, incidental, special, or consequential damages, regardless of the
+legal theory. Nothing here excludes liability or rights that applicable
+law does not allow the parties to exclude or limit.
+
+9. Languages, severability, and versions
+
+The English and Russian texts set out the same terms. If their wording
+differs, the English text prevails to the extent applicable law allows.
+If any provision is unenforceable, the remaining provisions continue in
+effect. This version applies to material released under it. Rights already
+granted under an earlier version remain subject to that earlier version.
+
+
+РУССКИЙ
+
+1. Область действия и определения
+
+Лицензиар — Моисеев Сергей Сергеевич, автор проекта «Самовольцы» и
+обладатель исключительных прав на оригинальные Материалы проекта, которые
+он выпускает на условиях этой лицензии. Материалы проекта — оригинальные
+программы, документация и иные материалы, которые Лицензиар выпускает на
+условиях этой лицензии. К ним не относятся материалы с
+отдельными условиями и материалы, в отношении которых Лицензиар не вправе
+предоставить соответствующие права. Производная версия — форк, порт,
+перевод, модификация или другое произведение в той мере, в какой оно
+копирует, включает или перерабатывает Материалы проекта и требует
+разрешения Лицензиара. Использование тех же идей или совместимость с
+проектом без использования охраняемых Материалов проекта сами по себе
+не образуют Производную версию. Ваши изменения — внесённые вами дополнения
+и изменения к Материалам проекта в Производной версии в той мере, в
+какой вы вправе предоставить на них лицензию.
+
+2. Принятие условий и некоммерческое использование
+
+Лицензиар предлагает эти условия любому получателю Материалов проекта.
+Совершая действие, для которого требуется предоставляемое этой лицензией
+разрешение, вы принимаете её условия. Лицензиар предоставляет вам
+безвозмездное неисключительное право на территории всего мира и на весь
+применимый срок охраны скачивать, устанавливать, запускать,
+воспроизводить, изучать, переводить, перерабатывать, распространять и
+доводить до всеобщего сведения Материалы проекта и Производные версии.
+Эти права предоставляются исключительно для некоммерческих целей и
+действуют при соблюдении условий лицензии. Они также охватывают
+некоммерческий запуск игры для других пользователей и тестирование.
+Каждый получатель получает право использования Материалов проекта
+непосредственно от Лицензиара на этих условиях.
+
+3. Коммерческие права сохраняются за Лицензиаром
+
+В отношениях между вами и Лицензиаром право коммерческого использования
+Материалов проекта сохраняется исключительно за Лицензиаром. Эта лицензия
+не даёт вам права прямо или косвенно коммерчески использовать Материалы
+проекта или Производные версии, а также разрешать или организовывать такое
+использование третьими лицами. Коммерческое использование — это
+использование преимущественно ради коммерческой выгоды или денежного
+вознаграждения. Оно может оставаться коммерческим, даже если не приносит
+прибыли или доступно конечным пользователям бесплатно. В частности, сюда
+входит использование Материалов проекта или Производной версии для:
+
+(а) продажи, аренды, платного доступа, подписки, внутриигровых покупок,
+    платного хостинга или платной поддержки;
+(б) рекламы, спонсорства или получения взносов, связанных с доступом,
+    привилегиями, разработкой или работой коммерческого сервиса;
+(в) оплачиваемой работы для заказчика или деятельности коммерческого
+    характера внутри организации, включая использование бесплатного
+    сервиса для продвижения, продажи или обеспечения работы коммерческого
+    продукта или услуги.
+
+Ограничение действует при распространении исходников, поставке в составе
+другого продукта и удалённом запуске. Переименование, распространение через
+посредника и бесплатный доступ не отменяют ограничение. Лицензиар вправе
+монетизировать проект и его версии с Вашими изменениями согласно разделу 5,
+а также выдавать лицензии на иных условиях в пределах имеющихся у него прав.
+
+4. Условия передачи и предоставления доступа
+
+Передавая Материалы проекта или Производную версию, приложите полный текст
+этой лицензии на обоих языках и сохраните сведения об авторстве, знаки охраны
+авторского права и применимые уведомления о материалах третьих лиц. Явно
+обозначьте модифицированную версию, кратко опишите изменения и укажите
+исходную версию или ревизию, если она известна. Предоставьте получателям
+соответствующие Материалы проекта и Ваши изменения в форме, предпочтительной
+для внесения правок, включая необходимые для сборки скрипты и инструкции,
+которые вы контролируете. Можно указать явную ссылку на конкретную ревизию
+исходников, доступную получателям на всём протяжении распространения этой
+версии. Передавайте Материалы проекта и Ваши изменения на этих же условиях.
+Не вводите договорных или технических ограничений, мешающих получателям
+осуществлять предоставленные лицензией права.
+
+Эти условия также действуют, если вы даёте другим лицам доступ к Производной
+версии как к внешнему сетевому сервису. В таком случае сделайте лицензию,
+уведомления и исходный код доступными пользователям через сервис. Личное
+использование и использование исключительно внутри вашей организации сами
+по себе не обязывают вас раскрывать исходный код.
+
+5. Право Лицензиара использовать Ваши изменения
+
+Когда вы передаёте или публикуете Ваши изменения, в том числе в независимом
+форке или в сетевом сервисе для других лиц, либо направляете их в проект для
+возможного включения, вы предоставляете Лицензиару безвозмездную,
+неисключительную, безотзывную лицензию на территории всего мира и на весь
+применимый срок охраны. Она даёт право воспроизводить, запускать, показывать,
+перерабатывать, переводить, объединять, публиковать, распространять,
+доводить до всеобщего сведения, сублицензировать и коммерчески использовать
+Ваши изменения в исходной или иной форме на условиях по выбору Лицензиара.
+В пределах прав, которые вы вправе предоставить, разрешение охватывает
+также патентные притязания, которые неизбежно затрагиваются при
+использовании Ваших изменений самих по себе или вместе с изменёнными вами
+Материалами проекта.
+
+Вы сохраняете права на Ваши изменения и можете осуществлять те из них,
+которые не зависят от прав на Материалы проекта. Вы предоставляете только
+те права, которыми вправе распоряжаться. Если они принадлежат работодателю,
+заказчику или иному лицу, получите от него согласие до передачи или
+предложения изменений на этих условиях. Вознаграждение за предоставление
+прав не выплачивается. Неотчуждаемые по применимому праву право авторства и
+иные личные неимущественные права сохраняются.
+
+6. Отдельные права и обозначения проекта
+
+Программы, шрифты, зависимости, медиа и иные материалы третьих лиц
+регулируются их собственными условиями. Эта лицензия не предоставляет права
+на товарные знаки, логотипы и оформление проекта сверх сохранения
+обязательных указаний об авторстве. Можно указать проект как источник
+форка. Для обозначения форка как официального, одобренного или связанного
+с проектом требуется разрешение. Все прямо не предоставленные права
+сохраняются за их правообладателями.
+
+7. Прекращение действия прав
+
+При нарушении условий предоставленные вам права прекращаются
+автоматически в пределах, допускаемых применимым правом. После прекращения
+вы обязаны прекратить осуществление этих прав, передачу копий и
+предоставление доступа на их основании. Лицензиар может восстановить права
+письменно. Прекращение не затрагивает права, уже полученные лицами, которые
+продолжают соблюдать условия. Предоставленные Лицензиару права и положения
+об ответственности и отдельных правах продолжают действовать.
+
+8. Гарантии, ответственность и поддержка
+
+В максимально допустимой применимым правом мере Материалы проекта
+предоставляются «как есть» и по мере доступности, без явных, подразумеваемых
+или установленных законом гарантий, в том числе товарной пригодности,
+пригодности для конкретной цели, отсутствия нарушения прав третьих лиц,
+безопасности и доступности. Лицензиар не обязан по этой лицензии
+обеспечивать поддержку, обновления или дальнейшую работу проекта. В
+максимально допустимой применимым правом мере Лицензиар не отвечает за
+претензии, потери и убытки, вытекающие из этой лицензии, использования или
+невозможности использования Материалов проекта или Производной версии.
+Это включает упущенную выгоду, утрату данных, перебои в работе, а также
+прямые, косвенные, случайные, особые и последующие убытки независимо от
+юридического основания требования. Настоящие условия не исключают
+ответственность и права, которые не могут быть исключены или ограничены
+по применимому праву.
+
+9. Языки, делимость условий и версии
+
+Английский и русский тексты излагают одни и те же условия. При расхождении
+формулировок английский текст имеет преимущество в пределах, допускаемых
+применимым правом. Если какое-либо положение не подлежит применению,
+остальные положения сохраняют силу. Эта редакция действует в отношении
+материалов, выпущенных на её условиях. Права, ранее предоставленные по
+предыдущей редакции, сохраняются на условиях той редакции.

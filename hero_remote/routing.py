@@ -48,7 +48,7 @@ PROVIDER_STOP_FRACTION = Decimal("0.95")
 
 
 def allowed(entries: Iterable[Charge], provider, world_id, amount, now, exploratory,
-            run_spent, run_limit_usd, role="decision", *, provider_spent=None):
+            run_spent, run_limit_usd, role="decision", *, provider_spent=None, daily_provider_limit=None):
     daily_provider_limits = {"jev": Decimal(2), "deepseek": Decimal(3)}
     if (provider not in PROVIDER_TOTAL_LIMITS or role not in ("decision", "narrative")
             or amount + run_spent > run_limit_usd):
@@ -70,6 +70,8 @@ def allowed(entries: Iterable[Charge], provider, world_id, amount, now, explorat
         return False
     within_hour = (narrative + amount <= Decimal("0.02") if role == "narrative"
                    else decision + amount <= Decimal("0.10"))
+    if daily_provider_limit is not None:
+        return within_hour and account + amount <= daily_provider_limit
     total = total if provider_spent is None else provider_spent
     stop_at = PROVIDER_TOTAL_LIMITS[provider] * PROVIDER_STOP_FRACTION
     return (within_hour and daily + amount <= 5 and account + amount <= daily_provider_limits[provider]
