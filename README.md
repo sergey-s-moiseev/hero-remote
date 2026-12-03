@@ -102,7 +102,7 @@ The simulation, HTTP API, and static files share one FastAPI/Uvicorn process on 
 
 Install Godot 4.6.3 and the matching official web export templates on the build machine. Run `./tools/export_web.sh` to export into `.bench/godot`. Docker copies that export into the application image.
 
-For painted portraits, install Node.js, FFmpeg, and `cwebp`. Run `node tools/build_catalog_portraits.mjs` before building the image and after changing the source illustrations or palettes. [Source portrait sheets](openspec/changes/hero-remote-mvp/references/visual/catalog-portraits/README.md)
+Docker builds the painted portraits from the source sheets and includes them in the application image. To generate them for a local run outside Docker, install Node.js, FFmpeg, and `cwebp`, then run `node tools/build_catalog_portraits.mjs`. [Source portrait sheets](openspec/changes/hero-remote-mvp/references/visual/catalog-portraits/README.md)
 
 ```sh
 ./tools/export_web.sh

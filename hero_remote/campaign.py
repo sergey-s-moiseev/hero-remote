@@ -26,7 +26,7 @@ from .decisions import PRIORITIES, SIGN_TRUST, Mind, backstory_priority, choose,
 from .enemy_behavior import preferred_action as enemy_preferred_action, temperament as enemy_temperament
 from .enemy_tags import ENEMY_TAGS
 from .monster_roster import FORTRESS_REGIONAL_GUARDS, MONSTERS, ROOM_POOLS, SURFACE_POOLS
-from .equipment import (AMMUNITION, CATALOG, GEAR_CONTENT, GEAR_SETS, RECIPE_CATALOG, RECIPE_ORIGINS, ammunition_for,
+from .equipment import (AMMUNITION, CATALOG, GEAR_CONTENT, RECIPE_CATALOG, RECIPE_ORIGINS, ammunition_for,
                         legendary_gear, random_recipe, random_set_item, recipe_id, recipe_pool, set_progress)
 from .flavor import (ADVENTURER_REACTIONS, ENEMY_NAMES, NPC_ENCOUNTERS, NPC_LINES, REPEAT_QUEST_LINES,
                      TAVERN_QUEST_LINES, WEATHER_FACTS, WEATHER_LINES, is_guild_contract_speech,
@@ -130,48 +130,23 @@ def npc_identity(actor_id):
 @dataclass(frozen=True)
 class Adventurer:
     name: str
-    specialization: str
     gender: str
     position: tuple
-    level_offset: int
-    weapon: str
-    outfit: str
-    shield: str | None = None
-    starting_level: int = 1
-    starting_rarity: str | None = None
-    extra_gear: tuple[str, ...] = ()
     commissions: tuple[str, ...] = ()
-
-    @property
-    def role(self):
-        return CLASSES[self.specialization].role
-
-    @property
-    def equipment(self):
-        return {"main_hand": self.weapon, "outfit": self.outfit, "off_hand": self.shield,
-                **{GEAR[item]: item for item in self.extra_gear}}
 
 
 ADVENTURERS = {
-    "party_taya": Adventurer("Тая", "class_mage", "female", (57.34, 14.36), 0, "mage_staff", "mage_robe"),
-    "party_klim": Adventurer("Клим", "class_healer", "male", (59.02, 17.54), -1, "healer_staff", "healer_robe"),
-    "party_vara": Adventurer("Варя", "class_knight", "female", (62.2, 18.7), 1, "war_axe", "plate_armor", "steel_shield"),
-    "party_miron": Adventurer("Мирон", "class_knight", "male", (63.9, 18.9), 0, "longsword", "paladin_plate", "steel_shield"),
-    "party_lada": Adventurer("Лада", "class_trickster", "female", (57.8, 17.4), 0, "hunting_bow", "leather_armor"),
-    "party_neveya": Adventurer("Невея", "class_healer", "female", (64.5, 14.2), 0,
-                               "staff.cast.archive.4", "robe.cloth.archive.4", "lantern.focus.archive.4",
-                               20, "blue", ("platok.hood.archive.4", "ovchina.cloak.archive.4", "medallion.trinket.archive.4"),
-                               ("hospital_linen", "hospital_signs", "temple_wicks")),
-    "party_velmir": Adventurer("Вельмир", "class_mage", "male", (64.7, 15.8), 0,
-                               "wand.cast.guild.5", "robe.cloth.guild.5", "tome.focus.guild.5",
-                               40, "purple", ("kapyushon.hood.guild.5", "meshkovina.cloak.guild.5", "seal.trinket.guild.5"),
-                               ("training_chalk", "charcoal_draft", "pier_lantern_oil")),
-    "party_zlata": Adventurer("Злата", "class_knight", "female", (65.0, 17.6), 0,
-                              "parade_sword.slash.guild.5", "parade_uniform.heavy.guild.5", "parade_shield.guard.guild.5",
-                              60, "gold", tuple(f"{pair}.guild.5" for pair in GEAR_SETS["parade"]["pairs"]
-                                                if GEAR[f"{pair}.guild.5"] in ("head", "back", "accessory")),
-                              ("watch_dispatches", "east_shutter", "west_track")),
+    "party_taya": Adventurer("Тая", "female", (57.34, 14.36)),
+    "party_klim": Adventurer("Клим", "male", (59.02, 17.54)),
+    "party_vara": Adventurer("Варя", "female", (62.2, 18.7)),
+    "party_miron": Adventurer("Мирон", "male", (63.9, 18.9)),
+    "party_lada": Adventurer("Лада", "female", (57.8, 17.4)),
+    "party_neveya": Adventurer("Невея", "female", (64.5, 14.2), ("hospital_linen", "hospital_signs", "temple_wicks")),
+    "party_velmir": Adventurer("Вельмир", "male", (64.7, 15.8), ("training_chalk", "charcoal_draft", "pier_lantern_oil")),
+    "party_zlata": Adventurer("Злата", "female", (65.0, 17.6), ("watch_dispatches", "east_shutter", "west_track")),
 }
+STARTER_EQUIPMENT = {"main_hand": "rolling_pin", "off_hand": "pot_lid", "outfit": "starter_outfit",
+                     "accessory": None, "head": None, "back": None}
 ROLE_LABELS = {"damage": "Урон", "healer": "Лекарь", "tank": "Танк"}
 PET_SKILLS = {"boar": "Грудью за смету", "bat": "Ультразвуковая проверка", "rat": "Подгрызть смету"}
 PET_COSTS = (8, 16, 24)
@@ -446,8 +421,8 @@ class Campaign:
         self.arena_receipts = {}
         self.arena_metrics = {"calls": 0, "rounds": 0, "outcomes": {}, "rewards": {}}
         self.minds = {actor_id: Mind.from_seed(actor_id, seed) for actor_id in ("hero", *NPCS, *ADVENTURERS)}
-        vocation = None if solo_adventurer else starting_vocation(seed)
-        self.world.hero.aptitudes = allocate_aptitudes(self.minds["hero"], self.world.hero.level, vocation=vocation)
+        self.world.hero.aptitudes = allocate_aptitudes(self.minds["hero"], self.world.hero.level,
+                                                        vocation=starting_vocation(seed))
         self.policies = {actor_id: DecisionPolicy(actor_id, seed=seed) for actor_id in self.minds}
         self.combat_selections = {}
         self._combat_learning = {}
@@ -484,10 +459,10 @@ class Campaign:
         self.fortress_room_kills = {}
         self.fortress_guard_damage = {}
         self.party = []
-        self.adventurer_stock = {member: {"gold": 14, "xp": 0, "level": adventurer.starting_level,
-                                         "potions": 1, "gear": {}, "loot": {},
+        self.adventurer_stock = {member: {"gold": self.world.hero.gold, "xp": 0, "level": self.world.hero.level,
+                                         "potions": self.world.hero.potions, "gear": {}, "loot": {},
                                          "next_outing_tick": next_outing_tick(seed, member, 0)}
-                                 for member, adventurer in ADVENTURERS.items()}
+                                 for member in ADVENTURERS}
         self.quest_cursor = 0
         self.guild_rotation = 0
         self.sign_wait_until = 0
@@ -502,8 +477,7 @@ class Campaign:
         self.reflected_sign = 0
         self.backpack = [Stack("potion")]
         self.ammunition = dict.fromkeys(AMMUNITION, 0)
-        self.equipment = {"main_hand": "rolling_pin", "off_hand": "pot_lid",
-                          "outfit": "starter_outfit", "accessory": None, "head": None, "back": None}
+        self.equipment = STARTER_EQUIPMENT.copy()
         self.next_item_uid = 1
         self.equipment_uid = {slot: self._allocate_item_uid() for slot, item in self.equipment.items() if item}
         self.affection = {}
@@ -840,7 +814,7 @@ class Campaign:
         reserved = {fighter["id"] for other in others if other.arena_duel
                     for fighter in other.arena_duel.fighters if not fighter["player"]}
         result = []
-        for member, profile in ADVENTURERS.items():
+        for member in ADVENTURERS:
             stock = host.adventurer_stock[member]
             solo = host.solo_worlds.get(member)
             if (member in reserved or any(member in other.party for other in others)
@@ -851,11 +825,7 @@ class Campaign:
             if solo:
                 other_score = equipment_score(solo.equipment, solo.equipment_rarity, solo.world.hero.specialization)
             else:
-                equipment = {"main_hand": "rolling_pin", "off_hand": "pot_lid", "outfit": "starter_outfit"}
-                equipment.update({slot: GEAR_CONTENT["adventurers"].get(item, item)
-                                  for slot, item in profile.equipment.items()})
-                rarity = dict.fromkeys(profile.equipment, profile.starting_rarity)
-                other_score = equipment_score(equipment, rarity, profile.specialization)
+                other_score = equipment_score(STARTER_EQUIPMENT, {}, None)
             if comparable(hero.level, score, level, other_score):
                 result.append(member)
         return result
@@ -1285,20 +1255,21 @@ class Campaign:
         return {"id": npc.id, **actor, "look": villager_look(context.seed, npc)}
 
     def _adventurer_class(self, member):
-        if (solo := self.solo_worlds.get(member)) and (specialization := solo.world.hero.specialization):
-            return specialization
-        return ADVENTURERS[member].specialization
+        solo = self.solo_worlds.get(member)
+        return solo.world.hero.specialization if solo else None
+
+    def _adventurer_role(self, member):
+        profile = CLASSES.get(self._adventurer_class(member))
+        return profile.role if profile else "damage"
 
     def _adventurer(self, member):
         adventurer = ADVENTURERS[member]
         stock = self.adventurer_stock[member]
         solo = self.solo_worlds.get(member)
-        if solo is None and adventurer.starting_level > 1:
-            solo = independent_campaign(self._surface_host, member, adventurer)
         actor = solo.world.hero if solo else None
         pet = stock.get("pet")
         specialization = self._adventurer_class(member)
-        profile = CLASSES[specialization]
+        profile = CLASSES.get(specialization)
         level = self._adventurer_level(member)
         buff_id = PARTY_ABILITIES.get(specialization)
         buff = EFFECTS.get(buff_id)
@@ -1318,9 +1289,10 @@ class Campaign:
             activity = party_activity(self)
         else:
             activity = hero_activity(solo) if solo else "idle"
-        return {"id": member, "name": adventurer.name, "role": ROLE_LABELS[profile.role],
+        return {"id": member, "name": adventurer.name, "role": ROLE_LABELS[self._adventurer_role(member)],
                 "god_name": PATRON_NAMES[PATRONS[member]],
-                "class": profile.name, "class_icon": profile.icon, "class_color": profile.name_color,
+                "class": profile.name if profile else None, "class_icon": profile.icon if profile else None,
+                "class_color": profile.name_color if profile else None,
                 "gender": adventurer.gender, "level": level,
                 "xp": stock.get("level_xp", 0), "next_level_xp": next_level_xp(level),
                 "hire_price": self._hire_fee(), "earned_xp": stock.get("xp", 0),
@@ -1334,7 +1306,7 @@ class Campaign:
                 "appearance": adventurer_look(self.shared_world.roster_seed if self.shared_world else self.seed, member),
                 "guild_position": adventurer.position,
                 "guild_path": GUILD_INTERIOR.route(adventurer.position, ARRIVALS["guild_board"]),
-                "equipment": solo.equipment if solo else adventurer.equipment,
+                "equipment": solo.equipment if solo else STARTER_EQUIPMENT.copy(),
                 "equipment_details": details,
                 "status_effects": solo._status_snapshots() if solo else [],
                 "fatigue": self._night_fatigue(),
@@ -1390,13 +1362,16 @@ class Campaign:
         self.world.apply_status(FORTRESS_KEY_EFFECT, FORTRESS_KEY_EFFECT, "hero")
 
         # The squad stays inside the demo. Fortress fights still use the ordinary party rules.
-        self.party = ["party_klim", "party_vara"]
-        for member in self.party:
+        demo_specializations = {"party_klim": "class_healer", "party_vara": "class_knight"}
+        self.party = list(demo_specializations)
+        for member, specialization in demo_specializations.items():
             solo = independent_campaign(self, member, ADVENTURERS[member])
             if fight := solo.world.combat:
                 solo.world.actors.pop(fight.enemy_id, None)
                 solo.world.combat = None
             solo.travel = solo.journey = solo.pastime = None
+            if not solo.world.hero.specialization:
+                solo.world.hero.specialization = specialization
             solo._prepare_demo_actor()
             self.adventurer_stock[member].update(level=FORTRESS_MIN_LEVEL, level_xp=0, potions=3)
 
@@ -1477,8 +1452,7 @@ class Campaign:
         realm = self.shared_world
         heroes = ([session.campaign.world.hero.level for session in realm.players.values()] if realm
                   else [host.world.hero.level])
-        levels = [*heroes, *(host._adventurer_level(member) for member, adventurer in ADVENTURERS.items()
-                            if adventurer.starting_level == 1)]
+        levels = [*heroes, *(host._adventurer_level(member) for member in ADVENTURERS)]
         count = len(levels)
         return (2 * sum(levels) + count) // (2 * count)
 
@@ -4014,7 +3988,7 @@ class Campaign:
             specialization = companion.specialization
             equipment_entry = RECIPE_CATALOG.get(weapon) or CATALOG.get(weapon)
             shape = equipment_entry.shape if equipment_entry else weapon
-            facts["role"] = CLASSES[specialization].role
+            facts["role"] = self._adventurer_role(member)
             facts["own_health"] = companion.hp
             facts["own_max_health"] = companion.max_hp
             facts["potions"] = stock["potions"]
@@ -4661,11 +4635,11 @@ class Campaign:
         for member, action in event.details.get("assistance", {}).items():
             if member not in self.solo_worlds:
                 continue
-            profile = CLASSES[self.solo_worlds[member].world.hero.specialization]
+            profile = CLASSES.get(self.solo_worlds[member].world.hero.specialization)
             if action == "assist_heal" and event.details.get("party_healing"):
                 self._learn_skill(event, "first_aid", tags, success=True, actor_id=member)
-            elif ((action == "assist_spell" and profile.ability == "magic") or
-                  (action == "assist_attack" and profile.ability == "strike")):
+            elif profile and ((action == "assist_spell" and profile.ability == "magic") or
+                              (action == "assist_attack" and profile.ability == "strike")):
                 self._learn_skill(event, profile.ability, tags,
                                   success=bool(event.details["damage"].get(enemy_id)),
                                   actor_id=member)
@@ -6151,7 +6125,7 @@ class Campaign:
         elif target == "guild_kennel":
             self._train_own_pet()
         elif target == "guild_training":
-            vocation = None if hero.specialization or self.solo_adventurer else starting_vocation(self.seed)
+            vocation = None if hero.specialization else starting_vocation(self.seed)
             if sum(hero.aptitudes.values()) < hero.level:
                 hero.aptitudes = allocate_aptitudes(self.minds["hero"], hero.level, hero.aptitudes, vocation=vocation)
                 world.record("aptitudes_allocated", "hero", aptitudes=hero.aptitudes)
@@ -6264,8 +6238,7 @@ class Campaign:
     def _group_candidates(self):
         if self.solo_adventurer or self.world.night_ticks_left:
             return ()
-        candidates = tuple(member for member, adventurer in ADVENTURERS.items()
-                           if self.world.hero.level >= adventurer.starting_level - 5)
+        candidates = tuple(ADVENTURERS)
         rotation = (self.seed + self.world.hero.trips) % len(candidates)
         count = len(candidates) if self._requires_party() else (
             (self.seed + self.world.hero.trips) % (len(candidates) + 1))
@@ -6435,7 +6408,7 @@ class Campaign:
         actions = (*local, "recruit_one") if budget >= 2 else local
         fee = self._hire_fee()
         relationships = self.minds["hero"].relationships
-        roles = {member: CLASSES[self._adventurer_class(member)].role for member in candidates}
+        roles = {member: self._adventurer_role(member) for member in candidates}
         choice = self._decide_behavior("hero", "form_party", "prepare_trip", {
             "candidates": len(candidates), "roles": list(roles.values()), "party_members": tuple(candidates),
             "applicants": [{"id": member, "role": role} for member, role in roles.items()],
@@ -6511,7 +6484,7 @@ class Campaign:
         actor = solo.world.hero
         stock = self.adventurer_stock[member]
         visitor = self._social_actor_id()
-        facts = {"role": CLASSES[actor.specialization].role, "target": target, "hire_fee": fee,
+        facts = {"role": self._adventurer_role(member), "target": target, "hire_fee": fee,
                  "interlocutor": visitor, "visitor": visitor, "party_members": tuple(self.party),
                  "hero_level": self.world.hero.level, "level": stock["level"], "gold": stock["gold"],
                  "hp": actor.hp, "max_hp": actor.max_hp, "party_size": limit + 1,

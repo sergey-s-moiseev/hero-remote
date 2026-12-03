@@ -115,6 +115,7 @@ class AmmunitionTest(unittest.TestCase):
         campaign = Campaign(42)
         member = "party_lada"
         companion = independent_campaign(campaign, member, ADVENTURERS[member])
+        companion._equip_upgrade("bow.ranged.forest.2")
         companion.ammunition["arrow"] = 1
         weapon = companion.equipment["main_hand"]
         campaign.party = [member]

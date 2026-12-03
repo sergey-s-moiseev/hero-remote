@@ -18,27 +18,36 @@ def copy_save(campaign):
 
 
 class ProgressionTest(unittest.TestCase):
-    def test_veterans_keep_their_level_gear_and_training_in_older_worlds(self):
+    def test_new_adventurers_share_the_hero_start_and_restore_saved_progress(self):
         campaign = Campaign(42)
         saved = copy_save(campaign)
-        veterans = (("party_neveya", 20, "blue", 1), ("party_velmir", 40, "purple", 2),
-                    ("party_zlata", 60, "gold", 3))
-        for member, _, _, _ in veterans:
-            del saved["adventurer_stock"][member]
-            del saved["minds"][member]
-        restored = load_campaign(saved)
-        self.assertEqual(restored._surface_level(), 1)
-        for world in (restored, load_campaign(copy_save(restored))):
-            for member, level, rarity, rank in veterans:
-                view = world._adventurer(member)
-                self.assertEqual(view["level"], level)
-                self.assertEqual(view["max_hp"], 100 + 5 * (level - 1))
-                self.assertEqual(view["guild_training"], 3)
-                self.assertEqual(set(view["skill_mastery"].values()), {rank})
-                self.assertEqual(len(view["equipment_details"]), 6)
-                self.assertEqual({item["rarity"] for item in view["equipment_details"].values()}, {rarity})
-                self.assertNotIn(member, world._group_candidates())
-        self.assertEqual(restored.solo_worlds["party_zlata"]._active_set_progress(), {"parade": 6})
+        del saved["adventurer_stock"]["party_zlata"]
+        for world in (campaign, load_campaign(saved)):
+            self.assertEqual(world._surface_level(), 1)
+            for member, adventurer in ADVENTURERS.items():
+                with self.subTest(member=member):
+                    solo = independent_campaign(world, member, adventurer)
+                    hero = solo.world.hero
+                    self.assertEqual((hero.level, hero.xp, hero.hp, hero.max_hp), (1, 0, 100, 100))
+                    self.assertEqual((hero.gold, hero.potions), (world.world.hero.gold, world.world.hero.potions))
+                    self.assertEqual(solo.equipment, world.equipment)
+                    self.assertEqual(solo.equipment_rarity, world.equipment_rarity)
+                    self.assertEqual([stack.item for stack in solo.backpack], ["potion"])
+                    self.assertIsNone(hero.specialization)
+                    self.assertIsNone(world._adventurer(member)["class"])
+                    self.assertEqual(hero.guild_training, 0)
+                    self.assertFalse(hero.skill_experience)
+                    self.assertFalse(hero.learned_spells)
+
+        solo = campaign.solo_worlds["party_zlata"]
+        solo.world.hero.level = campaign.adventurer_stock["party_zlata"]["level"] = 7
+        solo.world.hero.specialization = "class_knight"
+        solo.world.hero.guild_training = 2
+        solo._equip_upgrade("sword.slash.guild.2", rarity="green")
+        restored = load_campaign(copy_save(campaign))
+        view = restored._adventurer("party_zlata")
+        self.assertEqual((view["level"], view["guild_training"]), (7, 2))
+        self.assertEqual(view["equipment_details"]["main_hand"]["rarity"], "green")
 
     def test_hidden_stash_grows_from_real_wins_and_chests(self):
         campaign = Campaign(42)
@@ -169,13 +178,18 @@ class ProgressionTest(unittest.TestCase):
                 self.assertEqual(restored.world.hero.specialization, specialization)
                 self.assertEqual(restored.minds["hero"].preferences, preferences)
 
-    def test_animal_affinity_can_change_adventurer_initial_class_and_gear(self):
+    def test_animal_affinity_can_lead_an_adventurer_to_hunter_training(self):
         host = Campaign(0)
         member = "party_vara"
         host.minds[member].preferences.update(cunning=100, animals=95)
         solo = independent_campaign(host, member, ADVENTURERS[member])
+        self.assertIsNone(solo.world.hero.specialization)
+        self.assertEqual(solo._usable_weapon(), "rolling_pin")
+        solo.location = "guild_training"
+        solo.world.hero.level, solo.world.hero.aptitudes = 3, {}
+        solo._guild()
+        solo._guild()
         self.assertEqual(solo.world.hero.specialization, "class_hunter")
-        self.assertEqual(solo._usable_weapon(), "bow.ranged.forest.2")
         self.assertTrue(all(gear_allowed(item, "class_hunter") for item in solo._smith_stock().values()))
         self.assertTrue(solo._tame_enemy("rat"))
         self.assertEqual(host.adventurer_stock[member]["pet"], "rat")
@@ -202,7 +216,7 @@ class ProgressionTest(unittest.TestCase):
         host = Campaign(0)
         member = "party_lada"
         solo = independent_campaign(host, member, ADVENTURERS[member])
-        self.assertEqual(solo.world.hero.specialization, "class_trickster")
+        solo.world.hero.specialization = "class_trickster"
         solo.location = "creek"
         self.assertTrue(solo._tame_enemy("rat"))
         self.assertEqual(solo.minds["hero"].preferences["animals"], 70)

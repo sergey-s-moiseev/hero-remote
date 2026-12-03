@@ -1,9 +1,10 @@
 import json
 import unittest
 
-from hero_remote.campaign import CELLAR_COMBAT, DANGERS, Campaign
+from hero_remote.campaign import ADVENTURERS, CELLAR_COMBAT, DANGERS, Campaign
 from hero_remote.campaign_map import DUNGEON, dungeon_plan, next_hop
 from hero_remote.progression import CLASS_NAMES
+from hero_remote.solo_adventures import independent_campaign
 from hero_remote.terrain import _segment_distance
 from hero_remote.store import dump_campaign, load_campaign
 
@@ -115,6 +116,16 @@ class DungeonTest(unittest.TestCase):
     def test_hunter_pet_and_class_loadouts_persist(self):
         campaign = Campaign()
         campaign.party = ["party_lada"]
+        loadouts = (
+            ("party_lada", "class_trickster", "main_hand", "bow.ranged.forest.2"),
+            ("party_klim", "class_healer", "outfit", "robe.cloth.hospital.2"),
+            ("party_vara", "class_knight", "off_hand", "shield.guard.smith.2"),
+            ("party_miron", "class_knight", "main_hand", "sword.slash.guild.2"),
+        )
+        for member, specialization, _, item in loadouts:
+            solo = independent_campaign(campaign, member, ADVENTURERS[member])
+            solo.world.hero.specialization = specialization
+            solo._equip_upgrade(item)
         self.assertFalse(campaign._tame_enemy("dungeon"))
         self.assertTrue(campaign._tame_enemy("bat"))
         self.assertFalse(campaign._tame_enemy("rat"))
@@ -122,14 +133,10 @@ class DungeonTest(unittest.TestCase):
         snapshot = restored.snapshot()
         hunter, = snapshot["party"]
         self.assertEqual(hunter["pet"], "bat")
-        self.assertEqual(hunter["equipment"]["main_hand"], "hunting_bow")
-        roster = {row["id"]: row for row in snapshot["guild_adventurers"]}
-        self.assertEqual(roster["party_klim"]["equipment"]["outfit"], "healer_robe")
-        self.assertEqual(roster["party_vara"]["equipment"]["off_hand"], "steel_shield")
-        self.assertEqual(roster["party_miron"]["equipment"]["main_hand"], "longsword")
-        self.assertEqual(roster["party_vara"]["class"], CLASS_NAMES["class_knight"])
-        self.assertEqual(roster["party_miron"]["class"], CLASS_NAMES["class_knight"])
-        self.assertEqual(hunter["class"], CLASS_NAMES["class_trickster"])
+        roster = {row["id"]: row for row in [*snapshot["guild_adventurers"], hunter]}
+        for member, specialization, slot, item in loadouts:
+            self.assertEqual(roster[member]["equipment"][slot], item)
+            self.assertEqual(roster[member]["class"], CLASS_NAMES[specialization])
 
     def test_pack_is_visible_before_combat_and_slots_stay_fixed(self):
         campaign = Campaign(3)

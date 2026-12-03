@@ -12,28 +12,28 @@ from hero_remote.world import TICK_SECONDS
 
 
 class AdventurerRoutesTest(unittest.TestCase):
-    def test_veterans_walk_and_complete_personal_commissions_before_the_hero_can_hire_them(self):
+    def test_adventurers_walk_and_complete_personal_commissions_after_progressing(self):
         campaign = Campaign(42)
-        veterans = {member: profile for member, profile in ADVENTURERS.items() if profile.commissions}
+        adventurers = {member: profile for member, profile in ADVENTURERS.items() if profile.commissions}
+        for member in adventurers:
+            campaign.adventurer_stock[member]["level"] = 20
         destinations, rewards = set(), {}
         for tick in range(1, 4_500):
             campaign.advance(tick * TICK_SECONDS)
-            for member in veterans:
+            for member in adventurers:
                 solo = campaign.solo_worlds.get(member)
                 if solo and solo.travel and solo.travel.destination not in (
                         "guild_board", "guild_reception", "guild_training", "guild_office"):
                     destinations.add(member)
             for event in campaign.world.events[-12:]:
-                if (event.kind == "adventurer_solo_reward" and event.actor_id in veterans
-                        and event.details["target"] in veterans[event.actor_id].commissions):
+                if (event.kind == "adventurer_solo_reward" and event.actor_id in adventurers
+                        and event.details["target"] in adventurers[event.actor_id].commissions):
                     rewards.setdefault(event.actor_id, event)
-            if veterans.keys() == rewards.keys():
+            if adventurers.keys() == rewards.keys():
                 break
 
-        self.assertEqual(destinations, veterans.keys())
-        self.assertEqual(rewards.keys(), veterans.keys())
-        self.assertLess(campaign.world.hero.level, 15)
-        self.assertFalse(veterans.keys() & set(campaign._group_candidates()))
+        self.assertEqual(destinations, adventurers.keys())
+        self.assertEqual(rewards.keys(), adventurers.keys())
         for member, reward in rewards.items():
             solo = campaign.solo_worlds[member]
             self.assertGreater(reward.details["gold"], 0)
