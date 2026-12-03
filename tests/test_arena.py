@@ -4,11 +4,12 @@ from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from hero_remote.arena import ARENA_SEARCH_TICKS, ArenaMatch, arena_prize, comparable, freeze_fighter
+from hero_remote.arena import ARENA_ROUND_TICKS, ARENA_SEARCH_TICKS, ArenaMatch, arena_prize, comparable, freeze_fighter
 from hero_remote.campaign import ADVENTURERS, Campaign, Quest, Travel
 from hero_remote.equipment import RECIPE_CATALOG
+from hero_remote.learning_teacher import LESSON_INTERVAL_SECONDS
 from hero_remote.session import SessionStore, _owner_key
 from hero_remote.shared_world import SharedWorld
 from hero_remote.store import dump_campaign, load_campaign
@@ -26,6 +27,27 @@ def advance(campaign):
 
 
 class ArenaTests(unittest.TestCase):
+    def test_resolved_duel_rounds_reach_the_right_characters_and_teacher(self):
+        campaign = guild()
+        event = campaign.call_arena("lesson", "Ый")
+        opponent = event.details["opponent_id"]
+        self.assertIn(opponent, ADVENTURERS)
+        campaign.learning.enabled = True
+        campaign.learning.submit = submit = Mock()
+        campaign.learning.for_actor("hero").seconds = LESSON_INTERVAL_SECONDS - 5
+        for _ in range(ARENA_SEARCH_TICKS + ARENA_ROUND_TICKS):
+            advance(campaign)
+        [round_] = campaign.arena_duel.rounds
+        for actor in ("hero", opponent):
+            state = campaign.learning.for_actor(actor)
+            [row] = [row for row in state.rows.values() if row["situation"] == "arena_combat"]
+            self.assertEqual(row["action"], round_["choices"][actor])
+            self.assertEqual(row["outcome"]["hp"], round_["hp"][actor] - 100)
+            self.assertFalse(state.pending)
+        _, actor, episodes = submit.call_args.args
+        self.assertEqual(actor, "hero")
+        self.assertIn("arena_combat", {episode.situation for episode in episodes})
+
     def test_duel_uses_independent_pools_and_preserves_them_on_reload(self):
         mage, knight = guild(), guild(21)
         mage.world.hero.specialization = "class_mage"

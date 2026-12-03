@@ -138,6 +138,8 @@ class Combat:
     resources: dict = field(default_factory=dict)
     support_resource_costs: dict = field(default_factory=dict)
     rear_line: list[str] = field(default_factory=list)
+    spell_variety: tuple | None = None
+    previous_spell: str | None = None
 
 
 class World:
@@ -295,6 +297,7 @@ class World:
 
     def _invalidate_combat(self):
         self.combat.revision += 1
+        self.combat.spell_variety = None
         self.combat.choices.clear()
         self.combat.assistance.clear()
         self.combat.pet_support.clear()
@@ -327,7 +330,7 @@ class World:
         return {action: cost for action in actions
                 if (cost := self.hero_ability_cost(action, self.hero_spell(action, incoming=incoming)))}
 
-    def hero_spell(self, action, *, guarded=None, incoming=0):
+    def hero_spell(self, action, *, guarded=None, incoming=0, variety=None, previous=None):
         fight = self.combat
         resource = self.combat_resource() if fight else None
         if not resource or resource["kind"] != "mana":
@@ -335,7 +338,8 @@ class World:
         mana = resource["current"]
         if action == "magic":
             guarded = fight.previous_actions.get(fight.enemy_id) == "defend" if guarded is None else guarded
-            return best_spell(self.hero, ATTACK_EFFECTS, guarded=guarded, interrupt=self.elite_skill() == "mend", mana=mana)
+            return best_spell(self.hero, ATTACK_EFFECTS, guarded=guarded, interrupt=self.elite_skill() == "mend",
+                              mana=mana, variety=variety, previous=previous)
         if action == "first_aid":
             return best_spell(self.hero, HEAL_EFFECTS, deficit=self.hero.max_hp - self.hero.hp, mana=mana)
         if action == "defend" and incoming > 1 and fight.round_id >= self.hero.next_ability_round:
@@ -650,7 +654,8 @@ class World:
         first_aid = 0
         hero_drank_potion = False
         hero_opening = bool(self.hero.distraction)
-        hero_spell = self.hero_spell(choices["hero"], guarded=choices[fight.enemy_id] == "defend" and not hero_opening)
+        hero_spell = self.hero_spell(choices["hero"], guarded=choices[fight.enemy_id] == "defend" and not hero_opening,
+                                     variety=fight.spell_variety, previous=fight.previous_spell)
         enemy_hp_before = self.actors[fight.enemy_id].hp
         spells_cast = {}
         resources_spent = {}
@@ -840,6 +845,8 @@ class World:
             fight.deadline = now + ROUND_TIMEOUT
             fight.previous_actions = dict(choices)
             fight.previous_damage = dict(damage)
+            fight.previous_spell = spells_cast.get("hero", fight.previous_spell)
+            fight.spell_variety = None
             fight.choices.clear()
             fight.assistance.clear()
             fight.pet_support.clear()

@@ -514,8 +514,11 @@ class SharedWorld:
             follower._learning_discard(pending[0])
         facts = leader.world.combat_facts("hero")
         resource = leader.world.combat_resource(actor, member=expedition.follower)
+        enemy = leader.world.actors[fight.enemy_id]
+        can_finish = enemy.hp <= leader.world.attack_damage(leader.world.hero, enemy, "attack") + 3
         facts.update(own_health=actor.hp, own_max_health=actor.max_hp, visitor=expedition.leader,
-                     role="healer" if actor.specialization == "class_healer" else "damage", resource=resource)
+                     role="healer" if actor.specialization == "class_healer" else "damage", resource=resource,
+                     can_finish=can_finish, elite_skill=leader.world.elite_skill())
         options = ("assist_guard", "assist_attack")
         if (actor.specialization == "class_healer" and leader.world.hero.hp < leader.world.hero.max_hp
                 and leader.world.can_restore_health(leader.world.hero)):

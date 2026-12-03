@@ -1384,6 +1384,7 @@ function renderBackpack(items, capacity) {
     const stats = itemStats(item);
     if (item.durability != null) stats.push([t("Прочность"), item.durability]);
     const notes = item.description ? [item.description] : [];
+    if (item.keepsake) notes.push(t("Памятная вещь"));
     const icon = itemIcon(item.item, item);
     return {key: item.uid == null ? `${stackType}:${stackIndex}` : `gear:${item.uid}`,
       icon, art: itemArt(item.item, item, icon), name: item.name || itemNames[item.item] || item.item, label, stats, notes,

@@ -187,6 +187,7 @@ class BehaviorTest(unittest.TestCase):
         campaign = self.campaign
         campaign.location = "guild_board"
         campaign.party = ["party_klim"]
+        campaign.learning.enabled = False
         campaign.pastime = {"action": "guild_chat", "target": "guild_board", "until": 0}
         self.assertTrue(campaign._run_pastime(1))
         snapshot = campaign.snapshot()

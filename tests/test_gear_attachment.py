@@ -2,16 +2,86 @@ import json
 import unittest
 from unittest.mock import patch
 
-from hero_remote.campaign import Campaign, Quest
+from hero_remote.campaign import ADVENTURERS, Campaign, Quest
 from hero_remote.equipment import RECIPE_CATALOG
 from hero_remote.gear_rules import RuleContext
-from hero_remote.inventory import SLOTS, Stack, acceptable, contextual_rating, gear_price
+from hero_remote.inventory import SLOTS, Stack, acceptable, contextual_rating, gear_allowed, gear_price
 from hero_remote.narrative import scene_for, template
+from hero_remote.solo_adventures import independent_campaign
 from hero_remote.store import dump_campaign, load_campaign
-from hero_remote.world import DAY_CYCLE_TICKS, DAYLIGHT_TICKS
+from hero_remote.world import DAY_CYCLE_TICKS, DAYLIGHT_TICKS, TICK_SECONDS
 
 
 class GearAttachmentTest(unittest.TestCase):
+    def test_hero_replaces_favorite_wings_with_more_than_twice_the_rating(self):
+        campaign = Campaign(19)
+        wings = "krylya.cloak.forest.5"
+        upgrade = "skatert.cloak.port.4"
+        campaign._equip_upgrade(wings, rarity="green")
+        uid = campaign.equipment_uid["back"]
+        campaign._affection()[uid] = 30
+        score = campaign._gear_rating(wings, "green", campaign.durability["back"])[0]
+        self.assertGreater(campaign._gear_rating(upgrade, "purple", None)[0], 2 * score)
+
+        self.assertTrue(campaign._equip_acquired_gear(upgrade, rarity="purple", acquisition="loot"))
+        self.assertEqual(campaign.equipment["back"], upgrade)
+        self.assertIn(uid, {stack.uid for stack in campaign.backpack})
+        event = next(row for row in reversed(campaign.world.events) if row.kind == "gear_choice")
+        self.assertEqual(event.details["reason"], "stronger")
+        self.assertEqual(event.details["item_scene"]["outcome"], "item_replaced")
+
+        campaign = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        [old] = campaign._spare_gear()
+        gold = campaign.world.hero.gold
+        campaign._sell_spares([old])
+        self.assertFalse(any(stack.uid == uid for stack in campaign.backpack))
+        self.assertIsNone(campaign.keepsake_uid)
+        self.assertEqual(campaign.world.hero.gold, gold + gear_price(old))
+
+    def test_stronger_cloak_clears_sale_protection_on_current_and_legacy_keepsakes(self):
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                campaign = Campaign(19)
+                campaign._add_pack_item("krylya.cloak.forest.5", rarity="green")
+                old = campaign.backpack[-1]
+                campaign._worn_uids.add(old.uid)
+                campaign._affection()[old.uid] = 30
+                campaign.keepsake_uid = old.uid
+                self.assertTrue(campaign._equip_acquired_gear("skatert.cloak.port.4", rarity="purple"))
+                if legacy:
+                    saved = dump_campaign(campaign)
+                    saved["keepsake_uid"] = old.uid
+                    campaign = load_campaign(json.loads(json.dumps(saved)))
+
+                self.assertIsNone(campaign.keepsake_uid)
+                [old] = campaign._spare_gear()
+                self.assertFalse(campaign._inventory_entry(old)["keepsake"])
+                campaign._sell_spares([old])
+                self.assertFalse(any(stack.uid == old.uid for stack in campaign.backpack))
+                self.assertIsNone(campaign.keepsake_uid)
+
+    def test_equip_wings_from_pack_while_waiting_in_guild(self):
+        wings = "krylya.cloak.forest.5"
+        for keepsake in (False, True):
+            with self.subTest(keepsake=keepsake):
+                host = Campaign(19)
+                campaign = independent_campaign(host, "party_vara", ADVENTURERS["party_vara"])
+                campaign._add_pack_item(wings, durability=29, rarity="green", scars=("semen_patch",))
+                uid = campaign.backpack[-1].uid
+                if keepsake:
+                    campaign.keepsake_uid = uid
+                    self.assertNotIn(campaign.backpack[-1], campaign._spare_gear())
+                restored = load_campaign(json.loads(json.dumps(dump_campaign(host))))
+                campaign = restored.solo_worlds["party_vara"]
+                campaign.world.set_paused(False, 0)
+                campaign.advance(TICK_SECONDS, guild_wait_target="guild_board")
+                self.assertEqual(campaign.equipment["back"], wings)
+                self.assertEqual(campaign.equipment_uid["back"], uid)
+                self.assertEqual(campaign.durability["back"], 29)
+                self.assertEqual(campaign.equipment_scars["back"], ("semen_patch",))
+                self.assertIsNone(campaign.keepsake_uid)
+                self.assertFalse(any(stack.item == wings for stack in campaign.backpack))
+
     def recipe(self, rule, slot):
         return next(item for item, recipe in RECIPE_CATALOG.items() if recipe.rule == rule and recipe.slot == slot)
 
@@ -105,11 +175,14 @@ class GearAttachmentTest(unittest.TestCase):
 
     def test_keepsake_leaves_only_one_and_is_sold_to_make_room_for_an_upgrade(self):
         campaign = Campaign(19)
+        campaign.world.hero.specialization = "class_knight"
+        campaign._equip_upgrade("long_sword.5.4")
+        campaign._equip_upgrade("full_plate.5.4")
         weapon_uid = campaign.equipment_uid["main_hand"]
         armor_uid = campaign.equipment_uid["outfit"]
         campaign._affection().update({weapon_uid: 27, armor_uid: 16})
-        campaign._equip_upgrade("long_sword.5.4")
-        campaign._equip_upgrade("full_plate.5.4")
+        campaign.world.hero.specialization = "class_mage"
+        campaign._stow_incompatible_gear()
         keepsake = next(stack for stack in campaign.backpack if stack.uid == weapon_uid)
         campaign._sell_spares(campaign._spare_gear())
         self.assertEqual(campaign.keepsake_uid, weapon_uid)
@@ -120,7 +193,8 @@ class GearAttachmentTest(unittest.TestCase):
         campaign.backpack.extend(Stack("junk", quantity=5) for _ in range(SLOTS - len(campaign.backpack)))
         campaign.location = "forest"
         item = max((key for key, recipe in RECIPE_CATALOG.items() if recipe.slot == "main_hand" and recipe.ammo is None
-                    and not recipe.two_handed), key=lambda key: contextual_rating(key, "gold"))
+                    and not recipe.two_handed and gear_allowed(key, "class_mage")),
+                   key=lambda key: contextual_rating(key, "gold"))
         campaign._set_durability("main_hand", 0)
         campaign._equip_upgrade("rolling_pin")
         campaign.loot["forest"] = [{"item": item, "rarity": "gold"}]

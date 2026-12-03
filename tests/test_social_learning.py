@@ -1,5 +1,6 @@
 import json
 import unittest
+from collections import Counter
 
 from hero_remote.campaign import ADVENTURERS, Campaign
 from hero_remote.decisions import decision_options
@@ -25,6 +26,23 @@ class SocialLearningTest(unittest.TestCase):
         campaign._run_pastime(0)
         return campaign.pastime.get("speaker_id") if campaign.pastime else None
 
+    def test_familiar_tablemates_are_favored_and_other_partners_still_get_chosen(self):
+        campaign = self.campaign
+        campaign.learning.enabled = True
+        campaign.learning.epsilon = 0
+        partners = {"talk_klim": "party_klim", "talk_vara": "party_vara"}
+        campaign.minds["hero"].relationships["party_klim"] = 65
+        observation = campaign._observation("hero", "social_partner", "find_tablemate",
+                                             {"interlocutors": partners}, partners, partners.values())
+        choices = Counter()
+        for _ in range(80):
+            prior = decision_options(observation)[0]
+            decision, _, receipt = campaign._learning_choose(observation, prior, policy_kind="social")
+            choices[decision.action_id] += 1
+            campaign._learning_settle(receipt, outcome={"social": 1})
+        self.assertGreater(choices["talk_klim"], 2 * choices["talk_vara"])
+        self.assertGreater(choices["talk_vara"], 0)
+
     def test_completed_conversation_changes_both_memories_and_a_later_choice(self):
         self.assertEqual(self.start_chat(self.klim), "party_vara")
         self.klim._finish_social_contact(self.klim.pastime, "interrupted")
@@ -33,6 +51,7 @@ class SocialLearningTest(unittest.TestCase):
 
         # The same active scene settles after the save has been restored.
         restored = load_campaign(json.loads(json.dumps(dump_campaign(self.campaign))))
+        restored.learning.enabled = False
         lada, klim = (restored.solo_worlds[member] for member in ("party_lada", "party_klim"))
         lada.world.tick = lada.pastime["until"]
         self.assertFalse(lada._run_pastime(lada.world.tick * TICK_SECONDS))

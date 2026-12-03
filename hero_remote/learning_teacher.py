@@ -95,7 +95,12 @@ def lesson_digest(episodes, seen_situations=()):
                       + 2 * int(episode.action != episode.prior_action) + int(new))
         ranked.append((difficulty, -_reward(episode), index, episode))
     ranked.sort(reverse=True, key=lambda row: row[:3])
-    return tuple(episode for _, _, _, episode in ranked[:DIGEST_LIMIT])
+    selected = [episode for _, _, _, episode in ranked[:DIGEST_LIMIT]]
+    if all(episode.situation != "arena_combat" for episode in selected):
+        arena = next((episode for _, _, _, episode in ranked if episode.situation == "arena_combat"), None)
+        if arena is not None:
+            selected[-1] = arena
+    return tuple(selected)
 
 
 class ScriptedTeacher:
@@ -178,6 +183,15 @@ def _payload(episodes):
                          {"equip": "Надеть предмет", "keep": "Оставить надетое"}.get(gear_action(action))))
                          for action in episode.actions},
         }
+        if episode.situation in {"combat", "party_combat", "arena_combat"}:
+            questions[key]["instructions"] += (
+                " Если несколько приёмов примерно равноценны, учитывай смелость, любопытство, осторожность "
+                "и склонности персонажа к оружию, магии или хитрости. Оцени защиту, ресурс и предыдущий ход соперника."
+            )
+        elif episode.situation in {"social_reply", "social_partner", "join_party"}:
+            questions[key]["instructions"] += (
+                " Учитывай симпатию к собеседнику, общительность, усталость и настроение персонажа."
+            )
         for action, fact, rule in RULES:
             if action in episode.actions and fact in rows[key]["facts"]:
                 rules[f"r{len(rules)}"] = (key, action, rule)

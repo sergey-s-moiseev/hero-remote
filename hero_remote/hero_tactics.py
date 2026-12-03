@@ -29,6 +29,41 @@ def combat_prior(observation, baseline):
     return scores
 
 
+def combat_style_scores(observation):
+    facts = observation.facts
+    attacks = facts["attack_damage"]
+    if facts["opponent_previous_action"] == "defend" and not facts["opening"]:
+        attacks = facts.get("guarded_damage") or attacks
+    best = max(attacks.values())
+    preferences = observation.preferences
+    traits = observation.traits
+    courage = traits.bravery + (observation.confidence - observation.fear) / 2
+    prudence = observation.outlook.prudence
+    style = {"attack": (courage - 50) / 6,
+             "strike": (courage + preferences.get("melee", 50) - 100) / 5,
+             "magic": (traits.curiosity + preferences.get("magic", 50) - 100) / 5}
+    scores = {action: style[action] - 3 * (best - damage)
+              for action, damage in attacks.items() if best - damage <= max(2, best / 4)}
+    incoming = facts["incoming_damage"]
+    under_pressure = (observation.situation == "arena_combat" or facts["previous_damage_taken"] * 8 >= facts["max_hp"])
+    if ("defend" in observation.actions and incoming and under_pressure
+            and facts["previous_action"] != "defend" and not facts["opening"]):
+        pressure = min(15, 45 * incoming / max(1, facts["hp"]))
+        scores["defend"] = -18 + (prudence - courage) / 4 + pressure
+    if "distract" in observation.actions and not facts["opening"]:
+        opening_bonus = 13 if facts["opponent_previous_action"] == "defend" else 0
+        scores["distract"] = -16 + (traits.curiosity + preferences.get("cunning", 50) - 100) / 5 + opening_bonus
+    if ("first_aid" in observation.actions and observation.situation == "arena_combat"
+            and facts["first_aid_health"] > facts["first_aid_incoming"]):
+        scores["first_aid"] = -13 + (prudence - 50) / 5 + min(12, facts["first_aid_health"] - incoming)
+    resource = facts.get("resource")
+    if resource:
+        for action in scores:
+            cost = facts["resource_costs"].get(action, 0)
+            scores[action] -= (12 if resource["current"] - cost < resource["max"] / 3 else 5) * cost / resource["max"]
+    return scores
+
+
 def conserve_resource(facts, lessons):
     resource = facts.get("resource")
     attacks = facts.get("attack_damage", {})

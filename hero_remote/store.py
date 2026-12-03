@@ -58,6 +58,7 @@ def dump_world(world):
         # Время ожидания решений принадлежит только текущему процессу.
         del combat["deadline"]
         del combat["movesets"]
+        del combat["spell_variety"]
         combat["choices"] = {}
         combat["assistance"] = {}
         combat["pet_support"] = {}
@@ -696,6 +697,7 @@ def load_campaign(data, *, personality_id=None, personality_seed=None):
         if holder and holder.location == site and holder.world.combat:
             enemy = holder.world.actors[holder.world.combat.enemy_id]
             claim["stats"] = [enemy.level, enemy.max_hp, enemy.damage]
+    campaign._release_outclassed_keepsake()
     if pending := data.get("hesitation"):
         slot = pending.get("slot")
         if slot in campaign.equipment:

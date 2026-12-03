@@ -8,6 +8,7 @@ from copy import deepcopy
 from dataclasses import asdict
 from functools import cache
 from hashlib import blake2s
+from math import exp
 from random import Random
 
 from .decisions import ACTION_CATALOG, decision_options, gear_action
@@ -43,7 +44,8 @@ TEACHER_FACTS = (
     "enemy_kind", "elite_skill", "incoming_damage", "opponent_previous_action", "exit_available", "attack_damage",
     "routes", "candidates", "night", "quest_pressure", "interlocutor", "party_members", "impulse", "activity",
     "life_effects", "learning_modifier", "sign_lessons", "social_mood", "social_fatigue",
-    "resource", "resource_costs",
+    "resource", "resource_costs", "previous_action", "opening", "guarded_damage", "first_aid_health",
+    "first_aid_incoming", "specialization", "combat_lessons", "enemy_hp", "enemy_max_hp",
 )
 OBSERVED_NOTES = {
     ("surface_route", "familiar_route"): "На знакомой дороге мои вылазки обходились легче.",
@@ -146,7 +148,7 @@ def refine_scores(observation, scores, prior, context):
     adjustments = {}
     hp = facts.get("hp", 100) / max(1, facts.get("max_hp", 100))
     potions = facts.get("potions", 0)
-    if observation.situation in ("combat", "party_combat"):
+    if observation.situation in ("combat", "party_combat", "arena_combat"):
         incoming = facts.get("incoming_damage", 0) / max(1, facts.get("hp", 100))
         adjustments = {"defend": min(3, 8 * incoming), "potion": min(3, (1 - hp) * potions),
                        "assist_guard": 3 if facts.get("elite_skill") == "quake" else 0,
@@ -170,6 +172,17 @@ def refine_scores(observation, scores, prior, context):
     baseline = scores[prior] + adjustments.get(prior, 0)
     return {action: baseline if action == prior else min(score + adjustments.get(action, 0), baseline - .01)
             for action, score in scores.items()}
+
+
+def sample_action(observation, scores, seed):
+    temperature = (8 if observation.situation in {"arena_combat", "social_partner", "social_reply"} else 6)
+    temperature += observation.traits.curiosity / 20
+    previous = observation.facts.get("previous_action")
+    adjusted = {action: score - (7 if action == previous else 0) for action, score in scores.items()}
+    best = max(adjusted.values())
+    return Random(f"character-choice:{seed}").choices(
+        tuple(adjusted), weights=[exp((score - best) / temperature) for score in adjusted.values()],
+    )[0]
 
 
 class CharacterLearning:
@@ -236,7 +249,7 @@ class CharacterLearning:
         LOG.warning("Character student unavailable for %s", self.actor_id, exc_info=True)
 
     def choose(self, observation, prior, scores, context, *, enabled, epsilon, explore, episode_id,
-               policy_kind, tick, measurement, settle_at):
+               policy_kind, tick, measurement, settle_at, variety=None):
         options = {option.action_id: option for option in decision_options(observation)}
         if not scores or prior.action_id not in scores:
             scores = {action: (0 if action == prior.action_id else -PRIOR_SCORE_SCALE) for action in options}
@@ -246,14 +259,13 @@ class CharacterLearning:
                       for action, score in scores.items()}
         scores = refine_scores(observation, scores, prior.action_id, context)
         features = encode(observation, scores, prior.action_id, context)
-        deltas = {}
+        deltas, supported = {}, {prior.action_id}
         final, source, rule = prior, None, None
         model = self.student() if enabled and self.ready else None
         if model is not None:
             self.count("student_available")
             try:
                 deltas = model.deltas({action: features[action] for action in scores})
-                supported = {prior.action_id}
                 for row in self.rows.values():
                     if row["situation"] == observation.situation and row["outcome"] is not None:
                         supported.add(row["action"])
@@ -285,6 +297,15 @@ class CharacterLearning:
                 final, source, rule = options[rng.choice(uncovered or eligible)], "exploration", None
                 self.last_probe = self.seconds
                 self.count("exploration")
+        if variety is not None and source != "exploration":
+            seed, candidates = variety
+            if len(candidates) > 1 and final.action_id in candidates:
+                action = sample_action(observation, {
+                    action: score + PRIOR_SCORE_SCALE * deltas.get(action, 0) if action in supported else score
+                    for action, score in candidates.items()
+                }, seed)
+                if action != final.action_id:
+                    final, source, rule = options[action], "personality", None
         self.count("student_changed", int(source == "student"))
         self.sequence += 1
         row_id = self.sequence

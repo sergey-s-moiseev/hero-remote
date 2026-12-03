@@ -1737,6 +1737,8 @@ const englishMessages = Object.freeze({
   "Оставлена нежитью в бою.": "Left undead in battle.",
   "Оставлено": "Left behind",
   "Оставлено на память. ": "It's a memory.",
+  "Памятная вещь": "Keepsake",
+  "Жаль снимать. Но обновка куда надёжнее.": "I hate taking it off. But the new one is a lot more reliable.",
   "Оставлю это дело на другой раз.": "I'll leave this case for another time.",
   "Осталось {0}": "There's {0} left.",
   "Осталось добраться обратно.": "We just got to get back.",

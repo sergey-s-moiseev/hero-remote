@@ -7,10 +7,16 @@ from hero_remote.hero_tactics import conserve_resource, remember_resource
 from hero_remote.solo_adventures import outing_snapshot
 from hero_remote.spellbook import ATTACK_EFFECTS, BOOKS, best_spell, study_choice
 from hero_remote.store import dump_campaign, dump_world, load_campaign, load_world
-from hero_remote.world import World
+from hero_remote.world import Actor, World
 
 
 class SpellbookTest(TestCase):
+    def test_character_can_cast_different_affordable_spells_in_comparable_rounds(self):
+        actor = Actor("hero", "hero", 100, 100, 8, level=10, specialization="class_mage",
+                      learned_spells=["mage_damage_1", "mage_pierce_1", "mage_swift_1"])
+        spells = {best_spell(actor, ATTACK_EFFECTS, mana=7, variety=(seed, 50, 80, 50)).id for seed in range(30)}
+        self.assertEqual(spells, {"mage_pierce_1", "mage_swift_1"})
+
     def test_catalogues_have_fifty_distinct_lessons_and_icons_per_class(self):
         for book in BOOKS.values():
             self.assertEqual(len(book), 50)

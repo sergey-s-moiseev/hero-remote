@@ -104,7 +104,7 @@ class ArenaMatch:
         model = World()
         previous = self.rounds[-1]["choices"] if self.rounds else {}
         model.combat = Combat("", 0, round_id, 0, 0, previous_actions=previous, resources=self.resources)
-        choices = {}
+        estimates = {}
         for index, actor in enumerate(fighters):
             opponent = fighters[1 - index]
             model.hero = actor
@@ -114,19 +114,31 @@ class ArenaMatch:
                 actions += tuple(ability for ability in model.ready_class_abilities()
                                  if ability != "first_aid" or actor.hp < self.fighters[index]["entry_hp"])
             attacks = {action: model.attack_damage(actor, opponent, action) for action in actions if action in ATTACKS}
-            incoming = max(1, opponent.damage - actor.armor)
+            guarded = {action: model.attack_damage(actor, opponent, action, defending=not actor.distraction)
+                       for action in attacks}
+            estimates[actor.actor_id] = (actions, attacks, guarded)
+        choices, spell_styles = {}, {}
+        for index, actor in enumerate(fighters):
+            opponent = fighters[1 - index]
+            model.hero = actor
+            model.combat.enemy_id = opponent.actor_id
+            actions, attacks, guarded = estimates[actor.actor_id]
+            incoming = max(estimates[opponent.actor_id][1].values())
             facts = {"hp": actor.hp, "max_hp": actor.max_hp, "enemy_hp": opponent.hp,
                      "enemy_max_hp": opponent.max_hp, "enemy_kind": "arena", "enemy_damage": opponent.damage,
                      "potions": 0, "level": actor.level, "enemy_level": opponent.level,
+                     "specialization": actor.specialization,
                      "resource": model.combat_resource(), "resource_costs": model.resource_costs(actions, incoming=incoming),
-                     "attack_damage": attacks, "incoming_damage": incoming,
+                     "attack_damage": attacks, "guarded_damage": guarded, "incoming_damage": incoming,
                      "first_aid_health": min(self.fighters[index]["entry_hp"] - actor.hp, model.first_aid_health()),
                      "first_aid_incoming": model.ability_guard(actor, "first_aid", incoming),
                      "previous_action": previous.get(actor.actor_id),
                      "opponent_previous_action": previous.get(opponent.actor_id),
-                     "opening": bool(actor.distraction), "reserve_hp": 0}
+                     "opening": bool(actor.distraction)}
             choice = decide(actor.actor_id, facts, actions)
             choices[actor.actor_id] = choice if choice in actions else "attack"
+            if "spell_variety" in facts:
+                spell_styles[actor.actor_id] = facts["spell_variety"]
         opening = {actor.actor_id: bool(actor.distraction) for actor in fighters}
         damage, care, spells = {}, {}, []
         book_casts, abilities, healing = {}, {}, {}
@@ -136,7 +148,10 @@ class ArenaMatch:
             opponent = fighters[1 - index]
             model.combat.enemy_id = opponent.actor_id
             defending = choices[opponent.actor_id] == "defend" and not opening[actor.actor_id]
-            spell = model.hero_spell(action, guarded=defending)
+            previous_spell = next((casts[actor.actor_id] for row in reversed(self.rounds)
+                                   if actor.actor_id in (casts := row.get("spellbook_casts", {}))), None)
+            spell = model.hero_spell(action, guarded=defending, variety=spell_styles.get(actor.actor_id),
+                                     previous=previous_spell)
             abilities[actor.actor_id] = spell
             actor.distraction = 0
             if action in (*DIRECTIONS, "first_aid"):

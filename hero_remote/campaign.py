@@ -35,18 +35,18 @@ from .gear_rules import RULE_VALUES, GearModifiers, RuleContext, rule_bonus, set
 from .gear_attachment import IMPORTANT_ITEM_EVENTS, ITEM_LINES, initial_taste, item_scene, taste_keys, taste_score
 from .guild_cards import ACTION as CARDS_ACTION, plan_card_visit, start_game as start_card_game
 from .gear_scars import add_scars
-from .hero_tactics import (PendingCombatDecision, combat_prior, conserve_resource, observed_lessons,
+from .hero_tactics import (PendingCombatDecision, combat_prior, combat_style_scores, conserve_resource, observed_lessons,
                            preferred_action as hero_preferred_action, remember_resource, resource_benefit)
 from .combat_resources import CLASS_COSTS
 from .inventory import (BUY_PRICE, GEAR, ITEM_NAMES, MAX_DURABILITY, RARITY_RANK, RARITY_ROLLS, REPLACEMENTS,
                         SELL_PRICE, SLOTS, SPOKEN_ITEM_NAMES, STACK_LIMIT, UNARMED_DAMAGE,
-                        Stack, acceptable, add, can_add, contextual_rating, count, describe_item, equipment_rating,
+                        Stack, add, can_add, contextual_rating, count, describe_item, equipment_rating,
                         equipment_stats, gear_allowed, gear_price, gear_properties, item_bonuses,
                         item_rarity, max_durability,
                         occupies_both_hands, property_skills, remove, repair_price, roll_properties, roll_rarity,
                         shop_price, take_equipment)
 from .item_journal import journal_catalog, silhouette_for
-from .learning import LearningState
+from .learning import LearningState, sample_action
 from .life_effects import (COUNTERACTIONS, LIFE_REVIEWS, RESPONSE_LINES, VOICE_LINES, advance_environment, counter_weight,
                            finish_rest, record_battle, update_nights)
 from .local_quests import (ARCHIVE_MAX_LEVEL, ARCHIVE_MIN_LEVEL, BEACON_STAGES, BEACON_STORY, CELLAR_MAX_LEVEL, FESTIVAL_QUESTS,
@@ -1028,21 +1028,38 @@ class Campaign:
             row.update(position=(x - 3 + (index % 6) * 1.2, y + (-4 if index < 6 else 4)), activity="sit")
         return rows[:12]
 
-    def _arena_decision(self, actor_id, facts, actions):
-        mind = self.minds["hero"] if actor_id in {self._surface_claimant(), "arena-sparring"} else self._mind(actor_id)
+    def _arena_decision(self, actor_id, facts, actions, *, player, episode_id, round_id):
+        if actor_id == "arena-sparring":
+            mind = Mind.from_seed(actor_id, self._weather_seed())
+        else:
+            mind = self._mind("hero" if player else actor_id)
+        lessons = mind.combat_lessons.get("arena", ())
+        facts["combat_lessons"] = sorted(lessons)
         attacks = facts["attack_damage"]
-        if (facts["hp"] > facts["incoming_damage"] and max(attacks.values()) >= facts["enemy_hp"]):
-            return max(attacks, key=attacks.get)
-        if ("first_aid" in actions and facts["hp"] * 5 <= facts["max_hp"] * 3
+        if facts["opponent_previous_action"] == "defend":
+            attacks = facts["guarded_damage"]
+        if facts["hp"] > facts["incoming_damage"] and max(attacks.values()) >= facts["enemy_hp"]:
+            actions = (max(attacks, key=attacks.get),)
+        elif ("first_aid" in actions and facts["hp"] * 5 <= facts["max_hp"] * 3
                 and facts["first_aid_health"] > facts["first_aid_incoming"]):
-            return "first_aid"
-        if "distract" in actions and facts["opponent_previous_action"] == "defend" and not facts["opening"]:
-            return "distract"
-        if action := conserve_resource(facts, mind.combat_lessons.get("arena", ())):
-            return action
-        observation = mind.observe("combat", "win_arena", facts, actions, ("arena",))
-        decision = choose(observation)
-        return decision.action_id
+            actions = ("first_aid",)
+        elif conserve_resource(facts, lessons):
+            actions = tuple(action for action in actions if action not in attacks or not facts["resource_costs"].get(action))
+            facts = {**facts, "attack_damage": {"attack": facts["attack_damage"]["attack"]},
+                     "guarded_damage": {"attack": facts["guarded_damage"]["attack"]}}
+        observation = mind.observe("arena_combat", "win_arena", facts, actions, ("arena",))
+        observation = replace(observation, actor_id="hero" if player else actor_id)
+        scores = dict.fromkeys(actions, 0) if len(actions) == 1 else combat_style_scores(observation)
+        observation = replace(observation, actions=tuple(scores))
+        seed = f"{self.seed}:{episode_id}:{round_id}:{actor_id}"
+        if len(actions) > 1 and facts["hp"] > facts["incoming_damage"] * 2:
+            facts["spell_variety"] = (seed, mind.traits.bravery, mind.traits.curiosity, mind.outlook.prudence)
+        if actor_id == "arena-sparring":
+            return sample_action(observation, scores, seed), None
+        decision, _, row_id = self._learning_choose(
+            observation, choose(observation, scores=scores), scores, episode_id=episode_id,
+            policy_kind="combat", variety=(seed, scores))
+        return decision.action_id, row_id
 
     def _advance_arena(self, now):
         world, match = self.world, self.arena_duel
@@ -1064,11 +1081,34 @@ class Campaign:
                 match.spectators = self._arena_spectators()
         elif tick >= match.next_round_tick:
             match.next_round_tick = tick + ARENA_ROUND_TICKS
+            pending = {}
 
             def decide(actor, facts, actions):
-                return players.get(actor, self)._arena_decision(actor, facts, actions)
+                campaign = players.get(actor, self)
+                action, row_id = campaign._arena_decision(actor, facts, actions, player=actor in players,
+                                                            episode_id=match.id, round_id=len(match.rounds) + 1)
+                if row_id is not None:
+                    pending[actor] = (campaign, row_id, facts["hp"], facts["enemy_hp"])
+                return action
 
             facts = match.resolve(decide)
+            for actor, (campaign, row_id, hp, enemy_hp) in pending.items():
+                rival = match.opponent(actor)["id"]
+                outcome = {
+                    "hp": facts["hp"][actor] - hp, "seconds": ARENA_ROUND_TICKS * TICK_SECONDS,
+                    "damage_dealt": min(enemy_hp, facts["damage"].get(rival, 0)),
+                    "resource_spent": facts["resources_spent"].get(actor, 0),
+                    "arena_result": ("draw" if match.outcome == "draw" else
+                                     "victory" if match.outcome == actor else "defeat" if match.outcome else "ongoing"),
+                }
+                if spell := facts["spellbook_casts"].get(actor):
+                    outcome["spellbook_cast"] = spell
+                campaign._learning_settle(row_id, outcome=outcome, defeat=outcome["arena_result"] == "defeat")
+                if actor not in players:
+                    host = campaign._surface_host
+                    host.learning.for_actor(actor).seconds += ARENA_ROUND_TICKS * TICK_SECONDS
+                    if self.shared_world:
+                        self.shared_world.players[host.shared_actor_id].dirty = True
             for actor, campaign in players.items():
                 campaign.arena_metrics["rounds"] += 1
                 other = match.opponent(actor)
@@ -2897,7 +2937,7 @@ class Campaign:
         }
 
     def _learning_choose(self, observation, prior_decision, scores=None, *, explore=(), episode_id=None,
-                         policy_kind=None):
+                         policy_kind=None, variety=None):
         actor = self._learning_actor(observation.actor_id)
         host = self._surface_host
         if actor not in ("hero", *ADVENTURERS) or prior_decision not in decision_options(observation):
@@ -2907,6 +2947,17 @@ class Campaign:
         tick = host.world.tick
         if scores is None:
             scores = prior_scores(observation)
+        social_margin = {"social_partner": 28, "social_reply": 12, "join_party": 6}.get(observation.situation)
+        if social_margin is not None and host.learning.enabled:
+            best = max(scores.values())
+            candidates = {action: score for action, score in scores.items() if best - score <= social_margin}
+            variety = (f"{state.identity}:{tick}:{state.sequence}:{episode_id}", candidates)
+        elif (observation.situation == "party_combat" and not observation.facts.get("elite_skill")
+              and not observation.facts.get("can_finish")
+              and observation.facts.get("hp", 100) * 5 > observation.facts.get("max_hp", 100) * 3):
+            candidates = {action: score - (4 if action == "assist_guard" else 0)
+                          for action, score in scores.items()}
+            variety = (f"{state.identity}:{tick}:{state.sequence}:{episode_id}", candidates)
         if policy_kind is None:
             policy_kind = {
                 "route": "travel", "surface_route": "travel", "outing": "travel", "quarry_path": "travel",
@@ -2917,7 +2968,7 @@ class Campaign:
         choice, source, row_id = state.choose(
             observation, prior_decision, scores, self._learning_context(holder), enabled=host.learning.enabled,
             epsilon=host.learning.epsilon, explore=explore, episode_id=episode_id, policy_kind=policy_kind,
-            tick=tick, measurement=self._learning_measure(actor), settle_at=settle_at,
+            tick=tick, measurement=self._learning_measure(actor), settle_at=settle_at, variety=variety,
         )
         local_goal = observation.facts.get("local_goals", {}).get(choice.action_id)
         if local_goal is not None:
@@ -3373,6 +3424,8 @@ class Campaign:
         if (self.pastime and self.pastime["action"] == "weather_shelter" and self._run_pastime(now)
                 or self._consider_life_response(now)):
             return
+        self._stow_empty_weapon()
+        self._equip_spare()
         if world.local_night_ticks_left:
             if self.pastime and self.pastime["action"] == CARDS_ACTION and self._run_pastime(now):
                 return
@@ -3395,8 +3448,6 @@ class Campaign:
             else:
                 self._move("guild_reception")
             return
-        self._stow_empty_weapon()
-        self._equip_spare()
         safe = PLACES[self.location].zone in SAFE_ZONES
         too_wounded = self._too_wounded_for_expedition()
         if safe and too_wounded:
@@ -3996,6 +4047,7 @@ class Campaign:
             facts["potions"] = stock["potions"]
             facts["enemy_level"] = enemy.level
             facts["elite_skill"] = world.elite_skill()
+            facts["can_finish"] = enemy.hp <= world.attack_damage(world.hero, enemy, "attack") + 3
             facts["resource"] = world.combat_resource(companion, member=member)
             visitor = self._social_actor_id()
             team = tuple(peer for peer in self.party if peer != member)
@@ -4163,11 +4215,42 @@ class Campaign:
                 probes = self._combat_probe_options(fight, enemy, facts, options, legal, finishing, blocked_weapon)
                 if probes:
                     observation = replace(observation, actions=tuple(dict.fromkeys((*options, *probes))))
+                variety = None
+                available_attacks = facts["attack_damage"]
+                if (choice.action_id in available_attacks and len(options) > 1 and not finishing
+                        and not blocked_weapon and not self.retreating and not self.world.rage_active
+                        and actor.hp > facts["reserve_hp"] + 2 * incoming
+                        and (not fight.group_required or fight.assistance)):
+                    candidates = combat_style_scores(replace(observation, actions=options))
+                    if enemy.kind == "training" or facts["elite_skill"] or choice.action_id == facts["preferred_tactic"]:
+                        candidates = {action: score for action, score in candidates.items() if action in ATTACKS}
+                    if action := conserve_resource(facts, lessons):
+                        candidates = {key: score for key, score in candidates.items()
+                                      if key == action or not facts["resource_costs"].get(key)}
+                    variety = (f"{self.seed}:{episode_id}:{fight.round_id}:{actor_id}", candidates)
                 choice, learning_source, row_id = self._learning_choose(
-                    observation, choice, scores, explore=probes, episode_id=episode_id, policy_kind="combat")
+                    observation, choice, scores, explore=probes, episode_id=episode_id, policy_kind="combat",
+                    variety=variety)
                 source = learning_source or source
+            elif (choice.action_id == "attack" and "defend" in options and not finishing_round
+                  and not facts["preferred_tactic"] and not facts["elite_skill"]
+                  and facts["previous_action"] == "attack" and actor.hp * 2 > actor.max_hp
+                  and facts["previous_damage_taken"] * 5 >= actor.max_hp):
+                temperament = facts["temperament"]
+                guard = {"presses_a_weak_opponent": -30, "protects_itself_under_pressure": -15,
+                         "follows_openings": -23}[temperament]
+                action = sample_action(observation, {"attack": 0, "defend": guard},
+                                       f"{self.seed}:{episode_id}:{fight.round_id}:{actor_id}")
+                if action != choice.action_id:
+                    choice = next(option for option in decision_options(observation) if option.action_id == action)
+                    source = "personality"
             self._record_choice(actor_id, "combat", choice, source)
             if world.submit(actor_id, world.combat_token(actor_id), choice.action_id, now):
+                if (actor_id == "hero" and choice.action_id == "magic" and not finishing and not facts["elite_skill"]
+                        and actor.hp > facts["reserve_hp"] + 2 * incoming):
+                    mind = self.minds["hero"]
+                    fight.spell_variety = (f"{self.seed}:{episode_id}:{fight.round_id}", mind.traits.bravery,
+                                           mind.traits.curiosity, mind.outlook.prudence)
                 if row_id is not None:
                     self._combat_learning[actor_id] = PendingCombatDecision(row_id, round_token, choice.action_id,
                                                                           source == "exploration")
@@ -4231,6 +4314,8 @@ class Campaign:
                      "escaped": actor_id in details["escaped"]}
             if spent := details.get("resources_spent", {}).get(actor_id):
                 extra["resource_spent"] = spent
+            if spell := details.get("spellbook_casts", {}).get(actor_id):
+                extra["spellbook_cast"] = spell
             if action in support:
                 field, outcome = support[action]
                 if amount := details.get(field):
@@ -6983,30 +7068,36 @@ class Campaign:
                 return True
         return False
 
-    def _spare_gear(self):
+    def _spare_gear(self, *, include_keepsake=False):
         return [stack for stack in self.backpack if stack.item in GEAR and stack.durability != 0
-                and (stack.uid is None or stack.uid != self.keepsake_uid)]
+                and (include_keepsake or stack.uid is None or stack.uid != self.keepsake_uid)]
 
     def _keep_as_memento(self, stack):
         if (self.keepsake_uid is not None or stack.uid not in self._worn_uids or self._affection().get(stack.uid, 0) < 15
-                or not self._worn_item_outclassed(stack)):
+                or self._wearable_gear(stack.item, stack.durability) or self._has_stronger_equipped_gear(stack)):
             return False
         self.keepsake_uid = stack.uid
         event = self.world.record("keepsake_set", "hero", item=stack.item, uid=stack.uid)
         self._item_episode(stack, "item_keepsake", event=event)
         return True
 
-    def _worn_item_outclassed(self, stack):
+    def _has_stronger_equipped_gear(self, stack):
         slot = GEAR[stack.item]
         current = self.equipment[slot]
-        if not self._wearable_gear(stack.item, stack.durability):
-            return True
         if not current or not self._wearable_gear(current, self.durability[slot]):
             return False
         old = self._gear_rating(stack.item, stack.rarity, stack.durability, stack.property_ids)[0]
         new = self._gear_rating(current, self.equipment_rarity[slot], self.durability[slot],
                                 self.equipment_properties.get(slot, ()))[0]
-        return 0 not in acceptable({0: old, 1: new})
+        return new > old
+
+    def _release_outclassed_keepsake(self):
+        if self.keepsake_uid is None:
+            return
+        keepsake = next((stack for stack in self.backpack if stack.uid == self.keepsake_uid and stack.item in GEAR),
+                        None)
+        if keepsake is None or self._has_stronger_equipped_gear(keepsake):
+            self.keepsake_uid = None
 
     def _sell_spares(self, spares):
         spares = [stack for stack in spares if stack.uid != self.keepsake_uid or stack.uid is None]
@@ -7402,7 +7493,7 @@ class Campaign:
 
     def _consider_gear(self, slot):
         current = self._worn_stack(slot) if self.equipment[slot] else None
-        candidates = [stack for stack in self._spare_gear()
+        candidates = [stack for stack in self._spare_gear(include_keepsake=current is None)
                       if GEAR[stack.item] == slot and self._wearable_gear(stack.item, stack.durability)]
         if current and self._wearable_gear(current.item, current.durability):
             candidates.insert(0, current)
@@ -7456,9 +7547,12 @@ class Campaign:
             else:
                 reason = "equal"
         progress = self._active_set_progress()
-        self.world.record("gear_choice", "hero", slot=description["slot"], shape=description.get("shape"),
-                          item=selected.item, uid=selected.uid, rarity=selected.rarity, reason=reason, equipped=True,
-                          **({"set_progress": progress} if progress else {}))
+        event = self.world.record("gear_choice", "hero", slot=description["slot"], shape=description.get("shape"),
+                                  item=selected.item, uid=selected.uid, rarity=selected.rarity, reason=reason,
+                                  equipped=True, **({"set_progress": progress} if progress else {}))
+        if (alternative and self._affection().get(alternative.uid, 0) >= 25
+                and reason in {"stronger", "set_bonus", "rule_applies"}):
+            self._item_episode(alternative, "item_replaced", event=event)
 
     def _equip_acquired_gear(self, item, rarity=None, *, acquisition=None, event=None):
         slot = GEAR[item]
@@ -7720,6 +7814,8 @@ class Campaign:
             raise ValueError("equipment unavailable")
         if self.equipment[slot] is not None:
             self._pack_worn_item(slot)
+        if uid is not None and uid == self.keepsake_uid:
+            self.keepsake_uid = None
         self.equipment[slot] = item
         self.equipment_uid[slot] = uid or self._allocate_item_uid()
         self._pack_gear_since.pop(self.equipment_uid[slot], None)
@@ -7732,6 +7828,7 @@ class Campaign:
             item, rarity, seed=f"{self.seed}:{self.equipment_uid[slot]}", keep=property_ids)
         capacity = self._max_worn_durability(slot)
         self.durability[slot] = capacity if durability is None else min(capacity, durability)
+        self._release_outclassed_keepsake()
         self._sync_equipment_bonuses()
         event = self.world.record("equipped", "hero", slot=slot, item=item, rarity=self.equipment_rarity[slot],
                                   uid=self.equipment_uid[slot], property_ids=self.equipment_properties[slot])
@@ -7859,7 +7956,9 @@ class Campaign:
             self._forget_item(broken.uid)
 
     def _equip_spare(self):
-        slots = dict.fromkeys(GEAR[stack.item] for stack in self._spare_gear()
+        slots = dict.fromkeys(GEAR[stack.item] for stack in self._spare_gear(include_keepsake=True)
+                              if (not self.equipment[GEAR[stack.item]]
+                                  or stack.uid is None or stack.uid != self.keepsake_uid)
                               if self._has_ammunition(stack.item)
                               and self._is_upgrade(stack.item, stack.rarity, stack.durability, stack.property_ids))
         equipped = False

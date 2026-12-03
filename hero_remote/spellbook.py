@@ -1,5 +1,7 @@
 """Training catalogue and combat profiles for the two caster classes."""
 from dataclasses import dataclass
+from math import exp
+from random import Random
 
 
 @dataclass(frozen=True)
@@ -104,7 +106,8 @@ def study_choice(actor, mind, budget, *, in_party=False):
     ))
 
 
-def best_spell(actor, effects, *, guarded=False, interrupt=False, deficit=0, incoming=0, mana=None):
+def best_spell(actor, effects, *, guarded=False, interrupt=False, deficit=0, incoming=0, mana=None,
+               variety=None, previous=None):
     ready = [spell for spell in known_spells(actor)
              if spell.effect in effects and (mana is None or spell.mana_cost <= mana)]
     if not ready:
@@ -120,8 +123,21 @@ def best_spell(actor, effects, *, guarded=False, interrupt=False, deficit=0, inc
             power *= .57
         return power
 
-    return max(ready, key=lambda spell: (
+    def efficiency(spell):
+        return value(spell) / (1 + .11 * (spell.rounds - 2))
+
+    best = max(ready, key=lambda spell: (
         interrupt and spell.effect == "interrupt",
-        value(spell) / (1 + .11 * (spell.rounds - 2)),
+        efficiency(spell),
         -spell.level,
     ))
+    if variety is None or interrupt or effects != ATTACK_EFFECTS:
+        return best
+    seed, bravery, curiosity, prudence = variety
+    candidates = [spell for spell in ready if efficiency(spell) >= efficiency(best) - max(2, efficiency(best) / 5)]
+    style = {"damage": (bravery - 50) / 30, "radiance": (bravery - 50) / 30,
+             "pierce": (prudence - 50) / 30, "swift": (curiosity - 50) / 30}
+    weights = [exp((efficiency(spell) - efficiency(best) + style.get(spell.effect, 0)
+                    - (1.5 if spell.id == previous else 0)) / (1.5 + curiosity / 100))
+               for spell in candidates]
+    return Random(f"spell-choice:{seed}").choices(candidates, weights=weights)[0]
