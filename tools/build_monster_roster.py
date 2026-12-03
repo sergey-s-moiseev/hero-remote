@@ -503,7 +503,7 @@ def build(kind):
 def write_registry():
     rows = ["extends RefCounted", "", "# Generated from monster_roster.py by tools/build_monster_roster.py.",
             "const MODELS := {"]
-    rows.extend(f'\t"{kind}": preload("res://assets/encounters/{kind}.glb"),' for kind in MONSTERS)
+    rows.extend(f'\t"{kind}": "res://assets/encounters/{kind}.glb",' for kind in MONSTERS)
     rows.extend(["}", "const POSES := {"])
     rows.extend(f'\t"{kind}": "{mob.body}",' for kind, mob in MONSTERS.items())
     rows.extend(["}", ""])

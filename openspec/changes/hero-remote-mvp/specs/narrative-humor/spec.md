@@ -236,9 +236,13 @@ In the Hero, Peace, Fight and Replica tabs, the diary SHALL show the entire self
 - **THEN** the diary shows a thumbnail of an object or an interlocutor. In a single entry, the card is immediately visible. In a group, the summary can show a thumbnail of a postcard, and the card itself is available in detail.
 
 #### Scenario: Opening a party entry from the character card
-- **WHEN** the player selects a Party History entry in the character card
+- **WHEN** the player selects a Party History entry in the character card on a tablet or desktop
 - **THEN** the journal opens on the Hero tab, expands the matching episode if needed, and scrolls to and focuses the selected entry
 - **AND** the regular journal timeline remains available, including earlier pages.
+
+#### Scenario: Party card on a phone
+- **WHEN** the player opens the Party tab on a phone
+- **THEN** the tab shows the roster with the Party History section hidden.
 
 ### Requirement: Local recording time
 The tape and the full diary SHALL show the time of the event in the `[HH:MM]` format in the browser time zone. The server stores the real moment of the event separately from the game tick. The old timeless record shows `[—]`.

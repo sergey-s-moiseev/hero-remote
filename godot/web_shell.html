@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Wayward</title>
+  <script>
+    const executable = location.pathname.endsWith("/profile/") || location.pathname.endsWith("/profile/index.html")
+      ? "../index" : "index";
+    const wasm = document.createElement("link");
+    wasm.rel = "preload";
+    wasm.href = executable + ".wasm";
+    wasm.as = "fetch";
+    wasm.crossOrigin = "anonymous";
+    document.head.append(wasm);
+  </script>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #261d16; }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <script src="$GODOT_URL"></script>
+  <script>
+    const canvas = document.getElementById("canvas");
+    const send = (type, data = {}) => {
+      if (parent !== window) parent.postMessage({type, ...data}, location.origin);
+    };
+    const resize = () => {
+      const light = Boolean(parent.heroRemoteLightGraphics);
+      const limit = light ? 720 : 1600;
+      const ratio = Math.min(light ? 1 : devicePixelRatio || 1, limit / Math.max(innerWidth, innerHeight));
+      canvas.width = Math.max(1, Math.round(innerWidth * ratio));
+      canvas.height = Math.max(1, Math.round(innerHeight * ratio));
+    };
+    addEventListener("resize", resize);
+    addEventListener("message", event => {
+      if (event.origin === location.origin && event.source === parent && event.data === "hero-remote-resize") resize();
+    });
+    resize();
+    canvas.addEventListener("webglcontextlost", () => send("hero-remote-scene-error"), {once: true});
+    const config = $GODOT_CONFIG;
+    config.fileSizes[executable + ".wasm"] = config.fileSizes["index.wasm"];
+    const pack = "index.pck";
+    const engine = new Engine({...config, executable, canvas, canvasResizePolicy: 0, focusCanvas: false});
+
+    async function loadPack() {
+      const response = await fetch(pack);
+      if (!response.ok || !response.body) throw new Error("Unable to download the Godot pack");
+      const total = config.fileSizes[pack];
+      const bytes = new Uint8Array(total);
+      const reader = response.body.getReader();
+      let current = 0;
+      try {
+        while (true) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          bytes.set(value, current);
+          current += value.length;
+          send("hero-remote-scene-progress", {current, total});
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const header = new DataView(bytes.buffer);
+      if (current !== total || current < 4 || header.getUint32(0) !== 0x47445043) {
+        throw new Error("Incomplete or invalid Godot pack");
+      }
+      await engine.preloadFile(bytes.buffer, pack);
+    }
+
+    Promise.all([engine.init(executable), loadPack()]).then(() => engine.start({
+      args: ["--main-pack", pack, ...config.args],
+    })).catch(error => {
+      console.error(error);
+      send("hero-remote-scene-error");
+    });
+  </script>
+</body>
+</html>

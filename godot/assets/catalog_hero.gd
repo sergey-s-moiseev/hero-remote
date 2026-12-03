@@ -1,6 +1,7 @@
 extends Node3D
 
 const MODELS := "res://hero_catalog/"
+const LIGHT_MODELS := "res://hero_catalog_light/"
 const WARDROBE := "res://assets/wardrobe/"
 const BODY_SUFFIX := {0: "", 1: "-slim", 2: "-fuller"}
 const SKIN_SCALES := [Vector3.ONE, Vector3(1.035, 1.15, 1.24),
@@ -50,17 +51,26 @@ var _last_blink := 0.0
 static var wardrobe_scenes := {}
 
 
-static func available(profile: String) -> bool:
-	for suffix in ["", "-slim", "-fuller", "-hair"]:
-		if not ResourceLoader.exists(MODELS + profile + suffix + ".glb"):
-			return false
-	return true
+static func model_path(profile: String, build: int, directory := MODELS) -> String:
+	return directory + profile + BODY_SUFFIX[clampi(build, 0, 2)] + ".glb"
 
 
-func configure(profile: String, appearance: Dictionary) -> void:
+static func directory_for(profile: String, build: int, full_detail := true) -> String:
+	if full_detail and ResourceLoader.exists(model_path(profile, build)):
+		return MODELS
+	if ResourceLoader.exists(model_path(profile, build, LIGHT_MODELS)):
+		return LIGHT_MODELS
+	return MODELS
+
+
+static func available(profile: String, build := 0) -> bool:
+	return ResourceLoader.exists(model_path(profile, build, directory_for(profile, build)))
+
+
+func configure(profile: String, appearance: Dictionary, directory := MODELS) -> void:
 	var build := clampi(int(appearance.get("torso", 0)), 0, 2)
 	if fitted_profile != profile or fitted_build != build:
-		_mount_model(profile, build)
+		_mount_model(profile, build, directory)
 	var shape := face.mesh as ArrayMesh
 	for index in shape.get_blend_shape_count():
 		var name := String(shape.get_blend_shape_name(index))
@@ -79,7 +89,7 @@ func grip(side: String, closed: bool, curl := 1.0) -> void:
 		face.set_blend_shape_value(index, curl if closed else 0.0)
 
 
-func _mount_model(profile: String, build: int) -> void:
+func _mount_model(profile: String, build: int, directory: String) -> void:
 	if actor:
 		remove_child(actor)
 		actor.queue_free()
@@ -89,7 +99,7 @@ func _mount_model(profile: String, build: int) -> void:
 	_outfit_fx_grade = ""
 	worn_style = ""
 	layers.clear()
-	var model := load(MODELS + profile + BODY_SUFFIX[build] + ".glb") as PackedScene
+	var model := load(model_path(profile, build, directory)) as PackedScene
 	actor = model.instantiate() as Node3D
 	add_child(actor)
 	actor.scale = Vector3.ONE * 1.82 * EquipmentFit.body_size(profile)
@@ -114,7 +124,7 @@ func _mount_model(profile: String, build: int) -> void:
 	var attachment := BoneAttachment3D.new()
 	attachment.bone_name = "head"
 	rig.add_child(attachment)
-	var hair_scene := load(MODELS + profile + "-hair.glb") as PackedScene
+	var hair_scene := load(directory + profile + "-hair.glb") as PackedScene
 	hair = hair_scene.instantiate() as Node3D
 	attachment.add_child(hair)
 	hair.transform = rig.get_bone_global_rest(rig.find_bone("head")).affine_inverse() \

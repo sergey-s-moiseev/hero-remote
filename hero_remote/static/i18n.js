@@ -1,4 +1,31 @@
 const englishMessages = Object.freeze({
+  "Трёхмерная сцена": "3D scene",
+  "Отключите, чтобы играть на карте и меньше загружать.": "Turn off to play on the map and download less.",
+  "Загружаем 3D. Пока можно играть на карте.": "Loading 3D. You can keep playing on the map.",
+  "3D не загрузилось. Можно играть на карте.": "3D failed to load. You can keep playing on the map.",
+  "Загружаем город…": "Loading the town…",
+  "Запускаем сцену…": "Starting the scene…",
+  "Загрузка трёхмерной сцены": "Loading the 3D scene",
+  "Играть на карте": "Play on the map",
+  "Управление игрой": "Game controls",
+  "Персонаж": "Character",
+  "Влияние": "Influence",
+  "Задания": "Quests",
+  "Куда путь держишь?": "Where are you headed?",
+  "Куда ноги доведут. Пока не жалуются.": "Wherever my feet take me. They haven’t complained yet.",
+  "Хорошо хоть знакомое лицо встретилось.": "It’s good to see a familiar face.",
+  "Значит, день уже не зря.": "Then the day hasn’t been a waste.",
+  "Успеваешь передохнуть между делами?": "Finding time to rest between jobs?",
+  "Как раз пытаюсь вспомнить, как это делается.": "I’m trying to remember how that works.",
+  "Есть минутка перевести дух?": "Got a minute to catch your breath?",
+  "Есть. Давай её никому не обещать.": "I do. Let’s keep it that way.",
+  "Сегодня тихо, как думаешь?": "Quiet today, don’t you think?",
+  "Лучше не говори это слишком громко.": "Best not to say that too loudly.",
+  "Как держишься?": "How are you holding up?",
+  "Пока сапоги целы, всё в порядке.": "As long as my boots hold together, I’m fine.",
+  "Далеко уже удалось уйти?": "How far have you made it?",
+  "Дальше, чем хотелось. Ближе, чем надо.": "Farther than I wanted. Closer than I need to be.",
+  "Почтение богу по имени {0}.": "My respects to the god named {0}.",
   "Самовольцы — браузерная игра": "The Wayward — a browser game",
   "Главное меню": "Main navigation",
   "О мире": "The world",
@@ -3914,7 +3941,12 @@ function t(message, ...values) {
     if (translation) return translation.replace(/\{(\d+)\}/g, (_, index) => String(values[index]));
     return message.reduce((text, part, index) => index ? text + values[index - 1] + part : part, "");
   }
-  return gameLanguage === "en" && Object.hasOwn(englishMessages, message) ? englishMessages[message] : message;
+  if (gameLanguage === "en" && typeof message === "string") {
+    const greeting = message.match(/^Почтение богу по имени (.+?)\. (.+)$/);
+    if (greeting) return t`Почтение богу по имени ${greeting[1]}.` + " " + t(greeting[2]);
+    if (Object.hasOwn(englishMessages, message)) return englishMessages[message];
+  }
+  return message;
 }
 
 function localizeMarkup(root) {

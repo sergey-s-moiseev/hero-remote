@@ -118,8 +118,10 @@ def best_spell(actor, effects, *, guarded=False, interrupt=False, deficit=0, inc
             return min(incoming, power) + (2 if spell.effect == "aegis" and incoming > power else 0)
         if guarded and spell.effect != "pierce":
             power *= .57
-        if interrupt and spell.effect == "interrupt":
-            return power + 15
         return power
 
-    return max(ready, key=lambda spell: (value(spell) / (1 + .11 * (spell.rounds - 2)), -spell.level))
+    return max(ready, key=lambda spell: (
+        interrupt and spell.effect == "interrupt",
+        value(spell) / (1 + .11 * (spell.rounds - 2)),
+        -spell.level,
+    ))

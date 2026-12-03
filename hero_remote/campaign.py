@@ -192,6 +192,7 @@ QUESTS = {
 QUEST_ROTATION = ("field", "forest", "archive", "boss_room", "records_vault", "cistern",
                   "pantry", "antechamber", "pump_room", "warden_room", "overseer_room")
 RECOVERY_QUESTS = frozenset(("archive", "pantry", "records_vault"))
+CLEARANCE_QUESTS = frozenset(("forest", "antechamber", "cistern", "pump_room"))
 QUEST_LEVEL_WINDOW = 3
 LESSONS = ((1, "Удар по предмету спора"), (2, "Самооборона по инструкции"), (3, "Доврачебное зельеварение"))
 RANKS = ((0, "Вне штата"), (1, "Стажёр с печатью"), (3, "Штатный герой"), (6, "Ветеран отчётности"))
@@ -692,7 +693,7 @@ class Campaign:
                 "sign_pending": world.pending_sign is not None,
                 "sign_effects": {name: effect["hits"] for name, effect in signs.items()},
                 "sign_modifiers": {name: effect["modifier"] for name, effect in signs.items()},
-                "status_effects": effects,
+                "status_effects": effects, "intoxication": self.world.intoxication,
                 "sign_wait_until": self.sign_wait_until,
                 "durability": {slot: {"current": value, "max": self._max_worn_durability(slot)}
                                for slot, value in self.durability.items() if self.equipment[slot]},
@@ -1309,6 +1310,7 @@ class Campaign:
                 "equipment": solo.equipment if solo else STARTER_EQUIPMENT.copy(),
                 "equipment_details": details,
                 "status_effects": solo._status_snapshots() if solo else [],
+                "intoxication": solo.world.intoxication if solo else 0,
                 "fatigue": self._night_fatigue(),
                 "pet": pet, "pet_skill": PET_SKILLS.get(pet), "pet_rank": stock.get("pet_rank", 0),
                 "buff": {"id": buff_id, "name": buff.name, "description": buff.description,
@@ -4439,15 +4441,22 @@ class Campaign:
                 if self.shared_world and not self.solo_adventurer:
                     self.shared_world.outcome(self, event, hero_outcome)
                 self.minds[enemy_id].remember(event.seq, enemy_outcome, ("hero",), important=kind == "boss")
-                if self.location not in UNDERGROUND:
-                    self.occupancies[self.location] = "avoided"
-                elif "hero" not in escaped:
-                    if kind == "mimic" and self.location in self.chests:
-                        self._leave_chest(self.chests[self.location])
-                    elif kind != "mimic":
+                enemy_escaped = enemy_id in escaped
+                if enemy_escaped:
+                    if kind == "mimic":
+                        if self.location in self.chests:
+                            self._leave_chest(self.chests[self.location])
+                    elif self.location in UNDERGROUND:
                         self._remove_room_enemy()
+                    elif self.location in CLEARANCE_QUESTS:
+                        self.occupancies[self.location] = "cleared"
+                    else:
+                        self.occupancies[self.location] = "avoided"
+                    self._complete_cleared_objectives()
+                elif self.location not in UNDERGROUND:
+                    self.occupancies[self.location] = "avoided"
                 self.retreating = self.retreating or "hero" in escaped
-                self._release_surface(defeated=enemy_id in escaped)
+                self._release_surface(defeated=enemy_escaped)
                 if ("hero" in escaped and world.night_ticks_left
                         and self.location in ENCOUNTERS and self.location != "field"):
                     self._flee_surface(self.location, ARRIVALS[self.location], self.location)
@@ -4523,10 +4532,12 @@ class Campaign:
                     bounty = self._hire_fee() + 12
                     world.change_gold(bounty, "combat")
                     world.record("hire_hunt_paid", "hero", gold=bounty, location=self.location)
-            if (self.quest and self.quest.template == self.location and self.location != "forest"
-                    and self.location not in RECOVERY_QUESTS and kind != "mimic"
-                    and not self._room_remaining(self.location)):
-                self._complete_quest()
+            if kind != "mimic":
+                self._complete_cleared_objectives()
+                if (self.quest and self.quest.template == self.location
+                        and self.location not in CLEARANCE_QUESTS | RECOVERY_QUESTS
+                        and not self._room_remaining(self.location)):
+                    self._complete_quest()
             if (kind == "seal_guard" and self.side_quest and self.side_quest.status == "accepted"):
                 if rewarded:
                     self.world.record("quest_token", "hero", quest_id=self.side_quest.quest_id)
@@ -5743,6 +5754,12 @@ class Campaign:
             extra = {"social": 1. if completed else -.25, "relationship_delta": change}
             self._learning_settle(receipt, outcome=outcome, extra=extra)
         self._learning_finish("pastime", extra={"social": 1. if completed else -.25, "relationship_delta": changes[0]})
+
+    def _complete_cleared_objectives(self):
+        for quest in (self.quest, self.side_quest):
+            if (quest and quest.status == "accepted" and quest.template in CLEARANCE_QUESTS
+                    and self.occupancies.get(quest.template) == "cleared"):
+                self._complete_quest(quest)
 
     def _complete_quest(self, quest=None):
         quest = quest or self.quest
@@ -8100,6 +8117,7 @@ class Campaign:
             self.retreating = True
             self._move("square")
             return
+        self._complete_cleared_objectives()
         must_retreat = self._too_wounded_for_expedition() or (grouped and not self._able_party())
         if not (grouped and (self.retreating or must_retreat)) and self._check_chest(now):
             return
@@ -8229,8 +8247,6 @@ class Campaign:
                     self._move(target)
                 return
         if self.location == "forest":
-            if self.quest and self.quest.template == "forest" and self.occupancies.get("forest") == "cleared":
-                self._complete_quest()
             self.retreating = True
         elif self.location == "field":
             if self.pastime or not self.quest or self.quest.template == "field":

@@ -11,11 +11,19 @@ The client SHALL present email verification, God naming, and hero creation in se
 
 ### Requirement: Game and Client Build Version
 
-The web player SHALL show the game release version and the current client build number in the lower-right corner of the entry, creation, and play screens. Both values SHALL come from the server version endpoint.
+The web player SHALL show the game release version and the current client build number on the entry, creation, and desktop play screens. Both values SHALL come from the server version endpoint.
+
+#### Scenario: Identify the build on desktop
+- **WHEN** a player opens the world in a desktop browser
+- **THEN** the release version and client build match the values returned by the server.
 
 ### Requirement: Equipment Fitting Preview Readiness
 
 The fitting room SHALL clear its loading message and enable editing when the preview has rendered the configured character and published its editing targets.
+
+#### Scenario: Open the fitting room
+- **WHEN** the fitting preview finishes rendering and reports its editing targets
+- **THEN** the loading message clears and the reported targets can be edited.
 
 ### Requirement: Patron on Character Cards
 

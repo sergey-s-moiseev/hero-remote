@@ -65,6 +65,8 @@ const ROUND_SECONDS := 0.95
 static var ANIMATION := "mixamo"
 
 var fit_profile := ""
+var full_catalog := true
+var _catalog_directory := ""
 var fitted_parts := {}
 var body: Node3D
 var outfit: Node3D
@@ -119,7 +121,10 @@ var _set_effect: GearSetEffect
 func configure(profile: String, equipment: Dictionary = STARTER_GEAR, details: Dictionary = {},
 		sleeping: bool = false, appearance: Dictionary = {}, level := 1.0) -> void:
 	var requested := profile if BODIES.has(profile) else "male"
-	if requested != fit_profile or appearance != fitted_parts:
+	var build := int(appearance.get("torso", 0))
+	var directory := CatalogHero.directory_for(requested, build, full_catalog)
+	if requested != fit_profile or appearance != fitted_parts or directory != _catalog_directory:
+		_catalog_directory = directory
 		_fit_body(requested, appearance)
 	_apply_equipment(SLEEP_GEAR if sleeping else equipment, {} if sleeping else details)
 	set_level(level)
@@ -153,10 +158,10 @@ func _fit_body(requested: String, appearance: Dictionary) -> void:
 	add_child(body)
 	add_child(outfit)
 	prototype_outfit.clear()
-	if fitted_parts.get("model") in ["meshy", "catalog"] or CatalogHero.available(fit_profile):
+	if fitted_parts.get("model") in ["meshy", "catalog"] or CatalogHero.available(fit_profile, int(fitted_parts.get("torso", 0))):
 		meshy = MeshyHero.new()
 		add_child(meshy)
-		meshy.configure(fit_profile, fitted_parts)
+		meshy.configure(fit_profile, fitted_parts, _catalog_directory)
 		for part in body.find_children("*", "MeshInstance3D", true, false):
 			part.hide()
 		prototype_outfit = outfit.find_children("*", "MeshInstance3D", true, false)
@@ -393,6 +398,14 @@ func uses_mixamo() -> bool:
 	return false
 
 
+func spell_origin() -> Vector3:
+	if is_instance_valid(meshy) and meshy.hand_sockets.has("R"):
+		return meshy.hand_sockets.R.global_position
+	if joints.has("ArmR"):
+		return joints.ArmR[0].to_global(Vector3.DOWN * .39)
+	return global_position + Vector3.UP * 1.08
+
+
 func play_presentation_clip(clip: StringName) -> bool:
 	if clip in [&"laugh", &"cheering_2", &"victory_idle", &"victory_idle_3"]:
 		_smile_time = 2.0
@@ -626,7 +639,7 @@ func _update_generated(slot: String, item: Variant, visual: Dictionary, stowed: 
 		if cape:
 			clearance = .50 if cape.get_meta("back_model", "") == "pack_cloak" else .43
 		back_offset = EquipmentVisual.SHIELD_CLEARANCE - clearance
-	var key := [item, visual, stowed, back_offset, pendant_clearance]
+	var key := [item, visual, stowed, back_offset, pendant_clearance, EquipmentVisual.gear_revision]
 	if slot == "back" and is_instance_valid(meshy) and meshy.catalog:
 		key.append(meshy.catalog.worn_style)
 	var key_name := slot + "_mesh"
@@ -901,6 +914,13 @@ func _make_mug(parent: Node3D, offset: Vector3) -> Node3D:
 	return mug
 
 
+func sway_intoxicated(level: float, clock: float, delta: float, standing: bool) -> void:
+	var target := 0.0
+	if standing and level > 0.0:
+		target = (sin(clock * 2.5) + 0.35 * sin(clock * 4.1)) * level * 0.042
+	rotation.z = lerpf(rotation.z, target, 1.0 - exp(-delta * 10.0))
+
+
 func animate(delta: float, distance: float, speed: float, action: String, elapsed: float) -> void:
 	if fit_profile.is_empty():
 		return
@@ -1058,10 +1078,21 @@ func _set_foot(limb: String, phase: float) -> void:
 
 func _action_arms(action: String, elapsed: float) -> Vector2:
 	match action:
-		"attack", "strike", "magic":
+		"attack", "strike", "magic", "spell_fire":
 			var swing := smoothstep(0.12, 0.29, elapsed) * (1.0 - smoothstep(0.33, 0.55, elapsed))
 			var windup := smoothstep(0.0, 0.12, elapsed) * (1.0 - smoothstep(0.12, 0.28, elapsed))
 			return Vector2(0.87 * windup - 1.89 * swing, -0.26 - 0.35 * swing)
+		"spell_ice", "spell_light":
+			var jab := smoothstep(.04, .22, elapsed) * (1.0 - smoothstep(.26, .47, elapsed))
+			return Vector2(-1.54 * jab, -.24)
+		"spell_storm":
+			var raise_arm := smoothstep(.03, .14, elapsed) * (1.0 - smoothstep(.20, .42, elapsed))
+			return Vector2(-2.48 * raise_arm, -1.08 * raise_arm)
+		"spell_arcane", "spell_water", "spell_nature", "spell_bless":
+			var lift := smoothstep(.03, .28, elapsed) * (1.0 - smoothstep(.36, .55, elapsed))
+			return Vector2(-.81 * lift, -1.25 * lift)
+		"spell_ward":
+			return Vector2(-.78, -1.07)
 		"shoot":
 			var draw := smoothstep(0.0, 0.18, elapsed) * (1.0 - smoothstep(0.28, 0.55, elapsed))
 			return Vector2(-0.8 * draw, -1.43 * draw)

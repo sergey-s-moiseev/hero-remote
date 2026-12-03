@@ -278,9 +278,15 @@ def outing_snapshot(solo, standing_roster=()):
         return leg
 
     completed = []
+    fight = solo.world.combat
+    cast = None
     for event in reversed(solo.world.events):
         if event.tick < solo.world.tick - 20 or event.kind == "defeat":
             break
+        if (cast is None and fight and event.kind == "round_resolved"
+                and event.tick >= solo.world.tick - 4 and event.details.get("encounter_id") == fight.encounter_id
+                and (spell := event.details.get("spellbook_casts", {}).get("hero"))):
+            cast = {"seq": event.seq, "id": spell}
         if event.kind != "arrived":
             continue
         origin, destination = event.details["origin"], event.details["destination"]
@@ -292,7 +298,6 @@ def outing_snapshot(solo, standing_roster=()):
                        tavern_bed=event.details.get("tavern_bed"))
             )))
 
-    fight = solo.world.combat
     opponent = solo.world.actors[fight.enemy_id].kind if fight else None
     standing = standing_at(location) if standing_roster and not travel and not fight else None
     return {"location": location, "position": ARRIVALS[location], "standing_position": standing,
@@ -300,6 +305,7 @@ def outing_snapshot(solo, standing_roster=()):
             "hospital_bed": solo.hospital_bed if solo._recovering_at_hospital() else None,
             "travel": standing_leg(travel) if travel else None,
             "pursuit": solo._pursuit(), "opponent": opponent,
+            **({"cast": cast} if cast else {}),
             "completed": list(reversed(completed)), "tick": solo.world.tick,
             "pastime": {key: value for key, value in solo.pastime.items() if key != "social_contact"}
             if solo.pastime else None,

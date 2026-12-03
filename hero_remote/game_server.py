@@ -10,6 +10,7 @@ from dataclasses import asdict, fields
 from functools import partial
 from logging import getLogger
 from pathlib import Path
+import re
 from secrets import compare_digest
 from threading import BoundedSemaphore
 from time import monotonic
@@ -445,24 +446,50 @@ def create_app(path=None, *, postgres_dsn=None, account_secret=None, send_code=N
     godot = Path(__file__).resolve().parents[1] / ".bench" / "godot"
     scene_path = f"/scene/v{CLIENT_VERSION}"
 
-    def webassembly_file(request, directory):
-        raw = directory / "index.wasm"
-        zipped = raw.with_suffix(".wasm.gz")
+    def compressed_scene_file(request, raw, media_type):
+        zipped = raw.with_name(raw.name + ".gz")
         if not raw.is_file():
             raise HTTPException(404)
         encodings = accepted_encodings(request.headers.get("accept-encoding", ""))
         if zipped.is_file() and ("gzip" in encodings or "*" in encodings):
-            return FileResponse(zipped, media_type="application/wasm",
+            return FileResponse(zipped, media_type=media_type,
                                 headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
-        return FileResponse(raw, media_type="application/wasm", headers={"Vary": "Accept-Encoding"})
+        return FileResponse(raw, media_type=media_type, headers={"Vary": "Accept-Encoding"})
 
     @app.get(f"{scene_path}/index.wasm")
     async def webassembly(request: Request):
-        return webassembly_file(request, godot)
+        return compressed_scene_file(request, godot / "index.wasm", "application/wasm")
 
-    @app.get(f"{scene_path}/profile/index.wasm")
-    async def profile_webassembly(request: Request):
-        return webassembly_file(request, godot / "profile")
+    def scene_data(path):
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="application/octet-stream")
+
+    @app.get(f"{scene_path}/index.pck")
+    async def scene_pack():
+        return scene_data(godot / "index.pck")
+
+    @app.get(f"{scene_path}/profile/index.pck")
+    async def profile_pack():
+        return scene_data(godot / "profile" / "index.pck")
+
+    @app.get(f"{scene_path}/gear/{{name}}")
+    async def gear_pack(name: str):
+        if not re.fullmatch(r"gear-\d+\.pck", name):
+            raise HTTPException(404)
+        path = godot / "gear" / name
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="application/octet-stream")
+
+    @app.get(f"{scene_path}/packs/{{name}}")
+    async def world_pack(name: str):
+        if not re.fullmatch(r"(?:hero|room|encounter)-[a-z0-9-]+\.pck", name):
+            raise HTTPException(404)
+        path = godot / "packs" / name
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="application/octet-stream")
 
     if (godot / "index.html").is_file():
         app.mount(scene_path, StaticFiles(directory=godot, html=True), name="scene")

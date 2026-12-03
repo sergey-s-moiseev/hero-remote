@@ -2,6 +2,9 @@ extends Node3D
 
 enum Lighting { SURFACE, INTERIOR, DUNGEON }
 
+const CombatFx = preload("res://combat_fx.gd")
+const SpellVisuals = preload("res://spell_visuals.gd")
+const CatalogHero = preload("res://assets/catalog_hero.gd")
 const HeroAvatar = preload("res://assets/hero_avatar.gd")
 const EquipmentVisual = preload("res://equipment_visuals.gd")
 const HeroPreview = preload("res://hero_preview.gd")
@@ -31,6 +34,7 @@ const AnimationSet = preload("res://assets/animation_set.gd")
 const AnimationBenchmark = preload("res://animation_benchmark.gd")
 const NpcProps = preload("res://assets/npc_props.gd")
 const CLASS_ICONS = preload("res://assets/class_icons.png")
+const WebGearStream = preload("res://web_gear_stream.gd")
 const PROJECTILES := {
 	"arrow": preload("res://assets/gear/arrow.glb"),
 	"bolt": preload("res://assets/gear/bolt.glb"),
@@ -196,6 +200,9 @@ var chest_visit := {}
 var combat_departures: Array[Dictionary] = []
 var map_signature := ""
 var last_payload := ""
+var web_assets: Node
+var scene_started := false
+var visual_asset_destination := ""
 var combat_actor: Node3D
 var combat_label := Label3D.new()
 var underground_mobs := {}
@@ -235,6 +242,7 @@ var paused := false
 var snapshot_tick := 0.0
 var snapshot_age := 0.0
 var render_tick := 0.0
+var hero_intoxication := 0.0
 var ground_position := Vector3.ZERO
 var camera_focus := TOWN_FOCUS
 var camera_scale := 1.0
@@ -245,6 +253,15 @@ var animation_benchmark_mode := ""
 func _ready() -> void:
 	_set_animation_mode()
 	if OS.has_feature("web"):
+		EquipmentVisual.set_less_motion(bool(JavaScriptBridge.eval("window.parent.heroRemoteLightGraphics")))
+		if FileAccess.file_exists("res://web-gear.json"):
+			var gear := WebGearStream.new()
+			add_child(gear)
+			EquipmentVisual.request_web_asset = gear.request_asset
+			EquipmentVisual.is_web_asset = gear.has_asset
+			gear.pack_loaded.connect(func() -> void:
+				EquipmentVisual.gear_revision += 1
+				last_payload = "")
 		EquipmentFit.load_saved()
 		match JavaScriptBridge.eval("location.search"):
 			"?creator":
@@ -267,6 +284,10 @@ func _ready() -> void:
 				set_process(false)
 				add_child(HeroFitting.new())
 				return
+		if FileAccess.file_exists("res://web-world.json"):
+			web_assets = WebGearStream.new("packs/", "web-world.json")
+			add_child(web_assets)
+			web_assets.pack_loaded.connect(func() -> void: last_payload = "")
 		var hour: Variant = JavaScriptBridge.eval("""
 			new URLSearchParams(location.search).get('time') ??
 			new URLSearchParams(window.parent.location.search).get('time')
@@ -348,7 +369,7 @@ func _ready() -> void:
 		return
 	if OS.has_feature("web"):
 		add_child(HeroPreview.new(_make_actor))
-		JavaScriptBridge.eval("window.parent.postMessage('hero-remote-scene-ready', window.location.origin)")
+
 	else:
 		var args := OS.get_cmdline_user_args()
 		if not args.is_empty() and not args[0].begins_with("--"):
@@ -528,6 +549,7 @@ func rebuild_map(map_data: Dictionary, street_looks: Dictionary = {}, placement_
 		terrain.build(map_data.terrain)
 		town = Town.new()
 		add_child(town)
+		town.web_assets = web_assets
 		town.surface_seed = placement_seed
 		town.build(town_points, map_data.terrain, town_labels)
 		weather_props = SurfaceWeatherProps.new()
@@ -582,6 +604,18 @@ func _make_actor(kind: String) -> Node3D:
 	return model
 
 
+func _stream_encounter(kind: String, site: String, actor: Node3D, urgent := false) -> void:
+	if web_assets == null or not EncounterModel.MODELS.has(kind):
+		return
+	var relevant := urgent or site == location or site == visual_asset_destination
+	if is_instance_valid(actor):
+		actor.show_stand_in(relevant)
+	if not relevant:
+		return
+	if not is_instance_valid(actor) or not actor.mount_model():
+		web_assets.request_asset(EncounterModel.MODELS[kind], urgent or site == location)
+
+
 func position_mobs(entries: Array, combat: Variant) -> void:
 	for mob in outdoor_mobs.values():
 		mob.hide()
@@ -591,6 +625,7 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 		if not outdoor_mobs.has(key):
 			outdoor_mobs[key] = _new_actor(entry.kind)
 		var mob: Node3D = outdoor_mobs[key]
+		_stream_encounter(entry.kind, entry.location, mob)
 		if not performance.round_active() or performance.opponent != mob:
 			mob.position = Vector3(entry.position[0], 0.0, entry.position[1])
 		mob.set_enemy_size(entry)
@@ -604,6 +639,7 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 				var slot := int(entry.get("first_slot", 0)) + index
 				occupied[_mob_key(kind, entry.location, slot)] = true
 				var mob := _place_room_mob(kind, entry.location, slot)
+				_stream_encounter(kind, entry.location, mob)
 				if index < stats.size():
 					mob.set_enemy_size(stats[index])
 
@@ -620,6 +656,7 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 	var kind: String = str(combat.enemy_id).get_slice("-", 0)
 	if not EncounterModel.MODELS.has(kind):
 		return
+	_stream_encounter(kind, location, null, true)
 	if not dungeon_rooms.has(location):
 		var key := _mob_key(kind, location, 0)
 		combat_actor = outdoor_mobs.get(key)
@@ -630,6 +667,7 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 			combat_actor.position = (Vector3(position_hint[0], 0, position_hint[1]) if position_hint is Array
 				else points[location] + PACK_OFFSETS[0])
 		if combat_actor != null:
+			combat_actor.mount_model()
 			combat_actor.show()
 			combat_actor.set_enemy_size(live_combat if live_combat is Dictionary else {})
 			_set_combat_label(kind, combat)
@@ -638,6 +676,7 @@ func position_mobs(entries: Array, combat: Variant) -> void:
 	if kind == "mimic":
 		slot = -1
 	combat_actor = _place_room_mob(kind, location, 0 if slot == null else int(slot))
+	combat_actor.mount_model()
 	combat_actor.set_enemy_size(live_combat if live_combat is Dictionary else {})
 	_set_combat_label(kind, combat)
 
@@ -853,6 +892,7 @@ func position_npcs(entries: Array) -> void:
 		if TABLE_SERVICE.has(id) and routine in ["", "work"]:
 			if not npcs.has(npc.id):
 				var server := HeroAvatar.new()
+				server.full_catalog = web_assets == null
 				add_child(server)
 				var in_tavern: bool = npc.id == "tavern_server"
 				server.prepare_table_service(look, Color("#dfc6a1") if in_tavern else Color("#ad8c5d"))
@@ -935,6 +975,7 @@ func _npc_avatar(npc: Dictionary, look: Dictionary) -> HeroAvatar:
 	if npcs.has(id):
 		return npcs[id]
 	var actor := HeroAvatar.new()
+	actor.full_catalog = web_assets == null
 	add_child(actor)
 	if TABLE_SERVICE.has(id):
 		actor.prepare_table_service(look, Color("#dfc6a1") if id == "tavern_server" else Color("#ad8c5d"))
@@ -1037,12 +1078,13 @@ func _set_adventurers(members: Array, waiting: Array) -> void:
 		var id: String = member.id
 		if not adventurers.has(id):
 			var model := HeroAvatar.new()
+			model.full_catalog = web_assets == null
 			add_child(model)
 			var name_anchor := Node3D.new()
 			_add_actor_overlay(model, name_anchor)
 			var nameplate := Label3D.new()
 			nameplate.text = member.name
-			nameplate.modulate = Color(member.get("class_color", "#ffffff"))
+			nameplate.modulate = Color.from_string(str(member.get("class_color")), Color.WHITE)
 			_style_actor_name(nameplate)
 			nameplate.pixel_size = 0.009
 			nameplate.font_size = 32
@@ -1234,6 +1276,7 @@ func _update_adventurers(delta: float) -> void:
 				"assist_guard":
 					action = "defend"
 			if not support.is_empty():
+				action = performance.round_action(id, action)
 				elapsed = performance.round_age
 		elif solo_outings.has(id):
 			var joining_view: bool = walk.solo_tick < 0.0
@@ -1266,11 +1309,28 @@ func _update_adventurers(delta: float) -> void:
 				action = "attack"
 				elapsed = fposmod(idle_clock / 1.5, 1.0)
 				var opponent: Variant = outing.get("opponent")
+				var foe: Node3D
 				if opponent is String:
-					var foe := _background_opponent(opponent, outing.location, model, elapsed)
+					foe = _background_opponent(opponent, outing.location, model, elapsed)
 					if foe != null:
 						var facing := foe.position - model.position
 						model.rotation.y = atan2(facing.x, facing.z)
+				var cast: Dictionary = outing.get("cast", {})
+				if not cast.is_empty() and cast.seq != walk.get("cast_seq", -1):
+					walk.cast_seq = cast.seq
+					walk.cast_age = 0.0
+					walk.cast_style = SpellVisuals.profile(cast.id)
+				var cast_style: Array = walk.get("cast_style", [])
+				var cast_age: float = walk.get("cast_age", 1.0)
+				if not cast_style.is_empty() and cast_age < .8:
+					action = SpellVisuals.animation_action(cast_style)
+					elapsed = cast_age
+					walk.cast_age = cast_age + delta
+					if foe != null or cast_style[1] != "projectile":
+						var target := foe.global_position if foe != null else model.global_position
+						var release: float = SpellVisuals.RELEASE_SECONDS.get(cast_style[0], .24)
+						performance.present_book_cast(model, model, target, cast_style, cast_age, cast_age + delta, release, false)
+
 			var pastime: Variant = outing.get("pastime")
 			if (model.visible and walk.solo_leg.is_empty() and not outing.get("travel")
 					and pastime is Dictionary and pastime.get("target") == outing.location
@@ -1355,6 +1415,8 @@ func _update_adventurers(delta: float) -> void:
 				name_anchor.position = model.to_local(seat) + Vector3.UP * (ACTOR_NAME_HEIGHT - 0.31)
 			else:
 				model.clear_anchor()
+			model.sway_intoxicated(float(walk.member.get("intoxication", 0)), idle_clock + index * 1.3, delta,
+				bed == Vector3.ZERO and seat == Vector3.INF and not less_motion)
 			if solo_outings.get(id, {}).get("praying", false):
 				model.prayer_pose(1.0, idle_clock)
 		if pet != null:
@@ -1872,6 +1934,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	resting = rest_mattress != Vector3.ZERO
 	if not resting:
 		sleeping_on_bed = false
+	less_motion = bool(snapshot.get("less_motion", false))
+	sun.shadow_enabled = not less_motion
+	EquipmentVisual.set_less_motion(less_motion)
 	hero_look = {"gender": snapshot.get("gender", "male"), "equipment": snapshot.get("equipment", {}),
 		"details": snapshot.get("equipment_details", {}), "appearance": snapshot.get("appearance", {}),
 		"level": float(snapshot.get("hero", {}).get("level", 1))}
@@ -1911,13 +1976,11 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		surface_weather["kind"] = surface_clock.weather
 		if surface_clock.has("weather_since_tick"):
 			surface_weather["since_tick"] = surface_clock.weather_since_tick
-	less_motion = bool(snapshot.get("less_motion", false))
-	sun.shadow_enabled = not less_motion
-	EquipmentVisual.set_less_motion(less_motion)
 	performance.less_motion = less_motion
 	performance.fx.reduced = less_motion
 	performance.blood = bool(snapshot.get("combat_blood", true))
 	var effects: Array = snapshot.get("status_effects", [])
+	hero_intoxication = float(snapshot.get("intoxication", 0))
 	performance.fx.show_statuses(selection, effects)
 	avatar.set_soaked(effects.any(func(effect: Dictionary) -> bool: return effect.id == "soaked"))
 	var rage: Variant = snapshot.get("rage")
@@ -1932,6 +1995,10 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		and (pending_travel.is_empty() or pending_travel.destination != next_location)
 	)
 	location = next_location
+	visual_asset_destination = str(next_travel.get("destination", ""))
+	if town != null and web_assets != null:
+		town.prefetch_room(location, true)
+		town.prefetch_room(visual_asset_destination)
 	if not has_position or discontinuity or was_paused or paused:
 		var same_leg: bool = not travel.is_empty() and not next_travel.is_empty() and (
 			travel.start_tick == next_travel.start_tick and travel.origin == next_travel.origin)
@@ -2078,6 +2145,11 @@ func _show_hero_equipment() -> void:
 		equipment.main_hand = round_shot.weapon
 		details = details.duplicate()
 		details.main_hand = {"visual": round_shot.visual}
+	if web_assets != null:
+		avatar.full_catalog = not less_motion
+		var model_path := CatalogHero.model_path(hero_look.gender, int(hero_look.appearance.get("torso", 0)))
+		if scene_started and avatar.full_catalog and not ResourceLoader.exists(model_path):
+			web_assets.request_asset(model_path)
 	avatar.configure(hero_look.gender, equipment, details, sleeping_on_bed, hero_look.appearance, hero_look.level)
 	InteriorLighting.include(avatar)
 
@@ -2558,6 +2630,23 @@ func _pose_at_table() -> void:
 		avatar.sit_at_table((render_tick - dining_since) / TICKS_PER_SECOND, offset, drinking)
 
 
+func _announce_first_frame() -> void:
+	var warmup: Node3D
+	if not less_motion:
+		warmup = CombatFx.new()
+		add_child(warmup)
+		var focus := camera.to_global(Vector3(0, 0, -3))
+		warmup.magic.pulse(focus, "arcane", 0.3, 0.5, false, 0.7)
+		warmup.magic.pulse(focus, "strike", 0.3, 0.5, false, 0.7)
+	await RenderingServer.frame_post_draw
+	if warmup != null:
+		remove_child(warmup)
+		warmup.queue_free()
+	JavaScriptBridge.eval("window.parent.postMessage('hero-remote-scene-ready', window.location.origin)")
+	if web_assets != null and not hero_look.is_empty():
+		_show_hero_equipment()
+
+
 func _process(delta: float) -> void:
 	if OS.has_feature("web"):
 		var raw: Variant = JavaScriptBridge.eval("window.parent.heroRemoteSnapshot || ''")
@@ -2568,6 +2657,9 @@ func _process(delta: float) -> void:
 				apply_snapshot(snapshot)
 	if not has_position:
 		return
+	if OS.has_feature("web") and not scene_started:
+		scene_started = true
+		_announce_first_frame()
 	_resume_interrupted_combat(delta)
 	_update_combat_departures(delta)
 	if not deferred_arena.is_empty():
@@ -2683,8 +2775,10 @@ func _process(delta: float) -> void:
 		match_arena.advance(delta, idle_clock)
 		var rival: HeroAvatar = match_arena.competitor
 		if is_instance_valid(rival):
-			rival.animate(delta, 0.0, 0.0, performance.enemy_action if performance.round_active() else "idle", performance.round_age)
-	var action := performance.hero_action if performance.round_active() else "idle"
+			var rival_action := performance.round_action(performance.opponent_id, performance.enemy_action) \
+				if performance.round_active() else "idle"
+			rival.animate(delta, 0.0, 0.0, rival_action, performance.round_age)
+	var action := performance.round_action("hero", performance.hero_action) if performance.round_active() else "idle"
 	var time := performance.round_age
 	if chest_visit.get("phase") == "approach" and _chest_fraction(render_tick) >= 0.78:
 		action = "distract"
@@ -2700,6 +2794,7 @@ func _process(delta: float) -> void:
 		avatar.clear_anchor()
 		if dining_pose:
 			_pose_at_table()
+	avatar.sway_intoxicated(hero_intoxication, idle_clock, delta, not sleeping_on_bed and not dining_pose and not less_motion)
 	avatar.animate_find(delta, performance.round_active() or sleeping_on_bed or less_motion)
 	_update_adventurers(delta)
 	var door_visitors: Array[Vector3] = [ground_position]

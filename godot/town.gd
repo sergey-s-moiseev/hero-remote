@@ -18,14 +18,14 @@ const TAVERN_TABLES := [[1.71, -1.77], [2.92, -4.42], [-2.58, -2.35],
 const STOOLS_PER_TABLE := 4
 const BAR_STOOLS := [[4.94, -1.55], [4.94, -2.42], [4.94, -3.29], [4.94, -4.16], [4.94, -5.03], [4.94, -5.90]]
 const ROOM_WALL_LAYER := 1 << 15
-const TAVERN_WALL := preload("res://assets/tavern/taproom-module.glb")
+const TAVERN_WALL := "res://assets/tavern/taproom-module.glb"
 const TAVERN_EXTERIOR := preload("res://assets/tavern/tavern-exterior.glb")
-const TAVERN_COUNTER := preload("res://assets/tavern/bar-counter.glb")
-const TAVERN_LONG_BAR := preload("res://assets/tavern/long-bar.glb")
-const TAVERN_TABLE := preload("res://assets/tavern/round-table.glb")
-const TAVERN_STOOL := preload("res://assets/tavern/stool.glb")
-const TAVERN_TANKARD := preload("res://assets/tavern/tankard.glb")
-const TAVERN_HEARTH := preload("res://assets/tavern/hearth.glb")
+const TAVERN_COUNTER := "res://assets/tavern/bar-counter.glb"
+const TAVERN_LONG_BAR := "res://assets/tavern/long-bar.glb"
+const TAVERN_TABLE := "res://assets/tavern/round-table.glb"
+const TAVERN_STOOL := "res://assets/tavern/stool.glb"
+const TAVERN_TANKARD := "res://assets/tavern/tankard.glb"
+const TAVERN_HEARTH := "res://assets/tavern/hearth.glb"
 
 const COTTAGE_RED := preload("res://assets/village/cottage-red.glb")
 const COTTAGE_TEAL := preload("res://assets/village/cottage-teal.glb")
@@ -57,21 +57,21 @@ const ROOM_PLASTER := preload("res://assets/interiors/room_plaster_panel.glb")
 const ROOM_TIMBER := preload("res://assets/interiors/room_timber_beam.glb")
 const ROOM_COPING := preload("res://assets/interiors/room_coping.glb")
 const ROOM_CEILING := preload("res://assets/interiors/room_ceiling_boards.glb")
-const TAVERN_PANTRY := preload("res://assets/interiors/tavern_pantry.glb")
-const TAVERN_BEDROOM := preload("res://assets/interiors/tavern_upper.glb")
-const TAVERN_STAIRS := preload("res://assets/interiors/tavern_stairs.glb")
+const TAVERN_PANTRY := "res://assets/interiors/tavern_pantry.glb"
+const TAVERN_BEDROOM := "res://assets/interiors/tavern_upper.glb"
+const TAVERN_STAIRS := "res://assets/interiors/tavern_stairs.glb"
 const INTERIORS := {
-	"tavern": preload("res://assets/interiors/tavern.glb"),
-	"town_hall": preload("res://assets/interiors/town_hall.glb"),
-	"temple": preload("res://assets/interiors/temple.glb"),
-	"house_1": preload("res://assets/interiors/house_1.glb"),
-	"house_2": preload("res://assets/interiors/house_2.glb"),
-	"house_3": preload("res://assets/interiors/house_3.glb"),
-	"house_4": preload("res://assets/interiors/house_4.glb"),
-	"smithy": preload("res://assets/interiors/smithy.glb"),
-	"hospital": preload("res://assets/interiors/hospital.glb"),
-	"ferry": preload("res://assets/interiors/ferry.glb"),
-	"quarry_office": preload("res://assets/interiors/quarry_office.glb"),
+	"tavern": "res://assets/interiors/tavern.glb",
+	"town_hall": "res://assets/interiors/town_hall.glb",
+	"temple": "res://assets/interiors/temple.glb",
+	"house_1": "res://assets/interiors/house_1.glb",
+	"house_2": "res://assets/interiors/house_2.glb",
+	"house_3": "res://assets/interiors/house_3.glb",
+	"house_4": "res://assets/interiors/house_4.glb",
+	"smithy": "res://assets/interiors/smithy.glb",
+	"hospital": "res://assets/interiors/hospital.glb",
+	"ferry": "res://assets/interiors/ferry.glb",
+	"quarry_office": "res://assets/interiors/quarry_office.glb",
 }
 const NPC_INTERIOR_POSTS := {
 	"tavern": Vector3(1.31, 0, -3.73),
@@ -93,6 +93,8 @@ var tavern_ground_visible := false
 var points: Dictionary
 var buildings: Dictionary
 var capacities: Dictionary
+var web_assets: Node
+var _pending_interiors := {}
 var lantern_glass := StandardMaterial3D.new()
 var lantern_lights: Array[OmniLight3D] = []
 var night_glow := 0.0
@@ -274,11 +276,7 @@ func _build_tavern_room(title: String) -> void:
 	_lantern(outside, Vector3(0.75, 1.65, front), 3.7)
 	if not title.is_empty():
 		_shop_sign(outside, title, Vector3(0, 2.22, front + 0.11), 2.65, Color("#55352c"))
-	var inside := _build_interior(anchor, "tavern", width, depth, front)
-	rooms.tavern = {"anchor": anchor, "outside": outside, "inside": inside,
-		"capacity": capacities.get("tavern", [30, 10]),
-		"enclosure": _interior_enclosure(inside, "tavern", width, depth, front)}
-
+	_register_room("tavern", anchor, outside, width, depth, front)
 
 func _building(id: String, title: String) -> void:
 	var width: float = buildings[id][0]
@@ -298,10 +296,37 @@ func _building(id: String, title: String) -> void:
 		_shop_sign(outside, title, Vector3(0, sign.x, front + sign.y), board_width, TEAL.darkened(0.37))
 	if id == "town_hall":
 		_place_model(outside, NOTICE_BOARD, Vector3(1.34, 1.20, front - 0.30), Vector3.ONE)
-	var inside := _build_interior(anchor, id, width, depth, front)
-	rooms[id] = {"anchor": anchor, "outside": outside, "inside": inside,
-		"capacity": capacities.get(id, [2, 4]),
-		"enclosure": _interior_enclosure(inside, id, width, depth, front)}
+	_register_room(id, anchor, outside, width, depth, front)
+
+
+func _register_room(id: String, anchor: Node3D, outside: Node3D, width: float, depth: float, front: float) -> void:
+	rooms[id] = {"anchor": anchor, "outside": outside, "inside": null, "enclosure": null,
+		"capacity": capacities.get(id, [30, 10] if id == "tavern" else [2, 4])}
+	_pending_interiors[id] = Vector3(width, depth, front)
+	if web_assets == null:
+		_prepare_room(id)
+
+
+func prefetch_room(id: String, priority := false) -> void:
+	if id == "tavern_upper":
+		id = "tavern"
+	if web_assets != null and _pending_interiors.has(id):
+		web_assets.request_asset(INTERIORS[id], priority)
+
+
+func _prepare_room(id: String) -> bool:
+	if not _pending_interiors.has(id):
+		return true
+	if not ResourceLoader.exists(INTERIORS[id]):
+		prefetch_room(id, true)
+		return false
+	var room: Dictionary = rooms[id]
+	var dimensions: Vector3 = _pending_interiors[id]
+	var inside := _build_interior(room.anchor, id, dimensions.x, dimensions.y, dimensions.z)
+	room.inside = inside
+	room.enclosure = _interior_enclosure(inside, id, dimensions.x, dimensions.y, dimensions.z)
+	_pending_interiors.erase(id)
+	return true
 
 
 func set_night_lighting(strength: float) -> void:
@@ -407,12 +432,13 @@ func _interior_enclosure(inside: Node3D, id: String, width: float, depth: float,
 
 
 func _build_interior(anchor: Node3D, id: String, width: float, depth: float, front: float) -> Node3D:
-	var inside: Node3D = INTERIORS[id].instantiate()
+	var interior := load(INTERIORS[id]) as PackedScene
+	var inside: Node3D = interior.instantiate()
 	anchor.add_child(inside)
 	var back := front - depth + 0.095
 	if id == "tavern":
 		for side in [-1.0, 1.0]:
-			_place_model(inside, TAVERN_WALL, Vector3(side * width * 0.25, 0, back),
+			_place_model(inside, load(TAVERN_WALL) as PackedScene, Vector3(side * width * 0.25, 0, back),
 				Vector3(width * 0.5, 1.62, 0.20))
 		_build_tavern(inside)
 		tavern_ground_lights = Node3D.new()
@@ -456,19 +482,19 @@ func _room_light(room: Node3D, at: Vector3, radius: float, energy: float) -> voi
 
 
 func _build_tavern(parent: Node3D) -> void:
-	_place_model(parent, TAVERN_COUNTER, Vector3(1.29, 0, -3.21), Vector3(2.13, 1.11, 0.60))
+	_place_model(parent, load(TAVERN_COUNTER) as PackedScene, Vector3(1.29, 0, -3.21), Vector3(2.13, 1.11, 0.60))
 	for x in [0.58, 2.05]:
-		_place_model(parent, TAVERN_TANKARD, Vector3(x, 1.09, -3.19), Vector3(0.15, 0.18, 0.13))
+		_place_model(parent, load(TAVERN_TANKARD) as PackedScene, Vector3(x, 1.09, -3.19), Vector3(0.15, 0.18, 0.13))
 	for table: Array in TAVERN_TABLES:
 		_ale_table(parent, Vector3(table[0], 0, table[1]), _guest_stools(table))
 	for seat: Array in BAR_STOOLS:
-		_place_model(parent, TAVERN_STOOL, Vector3(seat[0], 0, seat[1]), Vector3(0.46, 0.42, 0.46))
-	_place_model(parent, TAVERN_LONG_BAR, Vector3(5.47, 0, -3.70), Vector3.ONE)
-	_place_model(parent, TAVERN_TANKARD, Vector3(-3.05, 0.82, -4.62), Vector3(0.15, 0.18, 0.13))
-	_place_model(parent, TAVERN_HEARTH, Vector3(-0.65, 0, -4.48), Vector3(1.32, 1.47, 0.74))
+		_place_model(parent, load(TAVERN_STOOL) as PackedScene, Vector3(seat[0], 0, seat[1]), Vector3(0.46, 0.42, 0.46))
+	_place_model(parent, load(TAVERN_LONG_BAR) as PackedScene, Vector3(5.47, 0, -3.70), Vector3.ONE)
+	_place_model(parent, load(TAVERN_TANKARD) as PackedScene, Vector3(-3.05, 0.82, -4.62), Vector3(0.15, 0.18, 0.13))
+	_place_model(parent, load(TAVERN_HEARTH) as PackedScene, Vector3(-0.65, 0, -4.48), Vector3(1.32, 1.47, 0.74))
 
-	_place_model(parent, TAVERN_STAIRS, Vector3.ZERO, Vector3.ONE)
-	tavern_upstairs = _place_model(parent, TAVERN_BEDROOM, Vector3.UP * TAVERN_UPPER, Vector3.ONE)
+	_place_model(parent, load(TAVERN_STAIRS) as PackedScene, Vector3.ZERO, Vector3.ONE)
+	tavern_upstairs = _place_model(parent, load(TAVERN_BEDROOM) as PackedScene, Vector3.UP * TAVERN_UPPER, Vector3.ONE)
 	_tavern_rooms(tavern_upstairs)
 	tavern_upstairs.hide()
 
@@ -527,7 +553,7 @@ func _partition_rooms(parent: Node3D, id: String, width: float, depth: float) ->
 	if id == "tavern":
 		_partition(parent, Vector2(-5.88, -7.23), Vector2(-2.40, -7.23), 2.35, .62)
 		_partition(parent, Vector2(-2.40, -8.46), Vector2(-2.40, -7.23), 2.35, -.5)
-		_place_model(parent, TAVERN_PANTRY, Vector3(-4.21, 0, -7.95), Vector3.ONE)
+		_place_model(parent, load(TAVERN_PANTRY) as PackedScene, Vector3(-4.21, 0, -7.95), Vector3.ONE)
 		return
 	var back := -0.63 - depth
 	var division := back + 2.98
@@ -597,10 +623,10 @@ func clip_eye(from: Vector3, target: Vector3) -> Vector3:
 
 
 func _ale_table(parent: Node3D, center: Vector3, seats: Array) -> void:
-	_place_model(parent, TAVERN_TABLE, center, Vector3(1.02, 0.82, 1.02))
+	_place_model(parent, load(TAVERN_TABLE) as PackedScene, center, Vector3(1.02, 0.82, 1.02))
 	for seat in seats:
-		_place_model(parent, TAVERN_STOOL, Vector3(seat[0], 0, seat[1]), Vector3(0.46, 0.42, 0.46))
-	_place_model(parent, TAVERN_TANKARD, center + Vector3(0.06, 0.81, -0.10),
+		_place_model(parent, load(TAVERN_STOOL) as PackedScene, Vector3(seat[0], 0, seat[1]), Vector3(0.46, 0.42, 0.46))
+	_place_model(parent, load(TAVERN_TANKARD) as PackedScene, center + Vector3(0.06, 0.81, -0.10),
 		Vector3(0.15, 0.18, 0.13))
 
 
@@ -653,6 +679,8 @@ func interior_at(position: Vector3, front := -0.40) -> String:
 
 func show_room_at(hero: Vector3, first_person := false) -> String:
 	var entered := interior_at(hero)
+	if not entered.is_empty() and not _prepare_room(entered):
+		entered = ""
 	if entered != active_room:
 		if rooms.has(active_room):
 			rooms[active_room].inside.hide()

@@ -254,6 +254,21 @@ The storeroom, the vault, the cistern SHALL have chests. If there are hostile mo
 - **WHEN** hero finishes inspection of chest-familiarism
 - **THEN** the chest is where the facial expressions appear and the fight begins.
 
+### Requirement: Clearing a quest location
+A clearance objective SHALL count enemies that are defeated or flee from the location. It SHALL become ready for turn-in when the last enemy leaves. Enemy flight does not award combat loot or experience. Separate item recovery objectives still require the item.
+
+#### Scenario: All enemies flee the pump room
+- **WHEN** the last surviving enemy flees the pump room
+- **THEN** the room is clear and the objective is ready to turn in, including when every enemy fled.
+
+#### Scenario: The hero leaves enemies behind
+- **WHEN** the hero retreats and enemies remain in the room
+- **THEN** the objective remains active, and the remaining enemies are present on return.
+
+#### Scenario: A save already records the room as clear
+- **WHEN** the hero continues an expedition whose accepted clearance objective is still active for a room already marked clear
+- **THEN** the objective becomes ready to turn in with no additional encounter.
+
 ### Requirement: Bodies of defeated opponents
 The body of the defeated opponent SHALL appear after the combat animation is completed at the site of the fight, the time of his presence is counted from the victory and stored during the reboot.
 

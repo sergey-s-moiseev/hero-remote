@@ -2,13 +2,13 @@
 
 ### Requirement: Spellbook catalogue
 
-The Skills panel SHALL open a separate Spellbook dialog from the caster's original ability card. The book SHALL present a paged spread of spell icons. Learned icons SHALL appear in full colour and unlearned icons SHALL be muted. The first visit to a class catalogue SHALL prepare and retain its thumbnails for reuse across pages and dialog visits. A tooltip available on hover, keyboard focus and tap SHALL show the effect followed by labelled pictograms for level, base power, mana cost and recovery in rounds. It SHALL also show the lesson price for unlearned spells. Closing the book SHALL return to the hero sheet.
+The Skills panel SHALL open a separate Spellbook dialog from the caster's original ability card. The mage and healer catalogues SHALL each contain fifty spells spanning levels 1–60. The healer's Emergency Bandage SHALL appear once in the Spells section.
 
-The mage and healer catalogues SHALL each contain fifty spells spanning levels 1–60.
+#### Scenario: Browse the spell catalogue
 
-The healer's original Emergency Bandage ability SHALL appear once in the Spells section.
-
-The ability description and the book control SHALL share a card. The control SHALL sit in a compact footer below the description and show the learned spell count. The book spread SHALL align square icon frames and reserve two lines for each spell name.
+- **WHEN** the player opens the book from the learned spell count in the ability card footer
+- **THEN** the paged spread aligns square icons and reserves two lines per name. Learned icons appear in full colour and unlearned icons are muted. The first visit prepares thumbnails for reuse across pages and later visits.
+- **AND** hovering, focusing or tapping an icon shows the effect, level, base power, mana cost and recovery. Unlearned spells also show the lesson price. Closing the book returns to the hero sheet.
 
 ### Requirement: Paid guild lessons
 
@@ -33,38 +33,90 @@ Combat SHALL consider spells known by the caster and their recovery time. Mage s
 
 Mages and healers SHALL spend mana to cast spells. Knights and hunters SHALL spend might on their active class abilities, including knight spells. The trickster's passive ability SHALL cost zero might. The hero HUD SHALL display the applicable pool and the ability card SHALL display active ability costs.
 
-Each encounter and arena duel SHALL begin with full pools. Maximum mana SHALL be 24 plus half the character level rounded down. Maximum might SHALL be 16 plus one third of the character level rounded down. Each new round SHALL restore up to two mana or one might. Remaining amounts SHALL survive reloading an active encounter or arena match. Ordinary attacks and basic defence SHALL remain available with empty pools.
+#### Scenario: Start and resume a fight
 
-The combat policy SHALL receive the current resources and action costs. It SHALL exclude unaffordable abilities and compare affordable spells. Resolved actions SHALL record resource expenditure. Decision rewards SHALL account for the resources spent alongside combat outcomes. Characters SHALL remember effective spending and waste, and a lesson about waste SHALL increase the priority of a free alternative when preserving a low reserve against the same opponent type. The rules SHALL apply to the hero, group support and arena participants.
+- **WHEN** an encounter or arena duel begins
+- **THEN** mana starts at 24 plus half the character level rounded down, or might starts at 16 plus one third of the level rounded down, according to class.
+- **AND** each new round restores up to two mana or one might. Reloading preserves the current amount. Ordinary attacks and basic defence remain available with empty pools.
+
+#### Scenario: A combatant chooses and pays for an ability
+
+- **WHEN** a hero, companion or arena participant chooses a combat action
+- **THEN** the policy uses current resources and costs, excludes unaffordable abilities and compares affordable spells. The action records its resource expenditure and evaluates spending alongside its outcome.
+- **AND** remembered waste can raise the priority of a free alternative when resources run low against the same opponent type.
 
 ### Requirement: Full-screen game controls
 
 The game scene SHALL use the full viewport during play. Settings SHALL provide the authenticated player's logout control. The screen for creating a hero SHALL continue to provide access to logout.
 
+#### Scenario: Logout during play
+- **WHEN** the authenticated player opens Settings in the full-screen game
+- **THEN** Settings offers a logout control.
+
 ### Requirement: Shoulder clearance in idle poses
 
 The starter and fitted vests SHALL follow the curve of the armholes. The Mixamo idle pose SHALL leave extra room between the arms and torso on slim builds of both character profiles.
 
+#### Scenario: Inspect a slim hero in a vest
+- **WHEN** a slim hero wears a starter or fitted vest in the idle pose
+- **THEN** the vest follows the armholes and leaves space between the arms and torso.
+
 ### Requirement: Spell and encounter effects
 
-The client SHALL use the recorded spell identity to render its visual element and recipient in encounter and arena rounds. Attack spells SHALL have charge, travel and impact cues. Healing and wards SHALL appear around the recipient. The elemental palette SHALL distinguish fire, frost, water, lightning, light, nature and arcane energy. Impacts, combat statuses, elite abilities, signs and arena portals SHALL use the same visual style. Reduced Graphics SHALL suppress decorative effects while preserving combat feedback in the interface.
+The client SHALL use the recorded spell identity to select the caster's gesture, the element, and the target effect in encounter and arena rounds. Attack spells show a release and impact with movement that matches their element. Healing and wards appear around the recipient. Light Graphics retains the essential flight, impact, heal or ward and drops decorative trails and secondary bursts.
+
+#### Scenario: Choose a spell against a guard
+- **WHEN** a mage has eligible damage and frost-piercing spells and its opponent guards in the current round
+- **THEN** combat rates both spells against the current guard and applies the damage, mana cost, cooldown and journal entry of the selected spell.
+
+#### Scenario: Read elemental magic in a fight
+- **WHEN** the caster uses fire, frost, lightning or water magic learned from the book
+- **THEN** fire follows an ember arc, frost flies directly, lightning strikes as a forked bolt and water healing ripples around the recipient. The caster uses the corresponding gesture instead of the common magic pose.
+
+#### Scenario: Cast in Light Graphics
+- **WHEN** a companion heals or raises a ward with Light Graphics on
+- **THEN** the essential effect appears at the recipient and the journal shows the learned spell by name.
+
+#### Scenario: A visible adventurer fights independently
+- **WHEN** a nearby adventurer uses a learned spell in an independent fight
+- **THEN** the observer sees that cast once using the recorded spell gesture and effect.
 
 ### Requirement: Game icon
 
 The game page SHALL expose the project's emblem as its browser favicon.
 
+#### Scenario: Open the game in a browser tab
+- **WHEN** the browser loads the game page
+- **THEN** its tab uses the project emblem.
+
 ### Requirement: Enemy rank in combat
 
 Ranked enemies SHALL display a rank pictogram with a localized label available on hover and to assistive technology. The target portrait SHALL use a decorative rank frame and the enemy name SHALL use the matching rank colour. The in-world combat label SHALL also use the rank colour.
+
+#### Scenario: Target a ranked enemy
+- **WHEN** a player targets an elite enemy
+- **THEN** the portrait frame and labels use the elite rank colour and the pictogram exposes the localized rank name.
 
 ### Requirement: Compact world HUD
 
 The hero and party HUD cards SHALL show a known god's public name below the class with an icon for the god's observed disposition. Status tooltips SHALL identify the effect source with a pictogram and its localized name. Closing the seasonal event dialog SHALL dismiss the weather tooltip until the player deliberately interacts with the weather control again.
 
+#### Scenario: Close the seasonal event dialog
+- **WHEN** the player closes the seasonal event dialog
+- **THEN** the weather tooltip closes until the player interacts with the weather control again.
+
 ### Requirement: Hospital couch rest
 
 A hero or adventurer in the hospital SHALL reserve a free couch while recovering from defeat or waiting out a healing cooldown with at most a quarter of their health. The scene SHALL place the character lying on the reserved couch. The reservation SHALL become available when the character no longer needs recovery or leaves the room.
 
+#### Scenario: A defeated adventurer recovers in hospital
+- **WHEN** the defeated adventurer starts recovering in the hospital and a couch is free
+- **THEN** the adventurer lies on that couch and releases the reservation when finished or after leaving.
+
 ### Requirement: Accordion appearance
 
 The button accordion SHALL show its bellows, button panels, and hand strap on the equipped model and use a thumbnail of that model.
+
+#### Scenario: Equip the button accordion
+- **WHEN** a character equips a button accordion
+- **THEN** its model displays the bellows, button panels and hand strap, and its thumbnail depicts that model.

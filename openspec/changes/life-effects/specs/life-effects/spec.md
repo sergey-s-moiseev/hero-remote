@@ -17,6 +17,17 @@ The server SHALL maintain a catalog of 29 states from interaction with the world
 - **WHEN** “The slack” or “The slack” ends.
 - **THEN** the hero falls "Hangover": treatment −20, learning ability −20, courage −10 for five minutes
 
+### Requirement: Visible intoxication
+The world view SHALL show intoxication on heroes and adventurers in proportion to the active drink state. The first-person effect SHALL follow the body currently possessed.
+
+#### Scenario: Observing a drunk character
+- **WHEN** the server reports drunkenness or stronger intoxication on a visible character
+- **THEN** the character sways while the state is active. Light Graphics reduces the motion.
+
+#### Scenario: Possessing a drunk character
+- **WHEN** the player possesses a character with an active intoxication state
+- **THEN** the world image blurs and bubbles rise while the interface stays sharp. The view effect clears when possession or intoxication ends.
+
 ### Requirement: Rest and Learning
 Sleeping in a tavern room for at least a minute SHALL impose a "Rest": +25 learning capacity of two and a half minutes. Learnability should multiply the importance of the learning samples and the weight of the teacher's lesson ranging from 0,25 to 3.
 

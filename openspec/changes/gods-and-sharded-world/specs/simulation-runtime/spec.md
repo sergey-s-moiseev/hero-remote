@@ -22,3 +22,11 @@ Assignment SHALL consider resident occupancy, service capacity, encounter availa
 
 - **WHEN** a proposed destination can no longer accept a group within capacity
 - **THEN** the group waits in its current shard or is reassigned together to another eligible destination
+
+
+### Requirement: Incidental greetings in the shared world
+Nearby heroes MAY greet one another when a new encounter begins. Incidental greetings SHALL respect a 40-second cooldown per hero and a four-minute cooldown per pair, measured in game ticks corresponding to real time.
+
+#### Scenario: The square stays crowded
+- **WHEN** two heroes remain near each other or meet again during either cooldown
+- **THEN** no new greeting occurs. When another greeting is eligible, the client receives a matching greeting and reply selected from the shared collection, avoiding recently used lines when alternatives exist.

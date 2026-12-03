@@ -204,8 +204,13 @@ def scene_for(event, *, item_dialogue=False) -> Scene | None:
         return Scene("Герой на арене «Сыпучий круг».")
     if kind == "arena_round":
         damage = details["damage"]
-        return Scene(f'Арена. Раунд {details["round_id"]}. Сопернику нанесено {damage.get("arena-opponent", 0)}, '
-                     f'герою — {damage.get("hero", 0)} урона.')
+        summary = (f'Арена. Раунд {details["round_id"]}. Сопернику нанесено {damage.get("arena-opponent", 0)}, '
+                   f'герою — {damage.get("hero", 0)} урона.')
+        casters = {"hero": "Герой", "arena-opponent": details.get("opponent", "Соперник")}
+        spells = [f'{casters[actor]} — «{spell.name}».'
+                  for actor, spell_id in details.get("spellbook_casts", {}).items()
+                  if actor in casters and (spell := SPELL_CATALOGUE.get(spell_id))]
+        return Scene(" ".join([summary, *spells]))
     if kind == "arena_finished":
         outcome = {"victory": "Победа", "defeat": "Поражение", "draw": "Ничья"}[details["outcome"]]
         lines = [f'Арена. {outcome}. Соперник — {details["opponent"]}.']

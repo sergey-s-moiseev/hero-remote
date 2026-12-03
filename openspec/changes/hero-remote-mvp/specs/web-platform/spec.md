@@ -32,11 +32,30 @@ The AI provider keys SHALL remain on the server; the browser receives state snap
 - **THEN** receives a current snapshot and cursor without reapplying rewards
 
 ### Requirement: Target platform
-MVP SHALL run in a desktop web browser, use a suitable web renderer Godot and limited scenes, textures and lighting. Supported browsers and measurable download and frame budgets are approved after an early technical review.
+The game SHALL use the Godot WebGL 2 Compatibility renderer on desktop and mobile browsers. 3D opens by default, with Light Graphics enabled by default on small or touch-oriented screens. Players can switch between graphics modes or use the map.
 
 #### Scenario: The first vertical slice
 - **WHEN** hero uploaded to the test scene of the browser
 - **THEN** checked download, animations, sound after user action, tab folding and resuming
+
+### Requirement: Progressive loading of the 3D world
+The browser SHALL start the 3D world from the base scene pack and load optional equipment, detailed hero resources, town interiors and encounter models in separate packs. The map and simulation SHALL remain available during loading. The initial loading screen SHALL show download progress when the total is known and stay visible until the scene draws its first frame.
+
+#### Scenario: First visit to the square
+- **WHEN** a player opens 3D with a cold cache while the hero is on the square
+- **THEN** the browser fetches the engine and base scene, displays the illustrated loading screen, and shows the square without fetching the tavern interior or distant encounter packs.
+
+#### Scenario: Travel to a location whose resources have not been loaded
+- **WHEN** the snapshot reports a journey leg to a town interior or an encounter location
+- **THEN** the client requests its assets during travel. While the assets are unavailable, the town shows the exterior and encounters use a simple 3D stand-in. After loading, the client can display the interior or the creature without a page reload.
+
+#### Scenario: Light Graphics on a phone
+- **WHEN** 3D opens with Light Graphics enabled
+- **THEN** the world uses compact character meshes and textures that preserve the hero's chosen appearance, limits the canvas to 720 pixels on its longest side, and uses simpler equipment models without fetching the detailed equipment or hero packs.
+
+#### Scenario: World loading stalls or WebGL fails
+- **WHEN** the initial 3D load fails, stops progressing, or loses its WebGL context
+- **THEN** the client opens the playable map and allows the player to try 3D again.
 
 ### Requirement: Hero's Starting Editor
 The browser SHALL open the editor to a visitor without a saved world. In the editor, you can specify the name, you can select the physique and its details, the shape of the head, the face, the hairstyle, the skin tone and the hair color. Name and appearance are randomized separately. A round drawn portrait and cards show the chosen combination of face and hairstyle.
@@ -111,15 +130,15 @@ The HTML client SHALL receive the contract number from `/api/version` and the bu
 - **THEN** tab loads a new build and continues the saved campaign
 
 ### Requirement: Caching statics
-Versioned scene assembly `/scene/vN/` SHALL be given with public cache on 3600 seconds, static art, music, sound effects and fonts on 300 seconds. API and HTML responses are not cached. The compressed version of the scene packet is selected by the numerical q-value header Accept-Encoding.
+Versioned scene and presentation assets SHALL use immutable public caching. The world and profile SHALL use the same versioned WASM URL. The main page and API responses remain uncached. The loader checks the binary base pack size and signature before passing it to Godot.
 
 #### Scenario: A second visit
 - **WHEN** the browser requests the same version scene and statics again.
-- **THEN** resources are taken from the cache, and API responses remain uncached.
+- **THEN** versioned resources are eligible for reuse, unversioned art, audio and fonts can be cached for a day, and API responses remain uncached.
 
 #### Scenario: Compression rejection
 - **WHEN** the client transmits `gzip;q=0` or `gzip;q=0.0`
-- **THEN** the server delivers an uncompressed scene packet
+- **THEN** the server delivers uncompressed WASM
 
 ### Requirement: Update of the stand
 The booth SHALL run FastAPI and export Godot from one Docker image. Once the new scene is assembled, the app is recreated with the current image. The release is verified through `/health`, `/api/version`, `/api/view` and the load of the announced scene package. The saves and overall balance remain in PostgreSQL.
@@ -150,11 +169,15 @@ The status shot and diary page SHALL publish game fact and a displayable cue wit
 - **THEN** the client receives the fact and text of the reaction under the name of the hero without the internal context of the generation.
 
 ### Requirement: Current dialogue panel
-The client SHALL show the current line next to the lower event feed. On wide screens, place it to the right at the same height. On narrow screens, the panels may stack. Show the speaker’s portrait, name, and text, using a fallback when a painted portrait is unavailable. Also show the level and class icon for heroes and adventurers. Scroll long lines within the panel.
+The client SHALL show the current line next to the lower event feed. On wide screens, place it to the right at the same height and show the level and class icon for heroes and adventurers. On narrow screens, show the dialogue without a permanent event feed. Use the speaker’s painted portrait, name and text, with a neutral placeholder while a portrait is loading or unavailable. Scroll long lines within the panel.
 
 #### Scenario: The Appearance of the Speaker
 - **WHEN** in the panel appears a replica of the NPC or adventurer
-- **THEN** the portrait uses the same facial features, hairstyle, and skin and hair colors as the speaker's model, and if the portrait of this combination is not available, the panel shows the name and text.
+- **THEN** the portrait uses the same facial features, hairstyle, and skin and hair colors as the speaker's model. The panel keeps the neutral placeholder until the current portrait has decoded. If the artwork is unavailable, including for a compatible old save, the name and dialogue remain readable.
+
+#### Scenario: Dialogue on a phone
+- **WHEN** a line is shown in the phone layout
+- **THEN** its card sits at the lower right above the four-way control and takes up at most 45 percent of the screen width. Long lines scroll inside the card.
 
 #### Scenario: A Conversation in the Guild Hall
 - **WHEN** the hero is next to two conversing adventurers or an adventurer and a guild worker.

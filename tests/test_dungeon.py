@@ -1,7 +1,8 @@
 import json
 import unittest
+from unittest.mock import patch
 
-from hero_remote.campaign import ADVENTURERS, CELLAR_COMBAT, DANGERS, Campaign
+from hero_remote.campaign import ADVENTURERS, CELLAR_COMBAT, DANGERS, Campaign, Quest
 from hero_remote.campaign_map import DUNGEON, dungeon_plan, next_hop
 from hero_remote.progression import CLASS_NAMES
 from hero_remote.solo_adventures import independent_campaign
@@ -54,6 +55,66 @@ class DungeonTest(unittest.TestCase):
         self.assertEqual(resumed._enemy_level("crawler"), 6)
         resumed._finish_trip()
         self.assertEqual(resumed._room_remaining("antechamber"), 4)
+
+    def test_clearance_objectives_count_every_enemy_that_flees(self):
+        for room in ("antechamber", "cistern", "pump_room", "forest"):
+            with self.subTest(room=room):
+                campaign = Campaign(3)
+                campaign.location = room
+                campaign.world.hero.level = 5 if room != "forest" else 2
+                campaign.delve_level = 6
+                quest = Quest(1, room, "accepted")
+                if room == "pump_room":
+                    campaign.side_quest = quest
+                else:
+                    campaign.quest = quest
+                world = campaign.world
+                before = world.hero.xp, world.hero.gold
+                enemies = campaign._room_remaining(room)
+                self.assertGreater(enemies, 0)
+                for remaining in reversed(range(enemies)):
+                    campaign._start_combat(campaign._enemy_kind(room), 0)
+                    enemy = world.combat.enemy_id
+                    world.combat.choices.update({"hero": "defend", enemy: "flee"})
+                    with patch.object(world.rng, "random", return_value=0.0):
+                        world._resolve_round(1)
+                    event = world.events[-1]
+                    self.assertEqual(event.details["escaped"], [enemy])
+                    campaign._apply_combat_event(event, enemy)
+                    self.assertEqual(campaign._room_remaining(room), remaining)
+                    self.assertEqual(quest.status, "accepted" if remaining else "objective_complete")
+                self.assertEqual((world.hero.xp, world.hero.gold), before)
+                self.assertFalse(campaign.corpses)
+                self.assertEqual(sum(event.kind == "quest_objective" for event in world.events), 1)
+
+    def test_hero_retreat_does_not_clear_the_pump_room(self):
+        campaign = Campaign(3)
+        campaign.location = "pump_room"
+        campaign.world.hero.level = 6
+        campaign.quest = Quest(1, "pump_room", "accepted")
+        remaining = campaign._room_remaining("pump_room")
+        campaign._start_combat(campaign._enemy_kind("pump_room"), 0)
+        world = campaign.world
+        enemy = world.combat.enemy_id
+        world.combat.choices.update({"hero": "flee", enemy: "defend"})
+        with patch.object(world.rng, "random", return_value=0.0):
+            world._resolve_round(1)
+        campaign._apply_combat_event(world.events[-1], enemy)
+        self.assertEqual(campaign.quest.status, "accepted")
+        self.assertEqual(campaign._room_remaining("pump_room"), remaining)
+
+    def test_previously_cleared_room_completes_accepted_objective_on_resume(self):
+        campaign = Campaign(3)
+        campaign.location = "pump_room"
+        campaign.world.hero.level = 6
+        campaign.delve_level = 6
+        campaign.quest = Quest(1, "pump_room", "accepted")
+        for _ in range(campaign._room_remaining("pump_room")):
+            campaign._remove_room_enemy()
+        restored = load_campaign(json.loads(json.dumps(dump_campaign(campaign))))
+        restored._outside(1)
+        self.assertEqual(restored.quest.status, "objective_complete")
+        self.assertIsNone(restored.world.combat)
 
     def test_archives_scale_elites_and_bosses_to_the_solo_level(self):
         campaign = Campaign()

@@ -2,13 +2,14 @@
 
 from dataclasses import dataclass, replace
 from hashlib import sha256
-from itertools import combinations
+from itertools import combinations, islice
 from math import dist
 from types import SimpleNamespace
 
 from .activities import hero_activity
 from .campaign_map import ARRIVALS, SURFACE_PLACES, TAVERN_FLOORS, UNDERGROUND, visible_path
 from .decisions import decision_options, prior_scores
+from .flavor import SHARED_GREETINGS
 from .hero_tactics import remember_resource, resource_benefit
 from .progression import CLASSES
 from .solo_adventures import _standing_slots, standing_position
@@ -16,6 +17,8 @@ from .terrain import ENCOUNTERS
 
 SOCIAL_DISTANCE = 6
 SOCIAL_INTERVAL_TICKS = 240
+GREETING_INTERVAL_TICKS = 160
+GREETING_PAIR_INTERVAL_TICKS = 960
 EXPEDITION_LIMIT_TICKS = 360
 
 
@@ -50,6 +53,9 @@ class SharedWorld:
         self.expeditions = {}
         self.support = {}
         self._previous_contacts = {}
+        self._last_greetings = {}
+        self._last_pair_greetings = {}
+        self._greeted_pairs = set()
         self._restored_rosters = {}
         self.visitor_positions = {}
         self.arena_pair_heroes = arena_pair_heroes
@@ -150,6 +156,8 @@ class SharedWorld:
                 if tick.isdecimal() and actor in (left, right):
                     key = (left, right)
                     self._previous_contacts[key] = max(self._previous_contacts.get(key, 0), int(tick))
+                    self._last_greetings[actor] = max(self._last_greetings.get(actor, 0), int(tick))
+                    self._last_pair_greetings[key] = max(self._last_pair_greetings.get(key, 0), int(tick))
 
     def bind_solos(self):
         host = self.host
@@ -306,20 +314,50 @@ class SharedWorld:
         if self.phase.tick - self._previous_contacts.get(key, -SOCIAL_INTERVAL_TICKS) < SOCIAL_INTERVAL_TICKS:
             return
         self._previous_contacts[key] = self.phase.tick
+        pair_tick = self._last_pair_greetings.get(key, -GREETING_PAIR_INTERVAL_TICKS)
+        if (key not in self._greeted_pairs and self.phase.tick - pair_tick >= GREETING_PAIR_INTERVAL_TICKS and all(
+            self.phase.tick - self._last_greetings.get(member, -GREETING_INTERVAL_TICKS) >= GREETING_INTERVAL_TICKS
+            for member in key
+        )):
+            self._greet(left, right, key)
+        if left.location in ENCOUNTERS:
+            self.invite(left, right)
+        elif left.location == "guild_board":
+            for leader, follower in ((left, right), (right, left)):
+                contract = leader.quest
+                if contract and contract.status == "accepted" and contract.template in ENCOUNTERS:
+                    self.invite(leader, follower)
+                    break
+
+    def _greet(self, left, right, key):
+        actor, partner = key
         encounter = f"shared-meeting:{actor}:{partner}:{self.phase.tick}"
         responses = [self._social_reply(party, peer, encounter) for party, peer in ((left, right), (right, left))]
         completed = all(agreed for agreed, _ in responses)
         if completed:
             self._memory(left, partner, encounter, "shared_meeting", important=True)
-        for (participant, other), (_, receipt) in zip(((left, right), (right, left)), responses, strict=True):
+            self._greeted_pairs.add(key)
+            self._last_greetings.update(dict.fromkeys(key, self.phase.tick))
+            self._last_pair_greetings[key] = self.phase.tick
+            recent = set()
+            for campaign in (left, right):
+                lines = (event.details["speech"]["line"] for event in reversed(campaign.world.events[-60:])
+                         if event.kind == "shared_meeting")
+                for previous in islice(lines, 3):
+                    recent.add(previous.split(". ", 1)[1] if previous.startswith("Почтение богу по имени ") else previous)
+            options = [exchange for exchange in SHARED_GREETINGS if recent.isdisjoint(exchange)]
+            choice = int.from_bytes(sha256(encounter.encode()).digest()[:4], "big")
+            greeting = options[choice % len(options)]
+        else:
+            greeting = ("", "")
+        for (participant, other), (_, receipt), line in zip(((left, right), (right, left)), responses, greeting, strict=True):
             participant._learning_settle(receipt, extra={"social": float(completed),
                                                          "relationship_delta": int(completed)})
             self.players[participant.shared_actor_id].dirty = True
             if completed:
                 peer_name = self.players[other.shared_actor_id].name
-                line = (f"Почтение богу по имени {participant.god_name}. Как идут дела?"
-                        if participant.god_name and self._god_weeks(participant) >= 4
-                        else "Доброго пути. Как идут дела?")
+                if participant.god_name and self._god_weeks(participant) >= 4:
+                    line = f"Почтение богу по имени {participant.god_name}. {line}"
                 speech = {"npc": other.shared_actor_id, "speaker": peer_name, "location": left.location, "line": line}
                 event = participant.world.record("shared_meeting", "hero", interaction=encounter,
                                                  partner=other.shared_actor_id, companion=peer_name,
@@ -333,14 +371,6 @@ class SharedWorld:
                     turn_id = f"{partner}:{event.seq}"
                     event.details["_thread_turn"] = turn_id
                     thread.add(turn_id, actor, peer_name, speech["line"], event.kind)
-        if left.location in ENCOUNTERS:
-            self.invite(left, right)
-        elif left.location == "guild_board":
-            for leader, follower in ((left, right), (right, left)):
-                contract = leader.quest
-                if contract and contract.status == "accepted" and contract.template in ENCOUNTERS:
-                    self.invite(leader, follower)
-                    break
 
     def _social_reply(self, campaign, peer, encounter):
         subject = peer.shared_actor_id
@@ -362,10 +392,13 @@ class SharedWorld:
             self.host._advance_season()
             self.host._advance_npc_life()
             self.host._advance_market_auction()
+        nearby = set()
         for left, right in combinations(sorted(self.players), 2):
             left_campaign, right_campaign = self.players[left].campaign, self.players[right].campaign
             if self.eligible_pair(left_campaign, right_campaign):
+                nearby.add((left, right))
                 self._interaction(left_campaign, right_campaign)
+        self._greeted_pairs.intersection_update(nearby)
         for actor in tuple(self.support):
             if actor not in self.expeditions:
                 self.support.pop(actor)
@@ -701,6 +734,7 @@ class SharedWorld:
                            "god_age_seconds": session.god.public(campaign.world.event_clock())["age_seconds"]
                            if session.god and campaign.world.event_clock else None,
                            "level": hero.level, "class": profile.name if profile else None,
+                           "intoxication": peer.world.intoxication,
                            "activity": hero_activity(peer),
                            "class_icon": profile.icon if profile else None,
                            "equipment": peer.equipment.copy(), "equipment_details": peer._equipped_details(),

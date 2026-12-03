@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Самовольцы</title>
 <link rel="icon" type="image/png" sizes="96x96" href="/art/branding/favicon.png?v=115">
-<link rel="stylesheet" href="/play.css?v=115&amp;rev=gear-properties-muted">
-<script src="/i18n.js?v=115&amp;rev=gear-properties" defer></script>
+<link rel="stylesheet" href="/play.css?v=118">
+<script src="/i18n.js?v=118" defer></script>
 <script src="/god-onboarding.js?v=115&amp;rev=codex" defer></script>
-<script src="/play.js?v=115&amp;rev=gear-properties-active" defer></script>
+<script src="/play.js?v=118" defer></script>
 </head>
 <body>
 <main>
@@ -137,6 +137,16 @@
     <section class="stage" aria-label="Игровой мир">
       <iframe id="scene" title="Трёхмерная сцена" hidden></iframe>
       <canvas id="map" width="960" height="600" role="img" aria-label="Карта известных герою мест"></canvas>
+      <div id="scene-loader" class="scene-loader" hidden>
+        <img id="scene-loader-art" alt="" fetchpriority="high">
+        <div class="scene-loader-panel">
+          <strong>Оракулово</strong>
+          <p id="scene-loader-status" role="status">Загружаем город…</p>
+          <progress id="scene-loader-progress" max="100" aria-label="Загрузка трёхмерной сцены"></progress>
+          <button id="scene-loader-map" type="button">Играть на карте</button>
+        </div>
+      </div>
+      <div id="intoxication-view" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
       <div id="hero-dream" class="hero-dream" aria-hidden="true"><div></div></div>
     </section>
     <section class="hero-hud" aria-label="Герой">
@@ -174,7 +184,7 @@
         </div>
         <span id="hero-status-text" class="status-tooltip" role="tooltip"></span>
       </div>
-      <section class="influence hud-ink" aria-label="Божественное воздействие">
+      <section id="influence-controls" class="influence hud-ink" aria-label="Божественное воздействие">
         <div class="influence-meters">
           <label for="prana-meter">Прана <strong id="prana"></strong></label>
           <meter id="prana-meter" min="0" max="100" value="0" title="Стоимость знака — 25 праны"></meter>
@@ -310,6 +320,21 @@
       <p id="effect-tooltip-meta"></p>
     </div>
     <div class="possession-overlay">
+      <nav id="mobile-pad" class="mobile-pad" aria-label="Управление игрой">
+        <button id="mobile-character" type="button" aria-haspopup="dialog" aria-controls="hero-sheet">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=118#profile"/></svg><span>Персонаж</span>
+        </button>
+        <button id="mobile-journal" type="button" aria-expanded="false" aria-controls="journal">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=118#book"/></svg><span>Дневник</span>
+        </button>
+        <i aria-hidden="true"></i>
+        <button id="mobile-influence" type="button" aria-expanded="false" aria-controls="influence-controls">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=118#spark"/></svg><span>Влияние</span>
+        </button>
+        <button id="mobile-quests" type="button" aria-haspopup="dialog" aria-controls="quest-book">
+          <svg aria-hidden="true"><use href="/art/sheet-icons.svg?v=118#scroll"/></svg><span>Задания</span>
+        </button>
+      </nav>
       <section id="possession-pad" class="possession-pad" aria-label="Импульсы героя" hidden>
         <span class="possession-action" data-petal="look"><button class="sign-button" type="button" data-impulse="look" data-label="Осмотрись" aria-label="Осмотрись">
           <svg class="sign-icon" aria-hidden="true"><use href="/art/sheet-icons.svg?v=field-hud#lantern"/></svg>
@@ -399,7 +424,9 @@
         <section id="scene-dialogue" class="hud-ink" aria-label="Реплика в сцене" hidden>
           <div id="scene-dialogue-scroll" class="dialogue-scroll" tabindex="0">
             <header class="dialogue-speaker">
-              <img id="dialogue-portrait" alt="" width="36" height="36" hidden>
+              <span class="dialogue-avatar" aria-hidden="true">
+                <img id="dialogue-portrait" alt="" width="36" height="36" hidden>
+              </span>
               <div class="dialogue-identity">
                 <strong id="dialogue-speaker"></strong>
                 <span id="dialogue-character" class="dialogue-character" hidden>
@@ -529,6 +556,10 @@
         </label>
       </div>
       <div class="settings-section" role="group" aria-label="Изображение">
+        <label class="settings-toggle" for="render-3d">
+          <span>Трёхмерная сцена <small id="scene-mode-detail" role="status">Отключите, чтобы играть на карте и меньше загружать.</small></span>
+          <input id="render-3d" type="checkbox">
+        </label>
         <label class="settings-toggle" for="less-motion">
           <span>Облегчённая графика <small>Убирает декоративные эффекты и уменьшает движение.</small></span>
           <input id="less-motion" type="checkbox">

@@ -135,7 +135,8 @@ class ArenaMatch:
             action = choices[actor.actor_id]
             opponent = fighters[1 - index]
             model.combat.enemy_id = opponent.actor_id
-            spell = model.hero_spell(action)
+            defending = choices[opponent.actor_id] == "defend" and not opening[actor.actor_id]
+            spell = model.hero_spell(action, guarded=defending)
             abilities[actor.actor_id] = spell
             actor.distraction = 0
             if action in (*DIRECTIONS, "first_aid"):
@@ -152,7 +153,6 @@ class ArenaMatch:
             if action == "magic" and actor.specialization == "class_knight":
                 spells.append({"actor": actor.actor_id, "object": "knight_spark"})
             if action in ATTACKS:
-                defending = choices[opponent.actor_id] == "defend" and not opening[actor.actor_id]
                 hit = model.attack_damage(actor, opponent, action, defending, opening=opening[actor.actor_id], spell=spell)
                 damage[opponent.actor_id] = model.ability_guard(opponent, choices[opponent.actor_id], hit)
         defeated = []

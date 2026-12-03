@@ -39,6 +39,9 @@ static var _wear_texture: Texture2D
 static var _effect_texture: Texture2D
 static var _rarity_fx_materials: Dictionary = {}
 static var _less_motion := false
+static var request_web_asset: Callable
+static var is_web_asset: Callable
+static var gear_revision := 0
 
 
 
@@ -67,7 +70,7 @@ static func build(parent: Node3D, slot: String, visual: Dictionary, female: bool
 			model.add_child(item)
 			model.set_meta("textured", true)
 			_finish_item(item, base)
-			if model_name == "ironbound_rolling_pin" and not packed_gear[GEAR_MODELS + model_name + ".glb"]:
+			if model_name == "ironbound_rolling_pin" and not packed_gear.get(GEAR_MODELS + model_name + ".glb"):
 				for y in [.135, .265, .409]:
 					_disk(model, Vector3(0, y, 0), .053, .035, trim, false, 14)
 		elif shape == "rolling_pin":
@@ -98,6 +101,9 @@ static func set_less_motion(enabled: bool) -> void:
 	if _less_motion == enabled:
 		return
 	_less_motion = enabled
+	gear_revision += 1
+	if OS.has_feature("web"):
+		Engine.max_fps = 30 if enabled else 60
 	for material: ShaderMaterial in _rarity_fx_materials.values():
 		material.set_shader_parameter("less_motion", enabled)
 
@@ -440,9 +446,17 @@ static func projectile(parent: Node3D, shape: String) -> Node3D:
 
 
 static func _mesh_item(shape: String) -> Node3D:
+	if _less_motion and is_web_asset.is_valid() and is_web_asset.call(shape):
+		return null
 	var path := GEAR_MODELS + shape + ".glb"
 	if not packed_gear.has(path):
-		packed_gear[path] = load(path) if ResourceLoader.exists(path) else null
+		if ResourceLoader.exists(path):
+			packed_gear[path] = load(path)
+		elif not _less_motion and request_web_asset.is_valid():
+			request_web_asset.call(shape)
+			return null
+		else:
+			return null
 	var scene: PackedScene = packed_gear[path]
 	return scene.instantiate() as Node3D if scene else null
 

@@ -42,7 +42,7 @@ var impact_overlays := Node3D.new()
 var overlays_visible := true
 var movesets := {}
 var spells: Array = []
-var book_casts := {}
+var book_styles := {}
 var care := {}
 var allies := {}
 var blood := true
@@ -128,13 +128,21 @@ func play_round(details: Dictionary, enemy: Node3D, enemy_id: String, ranged := 
 	movesets = details.get("movesets", {})
 	var spell: Variant = details.get("spell", [])
 	spells = spell if spell is Array else []
-	book_casts = details.get("spellbook_casts", {})
+	book_styles.clear()
+	var casts: Dictionary = details.get("spellbook_casts", {})
+	for actor in casts:
+		var style := SpellVisuals.profile(str(casts[actor]))
+		if not style.is_empty():
+			book_styles[actor] = style
 	care = details.get("care", {})
 	allies = actors
 	enemy_defeated = bool(details.get("enemy_defeated", false))
 	hero_defeated = bool(details.get("hero_defeated", false))
 	opponent_exit = "defeated" if enemy_defeated else "hero_fled" if "hero" in details.get("escaped", []) else ""
-	if hero_action == "magic" or (not spells.is_empty() and not hero_action in ATTACKS):
+	var hero_spell: Array = book_styles.get("hero", [])
+	if not hero_spell.is_empty() and hero_spell[1] == "projectile":
+		hero_contact = SpellVisuals.contact_time(hero_spell[0])
+	elif hero_action == "magic" or (not spells.is_empty() and not hero_action in ATTACKS):
 		hero_contact = 0.44
 	elif hero_action == "shoot":
 		hero_contact = 0.18
@@ -150,6 +158,11 @@ func play_round(details: Dictionary, enemy: Node3D, enemy_id: String, ranged := 
 	if hero_defeated:
 		round_end = maxf(round_end, ENEMY_CONTACT + .90)
 	elite_skill = str(details.get("elite_skill", "")) if details.get("elite_skill") != null else ""
+
+
+func round_action(actor: String, fallback: String) -> String:
+	var style: Array = book_styles.get(actor, [])
+	return fallback if style.is_empty() else SpellVisuals.animation_action(style)
 
 
 func play_talk(actor: Node3D) -> void:
@@ -233,14 +246,21 @@ func animate_round(delta: float, hero: Node3D) -> void:
 		sound_cue.emit("combat_heal")
 	if previous < hero_contact and round_age >= hero_contact and damage.has(opponent_id):
 		var color := Color("#b6f2f2") if hero_action == "magic" else Color("#ffd888")
+		if book_styles.has("hero"):
+			color = SpellVisuals.PALETTES[book_styles.hero[0]][1]
+			sound_cue.emit("projectile_hit")
+		else:
+			_present_hit(opponent, direction, opponent_id.get_slice("-", 0), enemy_action == "defend")
 		_impact(opponent.position + Vector3.UP * 1.1, int(damage[opponent_id]), color)
-		_present_hit(opponent, direction, opponent_id.get_slice("-", 0), enemy_action == "defend")
 	if previous < ENEMY_CONTACT and round_age >= ENEMY_CONTACT:
 		if not elite_skill.is_empty():
 			_elite_pulse(opponent.position, elite_skill)
 		if damage.has("hero"):
 			_impact(hero.position + Vector3.UP * 1.23, int(damage.hero), Color("#ffc0a3"))
-			_present_hit(hero, -direction, "hero", hero_action == "defend")
+			if book_styles.has(opponent_id):
+				sound_cue.emit("projectile_hit")
+			else:
+				_present_hit(hero, -direction, "hero", hero_action == "defend")
 			if hero_defeated and hero is HeroAvatar:
 				hero.play_presentation_clip(&"death_back")
 	if not round_active():
@@ -265,7 +285,7 @@ func _present_opponent_motion(model: Node3D, direction: Vector3, strike: float, 
 
 func _present_spells(previous: float, hero: Node3D) -> void:
 	for spell in spells:
-		if book_casts.has(spell.actor):
+		if book_styles.has(spell.actor):
 			continue
 		var actor: Node3D = hero if spell.actor == "hero" else opponent if spell.actor == opponent_id else allies.get(spell.actor)
 		if not is_instance_valid(actor):
@@ -280,38 +300,47 @@ func _present_spells(previous: float, hero: Node3D) -> void:
 			sound_cue.emit("cast_charge")
 		if previous < release and round_age >= release:
 			fx.throw_object(spell.object, origin, target, tint)
-	for caster in book_casts:
-		var style := SpellVisuals.profile(String(book_casts[caster]))
-		if style.is_empty():
-			continue
+	for caster in book_styles:
 		var actor: Node3D = hero if caster == "hero" else opponent if caster == opponent_id else allies.get(caster)
 		if not is_instance_valid(actor):
 			continue
-		var origin := actor.global_position + Vector3.UP * 1.08
-		var element: String = style[0]
-		var power: float = style[2]
-		var release := .42 if actor == opponent else .24
-		var recipient := opponent if actor == opponent else hero
-		if previous == 0.0:
-			fx.magic.pulse(origin, element, .64 * power, .28, false, .65)
+		var style: Array = book_styles[caster]
+		var release: float = SpellVisuals.RELEASE_SECONDS.get(style[0], .24)
+		var target := to_global(opponent_position)
+		var recipient := hero
+		if actor == opponent:
+			release = ENEMY_CONTACT - float(SpellVisuals.FLIGHT_SECONDS.get(style[0], .20))
+			target = hero.global_position
+			recipient = opponent
+		present_book_cast(actor, recipient, target, style, previous, round_age, release)
+
+
+func present_book_cast(actor: Node3D, recipient: Node3D, target: Vector3, style: Array,
+		previous: float, age: float, release: float, audible := true) -> void:
+	var origin: Vector3 = actor.spell_origin() if actor is HeroAvatar else actor.global_position + Vector3.UP * 1.08
+	var element: String = style[0]
+	var power: float = style[2]
+	if previous == 0.0:
+		fx.magic.pulse(origin, element, .82 * power, .32, false, .82)
+		if audible:
 			sound_cue.emit("cast_charge")
-		match style[1]:
-			"projectile":
-				if previous < release and round_age >= release:
-					var target := hero.global_position if actor == opponent else to_global(opponent_position)
-					fx.magic.projectile(origin, target + Vector3.UP * .85, element, power)
-			"heal":
-				if previous < .36 and round_age >= .36:
-					fx.magic.heal(recipient.global_position, element, power)
+	match style[1]:
+		"projectile":
+			if previous < release and age >= release:
+				fx.magic.book_projectile(origin, target + Vector3.UP * .85, element, power)
+		"heal":
+			if previous < .32 and age >= .32:
+				fx.magic.heal(recipient.global_position, element, power, true)
+				if audible:
 					sound_cue.emit("combat_heal")
-			"ward":
-				if previous < .36 and round_age >= .36:
-					fx.magic.ward(recipient.global_position, element, power)
+		"ward":
+			if previous < .23 and age >= .23:
+				fx.magic.ward(recipient.global_position, element, power, true)
 
 
 func _legacy_care() -> bool:
 	for actor in care:
-		if not book_casts.has(actor):
+		if not book_styles.has(actor):
 			return true
 	return false
 
@@ -337,9 +366,6 @@ func _present_hit(target: Node3D, direction: Vector3, kind: String, blocked: boo
 	var at := target.position + Vector3.UP * 0.88
 	var moveset: String = movesets.get("hero" if target == opponent else opponent_id, "blunt")
 	var magical := hero_action == "magic" if target == opponent else enemy_action == "magic"
-	if target == opponent and book_casts.has("hero") and magical:
-		sound_cue.emit("projectile_hit")
-		return
 	var heavy := moveset in ["blunt", "polearm", "two_handed"]
 	var tint := Color("#cfa0f2") if magical else Color("#ffd993")
 	fx.burst(at, 5 if blocked else 2 if magical or heavy else 4, tint, .30, .55)
