@@ -265,6 +265,10 @@ A clearance objective SHALL count enemies that are defeated or flee from the loc
 - **WHEN** the hero retreats and enemies remain in the room
 - **THEN** the objective remains active, and the remaining enemies are present on return.
 
+#### Scenario: An enemy flees during an unrelated hunt
+- **WHEN** a forest enemy flees and the hero has no active clearance quest for the forest
+- **THEN** the encounter ends without completing a quest objective.
+
 #### Scenario: A save already records the room as clear
 - **WHEN** the hero continues an expedition whose accepted clearance objective is still active for a room already marked clear
 - **THEN** the objective becomes ready to turn in with no additional encounter.

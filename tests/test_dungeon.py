@@ -103,6 +103,21 @@ class DungeonTest(unittest.TestCase):
         self.assertEqual(campaign.quest.status, "accepted")
         self.assertEqual(campaign._room_remaining("pump_room"), remaining)
 
+    def test_enemy_fleeing_an_unrelated_forest_hunt_does_not_complete_clearance(self):
+        campaign = Campaign(3)
+        campaign.location = "forest"
+        campaign.world.hero.level = 2
+        campaign.quest = Quest(1, "field", "accepted")
+        campaign._start_combat(campaign._enemy_kind("forest"), 0)
+        world = campaign.world
+        enemy = world.combat.enemy_id
+        world.combat.choices.update({"hero": "defend", enemy: "flee"})
+        with patch.object(world.rng, "random", return_value=0.0):
+            world._resolve_round(1)
+        campaign._apply_combat_event(world.events[-1], enemy)
+        self.assertEqual(campaign.occupancies["forest"], "avoided")
+        self.assertEqual(campaign.quest.status, "accepted")
+
     def test_previously_cleared_room_completes_accepted_objective_on_resume(self):
         campaign = Campaign(3)
         campaign.location = "pump_room"
